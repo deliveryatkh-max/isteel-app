@@ -62,6 +62,7 @@ const SETTING_ROWS = [
   ['SITE_LATLONG', '', 'Site GPS as "lat, long" (e.g. 11.5564, 104.9282). Blank = no location check.'],
   ['SITE_RADIUS_M', '100', 'How close to the site (metres) the phone must be when SITE_LATLONG is set.'],
   ['REMIND_AFTER_H', '', 'Remind the line manager on Telegram once when a request is still Pending after this many hours. Blank = off.'],
+  ['WORKING_DAYS', 'Mon,Tue,Wed,Thu,Fri,Sat', 'Working days of the week, e.g. Mon,Tue,Wed,Thu,Fri. Other days count as weekend rate (2X). Blank = Mon-Sat.'],
 ];
 
 // Header → field. Headers are compared without case, spaces or punctuation ("From:" = "from").
@@ -203,7 +204,24 @@ function settings_() {
     overnight: !/^(no|n|false|0)$/i.test(out.ALLOW_OVERNIGHT || 'Yes'),
     site: ll ? { lat: +ll[1], lng: +ll[2], radius: num('SITE_RADIUS_M') || 100 } : null,
     remindH: num('REMIND_AFTER_H'),
+    workDays: workDays_(out.WORKING_DAYS),
   };
+}
+
+/** "Mon-Fri" or "Mon,Tue,Sat" to day numbers (0 = Sunday). Blank = Mon-Sat. */
+function workDays_(txt) {
+  const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const raw = String(txt || '').trim();
+  if (!raw) return [1, 2, 3, 4, 5, 6];
+  const idx = w => names.indexOf(String(w).trim().slice(0, 3).toLowerCase());
+  const out = {};
+  raw.split(/[,;\s]+/).filter(Boolean).forEach(tok => {
+    const m = tok.split(/[-–]/);
+    if (m.length === 2 && idx(m[0]) >= 0 && idx(m[1]) >= 0) { for (let i = idx(m[0]); ; i = (i + 1) % 7) { out[i] = 1; if (i === idx(m[1])) break; } }
+    else if (idx(tok) >= 0) out[idx(tok)] = 1;
+  });
+  const r = Object.keys(out).map(Number).sort((a, b) => a - b);
+  return r.length ? r : [1, 2, 3, 4, 5, 6];
 }
 
 function publicConfig_() {
@@ -217,7 +235,7 @@ function publicConfig_() {
     reasons, maxHours: s.maxHours, maxPast: s.maxPast, maxFuture: s.maxFuture, overnight: s.overnight,
     needGps: !!s.site, radius: s.site ? s.site.radius : null, site: s.site ? { lat: s.site.lat, lng: s.site.lng } : null, today: todayYmd_(), holidays: holidays_(),
     needDept: Object.keys(depts_()).length > 0, deptKeys: deptKeys_(),
-    timeMode: s.timeMode, serverNow: now_().getTime(), maxAutoHours: AUTO_MAX_HOURS,
+    timeMode: s.timeMode, serverNow: now_().getTime(), maxAutoHours: AUTO_MAX_HOURS, workDays: s.workDays,
     shifts: shifts_().map(x => ({ name: x.name, time: x.time, otStart: hhmm24_(x.end) })),
   };
 }

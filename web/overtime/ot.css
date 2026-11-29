@@ -428,3 +428,8 @@ body { font-family: "ABC Ginto", "MiSans Khmer", "Helvetica Neue", Arial, system
 #form .in.need { border-bottom: 2px solid var(--bad); background: var(--bad-soft); border-radius: 8px 8px 0 0; padding-left: 10px; padding-right: 10px; }
 .shifts.need .shiftbtn { border-color: var(--bad); background: var(--bad-soft); }
 .shifts.need { padding: 4px; border-radius: 16px; outline: 2px solid var(--bad); outline-offset: -1px; }
+
+/* Working days picker (Setting) */
+.oa-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.oa-day { display: inline-flex; align-items: center; gap: 5px; padding: 7px 10px; border: 1.5px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 14px; }
+.oa-day:has(input:checked) { border-color: var(--accent); background: var(--soft); color: var(--brand); font-weight: 700; }

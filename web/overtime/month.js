@@ -127,7 +127,7 @@
         <tbody>${d.people.map(p => `<tr class="click" data-p="${esc(p.id)}"><td>${esc(p.name)}${p.pending ? ' ⏳' : ''}${p.check ? ' ⚠' : ''}</td><td class="n">${cell(p.h1)}</td><td class="n">${cell(p.h15)}</td><td class="n">${cell(p.h2)}</td><td class="n"><b>${hrs(p.total)}</b></td></tr>`).join('')
           || `<tr><td colspan="5" class="center">${t('គ្មាន OT ក្នុងវដ្តនេះ', 'No OT in this cycle')}</td></tr>`}</tbody>
         <tfoot><tr><td>${t('សរុប', 'Total')}</td><td class="n">${cell(d.totals.h1)}</td><td class="n">${cell(d.totals.h15)}</td><td class="n">${cell(d.totals.h2)}</td><td class="n">${hrs(d.totals.total)}</td></tr></tfoot></table></div>
-      <p class="hint">${t('1X = ថ្ងៃបុណ្យ · 1.5X = ថ្ងៃធម្មតា · 2X = ថ្ងៃអាទិត្យ ឬយប់។ ចុចលើឈ្មោះដើម្បីមើលតាមថ្ងៃ។', '1X = public holiday · 1.5X = weekday · 2X = Sunday or night. Tap a name to see each day.')}</p>
+      <p class="hint">${t('1X = ថ្ងៃបុណ្យ · 1.5X = ថ្ងៃធម្មតា · 2X = ថ្ងៃឈប់សម្រាក ឬយប់។ ចុចលើឈ្មោះដើម្បីមើលតាមថ្ងៃ។', '1X = public holiday · 1.5X = weekday · 2X = day off or night. Tap a name to see each day.')}</p>
       <section class="card">
         <div class="oa-btns">${stateChip}${c && c.state !== 'open' ? `<small>${esc(c.by)} · ${esc(showTime(c.at))} · ${hrs(c.hours)} h</small>` : ''}</div>
         <button type="button" class="btn ok big" id="mConfirm" style="margin-top:10px"${d.pending || !d.requests || (c && c.state === 'confirmed') ? ' disabled' : ''}>${c && c.state === 'confirmed' ? '✓ ' + t('បានបញ្ជាក់រួច', 'Confirmed') : '✓ ' + t('បញ្ជាក់ OT ក្រុមខ្ញុំ', "Confirm my team's OT")}</button>

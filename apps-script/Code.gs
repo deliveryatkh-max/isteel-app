@@ -4273,7 +4273,30 @@ const OTA_RULES = {
   SITE_LATLONG: 'Site GPS as "lat, long". Blank = no location check.',
   SITE_RADIUS_M: 'How close to the site (metres) the phone must be when SITE_LATLONG is set.',
   REMIND_AFTER_H: 'Remind the line manager on Telegram once when a request is still Pending after this many hours. Blank = off.',
+  WORKING_DAYS: 'Working days of the week, e.g. Mon,Tue,Wed,Thu,Fri (or Mon-Fri). Other days count as weekend rate (2X). Blank = Mon-Sat.',
 };
+const OTA_DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** "Mon-Fri" or "Mon,Tue,Sat" to day numbers (0 = Sunday). Blank = Mon-Sat. */
+function otaDays_(txt) {
+  const raw = String(txt || '').trim();
+  if (!raw) return [1, 2, 3, 4, 5, 6];
+  const idx = w => OTA_DAYN.findIndex(d => d.toLowerCase() === String(w).trim().slice(0, 3).toLowerCase());
+  const out = {};
+  raw.split(/[,;\s]+/).filter(Boolean).forEach(tok => {
+    const m = tok.split(/[-–]/);
+    if (m.length === 2 && idx(m[0]) >= 0 && idx(m[1]) >= 0) { for (let i = idx(m[0]); ; i = (i + 1) % 7) { out[i] = 1; if (i === idx(m[1])) break; } }
+    else if (idx(tok) >= 0) out[idx(tok)] = 1;
+  });
+  return Object.keys(out).map(Number).sort((a, b) => a - b);
+}
+function otaWorkDays_(ss) {
+  const sh = ss.getSheetByName('OT App Settings');
+  if (sh && sh.getLastRow() > 1) {
+    const v = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues();
+    for (let i = 0; i < v.length; i++) if (String(v[i][0]).trim() === 'WORKING_DAYS') { const d = otaDays_(v[i][1]); return d.length ? d : [1, 2, 3, 4, 5, 6]; }
+  }
+  return [1, 2, 3, 4, 5, 6];
+}
 const otaKey_ = s => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9º]/g, '');
 function otSS_() { return SpreadsheetApp.openById(getSetting_('OT_SHEET_ID') || OT_SHEET_DEFAULT); }
 function otaMap_(head, fields) {
@@ -4311,7 +4334,7 @@ function otAdmin_(p, user) {
   const set = otaSettingTab_(ss);
   return {
     cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason'],
-    rows, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(),
+    rows, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), workDays: otaWorkDays_(ss),
   };
 }
 
@@ -4499,6 +4522,7 @@ function otaSaveRules_(ss, values) {
     let val = String(values[k] == null ? '' : values[k]).trim();
     if (k === 'DATE_TIME_MODE') val = /^manual/i.test(val) ? 'Manual' : 'Auto';
     else if (k === 'ALLOW_OVERNIGHT') val = /^(no|n|false|0)$/i.test(val) ? 'No' : 'Yes';
+    else if (k === 'WORKING_DAYS') { const w = otaDays_(val); if (val && !w.length) throw new Error('Working days must look like Mon-Fri. / ថ្ងៃធ្វើការត្រូវតែដូចជា Mon-Fri។'); val = w.map(n => OTA_DAYN[n]).join(','); }
     else if (k === 'SITE_LATLONG') { if (val && !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(val)) throw new Error('Site GPS must look like 11.5564, 104.9282.'); }
     else if (val !== '' && (isNaN(+val) || +val < 0)) throw new Error(k + ' must be a number. / ត្រូវតែជាលេខ។');
     const i = keys.findIndex(r => String(r[0]).trim() === k);
@@ -4723,10 +4747,10 @@ function otmMins_(s) {
   return h * 60 + +m[2];
 }
 /** Kim's template rule: type, multiplier and whether the times need checking. */
-function otmType_(r, hol) {
+function otmType_(r, hol, wd) {
   const g = otmMins_(r.from), h = otmMins_(r.to);
   if (g == null || h == null) return { type: 'Check', mult: '1.5X', check: true };
-  const sunday = new Date(r.date + 'T00:00:00Z').getUTCDay() === 0;
+  const sunday = (wd || [1, 2, 3, 4, 5, 6]).indexOf(new Date(r.date + 'T00:00:00Z').getUTCDay()) < 0;   // a day outside the working days = weekend rate
   const type = (g >= 1320 || h < 300) ? 'NT' : sunday ? 'WK' : hol[r.date] ? 'PH' : 'Normal';
   const night = (g >= 1320 && h >= g) || (g < 300 && h >= g && h <= 300) || (g >= 1320 && h <= 300);
   const day = h >= g && g >= 300 && h <= 1320;
@@ -4737,6 +4761,7 @@ const otmWaits_ = st => st === 'Pending' || st === 'Requires Follow-up';
 
 /** OT Data rows inside [from, to] as objects, with type and counting flags. */
 function otmRows_(ss, from, to, hol) {
+  const wd = otaWorkDays_(ss);
   const sh = otaTab_(ss, 'OT Data');
   const rng = sh.getDataRange(), v = rng.getValues(), d = rng.getDisplayValues();
   const m = otaMap_(v[0] || [], OTA_FIELDS);
@@ -4748,7 +4773,7 @@ function otmRows_(ss, from, to, hol) {
     const o = { row: r + 1, date, id: otId_(g('id')), name: String(g('name') || '').trim(), from: gd('from'), to: gd('to'), hours: +g('hours') || 0,
       reason: String(g('reason') || '').trim(), status: String(g('status') || '').trim(), reqId: String(g('reqId') || '') };
     if (!o.id) continue;
-    Object.assign(o, otmType_(o, hol));
+    Object.assign(o, otmType_(o, hol, wd));
     o.counts = otmCounts_(o.status);
     o.waits = otmWaits_(o.status);
     out.push(o);
