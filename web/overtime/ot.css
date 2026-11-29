@@ -423,3 +423,8 @@ body { font-family: "ABC Ginto", "MiSans Khmer", "Helvetica Neue", Arial, system
 #form .dayinfo { border: 0; min-height: 0; padding: 4px 0 0; margin-top: 2px; gap: 8px; }
 #form .dayinfo:empty { display: none; }
 .dayinfo .longdate { font-weight: 500; }
+
+/* Empty required fields: red box and light red fill */
+#form .in.need { border-bottom: 2px solid var(--bad); background: var(--bad-soft); border-radius: 8px 8px 0 0; padding-left: 10px; padding-right: 10px; }
+.shifts.need .shiftbtn { border-color: var(--bad); background: var(--bad-soft); }
+.shifts.need { padding: 4px; border-radius: 16px; outline: 2px solid var(--bad); outline-offset: -1px; }
