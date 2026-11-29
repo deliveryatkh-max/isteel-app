@@ -4793,7 +4793,7 @@ const otmWaits_ = st => st === 'Pending' || st === 'Requires Follow-up';
 
 /** OT Data rows inside [from, to] as objects, with type and counting flags. */
 function otmRows_(ss, from, to, hol) {
-  const wd = otaWorkDays_(ss), sd = otaShiftDays_();
+  const wd = [1, 2, 3, 4, 5, 6];   // Kim 29 Nov: Sunday is the only weekend day, like the report template
   const sh = otaTab_(ss, 'OT Data');
   const rng = sh.getDataRange(), v = rng.getValues(), d = rng.getDisplayValues();
   const m = otaMap_(v[0] || [], OTA_FIELDS);
@@ -4805,7 +4805,7 @@ function otmRows_(ss, from, to, hol) {
     const o = { row: r + 1, date, id: otId_(g('id')), name: String(g('name') || '').trim(), from: gd('from'), to: gd('to'), hours: +g('hours') || 0,
       reason: String(g('reason') || '').trim(), status: String(g('status') || '').trim(), reqId: String(g('reqId') || ''), shift: String(g('shift') || '').trim() };
     if (!o.id) continue;
-    Object.assign(o, otmType_(o, hol, sd[otmName_(o.shift)] || wd));   // the shift's own working days first
+    Object.assign(o, otmType_(o, hol, wd));
     o.counts = otmCounts_(o.status);
     o.waits = otmWaits_(o.status);
     out.push(o);
