@@ -4937,19 +4937,27 @@ function otMonthSheet_(p, user) {
 
   const name = 'OT Report - ' + (dept || 'All departments') + ' - ' + pick.cur.name;
   const file = DriveApp.getFileById(OTM_TEMPLATE_ID).makeCopy(name);
+  try {
   const out = SpreadsheetApp.openById(file.getId());
   const set = out.getSheetByName('Setting'), daily = out.getSheetByName('Daily OT'), rep = out.getSheetByName('OT_Report');
   if (!set || !daily || !rep) { file.setTrashed(true); throw new Error('The template is missing the Setting, Daily OT or OT_Report tab.'); }
 
-  // Setting: the OT cycles (last 12) and the public holidays
+  // Setting: the OT cycles (last 12) and the public holidays. These are Sheets tables, which only allow one column at a time.
+  const putCol = (sheet, col, n, vals, fmt) => {
+    const rg = sheet.getRange(2, col, n, 1);
+    rg.clearContent();
+    if (vals.length) { const w = sheet.getRange(2, col, vals.length, 1); w.setValues(vals.map(v => [v])); if (fmt) w.setNumberFormat(fmt); }
+  };
   const cyc = cycles.slice(-12);
-  set.getRange(2, 1, 12, 4).clearContent();
-  set.getRange(2, 1, cyc.length, 4).setValues(cyc.map(c => { const [y, m] = c.key.split('-').map(Number); return [otmSerial_(c.key + '-01'), otmSerial_(c.key + '-01'), otmSerial_(c.start), otmSerial_(c.end)]; }));
-  set.getRange(2, 1, cyc.length, 2).setNumberFormat('mmm-yy');
-  set.getRange(2, 3, cyc.length, 2).setNumberFormat('dd-mmm-yy');
+  const first = k => otmSerial_(k + '-01');
+  putCol(set, 1, 12, cyc.map(c => first(c.key)), 'mmm-yy');
+  putCol(set, 2, 12, cyc.map(c => first(c.key)), 'mmm-yy');
+  putCol(set, 3, 12, cyc.map(c => otmSerial_(c.start)), 'dd-mmm-yy');
+  putCol(set, 4, 12, cyc.map(c => otmSerial_(c.end)), 'dd-mmm-yy');
   const hl = otaHolidays_(otaSettingTab_(ss)).list.filter(h => h.date).sort((a, b) => a.date.localeCompare(b.date));
-  set.getRange(2, 11, 199, 3).clearContent();
-  if (hl.length) { set.getRange(2, 11, hl.length, 3).setValues(hl.map((h, i) => [i + 1, otmSerial_(h.date), h.en || 'Holiday'])); set.getRange(2, 12, hl.length, 1).setNumberFormat('dd-mmm-yy'); }
+  putCol(set, 11, 199, hl.map((h, i) => i + 1));
+  putCol(set, 12, 199, hl.map(h => otmSerial_(h.date)), 'dd-mmm-yy');
+  putCol(set, 13, 199, hl.map(h => h.en || 'Holiday'));
 
   // Daily OT: Select Month, then the yellow Input columns (Date, ID, From, To, QTY, Notes)
   daily.getRange('K1').setValue(otmSerial_(pick.cur.key + '-01'));
@@ -4967,6 +4975,7 @@ function otMonthSheet_(p, user) {
   rep.getRange(7, 2, people.length, 8).setValues(people.map(e => [otmIdVal_(e.id), e.full || '', e.kh || '', e.hired || '', e.dept || '', e.section || e.fn || '', e.position || '', e.rank || '']));
   SpreadsheetApp.flush();
   return { url: out.getUrl(), name, people: people.length, rows: n, cycle: pick.cur.name };
+  } catch (e) { try { file.setTrashed(true); } catch (x) { /* keep going */ } throw e; }   // no half-filled copy left behind
 }
 
 /** HR (admin): every manager's state for the cycle, what to check, and the rows for the print-out (this cycle and the one before). */
