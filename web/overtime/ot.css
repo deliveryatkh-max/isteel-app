@@ -129,13 +129,14 @@ input.in:focus, textarea.in:focus { border-color: var(--accent); box-shadow: 0 0
 .empty { text-align: center; color: var(--muted); padding: 24px 12px; }
 
 .tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: repeat(3, 1fr);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
   background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
 }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 62px; border: 0; background: none; cursor: pointer; color: var(--muted); text-decoration: none; font-size: 12.5px; }
 .tab span { font-size: 21px; line-height: 1; }
 .tab img { display: block; }
-.tab b { font-weight: 600; }
+.tab b { font-weight: 600; font-size: 11px; line-height: 1.15; text-align: center; padding: 0 2px; overflow-wrap: anywhere; }
+.tab { min-width: 0; }
 .tab.on { color: var(--brand); }
 .tab.on b { font-weight: 700; }
 
