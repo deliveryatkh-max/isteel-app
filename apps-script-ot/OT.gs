@@ -35,7 +35,7 @@ const OT = {
   RELAY_URL: 'https://isteel-app.pages.dev/tg/ot',
 };
 
-const STATUS = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', FOLLOW: 'Requires Follow-up' };
+const STATUS = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', FOLLOW: 'Requires Follow-up', CANCELLED: 'Cancelled' };
 
 // Columns added to "OT Data" after the existing ones (in this order, only if missing).
 const NEW_DATA_COLS = ['Request ID', 'Status', 'Approver', 'Decision Time', 'Rejection Reason', 'Telegram Ref', 'Note', 'Department', 'Shift'];
@@ -92,6 +92,7 @@ function doPost(e) {
       case 'employees': return json_({ ok: true, data: employeeList_() });
       case 'dept': return json_({ ok: true, data: deptPublic_(p.code) });
       case 'submit': return json_({ ok: true, data: submit_(p) });
+      case 'cancel': return json_({ ok: true, data: cancel_(p) });
       case 'status': return json_({ ok: true, data: statusFor_(p) });
       case 'summary': return json_({ ok: true, data: summary_(p) });
       case 'signup': return json_({ ok: true, data: signupStart_(p) });
@@ -702,7 +703,7 @@ function findOverlap_(ds, id, v) {
   const rq = ds.sh.getRange(2, m.reqId + 1, n, 1).getValues();
   const start = v.serial * 1440 + v.s, end = start + v.minutes;
   for (let i = 0; i < n; i++) {
-    if (idText_(ids[i][0]) !== id || String(st[i][0]) === STATUS.REJECTED) continue;
+    if (idText_(ids[i][0]) !== id || [STATUS.REJECTED, STATUS.CANCELLED].indexOf(String(st[i][0])) >= 0) continue;
     const d = dates[i][0];
     if (!(d instanceof Date)) continue;
     const ds0 = serialOf_(fmt_(d, 'yyyy-MM-dd'));
@@ -901,6 +902,7 @@ function summary_(p) {
     if (!date || date < from || date > to) continue;
     const status = String(g(v[i], 'status') || '') || 'Recorded';
     const hours = Number(g(v[i], 'hours')) || 0;
+    if (status === STATUS.CANCELLED) continue;
     const key = status === STATUS.APPROVED ? 'approved' : status === STATUS.REJECTED ? 'rejected' : status === 'Recorded' ? 'recorded' : 'pending';
     totals[key] += hours;
     if (key !== 'rejected') { totals.total += hours; totals.count++; }
@@ -914,6 +916,32 @@ function summary_(p) {
   Object.keys(totals).forEach(k => { totals[k] = Math.round(totals[k] * 100) / 100; });
   items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   return { id, from, to, totals, items: items.slice(0, 300), more: items.length > 300 };
+}
+
+/** The employee withdraws a request that nobody has decided yet. */
+function cancel_(p) {
+  const id = idText_(p.id), reqId = String(p.requestId || '').trim().toUpperCase();
+  if (!id || !/^OT-\d{6}-[A-Z0-9]{5}$/.test(reqId)) fail_('INVALID', 'Request ID is not valid.');
+  const out = withLock_(() => {
+    const ds = dataSheet_();
+    const row = findRequestRow_(ds, reqId);
+    if (!row) return { err: 'NOTFOUND: Request not found.' };
+    const rec = readRow_(ds, row);
+    if (rec.id !== id) return { err: 'NOTFOUND: Request not found.' };
+    if (rec.status === STATUS.CANCELLED) return { rec };
+    if (rec.status !== STATUS.PENDING && rec.status !== STATUS.FOLLOW) return { err: 'DECIDED: This request was already ' + rec.status + ', so it cannot be cancelled.' };
+    setCells_(ds, row, { status: STATUS.CANCELLED, decided: new Date() });
+    if (ds.map.decided != null) ds.sh.getRange(row, ds.map.decided + 1).setNumberFormat('d-mmm-yy h:mm am/pm');
+    SpreadsheetApp.flush();
+    log_(reqId, 'CANCELLED', id, '');
+    return { rec: readRow_(ds, row) };
+  });
+  if (out.err) { const m = out.err.match(/^([A-Z_]+):\s*(.*)$/); fail_(m[1], m[2]); }
+  const ref = String(out.rec.tgRef || '').split(':');
+  if (ref.length === 2) {
+    try { tg_('editMessageText', { chat_id: ref[0], message_id: ref[1], parse_mode: 'HTML', disable_web_page_preview: true, text: requestText_(out.rec, '🚫 <b>OT Request — Cancelled by employee</b>'), reply_markup: { inline_keyboard: [] } }); } catch (e) { /* message may be gone */ }
+  }
+  return { reqId, status: STATUS.CANCELLED };
 }
 
 function statusFor_(p) {
