@@ -4200,6 +4200,9 @@ function teamVacancy_(p, user) {
 
 /** My info: anyone signed in updates their own English and Khmer name and employee photo. The ID stays as it is. */
 function myInfoSave_(p, user) {
+  // Kim (30 Nov 2026): each person may edit My info only once. Admin reopens by deleting the MYINFO_ONCE_ property.
+  const onceKey = 'MYINFO_ONCE_' + String(user.email || '').trim().toLowerCase();
+  if (PropertiesService.getScriptProperties().getProperty(onceKey)) throw new Error('ONCE: You have already edited your info. Ask the admin to reopen it. / អ្នកបានកែព័ត៌មានរួចហើយ។ សូមសួរ Admin។');
   const full = p.full === undefined ? undefined : String(p.full || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 100);
   const kh = p.kh === undefined ? undefined : String(p.kh || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   if (full !== undefined && (!full || !/^[A-Z .'-]+$/.test(full))) throw new Error('Full name in English letters is required. / សូមបញ្ចូលឈ្មោះជាអក្សរឡាតាំង។');
@@ -4243,7 +4246,7 @@ function myInfoSave_(p, user) {
       changes.push('New photo');
     }
   });
-  if (changes.length) teamLog_(user, 'My info', id, name, changes.join('; '));
+  if (changes.length) { teamLog_(user, 'My info', id, name, changes.join('; ')); PropertiesService.getScriptProperties().setProperty(onceKey, new Date().toISOString()); }
   return { saved: changes.length, full: full, kh: kh };
 }
 
