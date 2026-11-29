@@ -134,7 +134,7 @@
   // ---------- state ----------
   let cfg = getJ(K.cfg, null);
   const state0 = getJ(K.draft, {}); delete state0.date;   // the form always opens on today's date
-  const state = { skew: 0, dept: null, deptErr: '', deptChecking: false, tab: 'new', emp: null, lookingUp: false, lookupErr: '', draft: state0, sending: false, sendErr: '', result: null };
+  const state = { skew: 0, dept: null, deptErr: '', deptChecking: false, tab: 'new', group: 1, emp: null, lookingUp: false, lookupErr: '', draft: state0, sending: false, sendErr: '', result: null };
   let redraw = () => {};
 
   async function loadConfig() {
@@ -825,8 +825,11 @@
           <small>${t('ស្កេន QR របស់ផ្នែក ហើយស្នើសុំថែមម៉ោង', 'Scan your department QR and request OT')}</small></button>
         <button type="button" class="mtile" id="mSign"><span class="mi">📲</span><b>${t('ចុះឈ្មោះជាអ្នកអនុម័ត OT', 'Sign up as OT approver')}</b>
           <small>${t('សម្រាប់ប្រធានផ្នែក៖ ភ្ជាប់ Telegram ដើម្បីអនុម័តថែមម៉ោង', 'For line managers: link your Telegram to approve OT')}</small></button>
+        <button type="button" class="mtile" id="mMine"><span class="mi">📋</span><b>${t('សំណើរបស់ខ្ញុំ', 'My requests')}</b>
+          <small>${t('មើលស្ថានភាពសំណើថែមម៉ោងរបស់អ្នក', 'See the status of your OT requests')}</small></button>
       </div>`;
     $('#mOt').onclick = openForm;
+    $('#mMine').onclick = () => renderMine();
     $('#mSign').onclick = () => renderSignup();
     // My info (everyone) and My Team (supervisors and admins): team.js (Kim, 26 Nov 2026)
     if (window.OT_TEAM) OT_TEAM.tiles($('.menu2'), { back: renderMenu, onMenu: () => state.tab === 'menu',
@@ -837,6 +840,20 @@
     // Monthly cycle: manager summary, HR check and print-out (Kim, 29 Nov 2026)
     if (window.OT_MONTH) OT_MONTH.tiles($('.menu2'), { back: renderMenu, onMenu: () => state.tab === 'menu', onAdmin: () => state.tab === 'admin',
       enter: fn => { stopSignupPoll(); state.tab = 'admin'; paintTabs(); redraw = fn; } });
+    // Sidebar groups (Kim, 29 Nov 2026): each tile belongs to one group; the sidebar shows the group chosen
+    const box = $('.menu2');
+    if (window.MutationObserver) { if (menuObs) menuObs.disconnect(); menuObs = new MutationObserver(applyGroups); menuObs.observe(box, { childList: true }); }
+    applyGroups();
+  }
+  let menuObs = null;
+  const GROUP_OF = ['mOt', 'mSign', 'mMine', 'mInfo', 'mTeam', 'mMonth', 'mDash', 'mReport', 'mSetting', 'mCheck'];
+  const GROUP_NO = { mOt: 1, mSign: 1, mMine: 1, mInfo: 1, mTeam: 2, mMonth: 2, mDash: 2, mReport: 2, mSetting: 3, mCheck: 4 };
+  function applyGroups() {
+    const box = $('.menu2'); if (!box) return;
+    const have = {};
+    box.querySelectorAll('.mtile').forEach(b => { const g = GROUP_NO[b.id] || 1; have[g] = true; b.style.order = GROUP_OF.indexOf(b.id); b.hidden = g !== state.group; });
+    if (!have[state.group]) { state.group = 1; box.querySelectorAll('.mtile').forEach(b => { b.hidden = (GROUP_NO[b.id] || 1) !== 1; }); }
+    document.querySelectorAll('.tab[data-grp]').forEach(b => { b.hidden = !have[+b.dataset.grp]; b.classList.toggle('on', +b.dataset.grp === state.group); });
   }
 
   // Sign up as OT approver: type your Line Manager ID, open Telegram, press Start. The bot saves the chat ID and
@@ -926,7 +943,7 @@
 
   // ---------- chrome ----------
   function paintTabs() {
-    document.querySelectorAll('.tab[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
+    document.querySelectorAll('.tab[data-grp]').forEach(b => b.classList.toggle('on', +b.dataset.grp === state.group));
     $('#view').classList.toggle('oa-wide', state.tab === 'admin');   // admin tables use the full width on a PC
     document.querySelectorAll('[data-km]').forEach(el => { el.textContent = t(el.dataset.km, el.dataset.en); });
     $('#sub').textContent = t('ស្នើសុំថែមម៉ោង', 'OT request');
@@ -935,7 +952,7 @@
     $('#themeBtn').title = t('ពន្លឺ / ងងឹត', 'Light / Dark');
     if (DEMO) { $('#demo').hidden = false; $('#demo').textContent = t('DEMO · ទិន្នន័យមិនត្រូវបានរក្សាទុក ហើយមិនផ្ញើ Telegram ទេ', 'DEMO · nothing is saved and no Telegram message is sent'); }
   }
-  document.querySelectorAll('.tab[data-tab]').forEach(b => b.onclick = () => { stopSignupPoll(); return b.dataset.tab === 'mine' ? renderMine() : openForm(); });
+  document.querySelectorAll('.tab[data-grp]').forEach(b => b.onclick = () => { stopSignupPoll(); state.group = +b.dataset.grp; renderMenu(); });
 
   const prefersDark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   function paintTheme() { const th = document.documentElement.getAttribute('data-theme') || (prefersDark() ? 'dark' : 'light'); $('#themeBtn').textContent = th === 'dark' ? '☀️' : '🌙'; }
