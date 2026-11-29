@@ -446,3 +446,8 @@ body { font-family: "ABC Ginto", "MiSans Khmer", "Helvetica Neue", Arial, system
 .empro .chip i { font-style: normal; color: var(--muted); margin-right: 6px; }
 .empro .khfield { margin-top: 12px; }
 .empro .lock { margin-top: 10px; }
+
+/* My info: fields are greyed out until Edit is pressed */
+input.in.ro { background: #e9edf2; color: #4a5a70; border-color: transparent; font-weight: 600; cursor: default; }
+:root[data-theme="dark"] input.in.ro { background: #16273b; color: #b6c4d4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) input.in.ro { background: #16273b; color: #b6c4d4; } }

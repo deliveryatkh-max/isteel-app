@@ -419,7 +419,7 @@
   }
 
   // ---------- My info (everyone) ----------
-  const I = { id: null, full: null, kh: null, phone: null, photo: null, err: '' };
+  const I = { id: null, full: null, kh: null, phone: null, photo: null, err: '', edit: false };
   function renderInfo() {
     if (!signedIn()) return needSignIn(renderInfo);
     const me = D && D.me;
@@ -432,38 +432,42 @@
     }
     if (I.full === null) { I.id = me.id || ''; I.full = me.full || ''; I.kh = me.kh || ''; I.phone = me.phone || ''; }
     const pic = I.photo || get(PHOTO);
+    const ro = I.edit ? '' : ' readonly aria-readonly="true" tabindex="-1"', rc = I.edit ? '' : ' ro';   // greyed out until Edit is pressed
     show(`${backBtn('tmBack')}
       <section class="card">
-        <h2>🪪 ${t('ព័ត៌មានរបស់ខ្ញុំ', 'My info')}</h2>
+        <div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><h2 style="margin:0">🪪 ${t('ព័ត៌មានរបស់ខ្ញុំ', 'My info')}</h2>${I.edit ? '' : `<button type="button" class="btn" id="iEdit">✏️ ${t('កែប្រែ', 'Edit')}</button>`}</div>
         <div class="tm-photo">
           <div class="pic">${pic ? `<img src="${esc(pic)}" alt="">` : '<span>👤</span>'}</div>
-          <label class="btn" for="iPic">📷 ${pic ? t('ប្តូររូបថត', 'Change photo') : t('ថតរូប ឬជ្រើសរូប', 'Take or choose a photo')}</label>
+          ${I.edit ? '' : '<span hidden></span>'}<label class="btn" for="iPic" ${I.edit ? '' : 'hidden'}>📷 ${pic ? t('ប្តូររូបថត', 'Change photo') : t('ថតរូប ឬជ្រើសរូប', 'Take or choose a photo')}</label>
           <input type="file" id="iPic" accept="image/*" hidden>
         </div>
         <div class="field">
           <label class="f" for="iId">${t('លេខកាត', 'Employee ID')} ${req}</label>
-          <input class="in" id="iId" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(I.id)}" data-need>
-          <p class="hint">${t('លេខកាតខុស? សូមវាយលេខត្រឹមត្រូវ ហើយចុចរក្សាទុក។', 'Wrong ID? Type the correct one and press Save.')}</p>
+          <input class="in${rc}" id="iId" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(I.id)}" data-need${ro}>
+          ${I.edit ? `<p class="hint">${t('លេខកាតខុស? សូមវាយលេខត្រឹមត្រូវ ហើយចុចរក្សាទុក។', 'Wrong ID? Type the correct one and press Save.')}</p>` : ''}
         </div>
         <div class="field">
           <label class="f" for="iFull">${t('ឈ្មោះពេញ (អក្សរឡាតាំង)', 'Full name (English)')} ${req}</label>
-          <input class="in" id="iFull" autocomplete="off" spellcheck="false" maxlength="100" value="${esc(I.full)}" style="text-transform:uppercase" data-need>
+          <input class="in${rc}" id="iFull" autocomplete="off" spellcheck="false" maxlength="100" value="${esc(I.full)}" style="text-transform:uppercase" data-need${ro}>
         </div>
         <div class="field">
           <label class="f" for="iKh">${t('ឈ្មោះពេញ (ខ្មែរ)', 'Full name (Khmer)')} ${req}</label>
-          <input class="in" id="iKh" autocomplete="off" maxlength="100" value="${esc(I.kh)}" lang="km" data-need>
+          <input class="in${rc}" id="iKh" autocomplete="off" maxlength="100" value="${esc(I.kh)}" lang="km" data-need${ro}>
         </div>
         <div class="field">
-          <label class="f" for="iPhone">${t('លេខទូរស័ព្ទ', 'Phone number')}</label>
-          <input class="in" id="iPhone" type="tel" inputmode="numeric" maxlength="12" autocomplete="tel" placeholder="${esc(t('ឧ. 012345678', 'e.g. 012345678'))}" value="${esc(I.phone)}">
+          <label class="f" for="iPhone">${t('លេខ Telegram', 'Telegram number')}</label>
+          <input class="in${rc}" id="iPhone" type="tel" inputmode="numeric" maxlength="12" autocomplete="tel" placeholder="${esc(t('ឧ. 012345678', 'e.g. 012345678'))}" value="${esc(I.phone)}"${ro}>
         </div>
         ${I.err ? `<p class="msg-err" role="alert">${esc(I.err)}</p>` : ''}
       </section>
-      <button type="button" class="btn ok big" id="iSave">${t('រក្សាទុក', 'Save')}</button>`, renderInfo, 'info');
+      ${I.edit ? `<button type="button" class="btn ok big" id="iSave">${t('រក្សាទុក', 'Save')}</button><button type="button" class="btn big" id="iCancel" style="margin-top:8px">${t('បោះបង់', 'Cancel')}</button>` : ''}`, renderInfo, 'info');
+    if ($('#iEdit')) $('#iEdit').onclick = () => { I.edit = true; I.err = ''; renderInfo(); };
+    if ($('#iCancel')) $('#iCancel').onclick = () => { Object.assign(I, { full: null, photo: null, err: '', edit: false }); renderInfo(); };
     liveNeed();
     const keepI = () => { I.id = $('#iId').value.replace(/\D/g, ''); I.phone = $('#iPhone').value.replace(/\D/g, ''); I.full = $('#iFull').value.replace(/\s+/g, ' ').trim().toUpperCase(); I.kh = $('#iKh').value.replace(/\s+/g, ' ').trim(); };
-    $('#tmBack').onclick = () => { Object.assign(I, { id: null, full: null, kh: null, phone: null, photo: null, err: '' }); H.back(); };
+    $('#tmBack').onclick = () => { Object.assign(I, { id: null, full: null, kh: null, phone: null, photo: null, err: '', edit: false }); H.back(); };
     ['#iId', '#iPhone'].forEach(k => $(k).addEventListener('input', e => { const v = e.target.value.replace(/\D/g, ''); if (v !== e.target.value) e.target.value = v; }));   // numbers only
+    if (!I.edit) return;
     $('#iPic').onchange = async e => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
@@ -474,7 +478,7 @@
     $('#iSave').onclick = async () => {
       keepI();
       I.err = !/^\d{6}$/.test(I.id) ? t('លេខកាតត្រូវមាន ៦ ខ្ទង់។', 'Employee ID must be 6 digits.')
-        : I.phone && !/^0?\d{8,10}$/.test(I.phone) ? t('លេខទូរស័ព្ទមិនត្រឹមត្រូវ (៩ ឬ ១០ ខ្ទង់)។', 'Phone number looks wrong (9 or 10 digits).')
+        : I.phone && !/^0?\d{8,10}$/.test(I.phone) ? t('លេខ Telegram មិនត្រឹមត្រូវ (៩ ឬ ១០ ខ្ទង់)។', 'Telegram number looks wrong (9 or 10 digits).')
         : !I.full || !EN_ONLY.test(I.full) ? t('សូមបញ្ចូលឈ្មោះជាអក្សរឡាតាំង។', 'Enter your full name in English letters.')
         : !I.kh || !KH_ONLY.test(I.kh) ? t('សូមបញ្ចូលឈ្មោះជាអក្សរខ្មែរ។', 'Enter your full name in Khmer letters.') : '';
       if (I.err) return renderInfo();
@@ -490,7 +494,7 @@
         await api('myInfoSave', p);
         if (I.photo) set(PHOTO, I.photo);
         keep({ me: Object.assign({}, me, { id: I.id, phone: I.phone, full: I.full, kh: I.kh, hasPhoto: me.hasPhoto || !!I.photo }) });
-        Object.assign(I, { full: null, kh: null, photo: null, err: '' });
+        Object.assign(I, { full: null, kh: null, photo: null, err: '', edit: false });
         toast('✅ ' + t('បានរក្សាទុក', 'Saved'));
         H.back();
       } catch (err) { I.err = err.message; busyBtn(b, false); renderInfo(); }
