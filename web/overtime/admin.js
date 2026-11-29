@@ -96,7 +96,8 @@
     const hol = (A && A.holidays || []).some(h => h.date === r.date);
     if (hol) return 'ph';
     const d = new Date(r.date + 'T00:00:00');
-    if (((A && A.workDays) || [1, 2, 3, 4, 5, 6]).indexOf(d.getDay()) < 0) return 'sun';   // outside the working days = weekend rate
+    const sd = A && A.shiftDays && A.shiftDays[String(r.shift || '').replace(/\s+/g, ' ').trim().toLowerCase()];
+    if ((sd || (A && A.workDays) || [1, 2, 3, 4, 5, 6]).indexOf(d.getDay()) < 0) return 'sun';   // outside the working days = weekend rate
     const st = minsOf(r.from);
     if (/\b3\b/.test(r.shift || '') || (st != null && (st >= 22 * 60 || st < 5 * 60))) return 'night';
     return 'day';
@@ -377,7 +378,6 @@
   const ST = { tab: 'rules', edit: null, confirm: '', upload: null };
   const RULES = [
     ['DATE_TIME_MODE', 'ថ្ងៃ និងម៉ោង', 'Date & time', 'Auto = ថ្ងៃនេះ ម៉ោងចាប់ពីចប់វេន · Manual = បុគ្គលិកវាយខ្លួនឯង', 'Auto = today, start at shift end · Manual = staff type them', 'mode'],
-    ['WORKING_DAYS', 'ថ្ងៃធ្វើការ', 'Working days', 'ថ្ងៃផ្សេងទៀតគិតអត្រាចុងសប្តាហ៍ (2X)', 'Other days count as weekend rate (2X)', 'days'],
     ['MAX_HOURS_PER_REQUEST', 'ម៉ោងច្រើនបំផុតក្នុងមួយសំណើ', 'Max hours per request', 'ទទេ = គ្មានកំណត់', 'Blank = no limit', 'num'],
     ['MAX_DAYS_IN_PAST', 'ថ្ងៃថយក្រោយបាន', 'Days back allowed', '0 = ថ្ងៃនេះប៉ុណ្ណោះ', '0 = today only', 'num'],
     ['MAX_DAYS_IN_FUTURE', 'ថ្ងៃទៅមុខបាន', 'Days ahead allowed', 'ទទេ = គ្មានកំណត់', 'Blank = no limit', 'num'],
@@ -566,15 +566,18 @@
     return out;
   }
 
+const dayOpts = sel => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(d => `<option${String(sel || '').slice(0, 3).toLowerCase() === d.slice(0, 3).toLowerCase() ? ' selected' : ''}>${d}</option>`).join('');
   function setShifts() {
     const list = S.shifts || [];
     const e = ST.edit && ST.edit.shift ? ST.edit : null;
-    return `<section class="card">${list.map(s => li(`<b>${esc(s.name)}</b><small>${esc(s.from)} – ${esc(s.to)}${s.brk ? ' · ' + t('សម្រាក', 'Break') + ' ' + esc(s.brk) : ''}</small>`, `<button type="button" class="btn sm" data-sed="${s.row}">✏️</button>`)).join('')}</section>
+    return `<section class="card">${list.map(s => li(`<b>${esc(s.name)}</b><small>${esc(s.from)} – ${esc(s.to)}${s.brk ? ' · ' + t('សម្រាក', 'Break') + ' ' + esc(s.brk) : ''}${s.wdFrom ? ' · ' + esc(String(s.wdFrom).slice(0, 3)) + '–' + esc(String(s.wdTo).slice(0, 3)) : ''}</small>`, `<button type="button" class="btn sm" data-sed="${s.row}">✏️</button>`)).join('')}</section>
       <section class="card"><h2>${e ? '✏️ ' + t('កែវេន', 'Edit shift') : '＋ ' + t('បន្ថែមវេន', 'Add shift')}</h2>
         <div class="field"><label class="f" for="sName">${t('ឈ្មោះវេន', 'Shift name')}</label><input class="in" id="sName" value="${esc(e ? e.name : '')}"></div>
         <div class="row2"><div class="field"><label class="f" for="sFrom">${t('ចាប់ពី', 'From')}</label><input class="in" id="sFrom" placeholder="7:00 AM" value="${esc(e ? e.from : '')}"></div>
           <div class="field"><label class="f" for="sTo">${t('ដល់', 'To')}</label><input class="in" id="sTo" placeholder="4:00 PM" value="${esc(e ? e.to : '')}"></div></div>
         <div class="field"><label class="f" for="sBrk">${t('សម្រាក', 'Break')}</label><input class="in" id="sBrk" placeholder="1 Hour" value="${esc(e ? e.brk : '')}"></div>
+        <div class="row2"><div class="field"><label class="f" for="sWf">${t('ថ្ងៃធ្វើការ ចាប់ពី', 'Working day from')}</label><select class="in" id="sWf">${dayOpts(e && e.wdFrom || 'Monday')}</select></div>
+          <div class="field"><label class="f" for="sWt">${t('ដល់', 'to')}</label><select class="in" id="sWt">${dayOpts(e && e.wdTo || 'Saturday')}</select></div></div>
         <div class="oa-btns"><button type="button" class="btn ok" id="sSave">${t('រក្សាទុក', 'Save')}</button>${e ? `<button type="button" class="btn" id="sCancel">${t('បោះបង់', 'Cancel')}</button>` : ''}</div>
         <p class="hint">${t('វេនស្ថិតនៅក្នុង Master Data (Working Shift)។', 'Shifts live in Master Data (Working Shift).')}</p></section>`;
   }
@@ -583,7 +586,7 @@
     const e = ST.edit && ST.edit.shift ? ST.edit : null;
     $$('[data-sed]').forEach(b => b.onclick = () => { ST.edit = Object.assign({ shift: 1 }, list.find(x => x.row === +b.dataset.sed)); renderSetting(); const n = $('#sName'); if (n) n.scrollIntoView({ block: 'center' }); });
     if ($('#sCancel')) $('#sCancel').onclick = () => { ST.edit = null; renderSetting(); };
-    $('#sSave').onclick = () => save($('#sSave'), Object.assign({ kind: 'shift', name: $('#sName').value.trim(), from: $('#sFrom').value.trim(), to: $('#sTo').value.trim(), brk: $('#sBrk').value.trim() }, e ? { row: e.row, was: e.name } : {}));
+    $('#sSave').onclick = () => save($('#sSave'), Object.assign({ kind: 'shift', name: $('#sName').value.trim(), from: $('#sFrom').value.trim(), to: $('#sTo').value.trim(), brk: $('#sBrk').value.trim(), wdFrom: $('#sWf').value, wdTo: $('#sWt').value }, e ? { row: e.row, was: e.name } : {}));
   }
 
   function setLog() {

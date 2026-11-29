@@ -4289,6 +4289,30 @@ function otaDays_(txt) {
   });
   return Object.keys(out).map(Number).sort((a, b) => a - b);
 }
+/** From day to day ("Monday" to "Saturday", wraps over Sunday) as day numbers (0 = Sunday). null when not given. */
+function otaDayRange_(from, to) {
+  const idx = w => OTA_DAYN.findIndex(d => d.toLowerCase() === String(w || '').trim().slice(0, 3).toLowerCase());
+  const a = idx(from), b = idx(to);
+  if (a < 0 || b < 0) return null;
+  const out = [];
+  for (let i = a; ; i = (i + 1) % 7) { out.push(i); if (i === b) break; }
+  return out;
+}
+/** Working days of each shift from the master Working Shift tab (Working Day From / Working Day To), by shift name. */
+function otaShiftDays_() {
+  const out = {};
+  const ws = mdTab_('Working Shift');
+  if (!ws || ws.getLastRow() < 2) return out;
+  const v = ws.getDataRange().getDisplayValues(), h = v[0].map(otaKey_);
+  const c = (...n) => h.findIndex(k => n.indexOf(k) >= 0);
+  const cn = c('shiftid', 'shift', 'shiftname', 'name'), cf = c('workingdayfrom', 'workdayfrom'), ct = c('workingdayto', 'workdayto');
+  if (cn < 0 || cf < 0 || ct < 0) return out;
+  for (let r = 1; r < v.length; r++) {
+    const d = otaDayRange_(v[r][cf], v[r][ct]);
+    if (d && String(v[r][cn]).trim()) out[otmName_(v[r][cn])] = d;
+  }
+  return out;
+}
 function otaWorkDays_(ss) {
   const sh = ss.getSheetByName('OT App Settings');
   if (sh && sh.getLastRow() > 1) {
@@ -4334,7 +4358,7 @@ function otAdmin_(p, user) {
   const set = otaSettingTab_(ss);
   return {
     cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason'],
-    rows, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), workDays: otaWorkDays_(ss),
+    rows, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), workDays: otaWorkDays_(ss), shiftDays: otaShiftDays_(),
   };
 }
 
@@ -4473,8 +4497,8 @@ function otSettings_(p, user) {
   if (ws && ws.getLastRow() > 1) {
     const v = ws.getDataRange().getDisplayValues(), h = v[0].map(otaKey_);
     const c = (...n) => h.findIndex(k => n.indexOf(k) >= 0);
-    const cn = c('shiftid', 'shift', 'shiftname', 'name'), cf = c('fromtime', 'from', 'start'), ct = c('totime', 'to', 'end'), cb = c('break');
-    for (let r = 1; r < v.length; r++) if (String(v[r][cn] || '').trim()) shifts.push({ row: r + 1, name: v[r][cn], from: cf >= 0 ? v[r][cf] : '', to: ct >= 0 ? v[r][ct] : '', brk: cb >= 0 ? v[r][cb] : '' });
+    const cn = c('shiftid', 'shift', 'shiftname', 'name'), cf = c('fromtime', 'from', 'start'), ct = c('totime', 'to', 'end'), cb = c('break'), wf = c('workingdayfrom', 'workdayfrom'), wt = c('workingdayto', 'workdayto');
+    for (let r = 1; r < v.length; r++) if (String(v[r][cn] || '').trim()) shifts.push({ row: r + 1, name: v[r][cn], from: cf >= 0 ? v[r][cf] : '', to: ct >= 0 ? v[r][ct] : '', brk: cb >= 0 ? v[r][cb] : '', wdFrom: wf >= 0 ? v[r][wf] : '', wdTo: wt >= 0 ? v[r][wt] : '' });
   }
   // History: the last admin changes
   const log = [];
@@ -4664,7 +4688,7 @@ function otaSaveShift_(ss, p) {
   const sh = mdTab_('Working Shift') || otaTab_(ss, 'Working Shift');
   const v = sh.getDataRange().getDisplayValues(), h = v[0].map(otaKey_);
   const c = (...n) => h.findIndex(k => n.indexOf(k) >= 0);
-  const cn = c('shiftid', 'shift', 'shiftname', 'name'), cf = c('fromtime', 'from', 'start'), ct = c('totime', 'to', 'end'), cb = c('break');
+  const cn = c('shiftid', 'shift', 'shiftname', 'name'), cf = c('fromtime', 'from', 'start'), ct = c('totime', 'to', 'end'), cb = c('break'), wf = c('workingdayfrom', 'workdayfrom'), wt = c('workingdayto', 'workdayto');
   if (cn < 0 || cf < 0 || ct < 0) throw new Error('Working Shift needs Shift ID, From Time and To Time headers.');
   const name = String(p.name || '').replace(/\s+/g, ' ').trim();
   const time = s => { const m = /^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?$/.exec(String(s || '').trim()); if (!m) throw new Error('Time must look like 7:00 AM. / ម៉ោងត្រូវសរសេរដូចជា 7:00 AM។'); let hh = +m[1]; if (m[3]) hh = (hh % 12) + (/p/i.test(m[3]) ? 12 : 0); if (hh > 23 || +m[2] > 59) throw new Error('Bad time: ' + s); return ((hh % 12) || 12) + ':' + m[2] + (hh < 12 ? ' AM' : ' PM'); };
@@ -4683,6 +4707,13 @@ function otaSaveShift_(ss, p) {
   sh.getRange(row, cf + 1).setValue(from);
   sh.getRange(row, ct + 1).setValue(to);
   if (cb >= 0) sh.getRange(row, cb + 1).setValue(brk);
+  const dayName = s => { const i = OTA_DAYN.findIndex(d => d.toLowerCase() === String(s || '').trim().slice(0, 3).toLowerCase()); return i < 0 ? '' : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]; };
+  if (wf >= 0 && wt >= 0 && (p.wdFrom || p.wdTo)) {
+    const a = dayName(p.wdFrom), b = dayName(p.wdTo);
+    if (!a || !b) throw new Error('Pick the working days. / សូមជ្រើសរើសថ្ងៃធ្វើការ។');
+    sh.getRange(row, wf + 1).setValue(a);
+    sh.getRange(row, wt + 1).setValue(b);
+  }
   return was ? 'Shift changed: ' + was + ' → ' + name + ' ' + from + '–' + to : 'Shift added: ' + name + ' ' + from + '–' + to;
 }
 
@@ -4761,7 +4792,7 @@ const otmWaits_ = st => st === 'Pending' || st === 'Requires Follow-up';
 
 /** OT Data rows inside [from, to] as objects, with type and counting flags. */
 function otmRows_(ss, from, to, hol) {
-  const wd = otaWorkDays_(ss);
+  const wd = otaWorkDays_(ss), sd = otaShiftDays_();
   const sh = otaTab_(ss, 'OT Data');
   const rng = sh.getDataRange(), v = rng.getValues(), d = rng.getDisplayValues();
   const m = otaMap_(v[0] || [], OTA_FIELDS);
@@ -4771,9 +4802,9 @@ function otmRows_(ss, from, to, hol) {
     if (!date || date < from || date > to) continue;
     const g = f => m[f] == null ? '' : v[r][m[f]], gd = f => m[f] == null ? '' : d[r][m[f]];
     const o = { row: r + 1, date, id: otId_(g('id')), name: String(g('name') || '').trim(), from: gd('from'), to: gd('to'), hours: +g('hours') || 0,
-      reason: String(g('reason') || '').trim(), status: String(g('status') || '').trim(), reqId: String(g('reqId') || '') };
+      reason: String(g('reason') || '').trim(), status: String(g('status') || '').trim(), reqId: String(g('reqId') || ''), shift: String(g('shift') || '').trim() };
     if (!o.id) continue;
-    Object.assign(o, otmType_(o, hol, wd));
+    Object.assign(o, otmType_(o, hol, sd[otmName_(o.shift)] || wd));   // the shift's own working days first
     o.counts = otmCounts_(o.status);
     o.waits = otmWaits_(o.status);
     out.push(o);
