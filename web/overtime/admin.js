@@ -96,8 +96,7 @@
     const hol = (A && A.holidays || []).some(h => h.date === r.date);
     if (hol) return 'ph';
     const d = new Date(r.date + 'T00:00:00');
-    const sd = A && A.shiftDays && A.shiftDays[String(r.shift || '').replace(/\s+/g, ' ').trim().toLowerCase()];
-    if ((sd || (A && A.workDays) || [1, 2, 3, 4, 5, 6]).indexOf(d.getDay()) < 0) return 'sun';   // outside the working days = weekend rate
+    if (d.getDay() === 0) return 'sun';   // Sunday is the only weekend day (report template)
     const st = minsOf(r.from);
     if (/\b3\b/.test(r.shift || '') || (st != null && (st >= 22 * 60 || st < 5 * 60))) return 'night';
     return 'day';

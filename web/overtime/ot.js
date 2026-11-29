@@ -561,7 +561,7 @@
     if (h) return lead + `<span class="hol">🎉 ${esc(t(h.kh || h.en, h.en || h.kh))}</span>`;
     const dow = new Date(ymd + 'T00:00:00').getDay();
     const sh = myShift();
-    if (((sh && sh.workDays) || (cfg || {}).workDays || [1, 2, 3, 4, 5, 6]).indexOf(dow) < 0) return lead + `<span class="sun">🗓️ ${t('ថ្ងៃឈប់សម្រាក · 2X', 'Day off · 2X')}</span>`;
+    if (dow === 0) return lead + `<span class="sun">🗓️ ${t('ថ្ងៃអាទិត្យ · 2X', 'Sunday · 2X')}</span>`;
     return lead;
   }
 
