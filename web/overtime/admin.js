@@ -96,7 +96,7 @@
     const hol = (A && A.holidays || []).some(h => h.date === r.date);
     if (hol) return 'ph';
     const d = new Date(r.date + 'T00:00:00');
-    if (d.getDay() === 0) return 'sun';
+    if (((A && A.workDays) || [1, 2, 3, 4, 5, 6]).indexOf(d.getDay()) < 0) return 'sun';   // outside the working days = weekend rate
     const st = minsOf(r.from);
     if (/\b3\b/.test(r.shift || '') || (st != null && (st >= 22 * 60 || st < 5 * 60))) return 'night';
     return 'day';
@@ -377,6 +377,7 @@
   const ST = { tab: 'rules', edit: null, confirm: '', upload: null };
   const RULES = [
     ['DATE_TIME_MODE', 'ថ្ងៃ និងម៉ោង', 'Date & time', 'Auto = ថ្ងៃនេះ ម៉ោងចាប់ពីចប់វេន · Manual = បុគ្គលិកវាយខ្លួនឯង', 'Auto = today, start at shift end · Manual = staff type them', 'mode'],
+    ['WORKING_DAYS', 'ថ្ងៃធ្វើការ', 'Working days', 'ថ្ងៃផ្សេងទៀតគិតអត្រាចុងសប្តាហ៍ (2X)', 'Other days count as weekend rate (2X)', 'days'],
     ['MAX_HOURS_PER_REQUEST', 'ម៉ោងច្រើនបំផុតក្នុងមួយសំណើ', 'Max hours per request', 'ទទេ = គ្មានកំណត់', 'Blank = no limit', 'num'],
     ['MAX_DAYS_IN_PAST', 'ថ្ងៃថយក្រោយបាន', 'Days back allowed', '0 = ថ្ងៃនេះប៉ុណ្ណោះ', '0 = today only', 'num'],
     ['MAX_DAYS_IN_FUTURE', 'ថ្ងៃទៅមុខបាន', 'Days ahead allowed', 'ទទេ = គ្មានកំណត់', 'Blank = no limit', 'num'],
@@ -416,6 +417,10 @@
     const input = r => {
       const val = v[r[0]] == null ? '' : v[r[0]];
       if (r[5] === 'mode') return `<select class="in" data-rule="${r[0]}">${['Auto', 'Manual'].map(o => `<option${/^manual/i.test(val) === (o === 'Manual') ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+      if (r[5] === 'days') {
+        const on = String(val || 'Mon,Tue,Wed,Thu,Fri,Sat').split(/[,\s]+/).map(x => x.slice(0, 3).toLowerCase());
+        return `<div class="oa-days" data-rule="${r[0]}">${[['Mon', 'ច័ន្ទ'], ['Tue', 'អង្គារ'], ['Wed', 'ពុធ'], ['Thu', 'ព្រហ'], ['Fri', 'សុក្រ'], ['Sat', 'សៅរ៍'], ['Sun', 'អាទិត្យ']].map(d => `<label class="oa-day"><input type="checkbox" value="${d[0]}"${on.indexOf(d[0].toLowerCase()) >= 0 ? ' checked' : ''}><span>${t(d[1], d[0])}</span></label>`).join('')}</div>`;
+      }
       if (r[5] === 'yes') return `<select class="in" data-rule="${r[0]}">${['Yes', 'No'].map(o => `<option${/^(no|n|false|0)$/i.test(val) === (o === 'No') ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
       return `<input class="in" data-rule="${r[0]}" ${r[5] === 'num' ? 'type="number" min="0" step="any" inputmode="decimal"' : 'type="text"'} value="${esc(val)}">`;
     };
@@ -423,7 +428,7 @@
       <button type="button" class="btn ok big" id="rSave" style="margin-top:12px">${t('រក្សាទុក', 'Save')}</button></section>`;
   }
   function wireRules() {
-    $('#rSave').onclick = () => { const values = {}; $$('[data-rule]').forEach(el => { values[el.dataset.rule] = el.value.trim(); }); save($('#rSave'), { kind: 'rules', values }); };
+    $('#rSave').onclick = () => { const values = {}; $$('[data-rule]').forEach(el => { values[el.dataset.rule] = el.classList.contains('oa-days') ? Array.from(el.querySelectorAll('input:checked')).map(x => x.value).join(',') : el.value.trim(); }); save($('#rSave'), { kind: 'rules', values }); };
   }
 
   function setReasons() {
