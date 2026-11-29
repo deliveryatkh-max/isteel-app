@@ -122,6 +122,7 @@ const ACTIONS = {
   umMenus: umMenus_,
   umStock: umStock_,
   umPassword: umPassword_,
+  umInfoReopen: umInfoReopen_,
   loginBgSave: loginBgSave_,
   usagePing: usagePing_,
   usageData: usageData_,
@@ -558,6 +559,22 @@ function loginBgSave_(p, user) {
   const v = String(Date.now());
   sp.setProperties({ LOGIN_BG_V: v, LOGIN_BG_ID: id, LOGIN_BG_POS: pos, LOGIN_BG_WH: wh });
   return { v: v, pos: pos };
+}
+
+/** Admin reopens My info for one person (Users › person): the one allowed edit is given back. */
+function umInfoReopen_(p, user) {
+  needAdmin_(user);
+  const id = idText_(p.id);
+  if (!id) throw new Error('Employee ID is missing.');
+  return umRun_(m => {
+    const i = rowById_(m, id);
+    if (i < 0) throw new Error('Employee ID ' + id + ' is not in Employee & Approver.');
+    const col = m.col('Email');
+    const emails = [idLogin_(id)].concat(col >= 0 ? String(m.values[i][col] || '').split(/[,;\s]+/) : []).filter(Boolean);
+    const props = PropertiesService.getScriptProperties();
+    emails.forEach(e => props.deleteProperty('MYINFO_ONCE_' + String(e).trim().toLowerCase()));
+    return { reopened: id };
+  });
 }
 
 function umPassword_(p, user) {
