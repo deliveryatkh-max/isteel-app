@@ -4975,7 +4975,9 @@ function otMonthSheet_(p, user) {
   rep.getRange(7, 2, 321, 8).clearContent();
   rep.getRange(7, 2, people.length, 8).setValues(people.map(e => [otmIdVal_(e.id), e.full || '', e.kh || '', e.hired || '', e.dept || '', e.section || e.fn || '', e.position || '', e.rank || '']));
   SpreadsheetApp.flush();
-  return { url: out.getUrl(), name, people: people.length, rows: n, cycle: pick.cur.name };
+  const xlsx = Utilities.base64Encode(file.getAs(MimeType.MICROSOFT_EXCEL).getBytes());   // handed to the browser as a download
+  file.setTrashed(true);   // the working copy is not kept in Drive (the template stays)
+  return { xlsx, name, people: people.length, rows: n, cycle: pick.cur.name };
   } catch (e) { try { file.setTrashed(true); } catch (x) { /* keep going */ } throw e; }   // no half-filled copy left behind
 }
 
