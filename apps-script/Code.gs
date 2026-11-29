@@ -135,6 +135,7 @@ const ACTIONS = {
   otMonthInit: otMonthInit_,
   otMonth: otMonth_,
   otMonthConfirm: otMonthConfirm_,
+  otMonthDecide: otmDecide_,
   otMonthCheck: otMonthCheck_,
   otMonthSheet: otMonthSheet_,
   otFix: otFix_,
@@ -4910,7 +4911,7 @@ function otMonth_(p, user) {
   const pending = rows.filter(r => r.waits).length;
   const days = rows.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.from).localeCompare(String(b.from))).map(r => ({
     id: r.id, row: r.row, date: r.date, from: r.from, to: r.to, hours: r.hours, type: r.type, mult: r.mult, check: r.check, status: r.status || 'Recorded', reason: r.reason, rej: r.rej, reqId: r.reqId, hol: hol[r.date] || '' }));
-  return { cycle: pick.cur, cycles, manager: w.name, staff: w.team.length, confirmer: user.job === 'supervisor', people, days, totals: tot, pending, checks: rows.filter(r => r.check && r.counts).length, requests: rows.length,
+  return { cycle: pick.cur, cycles, manager: w.name, staff: w.team.length, confirmer: user.job === 'supervisor', canDecide: true, people, days, totals: tot, pending, checks: rows.filter(r => r.check && r.counts).length, requests: rows.length,
     confirm: otmConfirmOf_(otmConfirms_(ss), pick.cur.key, w.name, tot.total) };
 }
 
@@ -4929,6 +4930,43 @@ function otMonthConfirm_(p, user) {
     sh.getRange(nr, 1, 1, 6).setValues([[d.cycle.key, d.manager, user.name || user.email, new Date(), d.totals.total, d.requests]]);
     otaLog_(ss, '', 'MONTH_CONFIRM', user, d.manager + ' confirmed ' + d.cycle.name + ': ' + d.totals.total + ' h, ' + d.requests + ' requests');
     return otMonth_(p, user);
+  } finally { lock.releaseLock(); }
+}
+
+/** An approver decides one pending OT request in the app, the same result as the Telegram buttons.
+ *  Line manager: own direct reports. Supervisor: everyone in their chain. */
+function otmDecide_(p, user) {
+  const reqId = String(p.reqId || '').trim().toUpperCase();
+  const approve = p.decision === 'approve';
+  if (!/^OT-\d{6}-[A-Z0-9]{5}$/.test(reqId)) throw new Error('INVALID: Request ID is not valid.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = otSS_();
+    const sh = otaTab_(ss, 'OT Data');
+    const v = sh.getDataRange().getValues();
+    const m = otaMap_(v[0] || [], OTA_FIELDS);
+    if (m.reqId == null || m.status == null || m.reviewed == null || m.decided == null) throw new Error('OT Data is missing a column (Request ID, Status, Reviewed By or Decision Time).');
+    let r = -1;
+    for (let i = 1; i < v.length; i++) if (String(v[i][m.reqId]).trim().toUpperCase() === reqId) { r = i; break; }
+    if (r < 0) throw new Error('NOTFOUND: This request was not found.');
+    const id = otId_(v[r][m.id]);
+    const emps = otmEmployees_();
+    const emp = emps.list.find(e => e.id === id);
+    const who = otmWho_({}, user, emps);
+    if (!who.name) throw new Error('NOACCESS: Your name is not in the Employee List.');
+    const direct = !!emp && otmName_(emp.mgr) === otmName_(who.name);
+    const inChain = !!emp && who.team.some(e => e.id === id);
+    if (!direct && !(user.job === 'supervisor' && inChain)) throw new Error('NOACCESS: Only the line manager, or the Supervisor above this person, can decide it.');
+    const status = String(v[r][m.status] || '').trim();
+    if (status !== 'Pending' && status !== 'Requires Follow-up') throw new Error('DONE: This request is already ' + (status || 'decided') + '.');
+    const next = approve ? 'Approved' : 'Rejected';
+    sh.getRange(r + 1, m.status + 1).setValue(next);
+    sh.getRange(r + 1, m.reviewed + 1).setValue(who.name);
+    sh.getRange(r + 1, m.decided + 1).setValue(new Date()).setNumberFormat('d-mmm-yy h:mm am/pm');
+    SpreadsheetApp.flush();
+    otaLog_(ss, reqId, next.toUpperCase(), user, who.name + ' (in app)');
+    return { reqId, status: next };
   } finally { lock.releaseLock(); }
 }
 

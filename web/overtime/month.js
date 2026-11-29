@@ -151,10 +151,16 @@
     const stCls = s => s === 'Approved' || s === 'Recorded' ? 'ok' : s === 'Rejected' ? 'bad' : 'warn';
     show(`<div class="oa-top">${backBtn('mBack')}<h2>${esc(p.name)}</h2></div>
       <p class="hint">${esc(M.person)} · ${esc(dmy(d.cycle.start))} – ${esc(dmy(d.cycle.end))}</p>
-      <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ម៉ោង', 'Time')}</th><th class="n">${t('ម៉ោង OT', 'OT h')}</th><th>${t('ប្រភេទ', 'Type')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th><th>${t('មូលហេតុបដិសេធ', 'Reject reason')}</th></tr></thead>
-        <tbody>${days.map(x => `<tr><td>${esc(dm(x.date))}${x.hol ? ' 🎌' : ''}</td><td>${esc(x.from)} – ${esc(x.to)}${x.check ? ' ⚠' : ''}</td><td class="n">${hrs(x.hours)}</td><td>${esc(x.mult)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td><td>${esc(x.rej || '')}</td></tr>`).join('')}</tbody></table></div>
+      <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ម៉ោង', 'Time')}</th><th class="n">${t('ម៉ោង OT', 'OT h')}</th><th>${t('ប្រភេទ', 'Type')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th><th>${t('មូលហេតុបដិសេធ', 'Reject reason')}</th><th>${t('សម្រេច', 'Decide')}</th></tr></thead>
+        <tbody>${days.map(x => `<tr><td>${esc(dm(x.date))}${x.hol ? ' 🎌' : ''}</td><td>${esc(x.from)} – ${esc(x.to)}${x.check ? ' ⚠' : ''}</td><td class="n">${hrs(x.hours)}</td><td>${esc(x.mult)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td><td>${esc(x.rej || '')}</td><td>${d.canDecide && x.reqId && (x.status === 'Pending' || x.status === 'Requires Follow-up') ? `<button type="button" class="btn ok" data-dec="approve" data-req="${esc(x.reqId)}">✓</button> <button type="button" class="btn" data-dec="reject" data-req="${esc(x.reqId)}">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
       <p class="hint">⚠ ${t('ឆ្លងកាត់ម៉ោង 10 យប់ ឬ 5 ព្រឹក', 'Crosses 10 PM or 5 AM')} · 🎌 ${t('ថ្ងៃបុណ្យ', 'Public holiday')}</p>`, renderPerson, 'person');
     $('#mBack').onclick = () => { M.person = ''; renderMonth(); };
+    document.querySelectorAll('[data-dec]').forEach(b => b.onclick = async () => {
+      document.querySelectorAll('[data-dec]').forEach(x => { x.disabled = true; });
+      try { await api('otMonthDecide', { reqId: b.dataset.req, decision: b.dataset.dec }); }
+      catch (e) { toast(e.message); }
+      loadMonth();
+    });
   }
 
   // ---------- 🧮 HR check and print-out ----------
