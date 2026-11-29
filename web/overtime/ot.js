@@ -178,6 +178,18 @@
 
   // ---------- New request ----------
   const WAVE = '<svg class="wave" viewBox="0 0 380 92" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H380V60C300 30 250 80 190 70C120 60 70 20 0 40Z" fill="var(--w3)"/><path d="M0 0H380V44C310 62 250 70 190 62C120 52 60 36 0 56Z" fill="var(--w2)"/><path d="M0 0H380V30C320 46 260 56 190 48C110 38 60 22 0 34Z" fill="var(--w1)"/></svg>';
+  // Required fields that are still empty get a red box (Kim, 29 Nov 2026)
+  function markNeed() {
+    const f = $('#form'); if (!f) return;
+    const flag = (el, on) => { if (el) el.classList.toggle('need', !!on); };
+    flag($('#empId'), !String(($('#empId') || {}).value || '').trim());
+    flag($('.shifts'), !myShift());
+    ['#otDate', '#otStart', '#otEnd'].forEach(id => flag($(id), !($(id) || {}).value));
+    const rp = $('#otReasonPick'), rt = $('#otReason');
+    flag(rp, rp && !rp.value);
+    flag(rt, rt && !rt.hidden && !rt.value.trim());
+    const kh = $('#khName'); if (kh) flag(kh, !kh.value.trim());
+  }
   function renderNew(keep) {
     state.tab = 'new'; paintTabs();
     redraw = () => renderNew(true);
@@ -323,6 +335,8 @@
       saveDraft();
       if (other) $('#otReason').focus();
     });
+    $('#form').addEventListener('input', markNeed); $('#form').addEventListener('change', markNeed);
+    markNeed();
     $('#form').onsubmit = e => { e.preventDefault(); submit(); };
   }
   // After the scan the person's details from Employee & Approver are shown greyed out (Kim, 2026-10-30).
