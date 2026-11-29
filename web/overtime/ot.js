@@ -344,19 +344,20 @@
   const KH_RE = /^[\u1780-\u17FF\u19E0-\u19FF ]+$/;
   const khOk = s => KH_RE.test(s) && s.replace(/ /g, '').length >= 2 && s.length <= 60;
   function empHtml(e, d) {
-    const ro = (lbl, v, id) => `<div class="field"><label class="f">${lbl} 🔒</label><div class="in ro"${id ? ` id="${id}"` : ''}>${esc(v || '—')}</div></div>`;
     const kv = String(d.kh || ''), bad = kv.trim() && !KH_RE.test(kv.trim());
     return `<div class="empro" aria-live="polite">
-      ${ro(t('លេខកាតបុគ្គលិក', 'Employee ID'), e.id, 'roId')}
-      ${ro(t('ឈ្មោះ (អង់គ្លេស)', 'Name (English)'), e.en, 'roEn')}
-      ${e.kh ? ro(t('ឈ្មោះ (ខ្មែរ)', 'Name (Khmer)'), e.kh, 'roKh') : `<div class="field">
+      <div class="idcard">
+        <div class="av" aria-hidden="true">${esc(String(e.en || e.kh || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase())}</div>
+        <div class="idname"><b id="roKh">${esc(e.kh || e.en || '—')}</b><span id="roEn">${esc(e.kh ? (e.en || '') : '')}</span></div>
+      </div>
+      <div class="chips"><span class="chip"><i>${t('លេខកាត', 'ID')}</i><b id="roId">${esc(e.id || '—')}</b></span><span class="chip"><i>${t('អ្នកអនុម័ត', 'Approver')}</i><b id="roMgr">${esc(e.manager || '—')}</b></span></div>
+      ${e.kh ? '' : `<div class="field khfield">
         <label class="f" for="khName">${t('ឈ្មោះ (ខ្មែរ)', 'Name (Khmer)')} <span class="req">*</span></label>
         <input class="in${kv.trim() ? '' : ' need'}${bad ? ' err' : ''}" id="khName" lang="km" autocomplete="off" spellcheck="false" maxlength="60" placeholder="${esc(t('វាយឈ្មោះជាអក្សរខ្មែរ', 'Type your name in Khmer'))}" value="${esc(kv)}">
         <div class="msg-err" id="khErr" role="alert" ${bad ? '' : 'hidden'}>❌ ${t('សូមវាយជាអក្សរខ្មែរតែប៉ុណ្ណោះ (មិនអនុញ្ញាតអក្សរអង់គ្លេស ឬលេខ)។', 'Khmer letters only (no English letters or numbers).')}</div>
         <div class="hint">⌨️ ${t('មិនទាន់មានឈ្មោះខ្មែរក្នុងបញ្ជី។ សូមវាយជាអក្សរខ្មែរតែប៉ុណ្ណោះ។ ឈ្មោះនេះនឹងរក្សាទុកក្នុង Sheet។', 'Your Khmer name is not in the list yet. Type it in Khmer letters only. It will be saved to the sheet.')}</div>
       </div>`}
-      ${ro(t('ប្រធានផ្នែក (អ្នកអនុម័ត)', 'Line manager (approver)'), e.manager, 'roMgr')}
-      <div class="lock">🔒 ${t('ព័ត៌មាននេះមកពីសន្លឹក Employee & Approver មិនអាចកែបានទេ។', 'From the Employee & Approver sheet. It cannot be changed here.')}</div>
+      <div class="lock">🔒 ${t('មិនអាចកែបានទេ', 'Cannot be changed here')}</div>
       <button type="button" class="link" id="notMe">${t('មិនមែនខ្ញុំ? ប្តូរលេខកាត', 'Not me? Change ID')}</button>
     </div>
     ${e.ready ? '' : `<div class="alert warn">${t('អ្នកគ្រប់គ្រងរបស់អ្នកមិនទាន់ភ្ជាប់ Telegram ទេ។ សំណើនឹងត្រូវរក្សាទុក ហើយផ្ញើទៅពេលក្រោយ។', "Your line manager is not connected to Telegram yet. Your request will be saved and sent once they are.")}</div>`}`;
