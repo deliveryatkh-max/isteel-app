@@ -208,6 +208,16 @@ function settings_() {
   };
 }
 
+/** From day to day ("Monday" to "Saturday", wraps over Sunday) as day numbers (0 = Sunday). null when not given. */
+function dayRange_(from, to) {
+  const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const a = names.indexOf(String(from || '').trim().slice(0, 3).toLowerCase()), b = names.indexOf(String(to || '').trim().slice(0, 3).toLowerCase());
+  if (a < 0 || b < 0) return null;
+  const out = [];
+  for (let i = a; ; i = (i + 1) % 7) { out.push(i); if (i === b) break; }
+  return out;
+}
+
 /** "Mon-Fri" or "Mon,Tue,Sat" to day numbers (0 = Sunday). Blank = Mon-Sat. */
 function workDays_(txt) {
   const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -236,7 +246,7 @@ function publicConfig_() {
     needGps: !!s.site, radius: s.site ? s.site.radius : null, site: s.site ? { lat: s.site.lat, lng: s.site.lng } : null, today: todayYmd_(), holidays: holidays_(),
     needDept: Object.keys(depts_()).length > 0, deptKeys: deptKeys_(),
     timeMode: s.timeMode, serverNow: now_().getTime(), maxAutoHours: AUTO_MAX_HOURS, workDays: s.workDays,
-    shifts: shifts_().map(x => ({ name: x.name, time: x.time, otStart: hhmm24_(x.end) })),
+    shifts: shifts_().map(x => ({ name: x.name, time: x.time, otStart: hhmm24_(x.end), workDays: x.workDays })),
   };
 }
 
@@ -497,6 +507,7 @@ function shifts_() {
     const head = sh.getRange(1, 1, 1, w).getValues()[0].map(norm_);
     const col = (...names) => head.findIndex(k => names.indexOf(k) >= 0);
     const cn = col('shiftid', 'shift', 'shiftname', 'name'), cf = col('fromtime', 'from', 'start', 'starttime'), ct = col('totime', 'to', 'end', 'endtime');
+    const wf = col('workingdayfrom', 'workdayfrom'), wt = col('workingdayto', 'workdayto');
     if (cn >= 0 && cf >= 0 && ct >= 0) {
       const rng = sh.getRange(2, 1, sh.getLastRow() - 1, w);
       const v = rng.getValues(), d = rng.getDisplayValues();
@@ -504,7 +515,7 @@ function shifts_() {
         const name = String(d[r][cn] || '').replace(/\s+/g, ' ').trim();
         const start = parseTime_(v[r][cf], d[r][cf]), end = parseTime_(v[r][ct], d[r][ct]);
         if (!name || start == null || end == null || out.some(x => x.name.toLowerCase() === name.toLowerCase())) continue;
-        out.push({ name, start, end, time: hhmm12_(start) + ' – ' + hhmm12_(end) });
+        out.push({ name, start, end, time: hhmm12_(start) + ' – ' + hhmm12_(end), workDays: wf >= 0 && wt >= 0 ? dayRange_(d[r][wf], d[r][wt]) : null });
       }
     }
   }
