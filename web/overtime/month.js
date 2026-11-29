@@ -1,0 +1,287 @@
+// Overtime › monthly cycle (Kim, 29 Nov 2026): the line manager's team summary with a Confirm button, and HR's check
+// screen with the print-out in the Supply Chain template layout (OT Print Out + Summary by section).
+// Hours are grouped 1X (public holiday), 1.5X (weekday) and 2X (Sunday or night); the cycle dates come from the OT sheet's
+// Setting tab. Uses the signed-in session and the main iSteel API (Code.gs: otMonthInit, otMonth, otMonthConfirm, otMonthCheck).
+(function () {
+  'use strict';
+
+  const API = ((window.APP_CONFIG || {}).API_URL || '').trim();
+  const TOKEN_KEY = 'fr_id_token';
+  const INIT = 'ot_month_init_v1', SIGN = 'ot_month_sign_v1';
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const t = (km, en) => (window.LANG ? LANG.t(km, en) : km);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const set = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* private mode or full */ } };
+  const getJ = (k, d) => { try { return JSON.parse(get(k)) || d; } catch (e) { return d; } };
+  const claims = () => { try { return JSON.parse(decodeURIComponent(escape(atob((get(TOKEN_KEY) || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } };
+  const signedIn = () => { const c = claims(); return !!(API && c && c.exp * 1000 > Date.now() + 60000); };
+  const isAdmin = () => { const me = getJ('steel_me', null); return !!(me && me.role === 'admin'); };
+  const hidden = k => !!(window.MENUS && MENUS.isOff('overtime', k));
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const p2 = n => String(n).padStart(2, '0');
+  const dmy = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+  const dm = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd || ''); return m ? `${+m[3]} ${MON[+m[2] - 1]}` : ''; };
+  const showTime = ms => { if (!ms) return ''; const d = new Date(ms); return `${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const hrs = n => { const v = Math.round((+n || 0) * 100) / 100; return v ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0'; };
+  const cell = n => { const v = Math.round((+n || 0) * 100) / 100; return v ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : ''; };
+
+  let H = null, scr = '';
+  let I = getJ(INIT, null);                  // { manager, admin, name, cycles, cur }
+  const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '' };   // manager screen
+  const C = { cycle: '', dept: '', data: null, loading: false, err: '', show: 'check' };    // HR screen
+  let sign = getJ(SIGN, { prep: '', checkName: 'Ms. Long Veasna', checkPos: 'Senior Document Controller', apprName: 'Mr. Kao Meng Chhuon', apprPos: 'Supply Chain Director' });
+
+  // ---------- server ----------
+  const msgText = s => { const m = String(s || 'Error').match(/^([A-Z_]+):\s*([\s\S]*)$/); const txt = m ? m[2] : String(s); const p = txt.split(' / '); return { code: m ? m[1] : '', text: p.length > 1 ? t(p.slice(1).join(' / '), p[0]) : txt }; };
+  async function api(action, payload) {
+    let data;
+    try {
+      const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: get(TOKEN_KEY), payload: payload || {} }) });
+      data = await res.json();
+    } catch (e) {
+      throw Object.assign(new Error(t('មិនអាចភ្ជាប់អ៊ីនធឺណិត។ សូមព្យាយាមម្តងទៀត។', 'No connection. Please try again.')), { code: 'NET' });
+    }
+    if (!data.ok) {
+      if (/Unknown action/i.test(data.error)) throw Object.assign(new Error(t('Admin ត្រូវបិទភ្ជាប់ Code.gs ថ្មី រួច Deploy (New version) ជាមុនសិន។', 'The admin needs to paste the new Code.gs and deploy a New version first.')), { code: 'OLD' });
+      const m = msgText(data.error);
+      throw Object.assign(new Error(m.text), { code: m.code });
+    }
+    if (data.session) set(TOKEN_KEY, data.session);
+    return data.data;
+  }
+  function refreshInit() {
+    if (!signedIn()) return Promise.resolve();
+    const before = JSON.stringify([I && I.manager, I && I.name]);
+    return api('otMonthInit', {}).then(d => {
+      I = d; set(INIT, JSON.stringify(d));
+      if (JSON.stringify([d.manager, d.name]) !== before && H && H.onMenu && H.onMenu()) H.back();
+    }).catch(() => { /* keep the saved copy */ });
+  }
+
+  // ---------- helpers ----------
+  let toastTimer = 0;
+  function toast(msg) { const el = $('#toast'); if (!el) return; el.textContent = msg; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2800); }
+  const backBtn = id => `<button type="button" class="btn back oa-noprint" id="${id}">← ${t('ត្រឡប់', 'Back')}</button>`;
+  const spin = `<p class="hint center" style="margin:18px 0"><span class="sp" style="display:inline-block;width:20px;height:20px;border:2.5px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite"></span></p>`;
+  function show(html, fn, name) {
+    scr = name;
+    if (H) H.enter(fn);
+    $('#view').innerHTML = html;
+  }
+  function needSignIn(fn) {
+    show(`${backBtn('mBack')}<section class="card"><div class="alert warn">🔐 ${t('សូមចូលគណនី (Sign in) នៅទំព័រដើមជាមុនសិន។', 'Please sign in on the home screen first.')}</div>
+      <a class="btn ok big" href="../" style="margin-top:12px">${t('ទៅទំព័រដើម', 'Go to the home screen')}</a></section>`, fn, 'signin');
+    $('#mBack').onclick = () => H.back();
+  }
+  const cycleSel = (id, cycles, cur) => `<select class="in" id="${id}">${(cycles || []).slice(-8).reverse().map(c => `<option value="${esc(c.key)}"${c.key === cur ? ' selected' : ''}>${esc(c.name)} (${esc(dm(c.start))} – ${esc(dm(c.end))})</option>`).join('')}</select>`;
+  const chip = (cls, txt) => `<span class="tm-chip ${cls}">${esc(txt)}</span>`;
+
+  // ---------- tiles ----------
+  function tiles(box, hooks) {
+    H = hooks; scr = 'menu';
+    if (!box || !signedIn()) return;
+    const add = (id, icon, km, en, smKm, smEn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'mtile'; b.id = id;
+      b.innerHTML = `<span class="mi">${icon}</span><b>${t(km, en)}</b><small>${t(smKm, smEn)}</small>`;
+      box.appendChild(b);
+      return b;
+    };
+    if (I && I.manager && !hidden('month')) add('mMonth', '📅', 'OT ក្រុមរបស់ខ្ញុំ', "My team's OT", 'សរុបម៉ោង OT តាមវដ្ត ហើយបញ្ជាក់', 'Hours per cycle, then confirm').onclick = () => { M.err = ''; M.person = ''; renderMonth(); };
+    if (isAdmin() && !hidden('check')) add('mCheck', '🧮', 'ពិនិត្យ OT និងបោះពុម្ព', 'OT check & print-out', 'ពិនិត្យតាមផ្នែក ហើយបោះពុម្ពតារាង', 'Check by section, then print the list').onclick = () => { C.err = ''; C.show = 'check'; renderCheck(); };
+    refreshInit();
+  }
+
+  // ---------- 📅 Manager ----------
+  function loadMonth(redo) {
+    M.loading = true;
+    return api('otMonth', { cycle: M.cycle }).then(d => { M.data = d; M.cycle = d.cycle.key; M.err = ''; })
+      .catch(e => { M.err = e.message; if (e.code === 'NOACCESS') M.data = null; })
+      .finally(() => { M.loading = false; if (scr === 'month' || scr === 'person') (M.person ? renderPerson() : renderMonth()); });
+  }
+  function renderMonth() {
+    if (!signedIn()) return needSignIn(renderMonth);
+    const d = M.data && (!M.cycle || M.data.cycle.key === M.cycle) ? M.data : null;
+    if (!d && !M.loading && !M.err) loadMonth();
+    const cycles = (d && d.cycles) || (I && I.cycles) || [];
+    const cur = M.cycle || (d && d.cycle.key) || (I && I.cur);
+    const c = d && d.confirm;
+    const stateChip = !c ? '' : c.state === 'confirmed' ? chip('ok', '✓ ' + t('បានបញ្ជាក់', 'Confirmed')) : c.state === 'changed' ? chip('warn', t('មានការកែ សូមបញ្ជាក់ម្តងទៀត', 'Changed, confirm again')) : '';
+    show(`<div class="oa-top">${backBtn('mBack')}<h2>📅 ${t('OT ក្រុមរបស់ខ្ញុំ', "My team's OT")}</h2>
+        <button type="button" class="btn sm" id="mRef">${M.loading ? '<span class="sp"></span>' : '↻'}</button></div>
+      ${M.err ? `<div class="alert bad">${esc(M.err)}</div>` : ''}
+      <div class="field">${cycleSel('mCycle', cycles, cur)}</div>
+      ${!d ? (M.err ? '' : spin) : `
+      <p class="hint">${esc(d.manager)} · ${d.staff} ${t('នាក់', 'staff')} · ${esc(dmy(d.cycle.start))} – ${esc(dmy(d.cycle.end))}</p>
+      <div class="oa-kpis">
+        <div class="oa-kpi"><span>${t('ម៉ោង OT', 'OT hours')}</span><b>${hrs(d.totals.total)}</b></div>
+        <div class="oa-kpi"><span>${t('សំណើ', 'Requests')}</span><b>${d.requests}</b></div>
+        <div class="oa-kpi${d.pending ? ' warn' : ''}"><span>${t('កំពុងរង់ចាំ', 'Pending')}</span><b>${d.pending}</b></div>
+        <div class="oa-kpi${d.checks ? ' warn' : ''}"><span>${t('ត្រូវពិនិត្យ', 'To check')}</span><b>${d.checks}</b></div>
+      </div>
+      ${d.pending ? `<div class="alert warn">⚠ ${t(d.pending + ' សំណើនៅរង់ចាំ។ សូមសម្រេចក្នុង Telegram មុនបញ្ជាក់។', d.pending + ' request(s) still pending. Decide them on Telegram before you confirm.')}</div>` : ''}
+      ${d.checks ? `<div class="alert warn">⚠ ${t(d.checks + ' សំណើឆ្លងកាត់ម៉ោង 10 យប់ ឬ 5 ព្រឹក។ HR នឹងពិនិត្យ។', d.checks + ' request(s) cross 10 PM or 5 AM. HR will check them.')}</div>` : ''}
+      <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ឈ្មោះ', 'Name')}</th><th class="n">1X</th><th class="n">1.5X</th><th class="n">2X</th><th class="n">${t('សរុប', 'Total')}</th></tr></thead>
+        <tbody>${d.people.map(p => `<tr class="click" data-p="${esc(p.id)}"><td>${esc(p.name)}${p.pending ? ' ⏳' : ''}${p.check ? ' ⚠' : ''}</td><td class="n">${cell(p.h1)}</td><td class="n">${cell(p.h15)}</td><td class="n">${cell(p.h2)}</td><td class="n"><b>${hrs(p.total)}</b></td></tr>`).join('')
+          || `<tr><td colspan="5" class="center">${t('គ្មាន OT ក្នុងវដ្តនេះ', 'No OT in this cycle')}</td></tr>`}</tbody>
+        <tfoot><tr><td>${t('សរុប', 'Total')}</td><td class="n">${cell(d.totals.h1)}</td><td class="n">${cell(d.totals.h15)}</td><td class="n">${cell(d.totals.h2)}</td><td class="n">${hrs(d.totals.total)}</td></tr></tfoot></table></div>
+      <p class="hint">${t('1X = ថ្ងៃបុណ្យ · 1.5X = ថ្ងៃធម្មតា · 2X = ថ្ងៃអាទិត្យ ឬយប់។ ចុចលើឈ្មោះដើម្បីមើលតាមថ្ងៃ។', '1X = public holiday · 1.5X = weekday · 2X = Sunday or night. Tap a name to see each day.')}</p>
+      <section class="card">
+        <div class="oa-btns">${stateChip}${c && c.state !== 'open' ? `<small>${esc(c.by)} · ${esc(showTime(c.at))} · ${hrs(c.hours)} h</small>` : ''}</div>
+        <button type="button" class="btn ok big" id="mConfirm" style="margin-top:10px"${d.pending || !d.requests || (c && c.state === 'confirmed') ? ' disabled' : ''}>${c && c.state === 'confirmed' ? '✓ ' + t('បានបញ្ជាក់រួច', 'Confirmed') : '✓ ' + t('បញ្ជាក់ OT ក្រុមខ្ញុំ', "Confirm my team's OT")}</button>
+        <div id="mErr" class="msg-err"></div>
+      </section>`}`, renderMonth, 'month');
+    $('#mBack').onclick = () => H.back();
+    $('#mRef').onclick = () => { M.err = ''; loadMonth(); renderMonth(); };
+    $('#mCycle').onchange = e => { M.cycle = e.target.value; M.data = null; M.err = ''; renderMonth(); };
+    $$('tr[data-p]').forEach(tr => tr.onclick = () => { M.person = tr.dataset.p; renderPerson(); });
+    if ($('#mConfirm')) $('#mConfirm').onclick = async () => {
+      const b = $('#mConfirm'); b.disabled = true; b.innerHTML = '<span class="sp"></span>';
+      try { M.data = await api('otMonthConfirm', { cycle: M.cycle }); toast(t('បានបញ្ជាក់ ✓', 'Confirmed ✓')); renderMonth(); }
+      catch (e) { renderMonth(); $('#mErr').textContent = e.message; }
+    };
+  }
+  function renderPerson() {
+    const d = M.data;
+    if (!d) { M.person = ''; return renderMonth(); }
+    const p = d.people.find(x => x.id === M.person) || { name: M.person };
+    const days = d.days.filter(x => x.id === M.person);
+    const stCls = s => s === 'Approved' || s === 'Recorded' ? 'ok' : s === 'Rejected' ? 'bad' : 'warn';
+    show(`<div class="oa-top">${backBtn('mBack')}<h2>${esc(p.name)}</h2></div>
+      <p class="hint">${esc(M.person)} · ${esc(dmy(d.cycle.start))} – ${esc(dmy(d.cycle.end))}</p>
+      <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ម៉ោង', 'Time')}</th><th class="n">${t('ម៉ោង OT', 'OT h')}</th><th>${t('ប្រភេទ', 'Type')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th></tr></thead>
+        <tbody>${days.map(x => `<tr><td>${esc(dm(x.date))}${x.hol ? ' 🎌' : ''}</td><td>${esc(x.from)} – ${esc(x.to)}${x.check ? ' ⚠' : ''}</td><td class="n">${hrs(x.hours)}</td><td>${esc(x.mult)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="hint">⚠ ${t('ឆ្លងកាត់ម៉ោង 10 យប់ ឬ 5 ព្រឹក', 'Crosses 10 PM or 5 AM')} · 🎌 ${t('ថ្ងៃបុណ្យ', 'Public holiday')}</p>`, renderPerson, 'person');
+    $('#mBack').onclick = () => { M.person = ''; renderMonth(); };
+  }
+
+  // ---------- 🧮 HR check and print-out ----------
+  function loadCheck() {
+    C.loading = true;
+    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept }).then(d => { C.data = d; C.cycle = d.cycle.key; C.err = ''; })
+      .catch(e => { C.err = e.message; })
+      .finally(() => { C.loading = false; if (scr === 'check') renderCheck(); else if (scr === 'print') renderPrint(); });
+  }
+  const KIND = { check: ['bad', 'ឆ្លងម៉ោង', 'Crosses 10 PM/5 AM'], overlap: ['bad', 'ជាន់គ្នា', 'Overlap'], long: ['warn', 'ថ្ងៃវែង', 'Long day'], pending: ['warn', 'រង់ចាំ', 'Pending'] };
+  function renderCheck() {
+    if (!signedIn()) return needSignIn(renderCheck);
+    if (!isAdmin()) return H.back();
+    const d = C.data;
+    if (!d && !C.loading && !C.err) loadCheck();
+    const mg = d ? d.managers : [], ok = mg.filter(m => m.confirm.state === 'confirmed').length;
+    const issues = d ? d.issues : [];
+    const bySec = {};
+    mg.forEach(m => { (bySec[m.section || '—'] = bySec[m.section || '—'] || []).push(m); });
+    const pill = m => m.confirm.state === 'confirmed' ? chip('ok', t('បានបញ្ជាក់', 'Confirmed')) : m.confirm.state === 'changed' ? chip('warn', t('មានការកែ', 'Changed')) : m.pending ? chip('warn', t('រង់ចាំ Telegram', 'Pending')) : chip('', t('មិនទាន់បញ្ជាក់', 'Not confirmed'));
+    show(`<div class="oa-top">${backBtn('mBack')}<h2>🧮 ${t('ពិនិត្យ OT', 'OT check')}</h2>
+        <button type="button" class="btn sm" id="cRef">${C.loading ? '<span class="sp"></span>' : '↻'}</button></div>
+      ${C.err ? `<div class="alert bad">${esc(C.err)}</div>` : ''}
+      <div class="row2">
+        <div class="field">${d ? cycleSel('cCycle', d.cycles, d.cycle.key) : ''}</div>
+        <div class="field"><select class="in" id="cDept"><option value="">${t('គ្រប់ដេប៉ាតឺម៉ង់', 'All departments')}</option>${(d ? d.depts : []).map(x => `<option${x === C.dept ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+      </div>
+      ${!d ? (C.err ? '' : spin) : `
+      <div class="oa-kpis">
+        <div class="oa-kpi"><span>${t('អ្នកគ្រប់គ្រងបានបញ្ជាក់', 'Managers confirmed')}</span><b>${ok} / ${mg.length}</b></div>
+        <div class="oa-kpi"><span>${t('ម៉ោង OT', 'OT hours')}</span><b>${hrs(mg.reduce((s, m) => s + m.hours, 0))}</b></div>
+        <div class="oa-kpi${issues.length ? ' warn' : ''}"><span>${t('ត្រូវពិនិត្យ', 'To check')}</span><b>${issues.length}</b></div>
+        <div class="oa-kpi"><span>${t('បុគ្គលិកក្នុងតារាង', 'People in the list')}</span><b>${d.print.length}</b></div>
+      </div>
+      <div class="oa-grid">
+        <section class="card"><h2>👥 ${t('អ្នកគ្រប់គ្រងតាមផ្នែក', 'Managers by section')}</h2>
+          ${Object.keys(bySec).sort().map(s => `<div class="tm-sec" style="margin-top:8px">${esc(s)}</div>${bySec[s].map(m => `<div class="oa-li"><span class="grow"><b>${esc(m.name)}</b><small>${m.staff} ${t('នាក់', 'staff')} · ${hrs(m.hours)} h</small></span>${pill(m)}</div>`).join('')}`).join('') || `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}
+        </section>
+        <section class="card"><h2>⚠ ${t('ត្រូវពិនិត្យ', 'To check')} (${issues.length})</h2>
+          ${issues.slice(0, 60).map(x => `<div class="oa-li"><span class="grow"><b>${esc(x.name)} · ${esc(dm(x.date))}</b><small>${esc(x.from)} – ${esc(x.to)} · ${hrs(x.hours)} h · ${esc(x.mgr || '')}<br>${esc(x.msg)}</small></span>${chip(KIND[x.kind][0], t(KIND[x.kind][1], KIND[x.kind][2]))}</div>`).join('') || `<p class="hint">${t('គ្មានអ្វីត្រូវពិនិត្យ ✓', 'Nothing to check ✓')}</p>`}
+          ${issues.length > 60 ? `<p class="hint">${t('បង្ហាញ 60 ដំបូង', 'Showing the first 60')}</p>` : ''}
+          ${issues.length ? `<button type="button" class="btn" id="cCopy" style="width:100%;margin-top:10px">📋 ${t('ចម្លងសារសម្រាប់អ្នកគ្រប់គ្រង', 'Copy message for the managers')}</button>` : ''}
+        </section>
+      </div>
+      <div class="oa-btns"><button type="button" class="btn ok" id="cPrint">🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</button><button type="button" class="btn" id="cXl">⬇ Excel</button></div>
+      <p class="hint">${t('កែម៉ោង ឬស្ថានភាពនៅ របាយការណ៍ › ចុចលើជួរ។ អ្នកគ្រប់គ្រងត្រូវបញ្ជាក់ម្តងទៀតបន្ទាប់ពីការកែ។', 'Fix hours or status in Report: tap the row. The manager then confirms again.')}</p>`}`, renderCheck, 'check');
+    $('#mBack').onclick = () => H.back();
+    $('#cRef').onclick = () => { C.err = ''; loadCheck(); renderCheck(); };
+    if ($('#cCycle')) $('#cCycle').onchange = e => { C.cycle = e.target.value; C.data = null; renderCheck(); };
+    if ($('#cDept')) $('#cDept').onchange = e => { C.dept = e.target.value; C.data = null; renderCheck(); };
+    if ($('#cCopy')) $('#cCopy').onclick = copyMessage;
+    if ($('#cPrint')) $('#cPrint').onclick = () => renderPrint();
+    if ($('#cXl')) $('#cXl').onclick = excel;
+  }
+  async function copyMessage() {
+    const d = C.data, by = {};
+    d.issues.forEach(x => { (by[x.mgr || '(no manager)'] = by[x.mgr || '(no manager)'] || []).push(x); });
+    const txt = 'OT ' + d.cycle.name + ' (' + dmy(d.cycle.start) + ' – ' + dmy(d.cycle.end) + ')\n' + Object.keys(by).sort().map(m => '\n' + m + ':\n' + by[m].map(x => '- ' + dm(x.date) + ' ' + x.name + ' ' + x.from + '–' + x.to + ': ' + x.msg).join('\n')).join('\n');
+    try { await navigator.clipboard.writeText(txt); toast(t('បានចម្លង ✓', 'Copied ✓')); } catch (e) { toast(t('ចម្លងមិនបាន', 'Could not copy')); }
+  }
+
+  // The two pages of the template: OT Print Out (one row per person) and Summary (per section).
+  function summary(print) {
+    const o = {};
+    print.forEach(r => { const k = r.section || '—'; const s = o[k] || (o[k] = { section: k, dept: r.dept, prev: [0, 0, 0], cur: [0, 0, 0] }); for (let i = 0; i < 3; i++) { s.prev[i] += r.prev[i]; s.cur[i] += r.cur[i]; } });
+    return Object.keys(o).sort().map(k => o[k]);
+  }
+  const sum3 = a => a[0] + a[1] + a[2];
+  function renderPrint() {
+    if (!C.data) return renderCheck();
+    const d = C.data, pr = d.print, sm = summary(pr);
+    const pm = d.prev ? d.prev.name.split(' ')[0].slice(0, 3) + '-' + d.prev.key.slice(0, 4) : '', cm = d.cycle.name.split(' ')[0].slice(0, 3) + '-' + d.cycle.key.slice(0, 4);
+    const tot = pr.reduce((s, r) => { for (let i = 0; i < 3; i++) { s.p[i] += r.prev[i]; s.c[i] += r.cur[i]; } return s; }, { p: [0, 0, 0], c: [0, 0, 0] });
+    const title = 'List of ' + (d.dept || 'All departments') + ' OT in ' + d.cycle.name.replace(' ', '-');
+    const missing = pr.length && !pr.some(r => r.company) && !pr.some(r => r.hired) && !pr.some(r => r.rank);
+    const sig = `<div class="mp-sign"><div><b>${t('រៀបចំដោយ', 'Prepared by')}</b><input class="mp-in" id="sPrep" value="${esc(sign.prep)}" placeholder="${t('ឈ្មោះ', 'Name')}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
+      <div><b>${t('ត្រួតពិនិត្យ', 'Checked & Verified by')}</b><input class="mp-in" id="sChk" value="${esc(sign.checkName)}"><input class="mp-in" id="sChkP" value="${esc(sign.checkPos)}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
+      <div><b>${t('អនុម័តដោយ', 'Approved by')}</b><input class="mp-in" id="sApp" value="${esc(sign.apprName)}"><input class="mp-in" id="sAppP" value="${esc(sign.apprPos)}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div></div>`;
+    show(`<div class="oa-top oa-noprint">${backBtn('mBack')}<h2>🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</h2></div>
+      ${missing ? `<div class="alert warn oa-noprint">${t('បញ្ជីបុគ្គលិកមិនទាន់មាន Company, Hired Date, Job Rank ទេ (ជួរចុងក្រោយ)។ បំពេញក្នុង Master Data › Employee List។', 'Employee List has no Company, Hired Date or Job Rank yet (last columns). Fill them in Master Data › Employee List.')}</div>` : ''}
+      <div class="oa-btns oa-noprint" style="margin-bottom:10px"><button type="button" class="btn ok" id="pPrint">🖨 ${t('បោះពុម្ព / PDF', 'Print / PDF')}</button><button type="button" class="btn" id="pXl">⬇ Excel</button></div>
+      <div class="mp-sheet">
+        <h3 class="mp-t">ISI STEEL Co., Ltd.</h3><div class="mp-t2">${esc(title)}</div>
+        <div class="oa-tw"><table class="oa-t mp-tab" data-nosort>
+          <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Emp-ID</th><th rowspan="2">Name (EN)</th><th rowspan="2">Name (KH)</th><th rowspan="2">Company</th><th rowspan="2">Department</th><th rowspan="2">Function</th><th rowspan="2">Position</th><th rowspan="2">Job-Rank</th><th rowspan="2">Hired Date</th><th colspan="3">${esc(pm)}</th><th colspan="3">${esc(cm)}</th><th rowspan="2">Total</th></tr>
+            <tr><th>1</th><th>1.5</th><th>2</th><th>1</th><th>1.5</th><th>2</th></tr></thead>
+          <tbody>${pr.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.kh)}</td><td>${esc(r.company)}</td><td>${esc(r.dept)}</td><td>${esc(r.section || r.fn)}</td><td>${esc(r.position)}</td><td>${esc(r.rank)}</td><td>${esc(dmy(r.hired))}</td>${r.prev.map(v => `<td class="n">${cell(v)}</td>`).join('')}${r.cur.map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n"><b>${hrs(sum3(r.prev) + sum3(r.cur))}</b></td></tr>`).join('')
+            || `<tr><td colspan="17" class="center">${t('គ្មាន OT', 'No OT')}</td></tr>`}</tbody>
+          <tfoot><tr><td colspan="10">${t('សរុប', 'Total')}</td>${tot.p.concat(tot.c).map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n">${hrs(sum3(tot.p) + sum3(tot.c))}</td></tr></tfoot></table></div>
+        ${sig}
+      </div>
+      <div class="mp-sheet mp-break">
+        <h3 class="mp-t">ISI STEEL CO.,LTD.</h3><div class="mp-t2">Summary List of ${esc(d.dept || 'All departments')} OT in ${esc(d.cycle.name.replace(' ', '-'))}</div>
+        <div class="oa-tw"><table class="oa-t mp-tab" data-nosort>
+          <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Department</th><th rowspan="2">Section</th><th colspan="3">${esc(pm)}</th><th colspan="3">${esc(cm)}</th><th rowspan="2">Total Amount</th></tr><tr><th>1</th><th>1.5</th><th>2</th><th>1</th><th>1.5</th><th>2</th></tr></thead>
+          <tbody>${sm.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.dept)}</td><td>${esc(s.section)}</td>${s.prev.concat(s.cur).map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n"><b>${hrs(sum3(s.prev) + sum3(s.cur))}</b></td></tr>`).join('')}</tbody>
+          <tfoot><tr><td colspan="3">Grand Total:</td>${tot.p.concat(tot.c).map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n">${hrs(sum3(tot.p) + sum3(tot.c))}</td></tr></tfoot></table></div>
+        ${sig.replace(/id="s/g, 'id="s2')}
+      </div>`, renderPrint, 'print');
+    $('#mBack').onclick = () => renderCheck();
+    $('#pPrint').onclick = () => window.print();
+    $('#pXl').onclick = excel;
+    const keep = () => {
+      const g = id => ($('#' + id) ? $('#' + id).value.trim() : '');
+      sign = { prep: g('sPrep'), checkName: g('sChk'), checkPos: g('sChkP'), apprName: g('sApp'), apprPos: g('sAppP') };
+      set(SIGN, JSON.stringify(sign));
+    };
+    $$('.mp-in').forEach(el => el.oninput = () => { keep(); const twin = $('#' + (el.id.startsWith('s2') ? 's' + el.id.slice(2) : 's2' + el.id.slice(1))); if (twin) twin.value = el.value; });
+  }
+  function needXlsx() {
+    if (window.XLSX) return Promise.resolve();
+    return new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../vendor/xlsx.mini.min.js'; s.onload = ok; s.onerror = () => no(new Error('Excel tool did not load.')); document.head.appendChild(s); });
+  }
+  async function excel() {
+    try {
+      await needXlsx();
+      const d = C.data, pr = d.print, sm = summary(pr);
+      const pm = d.prev ? d.prev.name : 'Previous', cm = d.cycle.name;
+      const head1 = ['Nº', 'Emp-ID', 'Name (EN)', 'Name (KH)', 'Company', 'Department', 'Function', 'Position', 'Job-Rank', 'Hired Date', pm + ' 1X', pm + ' 1.5X', pm + ' 2X', cm + ' 1X', cm + ' 1.5X', cm + ' 2X', 'Total'];
+      const rows1 = pr.map((r, i) => [i + 1, r.id, r.name, r.kh, r.company, r.dept, r.section || r.fn, r.position, r.rank, dmy(r.hired)].concat(r.prev, r.cur, [sum3(r.prev) + sum3(r.cur)]));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head1].concat(rows1)), 'OT Print Out');
+      const head2 = ['Nº', 'Department', 'Section', pm + ' 1X', pm + ' 1.5X', pm + ' 2X', cm + ' 1X', cm + ' 1.5X', cm + ' 2X', 'Total Amount'];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head2].concat(sm.map((s, i) => [i + 1, s.dept, s.section].concat(s.prev, s.cur, [sum3(s.prev) + sum3(s.cur)])))), 'Summary');
+      XLSX.writeFile(wb, 'OT ' + (d.dept || 'All') + ' ' + d.cycle.key + '.xlsx');
+    } catch (e) { toast(e.message); }
+  }
+
+  window.OT_MONTH = { tiles };
+})();

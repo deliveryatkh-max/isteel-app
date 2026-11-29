@@ -132,6 +132,10 @@ const ACTIONS = {
   teamVacancy: teamVacancy_,
   myInfoSave: myInfoSave_,
   otAdmin: otAdmin_,
+  otMonthInit: otMonthInit_,
+  otMonth: otMonth_,
+  otMonthConfirm: otMonthConfirm_,
+  otMonthCheck: otMonthCheck_,
   otFix: otFix_,
   otSettings: otSettings_,
   otSettingsSave: otSettingsSave_,
@@ -4656,4 +4660,246 @@ function otaSaveShift_(ss, p) {
   sh.getRange(row, ct + 1).setValue(to);
   if (cb >= 0) sh.getRange(row, cb + 1).setValue(brk);
   return was ? 'Shift changed: ' + was + ' → ' + name + ' ' + from + '–' + to : 'Shift added: ' + name + ' ' + from + '–' + to;
+}
+
+// ---- OT monthly cycle: manager summary, Lang check, print-out (Kim, 29 Nov 2026) ----
+// The cycle dates come from the OT sheet's Setting tab (Month Name, Selection, Start Date, End Date): they are not always
+// 21st to 20th. Hours are grouped like Kim's Overtime Report Template: PH = 1X, weekday = 1.5X, Sunday or night = 2X.
+// Night = start 22:00 or later, or end before 05:00. A request that crosses 22:00 or 05:00 is flagged "Check".
+const OTM_COLS = ['Company', 'Hired Date', 'Job Rank', 'Section'];   // added to the Employee List when missing
+const OTM_CONFIRM = 'OT Month Confirm';
+const OTM_MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const OTM_MULT = { PH: '1X', Normal: '1.5X', WK: '2X', NT: '2X' };
+const otmName_ = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const otmR_ = n => Math.round((+n || 0) * 100) / 100;
+
+function otmYM_(v) {
+  if (v instanceof Date && !isNaN(v)) return [v.getFullYear(), v.getMonth()];
+  const m = /^([A-Za-z]{3})[A-Za-z]*[-\s](\d{2,4})$/.exec(String(v || '').trim());
+  const mo = m ? OTM_MON.indexOf(m[1].toLowerCase()) : -1;
+  if (mo < 0) return null;
+  const y = +m[2];
+  return [y < 100 ? 2000 + y : y, mo];
+}
+function otmDay_(v, ym, isStart) {
+  if (v instanceof Date && !isNaN(v)) return otaYmd_(v);
+  const m = /^(\d{1,2})[-\s]([A-Za-z]{3})/.exec(String(v || '').trim());
+  const mo = m ? OTM_MON.indexOf(m[2].toLowerCase()) : -1;
+  if (mo < 0) return '';
+  const y = isStart && mo > ym[1] ? ym[0] - 1 : ym[0];
+  return y + '-' + String(mo + 1).padStart(2, '0') + '-' + String(+m[1]).padStart(2, '0');
+}
+/** Cycles from the Setting tab, oldest first: { key 'yyyy-mm', name, start, end } (dates yyyy-mm-dd). */
+function otmCycles_(ss) {
+  const set = otaSettingTab_(ss);
+  const sc = set.head.indexOf('selection'), a = set.head.indexOf('startdate'), b = set.head.indexOf('enddate'), nc = set.head.indexOf('monthname');
+  if (sc < 0 || a < 0 || b < 0) throw new Error('The Setting tab needs Month Name, Selection, Start Date and End Date columns.');
+  const out = [];
+  for (let r = 1; r < set.v.length; r++) {
+    const ym = otmYM_(set.v[r][sc]);
+    if (!ym) continue;
+    const start = otmDay_(set.v[r][a], ym, true), end = otmDay_(set.v[r][b], ym, false);
+    if (!start || !end) continue;
+    out.push({ key: ym[0] + '-' + String(ym[1] + 1).padStart(2, '0'), name: (nc >= 0 && set.v[r][nc] ? String(set.v[r][nc]).trim() : OTM_MON[ym[1]]) + ' ' + ym[0], start, end });
+  }
+  out.sort((x, y) => x.key.localeCompare(y.key));
+  return out;
+}
+function otmPick_(cycles, key) {
+  if (!cycles.length) throw new Error('No OT cycle dates found in the Setting tab.');
+  const today = otaYmd_(new Date());
+  let i = key ? cycles.findIndex(c => c.key === key) : cycles.findIndex(c => c.start <= today && today <= c.end);
+  if (i < 0) { i = cycles.length - 1; while (i > 0 && cycles[i].start > today) i--; }
+  // The first 10 days of a new cycle are when the cycle that just ended is checked and sent to HR, so that one opens first.
+  else if (!key && i > 0 && Date.parse(today) - Date.parse(cycles[i].start) < 10 * 86400000) i--;
+  return { cur: cycles[i], prev: i > 0 ? cycles[i - 1] : null };
+}
+
+function otmMins_(s) {
+  const m = /(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/.exec(String(s || ''));
+  if (!m) return null;
+  let h = +m[1];
+  if (m[3]) h = (h % 12) + (/p/i.test(m[3]) ? 12 : 0);
+  return h * 60 + +m[2];
+}
+/** Kim's template rule: type, multiplier and whether the times need checking. */
+function otmType_(r, hol) {
+  const g = otmMins_(r.from), h = otmMins_(r.to);
+  if (g == null || h == null) return { type: 'Check', mult: '1.5X', check: true };
+  const sunday = new Date(r.date + 'T00:00:00Z').getUTCDay() === 0;
+  const type = (g >= 1320 || h < 300) ? 'NT' : sunday ? 'WK' : hol[r.date] ? 'PH' : 'Normal';
+  const night = (g >= 1320 && h >= g) || (g < 300 && h >= g && h <= 300) || (g >= 1320 && h <= 300);
+  const day = h >= g && g >= 300 && h <= 1320;
+  return { type, mult: OTM_MULT[type], check: !(night || day) };
+}
+const otmCounts_ = st => st === 'Approved' || st === '';       // old rows (before statuses) were entered by HR and count
+const otmWaits_ = st => st === 'Pending' || st === 'Requires Follow-up';
+
+/** OT Data rows inside [from, to] as objects, with type and counting flags. */
+function otmRows_(ss, from, to, hol) {
+  const sh = otaTab_(ss, 'OT Data');
+  const rng = sh.getDataRange(), v = rng.getValues(), d = rng.getDisplayValues();
+  const m = otaMap_(v[0] || [], OTA_FIELDS);
+  const out = [];
+  for (let r = 1; r < v.length; r++) {
+    const date = m.date == null ? '' : otaYmd_(v[r][m.date]);
+    if (!date || date < from || date > to) continue;
+    const g = f => m[f] == null ? '' : v[r][m[f]], gd = f => m[f] == null ? '' : d[r][m[f]];
+    const o = { row: r + 1, date, id: otId_(g('id')), name: String(g('name') || '').trim(), from: gd('from'), to: gd('to'), hours: +g('hours') || 0,
+      reason: String(g('reason') || '').trim(), status: String(g('status') || '').trim(), reqId: String(g('reqId') || '') };
+    if (!o.id) continue;
+    Object.assign(o, otmType_(o, hol));
+    o.counts = otmCounts_(o.status);
+    o.waits = otmWaits_(o.status);
+    out.push(o);
+  }
+  return out;
+}
+function otmHol_(ss) {
+  const hol = {};
+  otaHolidays_(otaSettingTab_(ss)).list.forEach(h => { if (h.date) hol[h.date] = h.en || 'Holiday'; });
+  return hol;
+}
+/** Hours per multiplier for one person's counted rows. */
+function otmSum_(rows) {
+  const s = { h1: 0, h15: 0, h2: 0, total: 0 };
+  rows.forEach(r => { if (!r.counts) return; const k = r.mult === '1X' ? 'h1' : r.mult === '2X' ? 'h2' : 'h15'; s[k] += r.hours; s.total += r.hours; });
+  s.h1 = otmR_(s.h1); s.h15 = otmR_(s.h15); s.h2 = otmR_(s.h2); s.total = otmR_(s.total);
+  return s;
+}
+
+/** Extra Employee List details for the print-out (columns added once, Kim or HR fills them). */
+function otmEmployees_() {
+  const m = master_(OTM_COLS);
+  const pos = m.col('Position');
+  const cell = (r, h) => { const k = m.col(h); const v = k >= 0 ? r[k] : ''; return v instanceof Date ? otaYmd_(v) : String(v == null ? '' : v).trim(); };
+  const list = rowsOf_(m).filter(e => e.id).map(e => {
+    const r = m.values[e.i];
+    return { id: e.id, full: e.full, kh: e.kh, mgr: e.mgr, dept: e.dept, fn: e.fn, position: pos >= 0 ? cell(r, 'Position') : '',
+      company: cell(r, 'Company'), hired: cell(r, 'Hired Date'), rank: cell(r, 'Job Rank'), section: cell(r, 'Section') || e.fn || e.dept, active: e.active, i: e.i };
+  });
+  return { m, list };
+}
+
+function otmConfirms_(ss) {
+  const sh = ss.getSheetByName(OTM_CONFIRM);
+  const out = [];
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach(r => out.push({ cycle: String(r[0]), mgr: String(r[1]), by: String(r[2]), at: r[3] instanceof Date ? r[3].getTime() : 0, hours: otmR_(r[4]), requests: +r[5] || 0 }));
+  return out;
+}
+function otmConfirmOf_(list, cycle, mgr, hours) {
+  let hit = null;
+  list.forEach(c => { if (c.cycle === cycle && otmName_(c.mgr) === otmName_(mgr)) hit = c; });
+  if (!hit) return { state: 'open' };
+  return { state: otmR_(hit.hours) === otmR_(hours) ? 'confirmed' : 'changed', by: hit.by, at: hit.at, hours: hit.hours };
+}
+
+/** Whose team is this? A manager sees the people whose Direct Manager is their own name; an admin may pass a manager. */
+function otmWho_(p, user, emps) {
+  const mine = emps.list.find(e => e.id === idText_(user.employeeId)) || emps.list.find(e => e.i === myRow_(emps.m, user));
+  const name = isAdmin_(user) && p.manager ? String(p.manager) : (mine ? mine.full : '');
+  const team = name ? emps.list.filter(e => otmName_(e.mgr) === otmName_(name) && e.id !== (mine && mine.id)) : [];
+  return { name, team, mine };
+}
+
+/** What the menu needs: is this person a line manager, and the cycles. */
+function otMonthInit_(p, user) {
+  const ss = otSS_();
+  const emps = otmEmployees_();
+  const w = otmWho_({}, user, emps);
+  const cycles = otmCycles_(ss);
+  return { manager: w.team.length > 0, admin: isAdmin_(user), name: w.name, staff: w.team.length, cycles, cur: otmPick_(cycles, '').cur.key };
+}
+
+/** One line manager's team for one cycle: hours per person (1X / 1.5X / 2X), each day, what is waiting, and the confirmation. */
+function otMonth_(p, user) {
+  const ss = otSS_();
+  const emps = otmEmployees_();
+  const w = otmWho_(p, user, emps);
+  if (!w.team.length) throw new Error('NOACCESS: No staff have you as Direct Manager in the Employee List. / គ្មានបុគ្គលិកដែលមានអ្នកជាអ្នកគ្រប់គ្រងផ្ទាល់។');
+  const cycles = otmCycles_(ss);
+  const pick = otmPick_(cycles, p.cycle);
+  const hol = otmHol_(ss);
+  const ids = {}; w.team.forEach(e => { ids[e.id] = e; });
+  const rows = otmRows_(ss, pick.cur.start, pick.cur.end, hol).filter(r => ids[r.id]);
+  const by = {};
+  rows.forEach(r => { (by[r.id] = by[r.id] || []).push(r); });
+  const people = Object.keys(by).map(id => Object.assign({ id, name: ids[id].full, kh: ids[id].kh, pending: by[id].filter(r => r.waits).length, check: by[id].filter(r => r.check && r.counts).length }, otmSum_(by[id])))
+    .sort((a, b) => b.total - a.total);
+  const tot = otmSum_(rows);
+  const pending = rows.filter(r => r.waits).length;
+  const days = rows.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.from).localeCompare(String(b.from))).map(r => ({
+    id: r.id, row: r.row, date: r.date, from: r.from, to: r.to, hours: r.hours, type: r.type, mult: r.mult, check: r.check, status: r.status || 'Recorded', reason: r.reason, reqId: r.reqId, hol: hol[r.date] || '' }));
+  return { cycle: pick.cur, cycles, manager: w.name, staff: w.team.length, people, days, totals: tot, pending, checks: rows.filter(r => r.check && r.counts).length, requests: rows.length,
+    confirm: otmConfirmOf_(otmConfirms_(ss), pick.cur.key, w.name, tot.total) };
+}
+
+function otMonthConfirm_(p, user) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const d = otMonth_(p, user);
+    if (d.pending) throw new Error('Decide the ' + d.pending + ' pending request(s) on Telegram first. / សូមសម្រេចសំណើដែលកំពុងរង់ចាំជាមុនសិន។');
+    if (!d.requests) throw new Error('There is no OT in this cycle to confirm. / គ្មាន OT ក្នុងវដ្តនេះ។');
+    const ss = otSS_();
+    let sh = ss.getSheetByName(OTM_CONFIRM);
+    if (!sh) { sh = ss.insertSheet(OTM_CONFIRM); sh.getRange(1, 1, 1, 6).setValues([['Cycle', 'Manager', 'Confirmed By', 'Confirmed At', 'OT Hours', 'Requests']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+    sh.appendRow([d.cycle.key, d.manager, user.name || user.email, new Date(), d.totals.total, d.requests]);
+    otaLog_(ss, '', 'MONTH_CONFIRM', user, d.manager + ' confirmed ' + d.cycle.name + ': ' + d.totals.total + ' h, ' + d.requests + ' requests');
+    return otMonth_(p, user);
+  } finally { lock.releaseLock(); }
+}
+
+/** HR (admin): every manager's state for the cycle, what to check, and the rows for the print-out (this cycle and the one before). */
+function otMonthCheck_(p, user) {
+  needAdmin_(user);
+  const ss = otSS_();
+  const emps = otmEmployees_();
+  const cycles = otmCycles_(ss);
+  const pick = otmPick_(cycles, p.cycle);
+  const hol = otmHol_(ss);
+  const byId = {}; emps.list.forEach(e => { byId[e.id] = e; });
+  const curRows = otmRows_(ss, pick.cur.start, pick.cur.end, hol);
+  const prevRows = pick.prev ? otmRows_(ss, pick.prev.start, pick.prev.end, hol) : [];
+  const group = rows => { const o = {}; rows.forEach(r => { (o[r.id] = o[r.id] || []).push(r); }); return o; };
+  const cur = group(curRows), prev = group(prevRows);
+  const dept = String(p.dept || '');
+  const info = id => byId[id] || { id, full: '', kh: '', mgr: '', dept: '', fn: '', position: '', company: '', hired: '', rank: '', section: '' };
+  const inDept = id => !dept || info(id).dept === dept;
+  // Managers
+  const confirms = otmConfirms_(ss);
+  const mg = {};
+  Object.keys(cur).filter(inDept).forEach(id => {
+    const e = info(id), key = otmName_(e.mgr) || '(none)';
+    const x = mg[key] || (mg[key] = { name: e.mgr || '(no manager)', sections: {}, staff: 0, hours: 0, pending: 0, rows: [] });
+    x.staff++; x.sections[e.section] = (x.sections[e.section] || 0) + 1; x.rows = x.rows.concat(cur[id]);
+  });
+  const managers = Object.keys(mg).map(k => {
+    const x = mg[k], s = otmSum_(x.rows);
+    const sec = Object.keys(x.sections).sort((a, b) => x.sections[b] - x.sections[a])[0] || '';
+    return { name: x.name, section: sec, staff: x.staff, hours: s.total, pending: x.rows.filter(r => r.waits).length, confirm: otmConfirmOf_(confirms, pick.cur.key, x.name, s.total) };
+  }).sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name));
+  // Things to check
+  const issues = [];
+  const add = (r, kind, msg) => issues.push({ kind, msg, id: r.id, name: info(r.id).full || r.name, mgr: info(r.id).mgr, date: r.date, from: r.from, to: r.to, hours: r.hours, reqId: r.reqId, row: r.row, status: r.status || 'Recorded' });
+  Object.keys(cur).filter(inDept).forEach(id => {
+    const list = cur[id].filter(r => r.counts || r.waits);
+    list.forEach(r => { if (r.check) add(r, 'check', 'Crosses 10 PM or 5 AM: split into two requests'); if (r.waits) add(r, 'pending', 'Still waiting for the manager'); });
+    const day = {};
+    list.forEach(r => { (day[r.date] = day[r.date] || []).push(r); });
+    Object.keys(day).forEach(dt => {
+      const rs = day[dt], sum = otmR_(rs.reduce((s, r) => s + r.hours, 0));
+      if (sum > 12) add(rs[0], 'long', sum + ' h on one day');
+      const iv = rs.map(r => { const g = otmMins_(r.from), h = otmMins_(r.to); return g == null || h == null ? null : { r, g, h: h <= g ? h + 1440 : h }; }).filter(Boolean).sort((a, b) => a.g - b.g);
+      for (let i = 1; i < iv.length; i++) if (iv[i].g < iv[i - 1].h) add(iv[i].r, 'overlap', 'Overlaps another request on the same day');
+    });
+  });
+  // Print-out rows (anyone with OT in either cycle)
+  const printIds = Object.keys(Object.assign({}, cur, prev)).filter(inDept);
+  const print = printIds.map(id => { const e = info(id), a = otmSum_(prev[id] || []), b = otmSum_(cur[id] || []);
+    return { id, name: e.full || (cur[id] || prev[id])[0].name, kh: e.kh, company: e.company, dept: e.dept, fn: e.fn, section: e.section, position: e.position, rank: e.rank, hired: e.hired, prev: [a.h1, a.h15, a.h2], cur: [b.h1, b.h15, b.h2] }; })
+    .sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name));
+  const depts = Object.keys(Object.assign({}, cur, prev)).map(id => info(id).dept).filter((x, i, a) => x && a.indexOf(x) === i).sort();
+  return { cycle: pick.cur, prev: pick.prev, cycles, dept, depts, managers, issues, print,
+    missing: OTM_COLS.filter(h => !print.some(r => ({ Company: r.company, 'Hired Date': r.hired, 'Job Rank': r.rank, Section: r.section })[h])) };
 }
