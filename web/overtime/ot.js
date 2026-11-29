@@ -59,6 +59,24 @@
   const toMin = s => { const m = String(s || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
   const h12 = s => { const m = toMin(s); if (m == null) return ''; const h = Math.floor(m / 60); return ((h % 12) || 12) + ':' + pad(m % 60) + (h < 12 ? ' AM' : ' PM'); };
   const fmtDate = ymd => { if (!ymd) return ''; const d = new Date(ymd + 'T00:00:00'); return d.toLocaleDateString(LANG.get() === 'en' ? 'en-GB' : 'km-KH', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  // Day and date as one line: ថ្ងៃអាទិត្យ ទី២៩ វិច្ឆិកា ២០២៦ (Kim, 29 Nov 2026)
+  const KH_DAY = ['អាទិត្យ', 'ច័ន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហស្បតិ៍', 'សុក្រ', 'សៅរ៍'];
+  const KH_MON = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
+  const khNum = n => String(n).replace(/\d/g, c => '០១២៣៤៥៦៧៨៩'[c]);
+  const fmtLong = ymd => {
+    if (!ymd) return '';
+    const d = new Date(ymd + 'T00:00:00');
+    if (LANG.get() === 'en') return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+    return 'ថ្ងៃ' + KH_DAY[d.getDay()] + ' ទី' + khNum(d.getDate()) + ' ' + KH_MON[d.getMonth()] + ' ' + khNum(d.getFullYear());
+  };
+  // Manual times are picked from a list every 30 minutes (Kim, 29 Nov 2026)
+  const SLOT_MIN = 30;
+  function slotSelect(id, val) {
+    let o = '<option value=""' + (val ? '' : ' selected') + ' disabled>—</option>', seen = false;
+    for (let m = 0; m < 1440; m += SLOT_MIN) { const v = pad(Math.floor(m / 60)) + ':' + pad(m % 60); if (v === val) seen = true; o += `<option value="${v}"${v === val ? ' selected' : ''}>${h12(v)}</option>`; }
+    if (val && !seen) o += `<option value="${esc(val)}" selected>${esc(h12(val))}</option>`;
+    return `<select class="in" id="${id}" required>${o}</select>`;
+  }
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
   const addDays = (ymd, n) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const hoursText = h => (Math.round(h * 100) / 100).toString();
@@ -111,7 +129,7 @@
     if (!isAuto() || state.tab !== 'new' || state.result || !$('#roEnd')) return;
     const a = autoCalc(state.emp), n = autoNow();
     const date = (a && a.date) || n.ymd;
-    $('#roDate').textContent = fmtDate(date);
+    $('#roDate').textContent = fmtLong(date);
     $('#dayInfo').innerHTML = dayHtml(date);
     $('#roStart').textContent = state.emp && otStartOf(state.emp) ? h12(otStartOf(state.emp)) : '—';
     $('#roEnd').textContent = h12(pad(Math.floor(n.min / 60)) + ':' + pad(n.min % 60));
@@ -159,6 +177,7 @@
   }
 
   // ---------- New request ----------
+  const WAVE = '<svg class="wave" viewBox="0 0 380 92" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H380V60C300 30 250 80 190 70C120 60 70 20 0 40Z" fill="var(--w3)"/><path d="M0 0H380V44C310 62 250 70 190 62C120 52 60 36 0 56Z" fill="var(--w2)"/><path d="M0 0H380V30C320 46 260 56 190 48C110 38 60 22 0 34Z" fill="var(--w1)"/></svg>';
   function renderNew(keep) {
     state.tab = 'new'; paintTabs();
     redraw = () => renderNew(true);
@@ -177,6 +196,7 @@
 
     $('#view').innerHTML = `
       <form id="form" novalidate autocomplete="off">
+        <div class="formhead">${WAVE}<h1>${t('ថែមម៉ោង', 'Overtime')}</h1></div>
         ${c.needDept && state.dept ? `<div class="deptbar">🏢 <span>${t('ផ្នែក', 'Department')}: <b>${esc(state.dept.name)}</b></span><button type="button" class="link" id="rescan">${t('ស្កេនម្តងទៀត', 'Scan again')}</button></div>` : ''}
         ${c.needGps ? `<div class="gpsbox">${gpsHtml(c)}</div>` : ''}
         <section class="card">
@@ -203,7 +223,7 @@
           </div>` : ''}
           ${auto ? `<div class="field">
             <label class="f">${t('ថ្ងៃធ្វើថែមម៉ោង', 'OT date')} 🔒</label>
-            <div class="in ro" id="roDate">${esc(fmtDate(ac && ac.date || autoNow().ymd))}</div>
+            <div class="in ro" id="roDate">${esc(fmtLong(ac && ac.date || autoNow().ymd))}</div>
             <div class="dayinfo" id="dayInfo" aria-live="polite">${dayHtml(ac && ac.date || autoNow().ymd)}</div>
           </div>
           <div class="field row2">
@@ -220,16 +240,16 @@
           ` : `<div class="field">
             <label class="f" for="otDate">${t('ថ្ងៃធ្វើថែមម៉ោង', 'OT date')} <span class="req">*</span></label>
             <input class="in" type="date" id="otDate" value="${esc(d.date)}" ${c.today && c.maxPast != null ? `min="${addDays(c.today, -c.maxPast)}"` : ''} ${c.today && c.maxFuture != null ? `max="${addDays(c.today, c.maxFuture)}"` : ''} required>
-            <div class="dayinfo" id="dayInfo" aria-live="polite">${dayHtml(d.date)}</div>
+            <div class="dayinfo" id="dayInfo" aria-live="polite">${dayHtml(d.date, true)}</div>
           </div>
           <div class="field row2">
             <div>
               <label class="f" for="otStart">${t('ចាប់ពីម៉ោង', 'Start time')} <span class="req">*</span></label>
-              <input class="in" type="time" id="otStart" value="${esc(d.start || '')}" required>
+              ${slotSelect('otStart', d.start || '')}
             </div>
             <div>
               <label class="f" for="otEnd">${t('ដល់ម៉ោង', 'End time')} <span class="req">*</span></label>
-              <input class="in" type="time" id="otEnd" value="${esc(d.end || '')}" required>
+              ${slotSelect('otEnd', d.end || '')}
             </div>
           </div>
 `}          <div class="field">
@@ -288,7 +308,7 @@
 
     const onTime = () => {
       d.date = $('#otDate').value; d.start = $('#otStart').value; d.end = $('#otEnd').value; saveDraft();
-      $('#dayInfo').innerHTML = dayHtml(d.date);
+      $('#dayInfo').innerHTML = dayHtml(d.date, true);
       $('#total').innerHTML = totalHtml(calc(d.start, d.end, (cfg || {}).overnight !== false));
     };
     ['#otDate', '#otStart', '#otEnd'].forEach(s => { const el = $(s); if (!el) return; el.addEventListener('input', onTime); el.addEventListener('change', onTime); });
@@ -519,13 +539,14 @@
   }
 
   // ---------- OT date: public holiday from the Setting sheet ----------
-  function dayHtml(ymd) {
+  function dayHtml(ymd, withDate) {
     if (!ymd) return '';
+    const lead = withDate ? `<b class="longdate">${esc(fmtLong(ymd))}</b> ` : '';
     const h = ((cfg || {}).holidays || []).find(x => x.date === ymd);
-    if (h) return `<span class="hol">🎉 ${esc(t(h.kh || h.en, h.en || h.kh))}</span>`;
+    if (h) return lead + `<span class="hol">🎉 ${esc(t(h.kh || h.en, h.en || h.kh))}</span>`;
     const dow = new Date(ymd + 'T00:00:00').getDay();
-    if (dow === 0) return `<span class="sun">🗓️ ${t('ថ្ងៃអាទិត្យ', 'Sunday')}</span>`;
-    return `<span class="norm">${t('ថ្ងៃធ្វើការធម្មតា', 'Regular workday')}</span>`;
+    if (dow === 0) return lead + `<span class="sun">🗓️ ${t('ថ្ងៃអាទិត្យ · 2X', 'Sunday · 2X')}</span>`;
+    return lead;
   }
 
   function totalHtml(c) {
@@ -664,6 +685,7 @@
     const r = state.result;
     const follow = r.status === 'Requires Follow-up';
     $('#view').innerHTML = `
+      <div class="formhead done">${WAVE}</div>
       <section class="card done">
         <div class="emoji">${follow ? '📝' : '✅'}</div>
         <h2>${follow ? t('បានរក្សាទុកសំណើរបស់អ្នក', 'Your OT request has been saved') : t('បានផ្ញើសំណើថែមម៉ោងដោយជោគជ័យ', 'Your OT request has been submitted successfully')}</h2>
@@ -675,7 +697,7 @@
         <div class="item" style="text-align:left;margin-top:16px">
           <div class="meta"><b>${esc(r.emp.en)}</b> · ${esc(r.emp.kh || '')} · ${esc(r.emp.id)}</div>
           ${r.shift ? `<div class="meta">🔁 ${t('វេន', 'Shift')}: <b>${esc(r.shift)}</b></div>` : ''}
-          <div class="meta">📅 <b>${esc(fmtDate(r.date))}</b> · 🕒 ${esc(h12(r.start))} – ${esc(h12(r.end))} · <b>${esc(hoursText(r.hours))} ${t('ម៉ោង', 'h')}</b></div>
+          <div class="meta">📅 <b>${esc(fmtLong(r.date))}</b> · 🕒 ${esc(h12(r.start))} – ${esc(h12(r.end))} · <b>${esc(hoursText(r.hours))} ${t('ម៉ោង', 'h')}</b></div>
         </div>
         <div class="actions">
           <button type="button" class="btn ok big" id="again">➕ ${t('ស្នើថ្មីមួយទៀត', 'New request')}</button>
