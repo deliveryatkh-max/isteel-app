@@ -158,9 +158,11 @@
   }
 
   // ---------- 🧮 HR check and print-out ----------
+  const ckKey = () => 'otchk:' + C.cycle + '|' + C.dept;
   function loadCheck() {
     C.loading = true;
-    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept }).then(d => { C.data = d; C.cycle = d.cycle.key; C.err = ''; })
+    try { const c = !C.data && sessionStorage.getItem(ckKey()); if (c) { C.data = JSON.parse(c); C.cycle = C.data.cycle.key; if (scr === 'check') setTimeout(renderCheck, 0); } } catch (e) { /* no cache */ }   // show the last result at once, refresh behind it
+    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept }).then(d => { C.data = d; C.cycle = d.cycle.key; C.err = ''; try { sessionStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept, JSON.stringify(d)); sessionStorage.setItem('otchk:|' + C.dept, JSON.stringify(d)); } catch (e) { /* too big */ } })
       .catch(e => { C.err = e.message; })
       .finally(() => { C.loading = false; if (scr === 'check') renderCheck(); else if (scr === 'print') renderPrint(); });
   }
