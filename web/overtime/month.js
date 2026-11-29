@@ -203,6 +203,7 @@
       </div>
       <div class="oa-btns"><button type="button" class="btn ok" id="cPrint">🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</button><button type="button" class="btn" id="cXl">⬇ Excel</button><button type="button" class="btn" id="cSheet">📄 ${t('បង្កើត OT Report', 'Create OT Report')}</button></div>
       <p class="hint" id="cSheetMsg"></p>
+      ${d && d.ms ? `<p class="hint" style="opacity:.6">⏱ ${(d.ms.total / 1000).toFixed(1)}s (open ${(d.ms.open / 1000).toFixed(1)} · people ${((d.ms.people - d.ms.open) / 1000).toFixed(1)} · settings ${((d.ms.setting - d.ms.people) / 1000).toFixed(1)} · OT ${((d.ms.total - d.ms.rowsStart) / 1000).toFixed(1)})</p>` : ''}
       <p class="hint">${t('កែម៉ោង ឬស្ថានភាពនៅ របាយការណ៍ › ចុចលើជួរ។ អ្នកគ្រប់គ្រងត្រូវបញ្ជាក់ម្តងទៀតបន្ទាប់ពីការកែ។', 'Fix hours or status in Report: tap the row. The manager then confirms again.')}</p>`}`, renderCheck, 'check');
     $('#mBack').onclick = () => H.back();
     $('#cRef').onclick = () => { C.err = ''; loadCheck(); renderCheck(); };
