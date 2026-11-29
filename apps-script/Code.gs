@@ -4867,7 +4867,18 @@ function otmConfirmOf_(list, cycle, mgr, hours) {
 function otmWho_(p, user, emps) {
   const mine = emps.list.find(e => e.id === idText_(user.employeeId)) || emps.list.find(e => e.i === myRow_(emps.m, user));
   const name = isAdmin_(user) && p.manager ? String(p.manager) : (mine ? mine.full : '');
-  const team = name ? emps.list.filter(e => otmName_(e.mgr) === otmName_(name) && e.id !== (mine && mine.id)) : [];
+  // The whole chain below this person (Direct Manager of Direct Manager…), not only the direct reports.
+  const team = [], seen = {}; const self = mine && mine.id;
+  const queue = name ? [otmName_(name)] : [];
+  seen[queue[0]] = true;
+  while (queue.length) {
+    const boss = queue.shift();
+    emps.list.forEach(e => {
+      const m = otmName_(e.mgr);
+      if (!m || m !== boss || e.id === self || seen[otmName_(e.full)]) return;
+      seen[otmName_(e.full)] = true; team.push(e); queue.push(otmName_(e.full));
+    });
+  }
   return { name, team, mine };
 }
 
@@ -4899,7 +4910,7 @@ function otMonth_(p, user) {
   const pending = rows.filter(r => r.waits).length;
   const days = rows.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.from).localeCompare(String(b.from))).map(r => ({
     id: r.id, row: r.row, date: r.date, from: r.from, to: r.to, hours: r.hours, type: r.type, mult: r.mult, check: r.check, status: r.status || 'Recorded', reason: r.reason, rej: r.rej, reqId: r.reqId, hol: hol[r.date] || '' }));
-  return { cycle: pick.cur, cycles, manager: w.name, staff: w.team.length, people, days, totals: tot, pending, checks: rows.filter(r => r.check && r.counts).length, requests: rows.length,
+  return { cycle: pick.cur, cycles, manager: w.name, staff: w.team.length, confirmer: user.job === 'supervisor', people, days, totals: tot, pending, checks: rows.filter(r => r.check && r.counts).length, requests: rows.length,
     confirm: otmConfirmOf_(otmConfirms_(ss), pick.cur.key, w.name, tot.total) };
 }
 
@@ -4908,6 +4919,7 @@ function otMonthConfirm_(p, user) {
   lock.waitLock(20000);
   try {
     const d = otMonth_(p, user);
+    if (!d.confirmer) throw new Error('Only the Supervisor confirms the team OT. / មានតែ Supervisor ទេដែលបញ្ជាក់ OT ក្រុម។');
     if (!d.requests) throw new Error('There is no OT in this cycle to confirm. / គ្មាន OT ក្នុងវដ្តនេះ។');
     const ss = otSS_();
     let sh = ss.getSheetByName(OTM_CONFIRM);
