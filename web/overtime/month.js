@@ -201,8 +201,7 @@
           ${issues.length ? `<button type="button" class="btn" id="cCopy" style="width:100%;margin-top:10px">📋 ${t('ចម្លងសារសម្រាប់អ្នកគ្រប់គ្រង', 'Copy message for the managers')}</button>` : ''}
         </section>
       </div>
-      <div class="oa-btns"><button type="button" class="btn ok" id="cPrint">🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</button><button type="button" class="btn" id="cXl">⬇ Excel</button></div>
-      <div class="oa-btns"><button type="button" class="btn" id="cSheet">📥 ${t('ទាញយក OT Report (Excel)', 'Download OT Report (Excel)')}</button></div>
+      <div class="oa-btns"><button type="button" class="btn ok" id="cPrint">🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</button><button type="button" class="btn" id="cXl">⬇ Excel</button><button type="button" class="btn" id="cSheet">📄 ${t('បង្កើត OT Report', 'Create OT Report')}</button></div>
       <p class="hint" id="cSheetMsg"></p>
       <p class="hint">${t('កែម៉ោង ឬស្ថានភាពនៅ របាយការណ៍ › ចុចលើជួរ។ អ្នកគ្រប់គ្រងត្រូវបញ្ជាក់ម្តងទៀតបន្ទាប់ពីការកែ។', 'Fix hours or status in Report: tap the row. The manager then confirms again.')}</p>`}`, renderCheck, 'check');
     $('#mBack').onclick = () => H.back();
