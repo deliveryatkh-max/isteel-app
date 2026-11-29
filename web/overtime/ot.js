@@ -834,6 +834,9 @@
     // Dashboard, Report and Setting (admins only): admin.js (Kim, 27 Nov 2026)
     if (window.OT_ADMIN) OT_ADMIN.tiles($('.menu2'), { back: renderMenu, onMenu: () => state.tab === 'menu', onAdmin: () => state.tab === 'admin',
       enter: fn => { stopSignupPoll(); state.tab = 'admin'; paintTabs(); redraw = fn; } });
+    // Monthly cycle: manager summary, HR check and print-out (Kim, 29 Nov 2026)
+    if (window.OT_MONTH) OT_MONTH.tiles($('.menu2'), { back: renderMenu, onMenu: () => state.tab === 'menu', onAdmin: () => state.tab === 'admin',
+      enter: fn => { stopSignupPoll(); state.tab = 'admin'; paintTabs(); redraw = fn; } });
   }
 
   // Sign up as OT approver: type your Line Manager ID, open Telegram, press Start. The bot saves the chat ID and
