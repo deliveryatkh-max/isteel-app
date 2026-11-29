@@ -4841,7 +4841,8 @@ function otmEmployees_() {
 function otmConfirms_(ss) {
   const sh = ss.getSheetByName(OTM_CONFIRM);
   const out = [];
-  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach(r => out.push({ cycle: String(r[0]), mgr: String(r[1]), by: String(r[2]), at: r[3] instanceof Date ? r[3].getTime() : 0, hours: otmR_(r[4]), requests: +r[5] || 0 }));
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach(r => out.push({ cycle: r[0] instanceof Date ? Utilities.formatDate(r[0], ss.getSpreadsheetTimeZone(), 'yyyy-MM') : String(r[0]),   // Sheets turns '2026-11' into a date, so read that back as the cycle key
+       mgr: String(r[1]), by: String(r[2]), at: r[3] instanceof Date ? r[3].getTime() : 0, hours: otmR_(r[4]), requests: +r[5] || 0 }));
   return out;
 }
 function otmConfirmOf_(list, cycle, mgr, hours) {
@@ -4901,7 +4902,9 @@ function otMonthConfirm_(p, user) {
     const ss = otSS_();
     let sh = ss.getSheetByName(OTM_CONFIRM);
     if (!sh) { sh = ss.insertSheet(OTM_CONFIRM); sh.getRange(1, 1, 1, 6).setValues([['Cycle', 'Manager', 'Confirmed By', 'Confirmed At', 'OT Hours', 'Requests']]).setFontWeight('bold'); sh.setFrozenRows(1); }
-    sh.appendRow([d.cycle.key, d.manager, user.name || user.email, new Date(), d.totals.total, d.requests]);
+    const nr = sh.getLastRow() + 1;
+    sh.getRange(nr, 1).setNumberFormat('@');   // keep the cycle key as text
+    sh.getRange(nr, 1, 1, 6).setValues([[d.cycle.key, d.manager, user.name || user.email, new Date(), d.totals.total, d.requests]]);
     otaLog_(ss, '', 'MONTH_CONFIRM', user, d.manager + ' confirmed ' + d.cycle.name + ': ' + d.totals.total + ' h, ' + d.requests + ' requests');
     return otMonth_(p, user);
   } finally { lock.releaseLock(); }
