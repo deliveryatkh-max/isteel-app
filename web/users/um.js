@@ -34,7 +34,7 @@
     ['admin', 'Admin', 'Admin', 'គ្រប់យ៉ាង', 'Everything']];
   const isChecker = r => r === 'reviewer' || r === 'supervisor';
   const roleName = r => { const x = ROLES.find(y => y[0] === r) || ROLES[0]; return t(x[1], x[2]); };
-  const COLORS = ['#0B76A0', '#084F6A', '#7a5af8', '#d9480f', '#2b8a3e', '#c2255c', '#5c7cfa', '#e67700', '#0c8599', '#9c36b5'];
+  const COLORS = ['#0B76A0', '#084F6A', '#7456ec', '#ce440e', '#29833b', '#c2255c', '#4f6ad6', '#b25c00', '#0b7e91', '#9c36b5'];   // white initials stay readable (4.5:1)
   const color = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
   const initials = u => (u.name || u.email).split(/[\s.@_-]+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
   const avatar = (u, cls) => `<span class="av ${cls || ''}" style="background:${u.active ? color(u.email) : '#9aa5b1'}">${esc(initials(u))}</span>`;

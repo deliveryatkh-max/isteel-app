@@ -94,7 +94,7 @@ small.inl { display: inline; }
 .tick { width: 30px; height: 30px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--field); color: #fff; font-weight: 800; font-size: 15px; cursor: pointer; padding: 0; }
 .tick.on { background: var(--ok); border-color: var(--ok); }
 .tick:hover { border-color: var(--accent); }
-.ed { text-decoration: none; font-size: 16px; padding: 4px; }
+.ed { text-decoration: none; font-size: 16px; padding: 8px; display: inline-block; }
 .bulk { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; padding: 10px 12px; border-radius: 14px; background: var(--bar); color: #fff; box-shadow: 0 6px 18px rgba(1, 30, 65, .2); }
 .bulk b { margin-right: 4px; }
 .bulk select.in.sm { background: #fff; color: #011e41; border-color: transparent; }
@@ -329,3 +329,7 @@ small.inl { display: inline; }
 @media (max-width: 600px) { .um-head .hlab { display: none; } .um-head .add { padding: 0 14px; } .um-head h1 { font-size: 18px; } }
 /* tick-all box under each app icon (Kim, 28 Nov 2026) */
 .tbl th.tk .tkall { display: block; margin: 3px auto 0; width: 15px; height: 15px; cursor: pointer; accent-color: #1e7b46; }
+/* easier to hit and read (checked with impeccable's rules, 29 Nov 2026) */
+.tbl th.tk .tkall { width: 20px; height: 20px; margin: 4px auto 0; }
+.tbl .c-ck input[type="checkbox"] { width: 20px; height: 20px; cursor: pointer; accent-color: #1e7b46; }
+.um-head .hb.warn .hdot { background: #b5380c; }
