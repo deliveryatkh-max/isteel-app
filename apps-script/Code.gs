@@ -4975,8 +4975,8 @@ function otMonthCheck_(p, user) {
   const pick = otmPick_(cycles, p.cycle);
   const hol = otmHol_(ss);
   const byId = {}; emps.list.forEach(e => { byId[e.id] = e; });
-  const curRows = otmRows_(ss, pick.cur.start, pick.cur.end, hol);
-  const prevRows = pick.prev ? otmRows_(ss, pick.prev.start, pick.prev.end, hol) : [];
+  const span = otmRows_(ss, pick.prev ? pick.prev.start : pick.cur.start, pick.cur.end, hol);   // OT Data is read once for both cycles
+  const curRows = span.filter(r => r.date >= pick.cur.start), prevRows = pick.prev ? span.filter(r => r.date <= pick.prev.end) : [];
   const group = rows => { const o = {}; rows.forEach(r => { (o[r.id] = o[r.id] || []).push(r); }); return o; };
   const cur = group(curRows), prev = group(prevRows);
   const dept = String(p.dept || '');
