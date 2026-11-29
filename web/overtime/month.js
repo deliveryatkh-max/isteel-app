@@ -202,7 +202,7 @@
         </section>
       </div>
       <div class="oa-btns"><button type="button" class="btn ok" id="cPrint">🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</button><button type="button" class="btn" id="cXl">⬇ Excel</button></div>
-      <div class="oa-btns"><button type="button" class="btn" id="cSheet">📄 ${t('បង្កើត OT Report (Google Sheet)', 'Create OT Report (Google Sheet)')}</button></div>
+      <div class="oa-btns"><button type="button" class="btn" id="cSheet">📥 ${t('ទាញយក OT Report (Excel)', 'Download OT Report (Excel)')}</button></div>
       <p class="hint" id="cSheetMsg"></p>
       <p class="hint">${t('កែម៉ោង ឬស្ថានភាពនៅ របាយការណ៍ › ចុចលើជួរ។ អ្នកគ្រប់គ្រងត្រូវបញ្ជាក់ម្តងទៀតបន្ទាប់ពីការកែ។', 'Fix hours or status in Report: tap the row. The manager then confirms again.')}</p>`}`, renderCheck, 'check');
     $('#mBack').onclick = () => H.back();
@@ -216,10 +216,15 @@
   }
   async function makeSheet() {
     const b = $('#cSheet'), msg = $('#cSheetMsg');
-    b.disabled = true; msg.textContent = '⏳ ' + t('កំពុងបង្កើត… (ប្រហែល 20 វិនាទី)', 'Creating… (about 20 seconds)');
+    b.disabled = true; msg.textContent = '⏳ ' + t('កំពុងរៀបចំ… (ប្រហែល 20 វិនាទី)', 'Preparing… (about 20 seconds)');
     try {
       const r = await api('otMonthSheet', { cycle: ($('#cCycle') || {}).value || C.cycle, dept: $('#cDept') ? $('#cDept').value : C.dept });   // exactly what the two selectors show now
-      msg.innerHTML = '✅ ' + esc(r.people) + ' ' + t('នាក់', 'people') + ' · ' + esc(r.rows) + ' ' + t('ជួរ', 'rows') + ' · <a href="' + esc(r.url) + '" target="_blank" rel="noopener"><b>' + t('បើក Google Sheet', 'Open the Google Sheet') + '</b></a>';
+      const bin = atob(r.xlsx), arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([arr], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const a = document.createElement('a'); a.href = url; a.download = r.name.replace(/[\\/:*?"<>|]/g, '-') + '.xlsx'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      msg.textContent = '✅ ' + r.people + ' ' + t('នាក់', 'people') + ' · ' + r.rows + ' ' + t('ជួរ', 'rows') + ' · ' + t('បានទាញយក', 'downloaded');
     } catch (e) { msg.textContent = '❌ ' + e.message; }
     b.disabled = false;
   }
