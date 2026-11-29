@@ -218,7 +218,7 @@
     const b = $('#cSheet'), msg = $('#cSheetMsg');
     b.disabled = true; msg.textContent = '⏳ ' + t('កំពុងបង្កើត… (ប្រហែល 20 វិនាទី)', 'Creating… (about 20 seconds)');
     try {
-      const r = await api('otMonthSheet', { cycle: C.cycle, dept: C.dept });
+      const r = await api('otMonthSheet', { cycle: ($('#cCycle') || {}).value || C.cycle, dept: $('#cDept') ? $('#cDept').value : C.dept });   // exactly what the two selectors show now
       msg.innerHTML = '✅ ' + esc(r.people) + ' ' + t('នាក់', 'people') + ' · ' + esc(r.rows) + ' ' + t('ជួរ', 'rows') + ' · <a href="' + esc(r.url) + '" target="_blank" rel="noopener"><b>' + t('បើក Google Sheet', 'Open the Google Sheet') + '</b></a>';
     } catch (e) { msg.textContent = '❌ ' + e.message; }
     b.disabled = false;
