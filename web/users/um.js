@@ -41,7 +41,7 @@
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const p2 = n => String(n).padStart(2, '0');
   const when = ms => { if (!ms) return ''; const d = new Date(ms); return `${p2(d.getDate())}-${MON[d.getMonth()]}-${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
-  const isWaiting = u => !u.active && !u.offAt;
+  const isWaiting = u => !u.active && !u.offAt && !u.noLogin;
 
   // ------------------------------------------------------------------ data
   let D = null;        // { me, users, apps, depts, log }
@@ -443,7 +443,7 @@
       return [u.name, u.email, u.empId, u.dept, roleName(u.role)].join(' ').toLowerCase().indexOf(q) >= 0;
     }).sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
   }
-  const pill = u => `<span class="rp ${u.role}">${esc(roleName(u.role))}</span>${isWaiting(u) ? ` <span class="rp wait">${t('រង់ចាំ', 'Waiting')}</span>` : ''}`;
+  const pill = u => `<span class="rp ${u.role}">${esc(roleName(u.role))}</span>${isWaiting(u) ? ` <span class="rp wait">${t('រង់ចាំ', 'Waiting')}</span>` : ''}${u.noLogin ? ` <span class="rp wait" title="${esc(t('មានក្នុង Master list ហើយ មិនទាន់មានសិទ្ធិចូល', 'In the master list, no access yet'))}">${t('មិនទាន់មានសិទ្ធិ', 'No access yet')}</span>` : ''}`;
   const sw = (on, attrs, label) => `<button type="button" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label || '')}" ${attrs}></button>`;
 
   function renderList() {

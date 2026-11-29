@@ -715,7 +715,13 @@ function mRow_(m, r, i) {
 }
 const displayName_ = e => e.appName || e.kh || e.full;
 const rowsOf_ = m => m.values.map((r, i) => mRow_(m, r, i));
-const rowByEmail_ = (m, email) => m.values.findIndex(r => m.col('Email') >= 0 && emailsOf_(r[m.col('Email')]).indexOf(email) >= 0);
+// A person listed in the master with no login yet is shown as "<ID>@id.isteel"; that name finds their row too.
+const rowByEmail_ = (m, email, exact) => {
+  const i = m.values.findIndex(r => m.col('Email') >= 0 && emailsOf_(r[m.col('Email')]).indexOf(email) >= 0);
+  if (i >= 0 || exact || !isIdLogin_(email) || m.col('Email') < 0) return i;
+  const id = String(email).slice(0, -ID_LOGIN.length);
+  return m.values.findIndex(r => idText_(r[m.c.id]) === id && !emailsOf_(r[m.col('Email')]).length);
+};
 const rowById_ = (m, id) => (id ? m.values.findIndex(r => idText_(r[m.c.id]) === id) : -1);
 
 /** Writes one cell and keeps the copy in memory in step. Tick box columns get a tick box. */
@@ -3440,7 +3446,11 @@ function umList_(p, user) {
     try { if (umRun_(mm => ({ n: dropStaleIdRequests_(mm) })).n) { m = master_(); rows = rowsOf_(m); } } catch (e) { console.warn('stale ID requests: ' + e); }
   }
   const users = [];
-  rows.forEach(e => Array.prototype.push.apply(users, umUsersOfRow_(e)));
+  rows.forEach(e => {
+    Array.prototype.push.apply(users, umUsersOfRow_(e));
+    // everyone in the master Employee List is here, even without a login yet (Kim, 29 Nov 2026: update from the master list only)
+    if (!e.emails.length && e.id) { const u = umUserOf_(e, idLogin_(e.id)); u.noLogin = true; users.push(u); }
+  });
   return {
     me: user.email,
     users: users,
@@ -3546,9 +3556,10 @@ function umCheck_(p, isNew) {
  * an ID that isn't listed yet is written on a row that has none ("add as a new employee").
  */
 function umWrite_(m, email, v, by, isNew) {
-  let i = rowByEmail_(m, email);
+  let i = rowByEmail_(m, email, isNew);
   if (isNew && i >= 0) throw new Error(email + ' is already in the list. / មានក្នុងបញ្ជីរួចហើយ។');
   if (!isNew && i < 0) throw new Error(email + ' is not in Employee & Approver.');
+  if (!isNew && isIdLogin_(email) && !emailsOf_(m.values[i][m.col('Email')]).length) mEmails_(m, i, [email]);   // first change for someone with no login yet: the ID name becomes their login name
   // Never lock yourself out.
   if (email === by && ((v.role && v.role !== 'admin') || v.active === false || v.removeEmail)) {
     throw new Error('You cannot remove your own admin access. / អ្នកមិនអាចដកសិទ្ធិ Admin របស់ខ្លួនឯងបានទេ។');
