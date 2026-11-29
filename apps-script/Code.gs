@@ -4814,7 +4814,7 @@ function otmRows_(ss, from, to, hol) {
     if (!date || date < from || date > to) continue;
     const g = f => m[f] == null ? '' : v[r][m[f]], gd = f => m[f] == null ? '' : d[r][m[f]];
     const o = { row: r + 1, date, id: otId_(g('id')), name: String(g('name') || '').trim(), from: gd('from'), to: gd('to'), hours: +g('hours') || 0,
-      reason: String(g('reason') || '').trim(), status: String(g('status') || '').trim(), reqId: String(g('reqId') || ''), shift: String(g('shift') || '').trim() };
+      reason: String(g('reason') || '').trim(), status: String(g('status') || '').trim(), reqId: String(g('reqId') || ''), shift: String(g('shift') || '').trim(), rej: String(g('rejectReason') || '').trim() };
     if (!o.id) continue;
     Object.assign(o, otmType_(o, hol, wd));
     o.counts = otmCounts_(o.status);
@@ -4898,7 +4898,7 @@ function otMonth_(p, user) {
   const tot = otmSum_(rows);
   const pending = rows.filter(r => r.waits).length;
   const days = rows.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.from).localeCompare(String(b.from))).map(r => ({
-    id: r.id, row: r.row, date: r.date, from: r.from, to: r.to, hours: r.hours, type: r.type, mult: r.mult, check: r.check, status: r.status || 'Recorded', reason: r.reason, reqId: r.reqId, hol: hol[r.date] || '' }));
+    id: r.id, row: r.row, date: r.date, from: r.from, to: r.to, hours: r.hours, type: r.type, mult: r.mult, check: r.check, status: r.status || 'Recorded', reason: r.reason, rej: r.rej, reqId: r.reqId, hol: hol[r.date] || '' }));
   return { cycle: pick.cur, cycles, manager: w.name, staff: w.team.length, people, days, totals: tot, pending, checks: rows.filter(r => r.check && r.counts).length, requests: rows.length,
     confirm: otmConfirmOf_(otmConfirms_(ss), pick.cur.key, w.name, tot.total) };
 }
@@ -4908,7 +4908,6 @@ function otMonthConfirm_(p, user) {
   lock.waitLock(20000);
   try {
     const d = otMonth_(p, user);
-    if (d.pending) throw new Error('Decide the ' + d.pending + ' pending request(s) on Telegram first. / សូមសម្រេចសំណើដែលកំពុងរង់ចាំជាមុនសិន។');
     if (!d.requests) throw new Error('There is no OT in this cycle to confirm. / គ្មាន OT ក្នុងវដ្តនេះ។');
     const ss = otSS_();
     let sh = ss.getSheetByName(OTM_CONFIRM);

@@ -142,6 +142,7 @@
     Approved: { cls: 'approved', km: 'បានអនុម័ត', en: 'Approved', ico: '✅' },
     Rejected: { cls: 'rejected', km: 'បានបដិសេធ', en: 'Rejected', ico: '❌' },
     'Requires Follow-up': { cls: 'follow', km: 'ត្រូវការតាមដាន', en: 'Requires Follow-up', ico: '⚠️' },
+    Cancelled: { cls: 'rejected', km: 'បានលុបចោល', en: 'Cancelled', ico: '🚫' },
     Recorded: { cls: 'recorded', km: 'កត់ត្រាមុន', en: 'Earlier record', ico: '📄' },
   };
   const badge = s => { const x = STATUS[s] || STATUS.Pending; return `<span class="badge ${x.cls}">${x.ico} ${esc(t(x.km, x.en))}</span>`; };
@@ -834,8 +835,26 @@
       ${i.reason ? `<div class="meta">${esc(i.reason)}</div>` : ''}
       ${i.status === 'Recorded' ? '' : i.status === 'Approved' || i.status === 'Rejected' ? `<div class="meta">${t('ដោយ', 'By')} <b>${esc(i.reviewed)}</b> · ${esc(i.decided)}</div>` : `<div class="meta">${t('អ្នកអនុម័ត', 'Approver')}: <b>${esc(i.manager)}</b></div>`}
       ${i.rejectReason ? `<div class="why">${t('មូលហេតុបដិសេធ', 'Rejection reason')}: ${esc(i.rejectReason)}</div>` : ''}
+      ${i.status === 'Pending' || i.status === 'Requires Follow-up' ? `<button type="button" class="btn tm-bad" style="margin-top:8px;min-height:40px;font-size:14px" data-cancel="${esc(i.reqId)}">🚫 ${t('លុបចោលសំណើ', 'Cancel OT')}</button>` : ''}
     </div>`;
   }
+
+  // Cancel a request nobody has decided yet (tap twice)
+  document.addEventListener('click', async ev => {
+    const b = ev.target.closest && ev.target.closest('[data-cancel]');
+    if (!b) return;
+    if (!b.dataset.sure) {
+      b.dataset.sure = '1'; b.textContent = t('ចុចម្តងទៀតដើម្បីលុបចោល', 'Tap again to cancel');
+      setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = '🚫 ' + t('លុបចោលសំណើ', 'Cancel OT'); } }, 4000);
+      return;
+    }
+    b.disabled = true;
+    try {
+      await api('cancel', { id: (state.sumF || {}).id || '', requestId: b.dataset.cancel });
+      toast(t('បានលុបចោលសំណើ។', 'Request cancelled.'));
+      renderMine();
+    } catch (e) { b.disabled = false; toast(e.message); }
+  });
 
   async function check() {
     const id = $('#qId').value.trim(), req = $('#qReq').value.trim().toUpperCase();
@@ -1051,5 +1070,4 @@
   if (urlDept && get(K.id) && !state.emp) pick(get(K.id));
   setTimeout(preloadSummary, 1500);   // My requests then opens with fresh numbers
   // My requests refreshes in the background every minute, so approvals show without pressing Refresh
-  if (window.LIVE && !DEMO) LIVE.start({ run: () => renderMine(true), busy: () => state.tab !== 'mine' });
 })();

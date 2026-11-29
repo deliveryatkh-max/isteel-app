@@ -121,7 +121,7 @@
         <div class="oa-kpi${d.pending ? ' warn' : ''}"><span>${t('កំពុងរង់ចាំ', 'Pending')}</span><b>${d.pending}</b></div>
         <div class="oa-kpi${d.checks ? ' warn' : ''}"><span>${t('ត្រូវពិនិត្យ', 'To check')}</span><b>${d.checks}</b></div>
       </div>
-      ${d.pending ? `<div class="alert warn">⚠ ${t(d.pending + ' សំណើនៅរង់ចាំ។ សូមសម្រេចក្នុង Telegram មុនបញ្ជាក់។', d.pending + ' request(s) still pending. Decide them on Telegram before you confirm.')}</div>` : ''}
+      ${d.pending ? `<div class="alert warn">⚠ ${t(d.pending + ' សំណើនៅរង់ចាំ។ អ្នកអាចបញ្ជាក់សំណើដែលបានអនុម័តបាន។', d.pending + ' request(s) still pending. You can confirm the approved ones now.')}</div>` : ''}
       ${d.checks ? `<div class="alert warn">⚠ ${t(d.checks + ' សំណើឆ្លងកាត់ម៉ោង 10 យប់ ឬ 5 ព្រឹក។ HR នឹងពិនិត្យ។', d.checks + ' request(s) cross 10 PM or 5 AM. HR will check them.')}</div>` : ''}
       <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ឈ្មោះ', 'Name')}</th><th class="n">1X</th><th class="n">1.5X</th><th class="n">2X</th><th class="n">${t('សរុប', 'Total')}</th></tr></thead>
         <tbody>${d.people.map(p => `<tr class="click" data-p="${esc(p.id)}"><td>${esc(p.name)}${p.pending ? ' ⏳' : ''}${p.check ? ' ⚠' : ''}</td><td class="n">${cell(p.h1)}</td><td class="n">${cell(p.h15)}</td><td class="n">${cell(p.h2)}</td><td class="n"><b>${hrs(p.total)}</b></td></tr>`).join('')
@@ -130,7 +130,7 @@
       <p class="hint">${t('1X = ថ្ងៃបុណ្យ · 1.5X = ថ្ងៃធម្មតា · 2X = ថ្ងៃឈប់សម្រាក ឬយប់។ ចុចលើឈ្មោះដើម្បីមើលតាមថ្ងៃ។', '1X = public holiday · 1.5X = weekday · 2X = day off or night. Tap a name to see each day.')}</p>
       <section class="card">
         <div class="oa-btns">${stateChip}${c && c.state !== 'open' ? `<small>${esc(c.by)} · ${esc(showTime(c.at))} · ${hrs(c.hours)} h</small>` : ''}</div>
-        <button type="button" class="btn ok big" id="mConfirm" style="margin-top:10px"${d.pending || !d.requests || (c && c.state === 'confirmed') ? ' disabled' : ''}>${c && c.state === 'confirmed' ? '✓ ' + t('បានបញ្ជាក់រួច', 'Confirmed') : '✓ ' + t('បញ្ជាក់ OT ក្រុមខ្ញុំ', "Confirm my team's OT")}</button>
+        <button type="button" class="btn ok big" id="mConfirm" style="margin-top:10px"${!d.requests || (c && c.state === 'confirmed') ? ' disabled' : ''}>${c && c.state === 'confirmed' ? '✓ ' + t('បានបញ្ជាក់រួច', 'Confirmed') : '✓ ' + t('បញ្ជាក់ OT ក្រុមខ្ញុំ', "Confirm my team's OT")}</button>
         <div id="mErr" class="msg-err"></div>
       </section>`}`, renderMonth, 'month');
     $('#mBack').onclick = () => H.back();
@@ -151,8 +151,8 @@
     const stCls = s => s === 'Approved' || s === 'Recorded' ? 'ok' : s === 'Rejected' ? 'bad' : 'warn';
     show(`<div class="oa-top">${backBtn('mBack')}<h2>${esc(p.name)}</h2></div>
       <p class="hint">${esc(M.person)} · ${esc(dmy(d.cycle.start))} – ${esc(dmy(d.cycle.end))}</p>
-      <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ម៉ោង', 'Time')}</th><th class="n">${t('ម៉ោង OT', 'OT h')}</th><th>${t('ប្រភេទ', 'Type')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th></tr></thead>
-        <tbody>${days.map(x => `<tr><td>${esc(dm(x.date))}${x.hol ? ' 🎌' : ''}</td><td>${esc(x.from)} – ${esc(x.to)}${x.check ? ' ⚠' : ''}</td><td class="n">${hrs(x.hours)}</td><td>${esc(x.mult)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ម៉ោង', 'Time')}</th><th class="n">${t('ម៉ោង OT', 'OT h')}</th><th>${t('ប្រភេទ', 'Type')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th><th>${t('មូលហេតុបដិសេធ', 'Reject reason')}</th></tr></thead>
+        <tbody>${days.map(x => `<tr><td>${esc(dm(x.date))}${x.hol ? ' 🎌' : ''}</td><td>${esc(x.from)} – ${esc(x.to)}${x.check ? ' ⚠' : ''}</td><td class="n">${hrs(x.hours)}</td><td>${esc(x.mult)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td><td>${esc(x.rej || '')}</td></tr>`).join('')}</tbody></table></div>
       <p class="hint">⚠ ${t('ឆ្លងកាត់ម៉ោង 10 យប់ ឬ 5 ព្រឹក', 'Crosses 10 PM or 5 AM')} · 🎌 ${t('ថ្ងៃបុណ្យ', 'Public holiday')}</p>`, renderPerson, 'person');
     $('#mBack').onclick = () => { M.person = ''; renderMonth(); };
   }
