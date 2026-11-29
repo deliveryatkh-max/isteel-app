@@ -4984,14 +4984,27 @@ function otMonthSheet_(p, user) {
 }
 
 /** HR (admin): every manager's state for the cycle, what to check, and the rows for the print-out (this cycle and the one before). */
+/** Small lookups that rarely change are kept for 2 minutes so the HR screens open faster. */
+function otmCached_(key, fn) {
+  const cache = CacheService.getScriptCache();
+  try { const hit = cache.get(key); if (hit) return JSON.parse(hit); } catch (e) { /* read again */ }
+  const v = fn();
+  try { cache.put(key, JSON.stringify(v), 120); } catch (e) { /* too big to keep: fine */ }
+  return v;
+}
 function otMonthCheck_(p, user) {
   needAdmin_(user);
+  const t0 = Date.now(), ms = {};
   const ss = otSS_();
-  const emps = otmEmployees_();
-  const cycles = otmCycles_(ss);
+  ms.open = Date.now() - t0;
+  const emps = { list: otmCached_('otm_emps', () => otmEmployees_().list) };
+  ms.people = Date.now() - t0;
+  const cycles = otmCached_('otm_cycles', () => otmCycles_(ss));
+  const hol = otmCached_('otm_hol', () => otmHol_(ss));
+  ms.setting = Date.now() - t0;
   const pick = otmPick_(cycles, p.cycle);
-  const hol = otmHol_(ss);
   const byId = {}; emps.list.forEach(e => { byId[e.id] = e; });
+  ms.rowsStart = Date.now() - t0;
   const span = otmRows_(ss, pick.prev ? pick.prev.start : pick.cur.start, pick.cur.end, hol);   // OT Data is read once for both cycles
   const curRows = span.filter(r => r.date >= pick.cur.start), prevRows = pick.prev ? span.filter(r => r.date <= pick.prev.end) : [];
   const group = rows => { const o = {}; rows.forEach(r => { (o[r.id] = o[r.id] || []).push(r); }); return o; };
@@ -5033,6 +5046,7 @@ function otMonthCheck_(p, user) {
     return { id, name: e.full || (cur[id] || prev[id])[0].name, kh: e.kh, company: e.company, dept: e.dept, fn: e.fn, section: e.section, position: e.position, rank: e.rank, hired: e.hired, prev: [a.h1, a.h15, a.h2], cur: [b.h1, b.h15, b.h2] }; })
     .sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name));
   const depts = Object.keys(Object.assign({}, cur, prev)).map(id => info(id).dept).filter((x, i, a) => x && a.indexOf(x) === i).sort();
-  return { cycle: pick.cur, prev: pick.prev, cycles, dept, depts, managers, issues, print,
+  ms.total = Date.now() - t0;
+  return { cycle: pick.cur, prev: pick.prev, cycles, dept, depts, managers, issues, print, ms,
     missing: OTM_COLS.filter(h => !print.some(r => ({ Company: r.company, 'Hired Date': r.hired, 'Job Rank': r.rank, Section: r.section })[h])) };
 }
