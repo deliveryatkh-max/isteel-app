@@ -234,6 +234,9 @@ function workDays_(txt) {
   return r.length ? r : [1, 2, 3, 4, 5, 6];
 }
 
+/** Test accounts: the overlap check is skipped for them. */
+const TEST_IDS = ['999999', '888888', '777777', '666666'];
+
 function publicConfig_() {
   const s = settings_();
   let reasons = [];
@@ -769,7 +772,7 @@ function submit_(p) {
     if (!route.ok && (route.code === 'NOTFOUND' || route.code === 'DUPLICATE')) fail_(route.code, route.msg);
     const emp = route.emp;
     const ds = dataSheet_();
-    const clash = findOverlap_(ds, id, v);
+    const clash = TEST_IDS.indexOf(String(id)) >= 0 ? null : findOverlap_(ds, id, v);   // test people may send as many requests as they like (Kim, 29 Nov)
     if (clash) fail_('DUPLICATE_OT', 'You already have OT on this date from ' + clash.from + ' to ' + clash.to + (clash.reqId ? ' (' + clash.reqId + ')' : '') + '.');
 
     const reqId = newRequestId_(ds);
