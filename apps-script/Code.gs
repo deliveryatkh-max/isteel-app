@@ -4921,6 +4921,7 @@ function otMonthSheet_(p, user) {
   const ss = otSS_();
   const emps = otmEmployees_();
   const cycles = otmCycles_(ss);
+  if (!p.cycle || !cycles.some(x => x.key === p.cycle)) throw new Error('Pick the OT cycle first. / សូមជ្រើសរើសវដ្ត OT ជាមុន។');   // never fall back to another month
   const pick = otmPick_(cycles, p.cycle);
   const hol = otmHol_(ss);
   const byId = {}; emps.list.forEach(e => { byId[e.id] = e; });
