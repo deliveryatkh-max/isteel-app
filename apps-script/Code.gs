@@ -136,6 +136,7 @@ const ACTIONS = {
   otMonth: otMonth_,
   otMonthConfirm: otMonthConfirm_,
   otMonthCheck: otMonthCheck_,
+  otMonthSheet: otMonthSheet_,
   otFix: otFix_,
   otSettings: otSettings_,
   otSettingsSave: otSettingsSave_,
@@ -4904,6 +4905,65 @@ function otMonthConfirm_(p, user) {
     otaLog_(ss, '', 'MONTH_CONFIRM', user, d.manager + ' confirmed ' + d.cycle.name + ': ' + d.totals.total + ' h, ' + d.requests + ' requests');
     return otMonth_(p, user);
   } finally { lock.releaseLock(); }
+}
+
+/** Google Sheet holding Kim's OT report template (Setting, Daily OT, OT_Report). Each run makes a copy and fills it; the template stays clean. */
+const OTM_TEMPLATE_ID = '109phemFpHfmV8ki2ULGac0SZO_RRIQn7FTLGU4H_1XQ';
+const otmSerial_ = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569 : ''; };
+const otmIdVal_ = id => /^\d+$/.test(String(id)) ? +id : String(id);
+
+/** HR (admin): copy the template and fill its yellow Input cells (Daily OT rows, OT_Report employees) for the chosen cycle and department. */
+function otMonthSheet_(p, user) {
+  needAdmin_(user);
+  const ss = otSS_();
+  const emps = otmEmployees_();
+  const cycles = otmCycles_(ss);
+  const pick = otmPick_(cycles, p.cycle);
+  const hol = otmHol_(ss);
+  const byId = {}; emps.list.forEach(e => { byId[e.id] = e; });
+  const dept = String(p.dept || '');
+  const rows = otmRows_(ss, pick.cur.start, pick.cur.end, hol)
+    .filter(r => r.counts && (!dept || (byId[r.id] || {}).dept === dept))
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)) || (otmMins_(a.from) || 0) - (otmMins_(b.from) || 0));
+  if (!rows.length) throw new Error('No approved OT in this cycle for that selection. / មិនមាន OT ដែលបានអនុម័តទេ។');
+  const ids = rows.map(r => r.id).filter((x, i, a) => a.indexOf(x) === i);
+  const people = ids.map(id => byId[id] || { id, full: (rows.find(r => r.id === id) || {}).name, kh: '', dept: '', section: '', fn: '', position: '', rank: '', hired: '' })
+    .sort((a, b) => String(a.section || '').localeCompare(String(b.section || '')) || String(a.full).localeCompare(String(b.full)));
+  if (people.length > 321) throw new Error('The template holds 321 people; this selection has ' + people.length + '. Pick one department.');
+  if (rows.length > 4420) throw new Error('Too many OT rows for the template (' + rows.length + ').');
+
+  const name = 'OT Report - ' + (dept || 'All departments') + ' - ' + pick.cur.name;
+  const file = DriveApp.getFileById(OTM_TEMPLATE_ID).makeCopy(name);
+  const out = SpreadsheetApp.openById(file.getId());
+  const set = out.getSheetByName('Setting'), daily = out.getSheetByName('Daily OT'), rep = out.getSheetByName('OT_Report');
+  if (!set || !daily || !rep) { file.setTrashed(true); throw new Error('The template is missing the Setting, Daily OT or OT_Report tab.'); }
+
+  // Setting: the OT cycles (last 12) and the public holidays
+  const cyc = cycles.slice(-12);
+  set.getRange(2, 1, 12, 4).clearContent();
+  set.getRange(2, 1, cyc.length, 4).setValues(cyc.map(c => { const [y, m] = c.key.split('-').map(Number); return [otmSerial_(c.key + '-01'), otmSerial_(c.key + '-01'), otmSerial_(c.start), otmSerial_(c.end)]; }));
+  set.getRange(2, 1, cyc.length, 2).setNumberFormat('mmm-yy');
+  set.getRange(2, 3, cyc.length, 2).setNumberFormat('dd-mmm-yy');
+  const hl = otaHolidays_(otaSettingTab_(ss)).list.filter(h => h.date).sort((a, b) => a.date.localeCompare(b.date));
+  set.getRange(2, 11, 199, 3).clearContent();
+  if (hl.length) { set.getRange(2, 11, hl.length, 3).setValues(hl.map((h, i) => [i + 1, otmSerial_(h.date), h.en || 'Holiday'])); set.getRange(2, 12, hl.length, 1).setNumberFormat('dd-mmm-yy'); }
+
+  // Daily OT: Select Month, then the yellow Input columns (Date, ID, From, To, QTY, Notes)
+  daily.getRange('K1').setValue(otmSerial_(pick.cur.key + '-01'));
+  ['C4:D4423', 'G4:I4423', 'K4:K4423'].forEach(a => daily.getRange(a).clearContent());
+  const n = rows.length;
+  daily.getRange(4, 3, n, 2).setValues(rows.map(r => [otmSerial_(r.date), otmIdVal_(r.id)]));
+  daily.getRange(4, 3, n, 1).setNumberFormat('dd-mmm-yy');
+  daily.getRange(4, 7, n, 3).setValues(rows.map(r => [(otmMins_(r.from) || 0) / 1440, (otmMins_(r.to) || 0) / 1440, r.hours]));
+  daily.getRange(4, 7, n, 2).setNumberFormat('h:mm AM/PM');
+  daily.getRange(4, 11, n, 1).setValues(rows.map(r => [r.reason || '']));
+
+  // OT_Report: department line and the yellow Input columns (ID, Name, Khmer, Hired, Department, Unit, Position, Rank)
+  rep.getRange('A2').setValue('Department: ' + (dept || 'All departments'));
+  rep.getRange(7, 2, 321, 8).clearContent();
+  rep.getRange(7, 2, people.length, 8).setValues(people.map(e => [otmIdVal_(e.id), e.full || '', e.kh || '', e.hired || '', e.dept || '', e.section || e.fn || '', e.position || '', e.rank || '']));
+  SpreadsheetApp.flush();
+  return { url: out.getUrl(), name, people: people.length, rows: n, cycle: pick.cur.name };
 }
 
 /** HR (admin): every manager's state for the cycle, what to check, and the rows for the print-out (this cycle and the one before). */
