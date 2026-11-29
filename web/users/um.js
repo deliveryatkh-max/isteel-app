@@ -726,10 +726,17 @@
         <div class="pwrow"><input class="in" id="fNewPw" type="text" autocomplete="new-password" spellcheck="false" placeholder="${t('ពាក្យសម្ងាត់ថ្មី (យ៉ាងតិច ៦ តួ)', 'New password (6+ characters)')}">
         <button type="button" class="btn ok" id="fSetPw">${on ? t('ប្តូរ', 'Change') : t('កំណត់', 'Set')}</button></div>
         ${on ? `<button type="button" class="link bad" id="fOffPw">✕ ${t('បិទការចូលដោយ ID', 'Turn off ID sign-in')}</button>` : ''}
+        ${`<button type="button" class="link" id="fReopen">🔓 ${t('ឲ្យកែ My info ម្តងទៀត', 'Let them edit My info again')}</button>`}
         <div class="hint">${t('ប្រាប់ពាក្យសម្ងាត់ទៅគាត់ផ្ទាល់។ ពាក្យសម្ងាត់ត្រូវបានរក្សាទុកជាកូដ ហើយមើលវិញមិនបាន។', 'Tell them the password yourself. It is stored scrambled and can\'t be seen again.')}</div></div>`;
   }
   function bindPw(email) {
     const set = $('#fSetPw'), off = $('#fOffPw');
+    const reo = $('#fReopen');
+    if (reo) reo.onclick = async () => {
+      reo.disabled = true;
+      try { const r = await api('umInfoReopen', { id: E.orig.empId }); toast(t('បានបើកឲ្យកែម្តងទៀត', 'My info is open again')); return r; }
+      catch (e) { $('#eErr').innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; reo.disabled = false; }
+    };
     const run = async (payload, done) => {
       try {
         const r = await api('umPassword', payload);
