@@ -892,7 +892,10 @@
     const known = new Set(D.stock.map(l => String(l.sloc)).concat(D.ledger.map(r => String(r.sloc))).filter(Boolean));
     const fileSloc = new Set(MB.rows.map(r => r.sloc).filter(Boolean));
     const keepSloc = s => !known.size || !s || known.has(String(s));
-    const sap = MB.rows.filter(r => keepSloc(r.sloc) && catOk(r.mat));
+    // Kim, 30 Nov ("previous file had qty, now 0"): a 641 / 643 issue also writes a + line with no SLoc (stock in transit at the
+    // receiving plant). Summed with the - line it gave 0, so lines without SLoc are left out when the file has SLocs.
+    const transit = r => fileSloc.size > 0 && !String(r.sloc || '').trim();
+    const sap = MB.rows.filter(r => !transit(r) && keepSloc(r.sloc) && catOk(r.mat));
     const dates = sap.map(r => r.date).filter(Boolean).sort(), from = dates[0] || '', to = dates[dates.length - 1] || '';
     const revd = new Set(D.ledger.map(r => r.reverses).filter(Boolean));   // a reversed movement (question 2) is not compared
     // Transfers compared too (Kim, 30 Nov, option A): the OUT side of each transfer; a bin move with no MB51 line is fine (green).
@@ -934,7 +937,7 @@
       x.users = Array.from(new Set(x.ar.map(r => String(r.user || '').split('@')[0]).concat(x.sl.map(r => r.user)).filter(Boolean))).join(', '); });
     const ord = { qty: 0, sap: 1, app: 2, ok: 3, bin: 4 };
     out.sort((a, b) => ord[a.res] - ord[b.res] || Math.abs(b.diff || 0) - Math.abs(a.diff || 0));
-    return { list: out, from: from, to: to, nApp: app.length, nSap: sap.length, slocs: Array.from(fileSloc).filter(keepSloc).sort(), skipped: MB.rows.length - sap.length };
+    return { list: out, from: from, to: to, nApp: app.length, nSap: sap.length, slocs: Array.from(fileSloc).filter(keepSloc).sort(), skipped: MB.rows.filter(r => !transit(r)).length - sap.length, transit: MB.rows.filter(transit).length };
   }
   const MBR = { bin: ['ផ្លាស់ទីតាំង មិនត្រូវការ SAP', 'Bin move · no SAP needed', 'st-match'], ok: ['ត្រូវគ្នា', 'Matched', 'st-match'], qty: ['ចំនួនខុស', 'Qty different', 'st-var'], sap: ['មានតែក្នុង SAP', 'Only in SAP', 'st-sap'], app: ['មានតែក្នុងកម្មវិធី', 'Only in app', 'st-digital'] };
   // Row detail (Kim, 27 Nov: "click row to see the detail of transaction"): every app movement and every MB51 line behind the row.
@@ -1024,7 +1027,7 @@
       <section class="card mbfile"><label class="btn sm file">⬆ ${T('នាំចូល MB51 (Excel ឬ CSV)', 'Upload MB51 (Excel / CSV)')}<input type="file" id="mbFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden></label>
         ${DEMO ? `<button type="button" class="btn ghost sm" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''}
         ${MB_PAST.length ? `<select id="mbPast" class="mbpast"><option value="">📂 ${T('ឯកសារមុនៗ', 'Past files')}</option>${MB_PAST.map(f => `<option value="${esc(f.name)}">${esc(f.name)} · ${esc(f.at.slice(5))} · ${f.n}</option>`).join('')}</select>` : ''}
-        ${MB.err ? `<span class="bad">⚠️ ${esc(MB.err)}</span>` : res ? `<span class="muted">📄 <b>${esc(MB.name)}</b> · ${MB.rows.length} ${T('ជួរ', 'rows')} · ${esc(res.from)} → ${esc(res.to)} · SLoc ${esc(res.slocs.join(', ') || '—')}${res.skipped ? ` · ${res.skipped} ${T('ជួរ SLoc ផ្សេង មិនបានប្រៀបធៀប', 'rows of other SLocs skipped')}` : ''}</span>${mbInfo(L, giOf)}`
+        ${MB.err ? `<span class="bad">⚠️ ${esc(MB.err)}</span>` : res ? `<span class="muted">📄 <b>${esc(MB.name)}</b> · ${MB.rows.length} ${T('ជួរ', 'rows')} · ${esc(res.from)} → ${esc(res.to)} · SLoc ${esc(res.slocs.join(', ') || '—')}${res.skipped ? ` · ${res.skipped} ${T('ជួរ SLoc ផ្សេង មិនបានប្រៀបធៀប', 'rows of other SLocs skipped')}` : ''}${res.transit ? ` · ${res.transit} ${T('ជួរគ្មាន SLoc (ក្នុងដំណើរ) មិនបានរាប់', 'rows without SLoc (in transit) left out')}` : ''}</span>${mbInfo(L, giOf)}`
           : `<span class="muted">${T('នាំចេញ MB51 ពី SAP ជា Excel រួចជ្រើសនៅទីនេះ (សន្លឹកទីមួយ)។ ផ្គូផ្គងតាម ឯកសារយោង + សម្ភារៈ + Batch។', 'Export MB51 from SAP to Excel and choose it here (first sheet). Lines are matched on Reference + Material + Batch.')}</span>`}</section>
       ${res ? `${FB.panel('moves', `<label class="fb-field fb-range">📅 ${T('ថ្ងៃ Post', 'Posting date')}<span><input type="date" id="mbdf" value="${esc(F.dfrom)}"><i>–</i><input type="date" id="mbdt" value="${esc(F.dto)}"></span></label>`
         + `<div class="fb-field">${T('រហ័ស', 'Quick')}<div class="fb-seg">${[['today', T('ថ្ងៃនេះ', 'Today')], ['yest', T('ម្សិលមិញ', 'Yesterday')], ['7', T('៧ ថ្ងៃចុងក្រោយ', 'Last 7 days')], ['all', T('ឯកសារទាំងមូល', 'Whole file')]].map(o => { const on = o[0] === 'all' ? !F.dfrom && !F.dto : o[0] === 'today' ? F.dfrom === dAgo(0) && F.dto === dAgo(0) : o[0] === 'yest' ? F.dfrom === dAgo(1) && F.dto === dAgo(1) : F.dfrom === dAgo(6) && F.dto === dAgo(0); return `<button type="button" data-mbd="${o[0]}" class="${on ? 'on' : ''}">${o[1]}</button>`; }).join('')}</div></div>`
