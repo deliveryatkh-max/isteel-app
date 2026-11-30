@@ -899,11 +899,13 @@
     const dates = sap.map(r => r.date).filter(Boolean).sort(), from = dates[0] || '', to = dates[dates.length - 1] || '';
     const revd = new Set(D.ledger.map(r => r.reverses).filter(Boolean));   // a reversed movement (question 2) is not compared
     // Transfers compared too (Kim, 30 Nov, option A): the OUT side of each transfer; a bin move with no MB51 line is fine (green).
-    const app = D.ledger.filter(r => (r.type === 'IN' || r.type === 'OUT' || r.type === 'TRANSFER OUT') && !revd.has(r.id) && (!from || String(r.date) >= from) && (!to || String(r.date) <= to) && (!fileSloc.size || !r.sloc || fileSloc.has(String(r.sloc))));
+    const app = D.ledger.filter(r => (r.type === 'IN' || r.type === 'OUT' || r.type === 'TRANSFER OUT' || r.type === 'TRANSFER IN') && !revd.has(r.id) && (!from || String(r.date) >= from) && (!to || String(r.date) <= to) && (!fileSloc.size || !r.sloc || fileSloc.has(String(r.sloc))));
     // App side: one group per Reference + Material + Batch.
     const ag = {};
-    app.forEach(r => { const k = (r.type === 'TRANSFER OUT' ? 'TR|' : '') + [nref(r.reference), nref(r.material), nref(r.batch)].join('|');
-      const g = ag[k] || (ag[k] = { tr: r.type === 'TRANSFER OUT', ref: String(r.reference || ''), material: r.material, batch: r.batch, desc: r.desc, uom: String(r.uom || '').toUpperCase(), bins: new Set(), sloc: r.sloc, when: '', qty: 0, n: 0, ar: [] });
+    // Transfers (Kim, 30 Nov): one row for the OUT bin and one for the IN bin of each transfer (by Transfer ID), so both qtys show.
+    app.forEach(r => { const tr = /^TRANSFER/.test(r.type), tin = r.type === 'TRANSFER IN';
+      const k = tr ? (tin ? 'TRI|' : 'TR|') + [nref(r.tid || r.id), nref(r.material), nref(r.batch)].join('|') : [nref(r.reference), nref(r.material), nref(r.batch)].join('|');
+      const g = ag[k] || (ag[k] = { tr: tr, tin: tin, ob: r.otherBin || '', ref: String((tr ? '' : r.reference) || ''), material: r.material, batch: r.batch, desc: r.desc, uom: String(r.uom || '').toUpperCase(), bins: new Set(), sloc: r.sloc, when: '', qty: 0, n: 0, ar: [] });
       g.ar.push(r);
       g.qty = round3(g.qty + (Number(r.qtyIn) || 0) - (Number(r.qtyOut) || 0)); g.n++; if (r.bin) g.bins.add(r.bin);
       const w = (r.date || '') + ' ' + (r.time || ''); if (!g.when || w < g.when) g.when = w; });
@@ -917,7 +919,7 @@
       const g = ag[k], r0 = nref(g.ref), m0 = nref(g.material);
       let ids = r0 ? (ix[[r0, m0, nref(g.batch)].join('|')] || []).filter(i => !used.has(i)) : [], batchOk = true;
       if (!ids.length && r0) { ids = (ixm[r0 + '|' + m0] || []).filter(i => !used.has(i)); batchOk = false; }
-      const base = { key: k, when: g.when, ref: g.ref, material: g.material, batch: g.batch, desc: g.desc, uom: g.uom, bin: Array.from(g.bins).join(', '), sloc: g.sloc, appQty: g.qty, ar: g.ar, sl: [] };
+      const base = { key: k, when: g.when, ref: g.tr ? String(g.ar[0].reference || g.ar[0].tid || '') : g.ref, material: g.material, batch: g.batch, desc: g.desc, uom: g.uom, bin: Array.from(g.bins).join(', ') + (g.tr && g.ob ? (g.tin ? ' ← ' : ' → ') + g.ob : ''), sloc: g.sloc, appQty: g.qty, ar: g.ar, sl: [] };
       if (!ids.length) { out.push(Object.assign(base, { sapQty: null, post: '', doc: '', mvt: '', diff: g.tr ? 0 : g.qty, res: g.tr ? 'bin' : 'app' })); return; }
       ids.forEach(i => used.add(i));
       const s = sapInfo(ids), diff = round3(g.qty - s.sapQty);
@@ -931,7 +933,7 @@
       out.push(Object.assign(s, { key: k, ar: [], sl: L, when: '', ref: L[0].ref || L[0].doc, material: L[0].mat, batch: L[0].batch, desc: L[0].desc || (st && st.desc) || '', uom: L[0].uom, bin: '', sloc: L[0].sloc, appQty: null, diff: round3(-s.sapQty), res: 'sap' })); });
     // App type (Kim, 30 Nov): Stock IN / Stock OUT / Transfer from the app; for lines only in SAP, read from the movement type.
     const sapType = r => (/^3[0-2]\d$/.test(String(r.mvt)) ? 'TRANSFER' : r.qty >= 0 ? 'IN' : 'OUT');
-    out.forEach(x => { x.atype = x.ar.length ? Array.from(new Set(x.ar.map(r => (r.type === 'TRANSFER OUT' ? 'TRANSFER' : r.type)))).join(', ') : Array.from(new Set(x.sl.map(sapType))).join(', ');
+    out.forEach(x => { x.atype = x.ar.length ? Array.from(new Set(x.ar.map(r => (/^TRANSFER/.test(r.type) ? 'TRANSFER' : r.type)))).join(', ') : Array.from(new Set(x.sl.map(sapType))).join(', ');
       x.atSap = !x.ar.length; x.day = String(x.post || '').split(', ')[0] || String(x.when || '').slice(0, 10);
       x.wh = x.bin ? whOf(x.bin.split(', ')[0]) : ''; x.grp = groupOf({ material: x.material, desc: x.desc });
       x.users = Array.from(new Set(x.ar.map(r => String(r.user || '').split('@')[0]).concat(x.sl.map(r => r.user)).filter(Boolean))).join(', '); });
