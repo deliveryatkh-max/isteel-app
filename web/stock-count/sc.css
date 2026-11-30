@@ -610,3 +610,5 @@ label.sapby select { width: auto; min-height: 0; height: 28px; margin: 0; paddin
 .atp.at-in { background: #dcfce7; color: #15803d; } .atp.at-out { background: #ffedd5; color: #c2410c; } .atp.at-transfer { background: #dbeafe; color: #1d4ed8; }
 .atp.sap { opacity: .7; font-style: italic; }
 .st-cor { background: #ede9fe; color: #6d28d9; }
+@keyframes scShake { 0%,100% { transform: none; } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.shake { animation: scShake .25s 2; }
