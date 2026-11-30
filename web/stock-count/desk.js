@@ -939,7 +939,7 @@
     out.sort((a, b) => ord[a.res] - ord[b.res] || Math.abs(b.diff || 0) - Math.abs(a.diff || 0));
     return { list: out, from: from, to: to, nApp: app.length, nSap: sap.length, slocs: Array.from(fileSloc).filter(keepSloc).sort(), skipped: MB.rows.filter(r => !transit(r)).length - sap.length, transit: MB.rows.filter(transit).length };
   }
-  const MBR = { bin: ['ផ្លាស់ទីតាំង មិនត្រូវការ SAP', 'Bin move · no SAP needed', 'st-match'], ok: ['ត្រូវគ្នា', 'Matched', 'st-match'], qty: ['ចំនួនខុស', 'Qty different', 'st-var'], sap: ['មានតែក្នុង SAP', 'Only in SAP', 'st-sap'], app: ['មានតែក្នុងកម្មវិធី', 'Only in app', 'st-digital'] };
+  const MBR = { cor: ['កែការបញ្ចូលខុស មិនត្រូវការ SAP', 'Correction · not in SAP', 'st-cor'], bin: ['ផ្លាស់ទីតាំង មិនត្រូវការ SAP', 'Bin move · no SAP needed', 'st-match'], ok: ['ត្រូវគ្នា', 'Matched', 'st-match'], qty: ['ចំនួនខុស', 'Qty different', 'st-var'], sap: ['មានតែក្នុង SAP', 'Only in SAP', 'st-sap'], app: ['មានតែក្នុងកម្មវិធី', 'Only in app', 'st-digital'] };
   // Row detail (Kim, 27 Nov: "click row to see the detail of transaction"): every app movement and every MB51 line behind the row.
   function mbDetail(x) {
     const bg = document.createElement('div');
@@ -986,16 +986,19 @@
     return `<span class="mbinfo">${g ? `🕘 ${T('GI ចុងក្រោយ', 'Last GI confirmed')} <b>${esc(String(g.at).slice(5))}</b> ${T('ដោយ', 'by')} ${esc(g.by || '')} (${n})` : `🕘 ${T('មិនទាន់មាន GI', 'No GI confirmed yet')}`}
       · ${T('មិនទាន់ក្នុង SAP', 'App not in SAP yet')} <b class="${app.length ? 'out' : ''}">${app.length}</b>${old ? ` · ${T('ចាស់បំផុត', 'oldest')} <b>${esc(String(old).slice(5, 16))}</b>` : ''}</span>`;
   }
-  async function giConfirm(list) {
-    const p = { file: MB.name, lines: list.map(x => ({ key: x.key, post: x.post, ref: x.ref, doc: x.doc, mvt: x.mvt, material: x.material, desc: x.desc, batch: x.batch, bin: x.bin, sloc: x.sloc,
-      appQty: x.appQty, sapQty: x.sapQty, diff: x.diff, uom: x.uom, result: MBR[x.res][1], remark: x.note ? 'Batch different' : '' })) };
-    const b = $('#giBtn'); if (b) { b.disabled = true; b.textContent = T('កំពុងរក្សាទុក…', 'Saving…'); }
+  // Wrong-input corrections (Kim, 30 Nov): an OUT + IN made in the app only to fix a wrong material / batch never reach SAP.
+  // Ticked lines can be marked "Correction"; saved in the same GI Reconciliation tab (MB51 File starts with CORRECTION |).
+  const COR = 'CORRECTION | ';
+  async function giConfirm(list, cor) {
+    const p = { file: (cor ? COR : '') + MB.name, lines: list.map(x => ({ key: x.key, post: x.post, ref: x.ref, doc: x.doc, mvt: x.mvt, material: x.material, desc: x.desc, batch: x.batch, bin: x.bin, sloc: x.sloc,
+      appQty: x.appQty, sapQty: x.sapQty, diff: x.diff, uom: x.uom, result: cor ? 'Correction (not in SAP)' : MBR[x.res][1], remark: cor ? 'Wrong input correction' : x.note ? 'Batch different' : '' })) };
+    const b = $(cor ? '#corBtn' : '#giBtn'); if (b) { b.disabled = true; b.textContent = T('កំពុងរក្សាទុក…', 'Saving…'); }
     try {
       const r = DEMO ? (() => { const at = nowStamp(); let n = 0; p.lines.forEach(l => { const k = l.key.toUpperCase(); if (!D.gi[k]) { D.gi[k] = { key: k, at: at, by: 'Demo', file: p.file }; n++; } }); return { added: n }; })()
         : await SC.api('giConfirm', p);
       if (!DEMO) { const at = r.at || nowStamp(); p.lines.forEach(l => { const k = l.key.toUpperCase(); if (!GI.map[k]) GI.map[k] = { key: k, at: at, by: r.by || '', file: p.file }; }); }
       MB.tick = new Set();
-      toast(T(`បានបញ្ជាក់ GI ${r.added} ជួរ`, `GI confirmed: ${r.added} lines`));
+      toast(cor ? T(`បានសម្គាល់ថាកែកំហុស ${r.added} ជួរ`, `Marked as correction: ${r.added} lines`) : T(`បានបញ្ជាក់ GI ${r.added} ជួរ`, `GI confirmed: ${r.added} lines`));
     } catch (e) { toast(errText(e)); }
     moves();
   }
@@ -1003,7 +1006,9 @@
     loadLedger('moves'); loadGi('moves'); loadVar('moves');
     const F = MB.F, res = MB.rows ? mbCompare() : null;
     const L = res ? res.list : [];
-    const giOf = x => GI.map[String(x.key).toUpperCase()] || null;
+    const corOf = x => { const g = GI.map[String(x.key).toUpperCase()]; return !!(g && String(g.file || '').indexOf(COR) === 0); };
+    L.forEach(x => { if (x.res === 'cor' || corOf(x)) x.res = 'cor'; });
+    const giOf = x => (corOf(x) ? null : GI.map[String(x.key).toUpperCase()] || null);
     const split = (v, sel) => !sel.length || String(v || '').split(', ').some(m => sel.indexOf(m) >= 0);
     const XP = { res: x => inSel(F.res, x.res), note: x => inSel(F.note, x.note || '-'), gi: x => inSel(F.gi, giOf(x) ? 'gi' : '-'), doc: x => split(x.doc, F.doc), ref: x => inSel(F.ref, x.ref),
       user: x => split(x.users, F.user), mvt: x => split(x.mvt, F.mvt), wh: x => inSel(F.wh, x.wh), grp: x => inSel(F.grp, x.grp), sloc: x => inSel(F.sloc, x.sloc || '-'), atype: x => split(x.atype, F.atype), day: x => (!F.dfrom || x.day >= F.dfrom) && (!F.dto || (x.day && x.day <= F.dto)),
@@ -1022,7 +1027,7 @@
       ['mbdoc', 'Mat. doc', 'doc', uq('doc').map(v => [v, v])], ['mbref', T('ឯកសារយោង', 'Reference'), 'ref', uq('ref').map(v => [v, v])], ['mbuser', T('អ្នកប្រើ', 'User'), 'user', uq('users').map(v => [v, v])], ['mbmvt', T('ប្រភេទចលនា', 'Movement type'), 'mvt', uq('mvt').map(v => [v, v])],
       ['mbnote', T('កំណត់សម្គាល់', 'Remark'), 'note', st('note', x => x.note || '-', [['batch', T('Batch ខុស', 'Batch different')], ['-', T('គ្មាន', 'None')]])], ['mbwh', T('ឃ្លាំង', 'Warehouse'), 'wh', uq('wh').map(v => [v, v])], ['mbgrp', T('ក្រុមសម្ភារៈ', 'Material Group'), 'grp', uq('grp').map(v => [v, v])], ['mbsloc', 'SLoc', 'sloc', (() => { const set = xopt('sloc', x => x.sloc || '-'); return withSel(set, F.sloc).map(v => [v, v === '-' ? T('គ្មាន SLoc (កម្មវិធី)', 'No SLoc (app)') : v]); })()]];
     view(`
-      <div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), (res ? `<button type="button" class="fb-btn pri" id="giBtn"${MB.tick.size ? '' : ' disabled'}>✔ Confirm GI (${MB.tick.size})</button>` : '') + (res && can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : ''),
+      <div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), (res ? `<button type="button" class="fb-btn pri" id="giBtn"${MB.tick.size ? '' : ' disabled'}>✔ Confirm GI (${MB.tick.size})</button><button type="button" class="fb-btn" id="corBtn"${MB.tick.size ? '' : ' disabled'} title="${esc(T('ចលនាក្នុងកម្មវិធីសម្រាប់កែការបញ្ចូលខុស (មិនមានក្នុង SAP)', 'App movements made only to fix a wrong input (not in SAP)'))}">✎ ${T('កែការបញ្ចូលខុស', 'Mark as correction')}</button>` : '') + (res && can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : ''),
         () => { Object.assign(F, { res: [], note: [], gi: [], doc: [], ref: [], user: [], mvt: [], wh: [], grp: [], sloc: [], atype: [], dfrom: '', dto: '', q: '' }); moves(); })}
       <section class="card mbfile"><label class="btn sm file">⬆ ${T('នាំចូល MB51 (Excel ឬ CSV)', 'Upload MB51 (Excel / CSV)')}<input type="file" id="mbFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden></label>
         ${DEMO ? `<button type="button" class="btn ghost sm" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''}
@@ -1036,7 +1041,7 @@
         ['sap', T('មានតែក្នុង SAP', 'Only in SAP'), cnt('sap'), cnt('sap') ? 'out' : ''], ['app', T('មានតែក្នុងកម្មវិធី', 'Only in app'), cnt('app'), cnt('app') ? 'out' : ''], ['', T('ត្រូវគ្នា', 'match'), (L.length ? Math.round(cnt('ok') / L.length * 100) : 0) + '%', ''],
         ['gi', T('បាន GI', 'GI confirmed'), L.filter(giOf).length, 'in']].map(c => `<button type="button" class="mbchip ${c[3]}${c[0] && (c[0] === 'gi' ? F.gi.length === 1 && F.gi[0] === 'gi' : F.res.length === 1 && F.res[0] === c[0]) ? ' on' : ''}"${c[0] ? ` data-chip="${c[0]}"` : ' disabled'}><b>${c[2]}</b> ${c[1]}</button>`).join('')}</div>
       <section class="screp"><table class="rep mbtbl"><thead><tr><th class="tk"><input type="checkbox" id="mbAll" aria-label="${T('ធីកទាំងអស់', 'Tick all')}"${rows.some(x => !giOf(x)) && rows.filter(x => !giOf(x)).every(x => MB.tick.has(x.key)) ? ' checked' : ''}></th><th>${T('ថ្ងៃក្នុងកម្មវិធី', 'Date app')}</th><th>${T('ថ្ងៃ Post', 'Posting date')}</th><th>${T('ប្រភេទក្នុងកម្មវិធី', 'App type')}</th><th>${T('ឯកសារយោង', 'Reference')}</th><th>Mat. doc</th><th>Mvt</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>Batch</th><th>${T('ទីតាំង', 'Bin')}</th><th>SLoc</th><th class="num">${T('ចំនួនកម្មវិធី', 'App qty')}</th><th class="num">${T('ចំនួន MB51', 'MB51 qty')}</th><th class="num">${T('ខុសគ្នា', 'Diff')}</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>GI Status</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th></tr></thead><tbody>
-        ${rows.map((x, i) => `<tr class="go" data-mbi="${i}"><td class="tk">${giOf(x) ? '<span class="muted">✓</span>' : `<input type="checkbox" data-tk="${i}"${MB.tick.has(x.key) ? ' checked' : ''}>`}</td><td>${esc(String(x.when).slice(5, 16))}</td><td>${esc(x.post)}</td><td>${atPill(x)}</td><td class="mono">${esc(x.ref)}</td><td class="mono">${esc(x.doc)}</td><td>${esc(x.mvt)}</td><td class="mono">${esc(x.material)}</td><td>${esc(x.desc)}</td><td class="mono">${esc(x.batch)}</td><td class="mono">${esc(x.bin)}</td><td>${esc(x.sloc)}</td>
+        ${rows.map((x, i) => `<tr class="go" data-mbi="${i}"><td class="tk">${x.res === 'cor' ? '<span class="muted">✎</span>' : giOf(x) ? '<span class="muted">✓</span>' : `<input type="checkbox" data-tk="${i}"${MB.tick.has(x.key) ? ' checked' : ''}>`}</td><td>${esc(String(x.when).slice(5, 16))}</td><td>${esc(x.post)}</td><td>${atPill(x)}</td><td class="mono">${esc(x.ref)}</td><td class="mono">${esc(x.doc)}</td><td>${esc(x.mvt)}</td><td class="mono">${esc(x.material)}</td><td>${esc(x.desc)}</td><td class="mono">${esc(x.batch)}</td><td class="mono">${esc(x.bin)}</td><td>${esc(x.sloc)}</td>
           <td class="num mono">${sq(x.appQty)}</td><td class="num mono">${sq(x.sapQty)}</td><td class="num mono"><b>${x.diff ? sq(x.diff) : ''}</b></td><td>${esc(x.uom)}</td><td><span class="st ${MBR[x.res][2]}">${T(MBR[x.res][0], MBR[x.res][1])}</span></td><td>${giOf(x) ? `<span class="st st-match" title="${esc(giOf(x).at + ' · ' + giOf(x).by)}">GI ✓ ${esc(String(giOf(x).at).slice(5, 10))}</span>` : ''}</td><td>${(c => (c && c.Reason ? `<span class="st st-sap" title="${esc(c.Remark || '')}">${esc(lbl(RSN, c.Reason))}</span> ` : ''))(openCase('mb51', x.key))}${x.note ? `<span class="st st-var" title="MB51: ${esc(x.sbatch)}">${T('Batch ខុស', 'Batch different')}</span> <span class="muted mono">MB51 ${esc(x.sbatch)}</span>` : ''}</td></tr>`).join('')
           || `<tr><td class="muted" colspan="19">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
         <tfoot><tr class="gtot"><th></th><th>${T('សរុប', 'Subtotal')} (${rows.length})${MB.tick.size ? ` · ☑ ${MB.tick.size}` : ''}</th>${'<th></th>'.repeat(10)}<th class="num mono">${sumU('appQty')}</th><th class="num mono">${sumU('sapQty')}</th><th class="num mono">${sumU('diff')}</th><th></th><th></th><th></th><th></th></tr></tfoot></table></section>
@@ -1063,7 +1068,8 @@
     $$('tr[data-mbi]').forEach(tr => { tr.onclick = e => { if (e.target.closest('.tk')) return; mbDetail(rows[Number(tr.dataset.mbi)]); }; });
     $$('[data-tk]').forEach(cb => { cb.onchange = () => { const x = rows[Number(cb.dataset.tk)]; if (cb.checked) MB.tick.add(x.key); else MB.tick.delete(x.key); moves(); }; });
     $('#mbAll').onchange = e => { rows.forEach(x => { if (giOf(x)) return; if (e.target.checked) MB.tick.add(x.key); else MB.tick.delete(x.key); }); moves(); };
-    $('#giBtn').onclick = () => giConfirm(L.filter(x => MB.tick.has(x.key) && !giOf(x)));
+    $('#giBtn').onclick = () => giConfirm(L.filter(x => MB.tick.has(x.key) && !giOf(x) && x.res !== 'cor'));
+    if ($('#corBtn')) $('#corBtn').onclick = () => giConfirm(L.filter(x => MB.tick.has(x.key) && !giOf(x) && x.res !== 'cor'), true);
     $$('[data-chip]').forEach(b => { b.onclick = () => { const c = b.dataset.chip, on = b.classList.contains('on');
       if (c === 'gi') F.gi = on ? [] : ['gi']; else F.res = on ? [] : [c]; moves(); }; });
     FL.forEach(f => mselWire(f[0], v => { F[f[2]] = v; moves(); }));
