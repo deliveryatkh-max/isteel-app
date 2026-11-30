@@ -605,3 +605,7 @@ table.mbtbl td.tk input { width: 16px; height: 16px; cursor: pointer; }
 .cqr.big { width: 200px; height: 200px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
 label.sapby { display: inline-flex; align-items: center; gap: 4px; flex-direction: row; }
 label.sapby select { width: auto; min-height: 0; height: 28px; margin: 0; padding: 0 6px; font-size: 12.5px; font-weight: 700; display: inline-block; border: 1px solid var(--line, #dde3ea); border-radius: 8px; background: var(--card, #fff); color: var(--text, #0f172a); }
+/* MB51 app type pills (30 Nov 2026) */
+.atp { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.atp.at-in { background: #dcfce7; color: #15803d; } .atp.at-out { background: #ffedd5; color: #c2410c; } .atp.at-transfer { background: #dbeafe; color: #1d4ed8; }
+.atp.sap { opacity: .7; font-style: italic; }
