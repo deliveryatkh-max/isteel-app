@@ -734,7 +734,8 @@
       S.card = { line: l, rows: c.rows, error: '' };
       if (!DEMO) { const all = (binHist(S.bin.bin) || []).filter(r => !sameLine(r, l)).concat(c.rows); all.sort((a, b) => (b.date + b.time + b.id).localeCompare(a.date + a.time + a.id)); saveBinHist(S.bin.bin, all); }
     } catch (e) { if (e.code === 'AUTH') S.signedOut = true; if (S.card.line !== l) return; if (!S.card.rows) S.card.rows = []; S.card.error = kept ? '' : e.message; }
-    if (S.view === 'card') route();
+    // Kim, 30 Nov ("cannot click to edit"): the background refresh redrew the card and closed an open ⋮ fix box.
+    if (S.view === 'card' && !document.querySelector('.fixbox')) route();
   }
   function cardScreen() {
     const b = S.bin, c = S.card, l = c.line;
@@ -797,7 +798,8 @@
     const why = box.querySelector('#fixWhy');
     why.oninput = () => why.classList.toggle('need', !why.value.trim());
     box.querySelectorAll('[data-fa]').forEach(b => { b.onclick = async () => {
-      const reason = why.value.trim(); if (!reason) { why.focus(); return; }
+      const reason = why.value.trim();
+      if (!reason) { why.focus(); why.placeholder = T('សូមវាយមូលហេតុជាមុនសិន', 'Type the reason first'); why.classList.remove('shake'); void why.offsetWidth; why.classList.add('shake'); return; }
       const a = b.dataset.fa, label = { qty: 'Change qty', bin: 'Wrong bin', mat: 'Wrong material/batch', rev: 'Reverse' }[a];
       box.querySelectorAll('button').forEach(x => { x.disabled = true; });
       const out = await doReverse(r.id, { reason: label + ': ' + reason });
