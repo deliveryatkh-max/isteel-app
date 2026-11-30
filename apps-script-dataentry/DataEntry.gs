@@ -36,6 +36,8 @@ function doPost(e) {
   let body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json_({ ok: false, error: 'BAD: Bad request' }); }
   try {
+    // Telegram button taps arrive here through the Cloudflare relay (Kim, 1 Dec 2026): checked by the webhook secret, no sign-in.
+    if (body.action === 'telegram') { scTgWebhook_(body); return json_({ ok: true }); }
     // Telegram Approve / Reject link for a missed 1st weigh (Kim, 28 Nov 2026): signed link, no sign-in.
     if (body.action === 'scTgDecide') return json_({ ok: true, data: withLock_(() => scTgDecide_(body.payload || {})) });
     const user = authenticate_(body.token, /^sc[A-Z]/.test(String(body.action || '')) ? 'scale' : 'dataentry');

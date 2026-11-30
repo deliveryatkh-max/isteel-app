@@ -585,7 +585,7 @@ function scTg_(method, body) {
   return JSON.parse(r.getContentText() || '{}');
 }
 const scKg_ = n => (n === '' || n == null ? '–' : Math.round(Number(n)).toLocaleString('en-US'));
-/** Telegram to each approver with ✅ Approve / ❌ Reject buttons (signed links to /scale/ok.html). */
+/** Telegram to each approver with ✅ Approve / ❌ Reject buttons that work inside Telegram (Kim, 1 Dec 2026, like the OT approval). */
 function scTgAsk_(v) {
   const o = scObj_(v);
   const srcTxt = o.s1 === 'Master' ? 'ទម្ងន់ឡានទទេចុងក្រោយ · last empty weigh' : 'ប៉ាន់ស្មាន · estimate';
@@ -593,11 +593,65 @@ function scTgAsk_(v) {
     '👷 ' + (o.driver || '–') + ' · ' + ({ Out: 'Load', In: 'Unload', Scrap: 'Scrap' }[o.type] || ''),
     '⚖️ Gross ' + scKg_(o.gross) + ' · Tare ' + scKg_(o.tare) + ' · Net ' + scKg_(o.net) + ' kg',
     '1st weight: ' + scKg_(o.w1) + ' kg (' + srcTxt + ')', '✍ ' + (o.updBy || o.op || '')].join('\n');
-  const base = 'https://isteel-app.pages.dev/scale/ok.html?no=' + encodeURIComponent(o.no);
   scTgApprovers_().forEach(a => {
-    const link = x => base + '&a=' + x + '&c=' + a.chat + '&k=' + scTgSig_(o.no, x, a.chat);
-    scTg_('sendMessage', { chat_id: a.chat, text: text, reply_markup: { inline_keyboard: [[{ text: '✅ Approve', url: link('ok') }, { text: '❌ Reject', url: link('no') }]] } });
+    scTg_('sendMessage', { chat_id: a.chat, text: text, reply_markup: { inline_keyboard: [
+      [{ text: '✅ Approve', callback_data: 'sc:ok:' + o.no }, { text: '❌ Reject', callback_data: 'sc:no:' + o.no }],
+      [{ text: '🧾 Open ticket', url: 'https://isteel-app.pages.dev/scale/#/t/' + encodeURIComponent(o.no) }]] } });
   });
+}
+const SC_RELAY = 'https://isteel-app.pages.dev/tg/ot';   // the same Cloudflare relay as the OT app: it passes any Telegram update to the script in ?to=
+function scTgWebhookSecret_() {
+  const pr = PropertiesService.getScriptProperties();
+  let s = pr.getProperty('SCALE_TG_WEBHOOK_SECRET');
+  if (!s) { s = (Utilities.getUuid() + Utilities.getUuid()).replace(/[^A-Za-z0-9-]/g, ''); pr.setProperty('SCALE_TG_WEBHOOK_SECRET', s); }
+  return s;
+}
+/**
+ * One time, after deploying the new version (Kim, 1 Dec 2026): points the Scale approval bot (Script property SCALE_TG_TOKEN)
+ * at this script through the relay, so Approve / Reject work inside Telegram. The bot must be its own bot: a bot that already
+ * polls (the Delivery live-map bot) cannot also have a webhook.
+ */
+function connectScaleTelegram() {
+  const url = String(prop_('SCALE_WEB_APP_URL') || ScriptApp.getService().getUrl() || '').trim();
+  const m = url.match(/\/macros\/(?:a\/[^/]+\/)?s\/([A-Za-z0-9_-]+)\/exec\b/);
+  if (!m) throw new Error('Deploy the web app first. If this still fails, put the /exec URL in Script Property SCALE_WEB_APP_URL.');
+  if (!prop_('SCALE_TG_TOKEN')) throw new Error('Add Script Property SCALE_TG_TOKEN (a new bot from @BotFather).');
+  const me = scTg_('getMe', {});
+  scTg_('setWebhook', { url: SC_RELAY + '?to=' + m[1], secret_token: scTgWebhookSecret_(), allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
+  scTg_('setMyCommands', { commands: [{ command: 'myid', description: 'Show my Telegram ID' }] });
+  console.log('Connected @' + (me.result && me.result.username) + '. Approvers open the bot, press Start and send the number to the Scale admin.');
+  console.log(JSON.stringify(scTg_('getWebhookInfo', {})));
+}
+/** Telegram → this script (through the relay). Button taps decide a ticket; /start and /myid tell people their ID. */
+function scTgWebhook_(body) {
+  if (String(body.secret || '') !== scTgWebhookSecret_()) { console.warn('Telegram call with a wrong secret was ignored'); return; }
+  const u = body.update || {};
+  const cache = CacheService.getScriptCache();
+  if (u.update_id != null) { const k = 'scupd_' + u.update_id; if (cache.get(k)) return; cache.put(k, '1', 21600); }   // each update once
+  try {
+    if (u.callback_query) return scTgButton_(u.callback_query);
+    const m = u.message;
+    if (m && m.chat && /^\/(start|myid)\b/.test(String(m.text || ''))) {
+      scTg_('sendMessage', { chat_id: m.chat.id, text: 'Your Telegram ID: ' + m.from.id + '\nលេខ Telegram របស់អ្នក: ' + m.from.id + '\n\nGive this number to the Scale admin to approve tickets here.' });
+    }
+  } catch (err) { console.error('Telegram update failed: ' + (err && err.message || err)); }
+}
+function scTgButton_(q) {
+  const answer = (text, alert) => { try { scTg_('answerCallbackQuery', { callback_query_id: q.id, text: text, show_alert: !!alert }); } catch (e) { /* expired */ } };
+  const m = String(q.data || '').match(/^sc:(ok|no):([A-Za-z0-9-]{4,40})$/);
+  if (!m) return answer('Unknown action.', true);
+  const who = String(q.from && q.from.id || '');
+  const ap = scTgApprovers_().find(x => x.chat === who);   // checked against the setting today, not against the message
+  if (!ap) return answer('You are not an approver for the Scale. · អ្នកមិនមែនអ្នកអនុម័តទេ។', true);
+  let r;
+  try { r = withLock_(() => scDecide_(m[2], m[1], (ap.name || (q.from.first_name || 'Telegram')) + ' (Telegram)')); }
+  catch (e) { return answer(String(e && e.message || e).replace(/^[A-Z_]+:\s*/, '').split(' || ')[0], true); }
+  const msg = q.message;
+  if (msg) {
+    const line = (r.appr === 'Approved' ? '✅ Approved' : '❌ Rejected') + ' · ' + r.by + ' · ' + fmt_(new Date(), 'dd-MMM HH:mm');
+    try { scTg_('editMessageText', { chat_id: msg.chat.id, message_id: msg.message_id, text: String(msg.text || '') + '\n\n' + line, reply_markup: { inline_keyboard: [] } }); } catch (e) { /* message may be gone */ }
+  }
+  answer(r.same ? 'Already ' + r.appr.toLowerCase() + '.' : (r.appr === 'Approved' ? 'Approved ✅' : 'Rejected ❌'));
 }
 function scDecide_(no, a, by) {
   const { sh, rows } = scRows_();
