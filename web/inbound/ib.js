@@ -1529,16 +1529,18 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
     ['dmgQty', 'ខូចខាត', 'Damaged Qty', 1], ['dmgUom', 'ឯកតាខូច', 'Damage UoM'], ['dmgType', 'ប្រភេទខូច', 'Damage Type'],
     ['less', 'ទទួលខ្វះ', 'Received Less', 1], ['uom', 'ឯកតា', 'UoM'], ['start', 'ចាប់ផ្តើម', 'Start'], ['end', 'បញ្ចប់', 'End'],
     ['min', 'នាទី', 'Time (min)', 1], ['prod', 'ផលិតភាព', 'Productivity', 1], ['manpower', 'បុគ្គលិក', 'Manpower', 1],
-    ['owner', 'ម្ចាស់ឡាន', 'Truck owner'], ['carrier', 'ក្រុមហ៊ុន 3PL', '3PL company'], ['entrance', 'ច្រកចូល', 'Entrance'],
-    ['site', 'ឃ្លាំង', 'Warehouse'], ['remark', 'កំណត់សម្គាល់', 'Remark'], ['by', 'កត់ត្រាដោយ', 'Recorded by'], ['finishedBy', 'បញ្ចប់ដោយ', 'Finished by'],
+    ['owner', 'ម្ចាស់ឡាន', 'Truck owner'], ['carrier', 'ក្រុមហ៊ុន 3PL', '3PL company'], ['entrance', 'ឃ្លាំង', 'Warehouse'],
+    ['site', 'ទីតាំង', 'Site'], ['remark', 'កំណត់សម្គាល់', 'Remark'], ['by', 'កត់ត្រាដោយ', 'Recorded by'], ['finishedBy', 'បញ្ចប់ដោយ', 'Finished by'],
   ];
-  const REP_DEF = ['id', 'status', 'date', 'po', 'supplier', 'truck', 'material', 'desc', 'batch', 'arrQty', 'grQty', 'dmgQty', 'less', 'uom', 'min', 'owner'];
+  const REP_DEF = ['id', 'status', 'date', 'po', 'supplier', 'truck', 'material', 'desc', 'batch', 'entrance', 'arrQty', 'grQty', 'dmgQty', 'less', 'uom', 'min', 'owner'];
   // Batch column (Kim, 26 Nov 2026): shown after Description in lists saved before it existed; "noBatch" marks a list where it was unticked.
   const repCols = () => { const ok = c => REP_COLS.some(x => x[0] === c); let raw = REPC || [];
     if (!raw.filter(ok).length) { try { raw = JSON.parse(get('ib_repcols') || '[]') || []; } catch (e) { raw = []; } }
     const l = raw.filter(ok);
     if (!l.length) return REP_DEF;
     if (l.indexOf('batch') < 0 && raw.indexOf('noBatch') < 0) { const d = l.indexOf('desc'); l.splice(d >= 0 ? d + 1 : l.length, 0, 'batch'); }
+    // Warehouse column (Kim, 30 Nov 2026): after Batch in lists saved before it was a default; "noEntrance" marks a list where it was unticked.
+    if (l.indexOf('entrance') < 0 && raw.indexOf('noEntrance') < 0) { const d = l.indexOf('batch'); l.splice(d >= 0 ? d + 1 : l.length, 0, 'entrance'); }
     return l; };
   const repVal = (k, r, i) => {
     switch (k) {
@@ -1550,7 +1552,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       case 'dmgUom': return +i.dmgQty > 0 ? i.dmgUom || r.uom : ''; case 'dmgType': return +i.dmgQty > 0 ? dmgEn(i.dmgType) : '';
       case 'less': return isLessItem(i) ? +i.arrQty - +i.grQty : '';
       case 'min': return r.end ? spentMin(r) : ''; case 'prod': { const p = r.end ? prod(r) : null; return p == null ? '' : Math.round(p * 100) / 100; }
-      case 'owner': return r.owner === 'ISI' ? 'ISI' : r.owner ? '3PL' : ''; case 'entrance': return r.warehouse || '';
+      case 'owner': return r.owner === 'ISI' ? 'ISI' : r.owner ? '3PL' : ''; case 'entrance': return whName(r.warehouse);
       default: return r[k] == null ? '' : r[k];
     }
   };
@@ -1650,6 +1652,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       back.querySelector('[data-act="no"]').onclick = () => back.remove();
       back.querySelector('[data-act="ok"]').onclick = async () => {
         if (keys.indexOf('batch') < 0) keys.push('noBatch');
+        if (keys.indexOf('entrance') < 0) keys.push('noEntrance');
         back.remove(); REPC = keys.slice(); set('ib_repcols', JSON.stringify(keys)); renderSum();
         if (DEMO) return toast('✅ ' + t('បានរក្សាទុក', 'Saved'));
         try {
