@@ -9,6 +9,37 @@
   const { S, T, esc, $, view, route, toast, fmtQty, typeLabel, round3, sameLine, openBin, dAgo } = SC;
   // Live data: stock and bins come with the app start; the ledger is read when a screen needs it.
   const D = DEMO ? SC.demo : { get stock() { return S.stock || []; }, get bins() { return S.bins || []; }, ledger: [], counts: [], at: 0, old: false, busy: false };
+  // Stock as of a date (Kim, 1 Dec 2026): today's balance minus every movement after that date.
+  // The movements after the date come from the server (ledger with from); an old Code.gs sends the last 1,000 only.
+  const AS = { d: '', rows: null, busy: false, short: false };
+  function asOfRows(d, again) {
+    if (DEMO) return D.ledger;
+    if (AS.d === d && AS.rows) return AS.rows;
+    if (AS.busy && AS.d === d) return null;
+    AS.d = d; AS.rows = null; AS.busy = true;
+    SC.api('ledger', { from: d }).then(r => { AS.rows = r.rows || []; AS.short = !r.from && AS.rows.length >= 1000 && String(AS.rows[0].date) > d; },
+      () => { AS.rows = []; AS.short = true; }).then(() => { AS.busy = false; if (S.view === again) route(); });
+    return null;
+  }
+  const lineKeyOf = l => [l.bin, l.material, l.batch, l.sloc].map(v => String(v == null ? '' : v).trim().toUpperCase()).join('|');
+  function stockAt(d, again) {
+    if (!d) return D.stock;
+    const led = asOfRows(d, again);
+    if (!led) return null;
+    const m = {}, out = [];
+    D.stock.forEach(l => { const c = Object.assign({}, l); m[lineKeyOf(l)] = c; out.push(c); });
+    led.forEach(r => {
+      if (!(String(r.date) > d)) return;
+      const k = lineKeyOf(r), dq = (Number(r.qtyIn) || 0) - (Number(r.qtyOut) || 0);
+      if (!dq) return;
+      let c = m[k];
+      if (!c) { c = m[k] = { bin: r.bin, material: r.material, desc: r.desc, batch: r.batch, sloc: r.sloc, uom: r.uom, book: 0, gone: true }; out.push(c); }
+      c.book = round3((Number(c.book) || 0) - dq);
+    });
+    return out.filter(c => !c.gone || c.book);
+  }
+  const asOfNote = (d, st) => (d ? `<span class="mbchip on asofchip">📅 ${T('ស្តុកនៅថ្ងៃ', 'Stock as of')} ${esc(d)}${st === null ? ' · ' + T('កំពុងផ្ទុក…', 'loading…') : ''}${AS.short && !DEMO ? ' · ⚠️ ' + T('ចលនាចាស់ៗមិនទាន់ផ្ទុក (paste Stock.gs ថ្មី)', 'older movements not loaded (re-paste Stock.gs)') : ''}</span>` : '');
+  const asOfField = (id, v) => `<label class="fb-field">📅 ${T('ស្តុកនៅថ្ងៃ (ចុងថ្ងៃ)', 'Stock as of (end of day)')}<input type="date" id="${id}" value="${esc(v || '')}" max="${dAgo(0)}"></label>`;
   function loadLedger(again) {
     if (DEMO || D.busy || Date.now() - D.at < 30000) return;
     D.busy = true;
@@ -224,7 +255,8 @@
   function stock() {
     wide(); loadLedger('stock');
     const dt = lineDates();
-    const all = D.stock.map(l => Object.assign({}, l, { wh: whOf(l.bin), zone: zoneOf(l.bin), grp: groupOf(l), size: sizeOf(l), sd: dt.sd[lineKey(l)] || '', cd: l.countDate || dt.cd[lineKey(l)] || '',
+    const base = stockAt(F.asof, 'stock') || [];
+    const all = base.map(l => Object.assign({}, l, { wh: whOf(l.bin), zone: zoneOf(l.bin), grp: groupOf(l), size: sizeOf(l), sd: dt.sd[lineKey(l)] || '', cd: l.countDate || dt.cd[lineKey(l)] || '',
       counted: l.counted != null && l.counted !== '' ? l.counted : (dt.cr[lineKey(l)] || {}).counted, diff: l.diff != null && l.diff !== '' ? l.diff : (dt.cr[lineKey(l)] || {}).variance,
       by: l.countedBy || String((dt.cr[lineKey(l)] || {}).by || '').split('@')[0] }));
     if (pvMode('stock')) {
@@ -278,16 +310,17 @@
         <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th><th></th><th></th><th></th><th class="num">${new Set(rows.map(l => l.bin)).size}</th><th class="num mono">${sumU('book')}</th><th></th><th class="num mono">${sumU('counted')}</th><th class="num mono">${sumU('diff')}</th><th></th></tr></tfoot></table>`;
     view(`${catNote()}
       <div class="fb-wrap">${repHead('stock', '📦 ' + T('បញ្ជីស្តុក', 'Stock list'), can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '',
-        () => { FILTERS.forEach(f => { F[f[2]] = f[4] ? [] : ''; }); F.q = ''; stock(); })}
-      ${FB.panel('stock', FILTERS.map(f => (f[4] ? msel(f[0], f[1], f[3], F[f[2]]) : FB.field(f[1], `<select id="${f[0]}">${f[3].map(o => `<option value="${esc(o[0])}"${o[0] === F[f[2]] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`))).join('')
+        () => { FILTERS.forEach(f => { F[f[2]] = f[4] ? [] : ''; }); F.q = ''; F.asof = ''; stock(); })}
+      ${FB.panel('stock', asOfField('fasof', F.asof) + FILTERS.map(f => (f[4] ? msel(f[0], f[1], f[3], F[f[2]]) : FB.field(f[1], `<select id="${f[0]}">${f[3].map(o => `<option value="${esc(o[0])}"${o[0] === F[f[2]] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`))).join('')
         + FB.search('fq', T('ស្វែងរក ទីតាំង សម្ភារៈ ឬ Batch', 'Search bin, material or batch'), F.q))}</div>
-      <div class="sumline">${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
+      <div class="sumline">${asOfNote(F.asof, F.asof ? stockAt(F.asof, 'stock') : 1)} ${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
         · <span class="muted">${byBin ? T('តាមទីតាំង', 'By bin') : T('សរុបតាមសម្ភារៈ (ជ្រើសទីតាំង ដើម្បីមើលតាមទីតាំង)', 'Totals by material (pick a bin to see each bin)')}</span></div>
       <section class="screp">${table}</section>
       ${oldNote()}<p class="muted">${byBin ? T('ចុចលើជួរ ដើម្បីបើកទីតាំង។', 'Tap a row to open the bin.') : T('ចុចលើជួរ ដើម្បីមើលទីតាំងដែលមានសម្ភារៈនេះ។', 'Tap a row to see the bins that hold this material.')}</p>`);
     pvWire('stock', stock);
     setTimeout(fitRep, 0);
     keep('#fq', v => { F.q = v; stock(); });
+    $('#fasof').onchange = e => { F.asof = e.target.value > dAgo(0) ? '' : e.target.value; stock(); };
     FILTERS.forEach(f => { if (f[4]) mselWire(f[0], v => { F[f[2]] = v; stock(); }); else $('#' + f[0]).onchange = e => { F[f[2]] = e.target.value; stock(); }; });
     $$('tr.go[data-bin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.bin); });
     $$('tr.go[data-mi]').forEach(tr => { tr.onclick = () => { const g = mrows[Number(tr.dataset.mi)]; F.mat = [g.material]; F.bin = Array.from(g.bins).sort(); stock(); }; });
@@ -494,7 +527,7 @@
     const keyOf = o => level.map(k => String(o[k] == null ? '' : o[k]).trim().toUpperCase()).join('|');
     const all = {}; let bad = 0;
     const slot = (k, o) => all[k] || (all[k] = { key: k, o: o, digital: null, sap: null, desc: '', uom: '' });
-    D.stock.forEach(l => { const x = slot(keyOf(l), l); x.digital = round3((x.digital || 0) + l.book); x.desc = l.desc; x.uom = l.uom; });
+    (stockAt(R.asof, 'sap') || []).forEach(l => { const x = slot(keyOf(l), l); x.digital = round3((x.digital || 0) + l.book); x.desc = l.desc; x.uom = l.uom; });
     R.rows.forEach(r => {
       const o = {}; level.forEach(k => { o[k] = r[m[k]]; });
       const q = numSap(r[m.qty]);
@@ -595,7 +628,8 @@
         <button type="button" class="mbchip warn${SR === '-' ? ' on' : ''}" data-sc="rsn"><b>${vars.filter(x => rsnOf(x)).length} / ${vars.length}</b> ${T('មានមូលហេតុ', 'reason')}</button>
         <button type="button" class="mbchip" disabled><b>${list.length ? Math.round((list.length - vars.length) / list.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button>
         <label class="muted sapby">${T('ប្រៀបធៀបតាម', 'Compare by')} <select id="sapBy">${[['all', T('ទាំងអស់', 'All') + ' (' + ['bin', 'material', 'batch', 'sloc'].filter(k => R.map[k] >= 0).map(k => FIELDS.find(f => f[0] === k)[1]).join(' + ') + ')'], ['mat', 'Material'], ['matb', 'Material + Batch'], ['binm', 'Bin + Material']]
-          .filter(o => o[0] === 'all' || SBY[o[0]].every(k => R.map[k] >= 0)).map(o => `<option value="${o[0]}"${o[0] === R.by ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>${actChips}</div>
+          .filter(o => o[0] === 'all' || SBY[o[0]].every(k => R.map[k] >= 0)).map(o => `<option value="${o[0]}"${o[0] === R.by ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>
+        <label class="muted sapby">📅 ${T('ស្តុកកម្មវិធីនៅថ្ងៃ', 'App stock as of')} <input type="date" id="sapAsOf" value="${esc(R.asof || '')}" max="${dAgo(0)}" title="${esc(T('ប្រៀបធៀបជាមួយ MB5B នៃថ្ងៃនោះ', 'Compare with MB5B of that date'))}"></label>${R.asof && stockAt(R.asof, 'sap') === null ? `<span class="muted">${T('កំពុងផ្ទុក…', 'loading…')}</span>` : ''}${R.asof && AS.short && !DEMO ? `<span class="bad">⚠️ ${T('ចលនាចាស់ៗមិនទាន់ផ្ទុក', 'older movements not loaded (re-paste Stock.gs)')}</span>` : ''}${actChips}</div>
       ${FB.panel('sapf', (res && res.level.indexOf('bin') >= 0 ? msel('sfBin', T('ទីតាំង', 'Bin'), Array.from(new Set(res.list.map(x => String(x.o.bin || '')).filter(Boolean))).sort().map(v => [v, v]), SBIN)
           : '') + (res ? msel('sfMat', T('សម្ភារៈ', 'Material'), (() => { const m = {}; res.list.forEach(x => { const k = String(x.o.material || ''); if (k && !m[k]) m[k] = x.desc || ''; }); return Object.keys(m).sort().map(k => [k, k + (m[k] ? ' · ' + m[k] : '')]); })(), SMAT) : '')
         + (PT.head ? PF.map((f, k) => FB.field(T(f[1], f[2]), `<select id="sf${k}"><option value="">${T('ទាំងអស់', 'All')}</option>${sopts(f).map(v => `<option value="${esc(v)}"${v === SFV[f[0]] ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`)).join('')
@@ -629,6 +663,7 @@
     if (res) setTimeout(fitRep, 0);
     if ($('#sfr')) $('#sfr').onchange = e => { SR = e.target.value; sap(); };
     if ($('#sfBin')) mselWire('sfBin', v => { SBIN = v; sap(); });
+    if ($('#sapAsOf')) $('#sapAsOf').onchange = e => { R.asof = e.target.value > dAgo(0) ? '' : e.target.value; sap(); };
     if ($('#sapBy')) $('#sapBy').onchange = e => { R.by = e.target.value; try { localStorage.setItem('sc_sap_by', R.by); } catch (x) { /* private window */ } SBIN = []; sap(); };
     if ($('#sfMat')) mselWire('sfMat', v => { SMAT = v; sap(); });
     $$('[data-rsn]').forEach(el => { el.onchange = () => { (RS[el.dataset.rsn] = RS[el.dataset.rsn] || {}).reason = el.value; el.classList.toggle('need', !el.value); }; });

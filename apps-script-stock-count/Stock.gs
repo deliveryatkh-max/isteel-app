@@ -69,7 +69,7 @@ function route_(action, p, user) {
     case 'bin': return binInfo_(user, p.bin);
     case 'submit': return withLock_(() => submit_(user, p.count || {}));
     case 'out': return withLock_(() => out_(user, p.out || {}));
-    case 'ledger': return ledger_(user);
+    case 'ledger': return ledger_(user, p);
     case 'move': return withLock_(() => move_(user, p));
     case 'transfer': return withLock_(() => transfer_(user, p));
     case 'card': return card_(user, p);
@@ -511,9 +511,12 @@ const ledRow_ = r => ({ id: r['Txn ID'], date: r.Date, time: r.Time, type: r.Typ
   sloc: r.SLOC, uom: r.UoM, qtyIn: num_(r.In), qtyOut: num_(r.Out), balance: num_(r.Balance), reference: r.Reference, otherBin: r['Other Bin'], remark: r.Remark, user: r.User, reverses: r.Reverses || '', tid: r['Transfer ID'] || '' });
 
 // Movements screen: the newest 1,000 ledger rows, oldest first.
-function ledger_(user) {
+// Stock as of a date (Kim, 1 Dec 2026): with p.from (yyyy-MM-dd) every row from that date on, so the phone can undo them.
+function ledger_(user, p) {
   const see = seeFn_(counter_(user));
-  return { rows: objs_(SH.LED, LED_COLS).filter(r => !see || see(r.Material)).slice(-1000).map(ledRow_) };
+  const from = p && /^\d{4}-\d{2}-\d{2}$/.test(String(p.from || '')) ? String(p.from) : '';
+  const rows = objs_(SH.LED, LED_COLS).filter(r => !see || see(r.Material));
+  return { rows: (from ? rows.filter(r => String(r.Date) >= from) : rows.slice(-1000)).map(ledRow_), from: from };
 }
 
 function binInfo_(user, code) {
