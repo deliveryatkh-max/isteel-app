@@ -422,3 +422,14 @@ img[data-zoom] { cursor: zoom-in; }
 .itbl .rm { background: #e53935; color: #fff; font-weight: 700; }
 .waitbox .whide { border: 1px solid #f39200; background: #fff; color: #a55a00; border-radius: 999px; padding: 2px 10px; font-family: inherit; font-weight: 700; font-size: 12.5px; cursor: pointer; }
 .waitbox.hid h3 { margin: 0; }
+
+/* edit a Done receipt (Kim, 1 Dec 2026, option B) */
+.editbar .edwarn { background: var(--c4b); color: var(--c4); border-radius: 10px; padding: 8px 10px; font-weight: 600; margin-bottom: 8px; }
+.editbar .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.editbar .chip { border: 1px solid #cbd5e1; background: transparent; color: inherit; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 600; min-height: 40px; }
+.editbar .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.newtag { display: inline-block; vertical-align: middle; background: var(--c5b); color: var(--c5); border-radius: 6px; padding: 1px 7px; font-size: 11px; font-weight: 800; letter-spacing: .03em; }
+.newtag.ed { background: var(--c4b); color: var(--c4); }
+.edlog { padding: 8px 0; border-top: 1px solid #dbe3ee; font-size: 14px; }
+.edlog:first-of-type { border-top: 0; }
+.edlog .ea { color: var(--c3); } .edlog .ed { color: #c62828; } .edlog .ec { color: var(--c4); }

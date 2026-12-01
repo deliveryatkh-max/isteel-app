@@ -355,6 +355,21 @@ ok(/not a Google Drive link/.test(set.rows.find(x => x && x[0] === 'PDF_TEMPLATE
   env.dnAnswer = { ok: false, error: 'AI: no model could read the photo. x' }; ok(/Could not read the DN photo/.test(call('kim@x.com', 'dnCheck', { id: r.id, force: true }).error), 'relay failure reported');
   env.dnAnswer = { ok: true, lines: [100, 250], total: null };
   eq(must(call('kim@x.com', 'dnCheck', { id: r.id, force: true })).dnPaper.total, 350, 'no written total: lines added up'); }
+{ // edit a Done receipt (Kim, 1 Dec 2026): reviewers add an item, with a reason; Receipt Date / Start / End stay; GR Log says New + when + who + why
+  const d0 = must(call('kim@x.com', 'boot', {})).receipts.find(x => x.id === r.id);
+  const keep = d0.items.map(i => ({ po: i.po, material: i.material, arrQty: i.arrQty }));
+  ok(!must(call('sok@x.com', 'save', { receipt: { id: r.id, itemsEdit: true, editReason: 'Forgot an item', items: keep.concat([{ po: '5100012751', material: '1200000101', arrQty: 900 }]) } })).items.some(i => i.addedAt), 'a plain user cannot add to a Done receipt');
+  const d1 = must(call('kim@x.com', 'save', { receipt: { id: r.id, itemsEdit: true, editReason: 'Forgot an item', items: keep.concat([{ po: '5100012751', material: '1200000101', arrQty: 900 }]) } }));
+  eq(d1.items.length, 3, 'reviewer adds an item to a Done receipt');
+  eq([d1.status, d1.date, d1.start, d1.end], [d0.status, d0.date, d0.start, d0.end], 'date and times stay');
+  const nw = d1.items[2];
+  ok(nw.addedAt && nw.addedBy === 'Kim' && nw.editWhy === 'Forgot an item' && nw.grQty === 900, 'new item says when, who and why, GR = arrival');
+  const le = d1.edits[d1.edits.length - 1], n0 = d1.edits.length;
+  eq([le.add.length, le.why, d1.editedBy], [1, 'Forgot an item', 'Kim'], 'change log entry');
+  const lr = log().filter(x => x[0] === r.id);
+  eq([lr.length, lr[2][37], lr[2][39], lr[2][40]], [3, 'New', 'Kim', 'Forgot an item'], 'GR Log marks the new row');
+  const d2 = must(call('kim@x.com', 'save', { receipt: { id: r.id, itemsEdit: true, editReason: 'Wrong qty', items: keep.concat([{ po: '5100012751', material: '1200000101', arrQty: 950 }]) } }));
+  eq([d2.items[2].arrQty, d2.items[2].addedAt === nw.addedAt, !!d2.items[2].editedAt, d2.edits.length], [950, true, true, n0 + 1], 'a later change is logged too'); }
 { const g = must(call('kim@x.com', 'gsList', { from: '2000-01-01', to: '2999-12-31' })); ok(g.receipts.length > 0 && !g.receipts[0].ph && g.receipts[0].items[0].arrQty !== undefined, 'gsList slim receipts');
   ok(/Pick the dates/.test(call('kim@x.com', 'gsList', {}).error), 'gsList needs dates'); }
 // Qty + UoM headings (Kim, 26 Nov 2026): Kg -> Qty, PCS -> UoM; blank or KG = Kg, PCS = PC
