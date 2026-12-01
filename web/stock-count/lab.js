@@ -10,7 +10,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'sc_lab_v1';
   const now = () => Date.now();
-  const fresh = () => ({ id: now(), bin: '', note: '', a: { codes: [], t0: 0, t1: 0 }, b: { stacks: [{ from: 1, to: '', miss: [] }], t0: 0, t1: 0 }, c: { photos: [], t0: 0, t1: 0 } });
+  const fresh = () => ({ id: now(), bin: '', note: '', a: { codes: [], t0: 0, t1: 0 }, b: { stacks: [{ from: 1, to: '', miss: [] }], t0: 0, t1: 0 }, c: { photos: [], t0: 0, t1: 0 }, d: { ids: [], photos: 0, from: '', to: '', t0: 0, t1: 0 } });
   let DB = { cur: fresh(), hist: [] };
   try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && v.cur) DB = v; } catch (e) { /* private mode */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* full or private */ } };
@@ -36,6 +36,8 @@
   const stackN = s => { const f = parseInt(s.from, 10), to = parseInt(s.to, 10); if (!(f >= 0) || !(to >= f)) return 0; return to - f + 1 - s.miss.filter(n => n >= f && n <= to).length; };
   const countB = t => t.b.stacks.reduce((a, s) => a + stackN(s), 0);
   const countC = t => t.c.photos.reduce((a, p) => a + (p.n || 0), 0);
+  const Dd = t => (t.d = t.d || { ids: [], photos: 0, from: '', to: '', t0: 0, t1: 0 });
+  const countD = t => Dd(t).ids.length;
   const secs = x => (x.t0 && x.t1 > x.t0 ? Math.round((x.t1 - x.t0) / 1000) : 0);
   const dur = s => (s ? (s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's') : '–');
 
@@ -43,7 +45,7 @@
   function render() {
     stopCam();
     const t = C();
-    const tabs = [['a', 'A', T('ស្កេនស្លាក', 'Scan tags'), countA(t)], ['b', 'B', T('លេខបាច់', 'Bundle no.'), countB(t)], ['c', 'C', T('រាប់ពីរូបថត', 'Photo count'), countC(t)], ['r', '📊', T('លទ្ធផល', 'Results'), DB.hist.length]];
+    const tabs = [['a', 'A', T('ស្កេនស្លាក', 'Scan tags'), countA(t)], ['b', 'B', T('លេខបាច់', 'Bundle no.'), countB(t)], ['c', 'C', T('រាប់ពីរូបថត', 'Photo count'), countC(t)], ['d', 'D', T('ស្ទីគ័រកូដ', 'Code stickers'), countD(t)], ['r', '📊', T('លទ្ធផល', 'Results'), DB.hist.length]];
     $('#lab').innerHTML = `
       <div class="testban">🧪 ${T('ទំព័រសាកល្បង៖ មិនរក្សាទុកក្នុងស្តុក ឬ SAP ទេ។ លទ្ធផលនៅលើទូរស័ព្ទនេះប៉ុណ្ណោះ។', 'Test page: nothing is saved to stock or SAP. Results stay on this phone only.')}</div>
       <div class="card">
@@ -55,9 +57,9 @@
     $('#lbin').onchange = e => { t.bin = e.target.value.trim().toUpperCase(); save(); };
     $('#lnote').onchange = e => { t.note = e.target.value.trim(); save(); };
     document.querySelectorAll('[data-lt]').forEach(b => { b.onclick = () => { tab = b.dataset.lt; try { sessionStorage.setItem('sc_lab_tab', tab); } catch (e) { /* ignore */ } render(); }; });
-    ({ a: paneA, b: paneB, c: paneC, r: paneR })[tab]();
+    ({ a: paneA, b: paneB, c: paneC, d: paneD, r: paneR })[tab]();
   }
-  const refreshPills = () => { const t = C(), n = { a: countA(t), b: countB(t), c: countC(t) }; document.querySelectorAll('[data-lt]').forEach(b => { if (n[b.dataset.lt] != null) b.querySelector('.pill').textContent = n[b.dataset.lt]; }); };
+  const refreshPills = () => { const t = C(), n = { a: countA(t), b: countB(t), c: countC(t), d: countD(t) }; document.querySelectorAll('[data-lt]').forEach(b => { if (n[b.dataset.lt] != null) b.querySelector('.pill').textContent = n[b.dataset.lt]; }); };
 
   // ---------------------------------------------------------------- A: scan tags
   let qrLib = null;
@@ -348,15 +350,90 @@
     document.querySelectorAll('[data-cx]').forEach(b => { b.onclick = () => { t.c.photos.splice(+b.dataset.cx, 1); save(); paneC(); refreshPills(); }; });
   }
 
+  // ---------------------------------------------------------------- D: printed code stickers
+  // One numbered ArUco sticker per bundle (stickers.html prints them). Every sticker seen in any photo of the bin counts once,
+  // so two photos of the same stack never double count, and numbers in the range that were not seen are listed.
+  let arP = null, arDet = null;
+  const loadAr = () => arP || (arP = ['../vendor/aruco/cv.js', '../vendor/aruco/aruco.js'].reduce((p, src) => p.then(() => new Promise((res, rej) => {
+    const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => { arP = null; rej(new Error(src)); }; document.head.appendChild(el); })), Promise.resolve()));
+  const DV = { img: null, found: [], W: 0, H: 0 };
+  function readStickers(img) {
+    arDet = arDet || new window.AR.Detector({ dictionaryName: 'ARUCO_MIP_36h12', maxHammingDistance: 4 });
+    const out = new Map(), w0 = img.naturalWidth, h0 = img.naturalHeight;
+    [3200, 1600, 900].forEach(mx => {     // big and small stickers both get found at one of these sizes
+      const k = Math.min(1, mx / Math.max(w0, h0)), W = Math.round(w0 * k), H = Math.round(h0 * k);
+      if (mx < 3200 && k === 1) return;
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, W, H);
+      arDet.detect(x.getImageData(0, 0, W, H)).forEach(m => {
+        if (m.id < 1 || out.has(m.id)) return;
+        out.set(m.id, m.corners.map(p => [p.x / k, p.y / k]));
+      });
+    });
+    return Array.from(out, ([id, cs]) => ({ id, cs }));
+  }
+  function drawD() {
+    const c = $('#dc'); if (!c || !DV.img) return;
+    const k = Math.min(1, 1100 / Math.max(DV.img.naturalWidth, DV.img.naturalHeight));
+    c.width = Math.round(DV.img.naturalWidth * k); c.height = Math.round(DV.img.naturalHeight * k);
+    const x = c.getContext('2d'); x.drawImage(DV.img, 0, 0, c.width, c.height);
+    x.lineWidth = Math.max(3, c.width / 250); x.font = `bold ${Math.max(16, c.width / 40)}px sans-serif`; x.textAlign = 'center';
+    DV.found.forEach(m => {
+      x.beginPath(); m.cs.forEach((p, i) => (i ? x.lineTo(p[0] * k, p[1] * k) : x.moveTo(p[0] * k, p[1] * k))); x.closePath();
+      x.strokeStyle = '#22c55e'; x.stroke(); x.fillStyle = 'rgba(34,197,94,.3)'; x.fill();
+      const cx = m.cs.reduce((a, p) => a + p[0], 0) / 4 * k, cy = m.cs.reduce((a, p) => a + p[1], 0) / 4 * k;
+      x.fillStyle = '#000'; x.fillText(m.id, cx + 2, cy + 8); x.fillStyle = '#fde047'; x.fillText(m.id, cx, cy + 6);
+    });
+  }
+  function paneD() {
+    const t = C(), d = Dd(t), ids = d.ids.slice().sort((a, b) => a - b);
+    const f = parseInt(d.from, 10) || (ids[0] || 0), to = parseInt(d.to, 10) || (ids[ids.length - 1] || 0);
+    const have = new Set(ids), miss = [];
+    if (f && to >= f && to - f < 600) for (let n = f; n <= to; n++) if (!have.has(n)) miss.push(n);
+    $('#pane').innerHTML = `<div class="card">
+      <div class="big-n">${ids.length}<small>${T('បាច់ (ស្ទីគ័រមិនស្ទួន)', 'bundles (unique stickers)')} · ${d.photos} ${T('រូប', 'photos')} · ⏱ ${dur(secs(d))}</small></div>
+      <div class="btns"><label class="btn big" style="margin:0">📷 ${T('ថតរូបគំនរ (ថតបានច្រើនរូប)', 'Photo of the stack (more photos OK)')}<input type="file" accept="image/*" capture="environment" id="dPhoto" hidden></label></div>
+      <div class="row" style="margin-top:8px">
+        <div><label>${T('លេខរំពឹង ពី', 'Expected from')}</label><input type="number" inputmode="numeric" id="dFrom" value="${esc(d.from)}" placeholder="${f || 1}"></div>
+        <div><label>${T('ដល់', 'to')}</label><input type="number" inputmode="numeric" id="dTo" value="${esc(d.to)}" placeholder="${to || ''}"></div></div>
+      ${f && to ? `<p class="${miss.length ? 'bad' : 'muted'}" style="font-weight:700">${miss.length ? '⚠️ ' + T('រកមិនឃើញ', 'Not seen') + ` (${miss.length}): ` + miss.slice(0, 80).join(', ') + (miss.length > 80 ? '…' : '') : '✅ ' + T('ឃើញគ្រប់លេខ', 'All numbers seen') + ` ${f}–${to}`}</p>` : ''}
+      <div class="photo" ${DV.img ? '' : 'hidden'}><canvas id="dc"></canvas></div>
+      ${ids.length ? `<p class="muted">${T('លេខដែលបានឃើញ (ចុចដើម្បីលុបបើខុស)', 'Numbers seen (tap to remove a wrong one)')}</p><div class="nums">${ids.map(n => `<button type="button" data-dx="${n}">${n}</button>`).join('')}</div>
+        <div class="btns"><button type="button" class="btn ghost" id="dClr">🗑 ${T('ចាប់ផ្តើមម្តងទៀត', 'Start over')}</button></div>` : ''}
+      <div class="btns"><a class="btn ghost" href="stickers.html">🖨 ${T('បោះពុម្ពស្ទីគ័រ', 'Print stickers')}</a></div>
+      <p class="muted">${T('បិទស្ទីគ័រលេខ ១ ក្នុង ១ បាច់ (ទំហំ ៨ ស.ម)។ ថតត្រង់ៗ ពីចម្ងាយ ៣–៥ ម៉ែត្រ ពន្លឺល្អ។ ថតម្តងទៀតពីមុំផ្សេង ក៏មិនរាប់ស្ទួនដែរ។', 'One numbered sticker per bundle (8 cm). Shoot straight on from 3–5 m in good light. Another photo from a different angle never double counts.')}</p>
+    </div>`;
+    drawD();
+    $('#dFrom').onchange = e => { d.from = e.target.value; save(); setTimeout(paneD); };
+    $('#dTo').onchange = e => { d.to = e.target.value; save(); setTimeout(paneD); };
+    $('#dPhoto').onchange = async e => {
+      const file = e.target.files[0]; if (!file) return;
+      toast(T('កំពុងអានស្ទីគ័រ…', 'Reading stickers…'));
+      try { await loadAr(); } catch (err) { toast(T('ផ្ទុកកម្មវិធីអានមិនបាន', 'Reader did not load')); return; }
+      const img = await loadImg(file);
+      setTimeout(() => {
+        const found = readStickers(img), before = new Set(d.ids);
+        const added = found.filter(m => !before.has(m.id)).length;
+        found.forEach(m => before.add(m.id)); d.ids = Array.from(before); d.photos++;
+        DV.img = img; DV.found = found; touch('d');
+        beep(found.length > 0);
+        toast(T(`ឃើញ ${found.length} · ថ្មី ${added}`, `Seen ${found.length} · new ${added}`));
+        paneD(); refreshPills();
+      }, 30);
+    };
+    document.querySelectorAll('[data-dx]').forEach(b => { b.onclick = () => { d.ids = d.ids.filter(n => n !== +b.dataset.dx); save(); paneD(); refreshPills(); }; });
+    if ($('#dClr')) $('#dClr').onclick = () => { if (confirm(T('លុបការអានទាំងអស់?', 'Clear all readings?'))) { t.d = { ids: [], photos: 0, from: d.from, to: d.to, t0: 0, t1: 0 }; DV.img = null; save(); paneD(); refreshPills(); } };
+  }
+
   // ---------------------------------------------------------------- results
   function paneR() {
     const t = C(), rows = [t].concat(DB.hist.slice().reverse());
     const cell = (n, s) => `<td class="n">${n || '–'}<br><small class="muted">⏱ ${dur(s)}</small></td>`;
     $('#pane').innerHTML = `<div class="card">
       <p class="muted">${T('ប្រៀបធៀបចំនួន និងពេលវេលា។ ពេល = ពីសកម្មភាពដំបូងដល់ចុងក្រោយ។', 'Compare counts and time. Time = first to last action.')}</p>
-      <div style="overflow:auto"><table class="res"><thead><tr><th>${T('ទីតាំង', 'Bin')}</th><th class="n">A ${T('ស្កេន', 'Scan')}</th><th class="n">B ${T('លេខ', 'No.')}</th><th class="n">C ${T('រូប', 'Photo')}</th><th class="n">${T('ពិត', 'Actual')}</th></tr></thead>
+      <div style="overflow:auto"><table class="res"><thead><tr><th>${T('ទីតាំង', 'Bin')}</th><th class="n">A ${T('ស្កេន', 'Scan')}</th><th class="n">B ${T('លេខ', 'No.')}</th><th class="n">C ${T('រូប', 'Photo')}</th><th class="n">D ${T('ស្ទីគ័រ', 'Sticker')}</th><th class="n">${T('ពិត', 'Actual')}</th></tr></thead>
       <tbody>${rows.map((x, i) => `<tr><td><b>${esc(x.bin || '–')}</b><br><small class="muted">${esc(x.note || '')}${i === 0 ? ' · ' + T('កំពុងរាប់', 'current') : ''}</small></td>
-        ${cell(countA(x), secs(x.a))}${cell(countB(x), secs(x.b))}${cell(countC(x), secs(x.c))}
+        ${cell(countA(x), secs(x.a))}${cell(countB(x), secs(x.b))}${cell(countC(x), secs(x.c))}${cell(countD(x), secs(Dd(x)))}
         <td class="n">${i === 0 ? `<input type="number" id="rAct" value="${esc(x.actual || '')}" style="width:70px;min-height:40px;font-size:16px">` : esc(x.actual || '–')}</td></tr>`).join('')}</tbody></table></div>
       <div class="btns">
         <button type="button" class="btn ok" id="rNew">💾 ${T('រក្សាទុក ហើយចាប់ផ្តើមទីតាំងថ្មី', 'Save and start next bin')}</button>
@@ -366,12 +443,12 @@
     </div>`;
     $('#rAct').onchange = e => { t.actual = e.target.value; save(); };
     $('#rNew').onclick = () => {
-      if (!countA(t) && !countB(t) && !countC(t)) { toast(T('មិនទាន់មានការរាប់', 'Nothing counted yet')); return; }
+      if (!countA(t) && !countB(t) && !countC(t) && !countD(t)) { toast(T('មិនទាន់មានការរាប់', 'Nothing counted yet')); return; }
       DB.hist.push(t); DB.cur = fresh(); DB.cur.note = t.note; save(); tab = 'a'; render(); toast(T('បានរក្សាទុក', 'Saved'));
     };
     $('#rCopy').onclick = () => {
-      const head = ['Bin', 'Note', 'A scan', 'A sec', 'B numbers', 'B sec', 'C photo', 'C sec', 'Actual', 'Date'];
-      const txt = [head].concat(rows.map(x => [x.bin, x.note, countA(x), secs(x.a), countB(x), secs(x.b), countC(x), secs(x.c), x.actual || '', new Date(x.id).toISOString().slice(0, 16).replace('T', ' ')])).map(r => r.join('\t')).join('\n');
+      const head = ['Bin', 'Note', 'A scan', 'A sec', 'B numbers', 'B sec', 'C photo', 'C sec', 'D stickers', 'D sec', 'Actual', 'Date'];
+      const txt = [head].concat(rows.map(x => [x.bin, x.note, countA(x), secs(x.a), countB(x), secs(x.b), countC(x), secs(x.c), countD(x), secs(Dd(x)), x.actual || '', new Date(x.id).toISOString().slice(0, 16).replace('T', ' ')])).map(r => r.join('\t')).join('\n');
       (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast(T('បានចម្លង បិទភ្ជាប់ក្នុង Excel', 'Copied, paste in Excel')), () => toast(T('ចម្លងមិនបាន', 'Copy failed')));
     };
   }

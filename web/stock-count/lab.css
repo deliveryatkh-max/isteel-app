@@ -1,5 +1,5 @@
 .testban { background: var(--warn-bg); color: var(--ink); border-radius: 12px; padding: 8px 12px; font-size: 13px; margin-bottom: 10px; }
-.ltabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0; }
+.ltabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0; }
 .ltabs button { min-height: 58px; border: 2px solid var(--line); background: var(--card); color: var(--ink); border-radius: 12px; font: inherit; font-size: 13px; line-height: 1.2; cursor: pointer; padding: 4px; }
 .ltabs button b { display: block; font-size: 20px; }
 .ltabs button.on { border-color: var(--blue); background: rgba(37, 99, 235, .1); font-weight: 700; }
