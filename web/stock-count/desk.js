@@ -84,8 +84,10 @@
     const on = isPage && r.pages.indexOf(S.view) >= 0 ? S.view : 'home';
     nav.hidden = false;
     nav.innerHTML = `<a href="../" class="tab home-tab"><span>🏠</span><b>${T('ទំព័រដើម', 'Home')}</b></a>` + PAGES.filter(p => r.pages.indexOf(p[0]) >= 0).map(p => `<button type="button" class="tab${p[0] === on ? ' on' : ''}" data-tab="${p[0]}"><span>${p[1]}</span><b>${T(p[2], p[3])}</b>${
-      p[0] === 'review' && pending() ? `<i class="count">${pending()}</i>` : ''}</button>`).join('');
-    nav.querySelectorAll('.tab[data-tab]').forEach(b => { b.onclick = () => { S.view = b.dataset.tab; route(); window.scrollTo(0, 0); }; });
+      p[0] === 'review' && pending() ? `<i class="count">${pending()}</i>` : ''}</button>`).join('') +
+      // Count Lab (Kim, 1 Dec 2026): separate test page for faster bundle counting; it never writes to the stock.
+      `<a href="lab.html" class="tab" data-tab="lab"><span>🧪</span><b>${T('សាកល្បងរាប់', 'Count Lab')}</b></a>`;
+    nav.querySelectorAll('button.tab[data-tab]').forEach(b => { b.onclick = () => { S.view = b.dataset.tab; route(); window.scrollTo(0, 0); }; });
     if (!DEMO) return;
     const d = $('#demo');
     d.innerHTML = `${T('សាកល្បង៖ ទិន្នន័យគំរូ មិនមែនស្តុកពិត', 'Demo: sample data, not real stock')} · <label class="role-pick">${T('តួនាទី', 'Role')}
