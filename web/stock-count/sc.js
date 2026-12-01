@@ -158,24 +158,28 @@
       };
     });
   }
+  // 🧮 pop-up (Kim, 1 Dec, mockup A): each entry can be a sum like 240 × 5; ＋ Add puts it in the list, Put in the box sends the total.
   function openCalc(title, onDone) {
     let nums = [], cur = '';
     const bg = document.createElement('div');
     bg.className = 'sheet-bg';
-    const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'];
+    const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', '⌫', 'C'];
     bg.innerHTML = `<div class="sheet calc-sheet" role="dialog" aria-modal="true" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">
         <div class="sheet-top"><b>🧮 ${esc(title)}</b><button type="button" class="icon-btn dark" data-close aria-label="${T('បិទ', 'Close')}">✕</button></div>
         <div class="calc-list"></div>
-        <div class="calc-disp"><span class="calc-cur"></span></div>
-        <div class="calc-keys">${keys.map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}
-          <button type="button" data-k="C" class="calc-c">C</button><button type="button" data-k="+" class="calc-plus">＋</button></div>
+        <div class="calc-disp"><small class="calc-exp"></small><span class="calc-cur"></span></div>
+        <div class="calc-keys c4">${keys.map(k => `<button type="button" data-k="${k}"${isOp(k) ? ' class="calc-op4"' : k === 'C' ? ' class="calc-c"' : ''}>${k}</button>`).join('')}
+          <button type="button" data-k="+" class="calc-plus">＋ ${T('បន្ថែម', 'Add')}</button></div>
         <div class="calc-tot"><span>${T('សរុប', 'Total')}</span><b></b></div>
         <button type="button" class="btn ok big" data-done>✓ ${T('ដាក់ក្នុងប្រអប់', 'Put in the box')}</button></div>`;
-    const total = () => nums.concat(cur && cur !== '.' ? [+cur] : []).reduce((a, x) => a + x, 0);
+    const curVal = () => { const v = padEval(cur); return v === '' ? null : +v; };
+    const total = () => nums.reduce((a, x) => a + x.v, 0) + (curVal() || 0);
     const show = x => round3(x).toLocaleString('en-US', { maximumFractionDigits: 3 });
+    const expr = e => String(e).replace(/([+−×÷])/g, ' $1 ');
     const draw = () => {
-      bg.querySelector('.calc-list').innerHTML = nums.map((x, j) => `<span class="calc-n">${show(x)}<button type="button" data-del="${j}" aria-label="remove">✕</button></span>`).join('<span class="calc-op">+</span>');
-      bg.querySelector('.calc-cur').textContent = (nums.length ? '+ ' : '') + (cur || '0');
+      bg.querySelector('.calc-list').innerHTML = nums.map((x, j) => `<span class="calc-n">${/[−×÷]/.test(x.e) ? expr(x.e) + ' = ' : ''}${show(x.v)}<button type="button" data-del="${j}" aria-label="remove">✕</button></span>`).join('<span class="calc-op">+</span>');
+      bg.querySelector('.calc-exp').textContent = (nums.length ? '+ ' : '') + (/[−×÷]/.test(cur) ? expr(cur) : '');
+      bg.querySelector('.calc-cur').textContent = cur ? show(curVal() || 0) : '0';
       bg.querySelector('.calc-tot b').textContent = show(total());
     };
     const close = () => bg.remove();
@@ -185,11 +189,9 @@
       if (e.target.closest('[data-done]')) { close(); onDone(round3(total())); return; }
       const b = e.target.closest('[data-k]'); if (!b) return;
       const k = b.dataset.k;
-      if (k === '+') { if (cur && cur !== '.') nums.push(+cur); cur = ''; }
+      if (k === '+') { const v = curVal(); if (v != null) nums.push({ e: cur, v: v }); cur = ''; }
       else if (k === 'C') { nums = []; cur = ''; }
-      else if (k === '⌫') cur = cur.slice(0, -1);
-      else if (k === '.') { if (cur.indexOf('.') < 0) cur += cur ? '.' : '0.'; }
-      else if (cur.length < 12) cur = cur === '0' ? k : cur + k;
+      else cur = padPress(cur, k, true);
       draw();
     };
     document.body.appendChild(bg);
@@ -520,8 +522,7 @@
   const OPS = '+−×÷', isOp = c => OPS.indexOf(c) >= 0;
   const PAD_KEYS = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', '⌫', '+', 'C', '='];
   const padHtml = () => PAD_KEYS.map(k => `<button type="button" data-k="${k}"${k === '=' ? ' class="eq"' : isOp(k) ? ' class="op"' : ''}>${k}</button>`).join('');
-  // Kim, 1 Dec: the keypad is hidden until the 🧮 icon (or the box) is tapped; tapping 🧮 again hides it.
-  const padToggle = (pad, show) => { pad.hidden = show == null ? !pad.hidden : !show; };
+  // Kim, 1 Dec (mockup A): no keypad on the screen; 🧮 or the box opens the calculator pop-up (openCalc).
   const padEval = e => {
     const tk = String(e || '').split(/([+−×÷])/).filter(x => x !== '');
     while (tk.length && (isOp(tk[tk.length - 1]) || tk[tk.length - 1] === '.')) tk.pop();
@@ -993,8 +994,11 @@
       ex[act] = padPress(ex[act] != null ? ex[act] : el.value, k.dataset.k, act === 'mKgIn');
       el.value = padEval(ex[act]); refresh();
     };
-    $('#mCalc').onclick = e => { e.stopPropagation(); padToggle($('#mPad')); };
-    $('#mDisp').onclick = () => padToggle($('#mPad'), true);
+    $('#mDisp').onclick = () => {
+      if (!act || $('#' + act).disabled) return;
+      const bn = document.querySelector(`#mSeg [data-box="${act}"] span`);
+      openCalc(bn ? bn.textContent : T('ចំនួន', 'Quantity'), v => { $('#' + act).value = act === 'mKgIn' ? String(v) : String(Math.round(v)); ex[act] = null; refresh(); });
+    };
 
     // Material picker: type part of the code or description (any order of words), tap an item.
     const choose = p => {
@@ -1270,8 +1274,10 @@
         cEx[kk] = padPress(cEx[kk] != null ? cEx[kk] : el.value, k.dataset.k, cAct.f === 'kg');
         el.value = padEval(cEx[kk]); refresh();
       };
-      $('#cCalc').onclick = e => { e.stopPropagation(); padToggle($('#cPad .kpad')); };
-      $('#cDisp').onclick = () => padToggle($('#cPad .kpad'), true);
+      $('#cDisp').onclick = () => {
+        const bn = document.querySelector(`.cbox [data-i="${cAct.i}"][data-box="${cAct.f}"] span`);
+        openCalc(bn ? bn.textContent : T('ចំនួន', 'Quantity'), v => { document.querySelector(`[data-i="${cAct.i}"][data-f="${fk()}"]`).value = cAct.f === 'kg' ? String(v) : String(Math.round(v)); cEx[cAct.i + ':' + fk()] = null; refresh(); });
+      };
       cMove();
     } else if ($('#cPad')) $('#cPad').hidden = true;
     const anyOut = () => (b.lines || []).some((l, i) => Number((document.querySelector(`[data-i="${i}"][data-f="outQty"]`) || {}).value) > 0);

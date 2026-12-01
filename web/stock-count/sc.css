@@ -629,3 +629,9 @@ label.sapby select { width: auto; min-height: 0; height: 28px; margin: 0; paddin
 @media (min-width: 900px) { #mSave.vm-keep, #submit.vm-keep { bottom: 12px; } }
 
 .kdisp { cursor: pointer; }
+
+/* 🧮 pop-up with ÷ × − (Kim, 1 Dec, mockup A) */
+.calc-keys.c4 { grid-template-columns: repeat(4, 1fr); }
+.calc-keys.c4 .calc-plus { grid-column: span 4; }
+.calc-keys .calc-op4 { background: #e8f1fb; color: #011e41; }
+.calc-disp .calc-exp { display: block; font-size: 14px; color: var(--muted); font-weight: 400; min-height: 18px; }
