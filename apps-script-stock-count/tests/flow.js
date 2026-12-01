@@ -93,6 +93,10 @@ eq(r.balance, 5, 'admin can bring in a new material');
 // Stock card: balance and movements of one line, newest first
 r = call('card', pipe);
 eq([r.line.book, r.rows.map(x => x.type), r.rows[0].balance], [90, ['TRANSFER OUT', 'OUT'], 90], 'card lists the line movements, newest first');
+r = call('ledger', { from: '2999-01-01' });
+eq(r.rows.length, 0, 'ledger from a future date has no rows');
+r = call('ledger', { from: '2000-01-01' });
+eq(r.rows.length > 0 && r.from === '2000-01-01', true, 'ledger from an old date has every row');
 r = call('binCards', { bin: pipe.bin });
 eq(r.rows.filter(x => x.material === pipe.material && x.batch === pipe.batch).map(x => x.type), ['TRANSFER OUT', 'OUT'], 'bin history has the same rows as the card');
 // Home numbers
