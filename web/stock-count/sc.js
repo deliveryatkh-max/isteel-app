@@ -131,7 +131,17 @@
     try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
   }
   document.addEventListener('pointerdown', e => { const k = e.target.closest && e.target.closest('.kpad button, .calc-keys button'); if (k && !k.disabled) keyClick(); }, true);
-  const view = html => { $('#view').innerHTML = html; addCalc($('#view')); };
+  // Kim, 1 Dec: the bin code in the move / count header shrinks to fit one line on the phone.
+  function fitBins() {
+    document.querySelectorAll('.mhero .bin').forEach(el => {
+      let f = 26; el.style.fontSize = f + 'px';
+      while (f > 13 && el.scrollWidth > el.clientWidth + 1) { f--; el.style.fontSize = f + 'px'; }
+    });
+  }
+  window.addEventListener('resize', fitBins);
+  const view = html => { $('#view').innerHTML = html; addCalc($('#view')); fitBins(); };
+  // Header item info in 2 lines max (Kim, 1 Dec): code · batch, then the description.
+  const heroItem = (mat, desc, batch) => `<b>${esc(mat)}${batch ? ` <small>· Batch ${esc(batch)}</small>` : ''}</b>${desc ? `<span>${esc(desc)}</span>` : ''}`;
   // 🧮 on every qty box, same as the Inbound app (Kim, 19 Nov): add several numbers (e.g. each coil's weight), put the total in.
   function addCalc(root) {
     root.querySelectorAll('input[type="number"]:not([disabled])').forEach(el => {
@@ -895,7 +905,7 @@
         <div class="row"><input id="mRef" type="text" maxlength="60" autocomplete="off" class="need"><button type="button" class="btn ghost shrink" id="mRefScan" title="Scan">📷</button></div>`}
         <div class="live" id="mAfter"></div>
       </section>
-      <button type="button" class="btn big ${isIn ? 'ok' : isTr ? 'blue' : 'warn'}" id="mSave" disabled>${T('បញ្ជាក់', 'Confirm')} ${typeLabel(m.type)}</button>
+      <button type="button" class="btn big vm-keep ${isIn ? 'ok' : isTr ? 'blue' : 'warn'}" id="mSave" disabled>${T('បញ្ជាក់', 'Confirm')} ${typeLabel(m.type)}</button>
       <button type="button" class="btn ghost big" id="back">${T('ត្រឡប់', 'Back')}</button>`);
 
     // IN: the line of this bin with the same material + batch, else a new line (SLOC taken from this bin or the material).
@@ -922,7 +932,7 @@
       // Form 5 (Kim, 19 Nov): chosen item as a card, Bundle | Kg | Pcs tabs, big on-screen keypad.
       const chosen = isIn ? m.pick : l;
       const hb = isIn ? $('#mBatch').value.trim() : (l ? l.batch : '');
-      $('#mHeroItem').innerHTML = chosen ? `<b>${esc(chosen.material)}</b><span>${esc(chosen.desc || '')}</span>${hb ? `<span>Batch: ${esc(hb)}</span>` : ''}` : '';
+      $('#mHeroItem').innerHTML = chosen ? heroItem(chosen.material, chosen.desc || '', hb) : '';
       $('#mCard').hidden = true;   // Kim, 19 Nov: no item card; code + name are in the header, the picker stays
       if (false) {
         const bt = isIn ? $('#mBatch').value.trim() : l.batch;
@@ -1162,7 +1172,7 @@
         <div class="photo" id="photoRow"><label class="btn ghost shrink" for="photoIn" style="margin:0;cursor:pointer">📷 ${T('ថតរូប', 'Take photo')}<input id="photoIn" type="file" accept="image/*" capture="environment" hidden></label>
         <img id="photoPrev" alt="" hidden><span class="need-text" id="needTxt"></span></div>
       </section>
-      <button type="button" class="btn big" id="submit" disabled>${isCount ? T('បញ្ជូនការរាប់', 'Submit count') : T('បញ្ជូនការចេញ', 'Submit Out')}</button>
+      <button type="button" class="btn big vm-keep" id="submit" disabled>${isCount ? T('បញ្ជូនការរាប់', 'Submit count') : T('បញ្ជូនការចេញ', 'Submit Out')}</button>
       <button type="button" class="btn ghost big" id="back">${T('ត្រឡប់', 'Back')}</button>`);
 
     const refresh = () => {
@@ -1206,7 +1216,7 @@
         const nDone = (b.lines || []).filter((x, j) => { const cj = comb(j); return !(cj.bundles === '' && cj.kg === '' && cj.pieces === ''); }).length;
         $('#cBadge').innerHTML = `${cAct.i + 1} / ${(b.lines || []).length}${nDone ? ` · ✓${nDone}` : ''}`;
         const hq = lineOk(hc) && comparable(hc, hl.uom) ? countedQty(hc, hl.uom, hl.pcsPerBundle) : null, hd = hq == null ? null : round3(hq - hl.book);
-        $('#cHeroItem').innerHTML = `<b>${esc(hl.material)}</b><span>${esc(hl.desc || '')}</span>${hl.batch ? `<span>Batch: ${esc(hl.batch)}</span>` : ''}`;
+        $('#cHeroItem').innerHTML = heroItem(hl.material, hl.desc || '', hl.batch);
         $('#cSum').innerHTML = `<span>${T('ស្តុក', 'On hand')}</span><b>${bdTxt(hl.book, hu) || fmtQty(hl.book) + ' ' + esc(hl.uom)}</b>${bdTxt(hl.book, hu) ? `<small>${fmtQty(hl.book)} ${esc(hl.uom)}</small>` : ''}`
           + (hq != null ? `<small class="mh-after">${T('រាប់បាន', 'Counted')}: ${bdTxt(hq, hu) || fmtQty(hq) + ' ' + esc(hl.uom)}</small><small class="${hd < 0 ? 'out' : hd > 0 ? 'in' : ''}">${T('ខុសគ្នា', 'Diff')}: ${hd > 0 ? '+' : ''}${fmtQty(hd)} ${esc(hl.uom)}</small>` : '');
         $('#cDisp span').textContent = padShow(cEx[cAct.i + ':' + fk()], v);

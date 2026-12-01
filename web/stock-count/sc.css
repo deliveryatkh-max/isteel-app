@@ -612,3 +612,18 @@ label.sapby select { width: auto; min-height: 0; height: 28px; margin: 0; paddin
 .st-cor { background: #ede9fe; color: #6d28d9; }
 @keyframes scShake { 0%,100% { transform: none; } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 .shake { animation: scShake .25s 2; }
+
+/* Kim, 1 Dec: smaller move / count header (bin fits one line, item info 2 lines) and a floating Confirm button. */
+.mhero { padding: 8px 12px; gap: 8px; align-items: center; }
+.mhero .bin { font-size: 26px; line-height: 1.15; white-space: nowrap; overflow: hidden; }
+.mhero .mh-item { margin-top: 2px; min-width: 0; }
+.mhero .mh-item b, .mhero .mh-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mhero .mh-item b { font-size: 15px; }
+.mhero .mh-item b small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.mhero .mh-item span { font-size: 13px; }
+.mhero .tbadge { font-size: 15px; padding: 5px 12px; border-radius: 10px; }
+.mhero .mh-r { gap: 3px; }
+.mhero .mh-sum b { font-size: 15px; }
+#mSave.vm-keep, #submit.vm-keep { position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 5; min-height: 48px; font-size: 17px; box-shadow: 0 6px 16px rgba(1, 30, 65, .28); }
+#mSave:disabled, #submit:disabled { opacity: 1; filter: saturate(.35) brightness(1.2); }
+@media (min-width: 900px) { #mSave.vm-keep, #submit.vm-keep { bottom: 12px; } }
