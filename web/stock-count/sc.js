@@ -518,8 +518,9 @@
   // Keypad like a calculator (Kim, 20 Nov): + − × ÷ with normal order (× ÷ before + −).
   // The box keeps the result; the display shows "170 × 25 = 4,250".
   const OPS = '+−×÷', isOp = c => OPS.indexOf(c) >= 0;
-  const PAD_KEYS = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', '⌫', '+', 'C', '='];
-  const padHtml = () => PAD_KEYS.map(k => `<button type="button" data-k="${k}"${k === '=' ? ' class="eq"' : isOp(k) ? ' class="op"' : ''}>${k}</button>`).join('');
+  // Kim, 1 Dec: on-screen keypad = the 🧮 calculator layout (no ÷ × − =): numbers, ⌫, C and a wide + that adds.
+  const PAD_KEYS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫', 'C', '+'];
+  const padHtml = () => PAD_KEYS.map(k => `<button type="button" data-k="${k}"${k === '+' ? ' class="plus"' : k === 'C' ? ' class="clr"' : ''}>${k === '+' ? '＋' : k}</button>`).join('');
   const padEval = e => {
     const tk = String(e || '').split(/([+−×÷])/).filter(x => x !== '');
     while (tk.length && (isOp(tk[tk.length - 1]) || tk[tk.length - 1] === '.')) tk.pop();

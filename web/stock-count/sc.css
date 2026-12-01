@@ -627,3 +627,8 @@ label.sapby select { width: auto; min-height: 0; height: 28px; margin: 0; paddin
 #mSave.vm-keep, #submit.vm-keep { position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 5; min-height: 48px; font-size: 17px; box-shadow: 0 6px 16px rgba(1, 30, 65, .28); }
 #mSave:disabled, #submit:disabled { opacity: 1; filter: saturate(.35) brightness(1.2); }
 @media (min-width: 900px) { #mSave.vm-keep, #submit.vm-keep { bottom: 12px; } }
+
+/* Kim, 1 Dec: keypad like the 🧮 calculator: 3 columns, red C, wide navy + */
+.kpad { grid-template-columns: repeat(3, 1fr); }
+.kpad button.plus { grid-column: span 2; background: var(--navy); color: #fff; border-color: var(--navy); }
+.kpad button.clr { color: var(--bad); }
