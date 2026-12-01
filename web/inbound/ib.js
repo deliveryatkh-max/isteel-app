@@ -548,7 +548,10 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
   // the items table: Item | PO Qty | Arrival Qty | Actual GR Qty | Damaged Qty | UoM.
   // Columns that are not asked yet are greyed (arrival: GR + damaged; finish: arrival).
   // Reviewers fix an open (still unloading) receipt: delete item rows, add POs/items (Kim, 17 Nov 2026, mockup)
-  const canEditItems = (r, mode) => (mode === 'fin' || mode === 'view') && !!r.id && isLive(r) && canPlan();
+  const canEditItems = (r, mode) => (mode === 'fin' || mode === 'view') && !!r.id && (isLive(r) || (mode === 'fin' && !!r.editOn)) && canPlan();
+  const EDIT_WHY = [['Forgot an item', 'ភ្លេចមុខទំនិញ', 'Forgot an item'], ['Wrong qty', 'ចំនួនខុស', 'Wrong qty'], ['Wrong PO', 'PO ខុស', 'Wrong PO'], ['Other', 'ផ្សេងៗ', 'Other']];
+  const editBar = r => `<section class="card editbar"><div class="edwarn">✏️ ${t('កំពុងកែប្រែការទទួលដែលបានបញ្ចប់។ រាល់ការផ្លាស់ប្តូរត្រូវបានកត់ត្រាជាមួយឈ្មោះ ម៉ោង និងមូលហេតុ។', 'Editing a finished receipt. Every change is saved with your name, time and reason.')}</div>
+    <label class="f">${t('មូលហេតុ', 'Reason')} <span class="req">*</span></label><div class="chips" id="edWhy">${EDIT_WHY.map(x => `<button type="button" class="chip${r.editReason === x[0] ? ' on' : ''}" data-why="${x[0]}">${t(x[1], x[2])}</button>`).join('')}</div></section>`;
   let EDIT_GO = null;   // { id, act: 'add' | 'del', n } from the receipt page, done once the edit form is open
   function itemsTable(r, mode) {
     // Kim, 19 Nov 2026: Arrival Qty = received qty (no Actual GR column); Damaged Qty is typed at Start unloading.
@@ -566,7 +569,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
         lastPo = itemPo(i, r); const ls = r.items.filter(x => itemPo(x, r) === lastPo), l = PLAN.find(x => x.po === lastPo);
         head = `<tr class="porow"><td colspan="${cs}"><b>📄 ${esc(lastPo)}</b>${l && l.supplier ? ' · ' + esc(l.supplier) : ''} <small>${ls.length} ${t('មុខ', 'items')} · ${fmt(ls.reduce((a, x) => a + (+(x.grQty === '' || x.grQty == null ? x.arrQty : x.grQty) || 0), 0))} ${esc(r.uom)}</small></td></tr>`;
       }
-      let out = `<tr class="nmrow${less ? ' lessrow' : ''}"><td colspan="${cs}" class="nm">${i.batch ? `<span class="bbadge">✅ ${esc(i.batch)}</span>` : ''}<b>${n + 1}. ${esc(i.desc)}</b><small><b class="pono">PO ${esc(itemPo(i, r))}</b> · ${esc(i.material)}${i.pcs ? ' · ' + esc(i.pcs) + ' PCS' : ''} · <span class="poq">${t('ចំនួន (PO)', 'PO Qty')} ${fmt(i.poQty)} ${esc(r.uom)}</span></small>${less ? ` ${lessBadge()} <small class="il">${fmt(i.grQty - i.arrQty)}</small>` : ''}${mode === 'arr' ? `<button type="button" class="rm" data-rm="${n}" aria-label="remove">✕</button>` : ''}${i.isNew ? ` <span class="newpill">${t('ថ្មី', 'New')}</span>` : ''}${canDel ? `<button type="button" class="rmrow" data-rmask="${n}" aria-label="${esc(t('លុបជួរនេះ', 'Delete row'))}">🗑</button>` : ''}${canDel && r.delAsk === n ? `<div class="rmask"><b>🗑 ${t('លុបជួរនេះ?', 'Delete this row?')}</b><button type="button" class="btn sm" data-rmno>${t('បោះបង់', 'Cancel')}</button><button type="button" class="btn sm danger" data-rm="${n}">${t('លុប', 'Delete')}</button></div>` : ''}</td></tr>
+      let out = `<tr class="nmrow${less ? ' lessrow' : ''}"><td colspan="${cs}" class="nm">${i.batch ? `<span class="bbadge">✅ ${esc(i.batch)}</span>` : ''}<b>${n + 1}. ${esc(i.desc)}</b>${i.isNew || i.addedAt ? ` <span class="newtag">${t('ថ្មី', 'NEW')}</span>` : i.editedAt ? ` <span class="newtag ed">${t('បានកែ', 'Edited')}</span>` : ''}<small><b class="pono">PO ${esc(itemPo(i, r))}</b> · ${esc(i.material)}${i.pcs ? ' · ' + esc(i.pcs) + ' PCS' : ''} · <span class="poq">${t('ចំនួន (PO)', 'PO Qty')} ${fmt(i.poQty)} ${esc(r.uom)}</span></small>${less ? ` ${lessBadge()} <small class="il">${fmt(i.grQty - i.arrQty)}</small>` : ''}${mode === 'arr' ? `<button type="button" class="rm" data-rm="${n}" aria-label="remove">✕</button>` : ''}${i.isNew ? ` <span class="newpill">${t('ថ្មី', 'New')}</span>` : ''}${canDel ? `<button type="button" class="rmrow" data-rmask="${n}" aria-label="${esc(t('លុបជួរនេះ', 'Delete row'))}">🗑</button>` : ''}${canDel && r.delAsk === n ? `<div class="rmask"><b>🗑 ${t('លុបជួរនេះ?', 'Delete this row?')}</b><button type="button" class="btn sm" data-rmno>${t('បោះបង់', 'Cancel')}</button><button type="button" class="btn sm danger" data-rm="${n}">${t('លុប', 'Delete')}</button></div>` : ''}</td></tr>
         <tr class="qrow${less ? ' lessrow' : ''}">
         <td class="n c2">${cell(i, n, 'arrQty', mode === 'arr' || (mode === 'fin' && canPlan()))}</td>
         <td class="n c3">${cell(i, n, 'grQty', mode === 'fin')}</td>
@@ -759,6 +762,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       F = id ? JSON.parse(JSON.stringify(byId(id))) : blank();
       // Finish unloading: Actual GR Qty starts with the Arrival Qty (Kim, 31 Oct 2026)
       if (id && isLive(F)) F.items.forEach(i => { if (i.grQty === '' || i.grQty == null) i.grQty = i.arrQty; });
+      if (id && !isLive(F) && canPlan()) F.editOn = true;   // Kim, 1 Dec 2026: reviewers, supervisors and admins can add or change items on a Done receipt, with a reason
       if (id) ownerFromScale(F);
     }
     const r = F, started = !!r.start, editing = !!r.id;
@@ -770,6 +774,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       <div class="head2"><h2>${editing ? (isLive(r) ? '⏱ ' + t('បញ្ចប់ការទម្លាក់', 'Finish unloading') : '✏️ ' + t('កែប្រែ', 'Edit')) : '＋ ' + t('ទទួលទំនិញថ្មី', 'New goods receipt')}</h2><a class="link" href="${editing ? '#/r/' + r.id : '#/today'}">✕</a></div>
 
       ${r.scaleNo && !started ? `<div class="fromsc">⚖️ ${t('ពីជញ្ជីង', 'From the scale')}: <b>${esc(r.truck)}</b>${r.company ? ' · ' + esc(r.company) : ''}${r.vessel ? ' · 🚢 ' + esc(r.vessel) : ' · 🚫 ' + t('គ្មានលេខកប៉ាល់', 'No Vessel Number')}</div>` : ''}
+      ${editing && r.editOn ? editBar(r) : ''}
       ${started ? `<section class="card"><h2>📦 ${t('បរិមាណទំនិញ', 'Items')} <small class="il">${esc(posOf(r).join(", "))}</small></h2>${canEditItems(r, mode) ? `<div class="additrow"><button type="button" class="btn sm ok" id="addIt">＋ ${t('បន្ថែម PO / ទំនិញ', 'Add PO / item')}</button></div>` : ''}${itemsTable(r, mode)}<div id="scBox" data-for="${esc(r.id || 'new')}"></div></section>` : `
       ${bmode ? batchCard(r, mode) : `<section class="card"><h2>📄 ${t('ផែនការទំនិញចូល', 'Incoming plan')}</h2>
         <div class="field"><label class="f">${t('លេខ PO', 'PO Number')} <span class="req">*</span> <small class="il">${t('ជ្រើសបានច្រើន PO សម្រាប់ឡានមួយ', 'one or more POs on this truck')}</small></label>
@@ -944,6 +949,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
     $$('[data-rm]').forEach(b => { b.onclick = () => { collect(); F.items.splice(+b.dataset.rm, 1); F.delAsk = null; if (F.id) { F.itemsEdit = true; syncPos(F); } $$('[data-it]').forEach(el => el.removeAttribute('data-it')); re(); }; });
     $$('[data-rmask]').forEach(b => { b.onclick = () => { collect(); F.delAsk = +b.dataset.rmask; re(); }; });
     $$('[data-rmno]').forEach(b => { b.onclick = () => { collect(); F.delAsk = null; re(); }; });
+    $$('[data-why]').forEach(b => { b.onclick = () => { collect(); F.editReason = b.dataset.why; re(); }; });
     const notOn = (po, x) => !F.items.some(i => itemPo(i, F) === po && i.material === x.material && (i.batch || '') === (x.batch || ''));
     const ad = $('#addIt');
     if (ad) ad.onclick = () => { collect(); openMulti({ title: t('បន្ថែម PO / ទំនិញ · លេខ PO', 'Add PO / item · PO Number'), value: [],
@@ -1037,7 +1043,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       F.end = nowHM(); F = await stamped(F, F.id); TAKEN.clear(); store(); toast('✅ ' + t('បានរក្សាទុក ', 'Saved ') + showSpent(spentMin(F))); const id = F.id; F = null; location.hash = '#/r/' + id;
     };
     const sv = $('#saveBtn');
-    if (sv) sv.onclick = async () => { collect(); const miss = F.end ? needFin() : need(); if (miss.length) return toast('⚠️ ' + miss.join(', '));
+    if (sv) sv.onclick = async () => { collect(); const miss = F.end ? needFin() : need(); if (F.editOn && !F.editReason) miss.unshift(t('មូលហេតុ', 'Reason')); if (miss.length) return toast('⚠️ ' + miss.join(', '));
       if (!DEMO) { const rec = await send('save', sv); if (rec) { toast('💾 ' + t('បានរក្សាទុក', 'Saved')); location.hash = '#/r/' + rec.id; } return; }
       F = await stamped(F, F.id); TAKEN.clear(); store(); toast('💾 ' + t('បានរក្សាទុក', 'Saved')); const id = F.id; F = null; location.hash = '#/r/' + id; };
   }
@@ -1259,6 +1265,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       <div class="shots mt">${PHOTOS.map(x => `<div class="shot has"><div class="ph">${phImg(ph[x[0]], x[1])}</div><small>${x[1]} ${t(x[2], x[3])}</small></div>`).join('')}</div>
       </section>
       ${isLive(r) ? `<button class="btn big bigstart endbtn" id="fin">⏹ ${t('បញ្ចប់ការទម្លាក់', 'Finish unloading')}</button>${USER && USER.admin || DEMO ? `<button class="btn danger mt" id="delBtn">🗑 ${t('លុបកំណត់ត្រានេះ', 'Delete this record')}</button><div id="delBox"></div>` : ''}` : `
+      ${(r.edits || []).length ? `<section class="card"><h2>✏️ ${t('ប្រវត្តិកែប្រែ', 'Changes after finish')}</h2>${r.edits.slice().reverse().map(e => `<div class="edlog"><b>${esc(e.by)}</b> · ${esc(String(e.at).replace(/^(\d{4})-(\d\d)-(\d\d)/, '$3.$2.$1'))} · ${esc(e.why)}${(e.add || []).map(x => `<div class="ea">＋ ${esc(x)}</div>`).join('')}${(e.del || []).map(x => `<div class="ed">✕ ${esc(x)}</div>`).join('')}${(e.chg || []).map(x => `<div class="ec">✎ ${esc(x)}</div>`).join('')}</div>`).join('')}</section>` : ''}
       <section class="card rep"><h2>📄 ${t('របាយការណ៍', 'Report')}</h2>
         <div class="rep2"><button class="btn ok big" id="pdfBtn">📄 ${t('បង្កើតរបាយការណ៍ PDF', 'Generate Report (PDF)')}</button>
         <button class="btn big" id="mailBtn">✉️ ${t('ផ្ញើអ៊ីមែល', 'Send Email')}</button></div><div id="mailBox"></div></section>

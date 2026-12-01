@@ -29,7 +29,8 @@ const PLAN_COLS = ['No', 'Material', 'Description', 'Plant', 'SLOC', 'Qty', 't',
 const LOG_COLS = ['Receipt ID', 'Status', 'PO Number', 'Inbound Number', 'Ref. No.', 'Supplier', 'ETA', '3PL DN Number', 'Material', 'Material Description',
   'Truck Number/Trailer', 'PO Qty', 'Arrival Qty', 'Actual GR Qty', 'Damaged Qty', 'Damage Type', 'Received Less', 'UoM', 'Receipt Date', 'Start Time',
   'End Time', 'Time Spent (min)', 'Productivity (t/person/h)', 'Manpower used to Unload/Receive', 'Truck Owner', '3PL Company', 'Remark',
-  'Recorded By', 'Finished By', 'Photos Folder', 'Updated', 'Entrance', 'Voice Note', 'Damage UoM', 'Warehouse', '3PL DN Qty', 'DN Qty on Paper (AI)'];
+  'Recorded By', 'Finished By', 'Photos Folder', 'Updated', 'Entrance', 'Voice Note', 'Damage UoM', 'Warehouse', '3PL DN Qty', 'DN Qty on Paper (AI)',
+  'Item Change', 'Edited At', 'Edited By', 'Edit Reason'];   // Kim, 1 Dec 2026: items added or changed on a Done receipt; Receipt Date / Start / End stay as they were
 const REC_COLS = ['Receipt ID', 'Status', 'Receipt Date', 'PO Number', 'Truck', 'Data', 'Updated'];
 const SET_COLS = ['Setting', 'Value', 'Note'];
 const APP_COL = 'ទទួលទំនិញ';        // tick box column in the Fuel Refill Users tab (added by the Fuel script)
@@ -712,8 +713,12 @@ function update_(p, user, finish) {
     if (!siteOk_(user, rec.site)) fail_('DENIED', 'This truck belongs to ' + rec.site + '.', 'ឡាននេះជារបស់ ' + rec.site + '។');
     const folder = folder_(rec.id);
     const sent = Array.isArray(p.items) ? p.items : [];
+    // a Done receipt can be edited by reviewers, supervisors and admins (Kim, 1 Dec 2026): what changed is logged with who, when and why
+    const stamp = now_(), why = clip_(p.editReason, 80) || 'Edited', canFix = !live && (user.admin || user.reviewer);
+    const ikey = i => String(itemPo_(i, rec)) + '|' + i.material + '|' + (i.batch || '');
+    const before = rec.items.map(i => ({ k: ikey(i), d: i.desc, arr: i.arrQty, gr: i.grQty, dm: i.dmgQty }));
     // reviewers fix an open receipt: rows left out are deleted, new PO lines are added (Kim, 17 Nov 2026)
-    if (p.itemsEdit && live && (user.admin || user.reviewer)) {
+    if (p.itemsEdit && (live || canFix) && (user.admin || user.reviewer)) {
       const key = (po, m, b) => poOf_(po) + '|' + String(m || '') + (b ? '|' + b : '');
       const sentKeys = sent.map(x => key(x.po || rec.po, x.material, x.batch));
       const kept = rec.items.filter(i => sentKeys.indexOf(key(itemPo_(i, rec), i.material, i.batch)) >= 0);
@@ -724,6 +729,7 @@ function update_(p, user, finish) {
         if (!(num_(x.arrQty) > 0)) fail_('BAD', 'Arrival Qty is missing for ' + line.desc + '.', 'សូមបញ្ចូលបរិមាណមកដល់សម្រាប់ ' + line.desc + '។');
         return { po: line.po, inbound: line.inbound, material: line.material, batch: line.batch || '', desc: line.desc, poQty: line.kg, pcs: line.pcs, arrQty: num_(x.arrQty), grQty: '', dmgQty: '', dmgType: '', dmgPh: [] };
       });
+      if (!live) added.forEach(i => { i.addedAt = stamp; i.addedBy = user.name || user.email; i.editWhy = why; });
       const items = kept.concat(added).slice(0, MAX_ITEMS);
       if (!items.length) fail_('BAD', 'Keep at least one item.', 'សូមទុកទំនិញយ៉ាងហោចណាស់មួយ។');
       items.forEach(i => { if (!i.po) i.po = itemPo_(i, rec); });
@@ -758,6 +764,18 @@ function update_(p, user, finish) {
       if (finish && dm > 0 && !i.dmgType) fail_('BAD', 'Choose the damage type for ' + i.desc + '.', 'សូមជ្រើសប្រភេទខូចខាតសម្រាប់ ' + i.desc + '។');
       if (finish && dm > 0 && !i.dmgPh.length) fail_('BAD', 'Take a damage photo for ' + i.desc + '.', 'សូមថតរូបខូចខាតសម្រាប់ ' + i.desc + '។');
     });
+    if (canFix) {
+      const names = i => i.desc + (i.batch ? ' ' + i.batch : '') + ' ' + i.arrQty;
+      const keysNow = rec.items.map(ikey);
+      const add = rec.items.filter(i => i.addedAt === stamp);
+      const del = before.filter(b => keysNow.indexOf(b.k) < 0);
+      const chg = [];
+      rec.items.forEach(i => { const b = before.find(x => x.k === ikey(i)); if (b && (String(b.arr) !== String(i.arrQty) || String(b.gr) !== String(i.grQty) || String(b.dm) !== String(i.dmgQty))) { i.editedAt = stamp; i.editedBy = user.name || user.email; i.editWhy = why; chg.push(i.desc + ' ' + b.arr + ' → ' + i.arrQty); } });
+      if (add.length || del.length || chg.length) {
+        rec.edits = (rec.edits || []).concat([{ at: stamp, by: user.name || user.email, why: why, add: add.map(names), del: del.map(b => b.d + ' ' + b.arr), chg: chg }]).slice(-50);
+        rec.editedAt = stamp; rec.editedBy = user.name || user.email; rec.editWhy = why;
+      }
+    }
     const truck = clip_(p.truck, 20).toUpperCase().replace(/\s+/g, '');
     if (truck) rec.truck = truck;
     if (clip_(p.dn3pl, 40) && p.dn3pl !== '-') rec.dn3pl = clip_(p.dn3pl, 40);
@@ -841,7 +859,8 @@ function writeLog_(rec) {
   const rows = rec.items.map(i => [rec.id, rec.status, itemPo_(i, rec), i.inbound || rec.inbound, rec.ref, rec.supplier, showDate_(rec.eta), rec.dn3pl, i.material, i.desc,
     rec.truck, i.poQty, i.arrQty, i.grQty, i.dmgQty, i.dmgType ? DMG[i.dmgType] || i.dmgType : '', isLess_(i) ? 'Yes' : '', rec.uom, showDate_(rec.date),
     rec.start, rec.end, spent_(rec), prod_(rec), rec.manpower, rec.owner === 'ISI' ? 'ISI Truck' : rec.owner === '3PL' ? '3PL Truck' : '', rec.carrier, rec.remark,
-    rec.by, rec.finishedBy, rec.folder, rec.updated, rec.warehouse || '', rec.voice ? 'https://drive.google.com/file/d/' + rec.voice : '', Number(i.dmgQty) > 0 ? dmgUom_(i, rec) : '', rec.site || '', rec.dnQty || '', rec.dnPaper ? rec.dnPaper.total || '' : ''].map(x => (x == null ? '' : String(x))));
+    rec.by, rec.finishedBy, rec.folder, rec.updated, rec.warehouse || '', rec.voice ? 'https://drive.google.com/file/d/' + rec.voice : '', Number(i.dmgQty) > 0 ? dmgUom_(i, rec) : '', rec.site || '', rec.dnQty || '', rec.dnPaper ? rec.dnPaper.total || '' : '',
+    i.addedAt ? 'New' : i.editedAt ? 'Edited' : '', i.addedAt || i.editedAt || '', i.addedBy || i.editedBy || '', i.editWhy || ''].map(x => (x == null ? '' : String(x))));
   const last = sh.getLastRow();
   const ids = last > 1 ? sh.getRange(2, 1, last - 1, 1).getDisplayValues().map(r => r[0]) : [];
   const at = [];
