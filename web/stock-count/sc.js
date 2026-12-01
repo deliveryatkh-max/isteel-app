@@ -518,9 +518,10 @@
   // Keypad like a calculator (Kim, 20 Nov): + − × ÷ with normal order (× ÷ before + −).
   // The box keeps the result; the display shows "170 × 25 = 4,250".
   const OPS = '+−×÷', isOp = c => OPS.indexOf(c) >= 0;
-  // Kim, 1 Dec: on-screen keypad = the 🧮 calculator layout (no ÷ × − =): numbers, ⌫, C and a wide + that adds.
-  const PAD_KEYS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫', 'C', '+'];
-  const padHtml = () => PAD_KEYS.map(k => `<button type="button" data-k="${k}"${k === '+' ? ' class="plus"' : k === 'C' ? ' class="clr"' : ''}>${k === '+' ? '＋' : k}</button>`).join('');
+  const PAD_KEYS = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', '⌫', '+', 'C', '='];
+  const padHtml = () => PAD_KEYS.map(k => `<button type="button" data-k="${k}"${k === '=' ? ' class="eq"' : isOp(k) ? ' class="op"' : ''}>${k}</button>`).join('');
+  // Kim, 1 Dec: the keypad is hidden until the 🧮 icon (or the box) is tapped; tapping 🧮 again hides it.
+  const padToggle = (pad, show) => { pad.hidden = show == null ? !pad.hidden : !show; };
   const padEval = e => {
     const tk = String(e || '').split(/([+−×÷])/).filter(x => x !== '');
     while (tk.length && (isOp(tk[tk.length - 1]) || tk[tk.length - 1] === '.')) tk.pop();
@@ -896,7 +897,7 @@
           <button type="button" data-box="mPc"><span>${T('រាយ', 'Pcs')}</span> <b></b></button></div>
         <input type="hidden" id="mBd"><input type="hidden" id="mKgIn"><input type="hidden" id="mPc">
         <div class="kdisp" id="mDisp"><button type="button" class="calcb" id="mCalc" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><span></span></div>
-        <div class="kpad" id="mPad">${padHtml()}</div>
+        <div class="kpad" id="mPad" hidden>${padHtml()}</div>
         <div class="tot" id="mTot"></div>
         <div class="shortbox" id="mShortBox" hidden><button type="button" class="linkbtn" id="mShortBtn">✂️ ${T('បាច់ខ្វះ?', 'Short bundle?')}</button>
           <div class="shortin" id="mShortIn" hidden><span class="muted" id="mShortStd"></span><div class="row"><input id="mSp" type="number" inputmode="numeric" min="1" placeholder="${T('ចំនួនរាយក្នុងបាច់នេះ', 'pcs in this bundle')}"><button type="button" class="btn ghost shrink" id="mSadd">+ ${T('បន្ថែម', 'add')}</button></div><div class="chips" id="mSl"></div></div></div>
@@ -992,11 +993,8 @@
       ex[act] = padPress(ex[act] != null ? ex[act] : el.value, k.dataset.k, act === 'mKgIn');
       el.value = padEval(ex[act]); refresh();
     };
-    $('#mCalc').onclick = () => {
-      if (!act || $('#' + act).disabled) return;
-      const bn = document.querySelector(`#mSeg [data-box="${act}"] span`);
-      openCalc(bn ? bn.textContent : T('ចំនួន', 'Quantity'), v => { $('#' + act).value = act === 'mKgIn' ? String(v) : String(Math.round(v)); ex[act] = null; refresh(); });
-    };
+    $('#mCalc').onclick = e => { e.stopPropagation(); padToggle($('#mPad')); };
+    $('#mDisp').onclick = () => padToggle($('#mPad'), true);
 
     // Material picker: type part of the code or description (any order of words), tap an item.
     const choose = p => {
@@ -1167,7 +1165,7 @@
         : `<section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${T('ចេញស្តុកពីទីតាំង', 'Stock out from this bin')}</div></section>`}
       ${isCount ? `<section class="card${foldGet() ? ' cfold' : ''}" id="cLines">${rows}
         <div id="cPad"><div class="kdisp" id="cDisp"><button type="button" class="calcb" id="cCalc" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><span></span></div>
-        <div class="kpad">${padHtml()}</div></div></section>`
+        <div class="kpad" hidden>${padHtml()}</div></div></section>`
         : `<section class="card" style="overflow-x:auto"><table class="lines"><tr><th>${T('កូដ', 'Material')}</th><th>${T('ក្នុងស្តុក', 'On hand')}</th><th>${T('ចំនួនចេញ', 'Out Qty')}</th><th>${T('នៅសល់', 'After')}</th></tr>${rows}</table></section>`}
       <section class="card" id="photoBox" hidden>
         <div class="photo" id="photoRow"><label class="btn ghost shrink" for="photoIn" style="margin:0;cursor:pointer">📷 ${T('ថតរូប', 'Take photo')}<input id="photoIn" type="file" accept="image/*" capture="environment" hidden></label>
@@ -1272,10 +1270,8 @@
         cEx[kk] = padPress(cEx[kk] != null ? cEx[kk] : el.value, k.dataset.k, cAct.f === 'kg');
         el.value = padEval(cEx[kk]); refresh();
       };
-      $('#cCalc').onclick = () => {
-        const bn = document.querySelector(`.cbox [data-i="${cAct.i}"][data-box="${cAct.f}"] span`);
-        openCalc(bn ? bn.textContent : T('ចំនួន', 'Quantity'), v => { document.querySelector(`[data-i="${cAct.i}"][data-f="${fk()}"]`).value = cAct.f === 'kg' ? String(v) : String(Math.round(v)); cEx[cAct.i + ':' + fk()] = null; refresh(); });
-      };
+      $('#cCalc').onclick = e => { e.stopPropagation(); padToggle($('#cPad .kpad')); };
+      $('#cDisp').onclick = () => padToggle($('#cPad .kpad'), true);
       cMove();
     } else if ($('#cPad')) $('#cPad').hidden = true;
     const anyOut = () => (b.lines || []).some((l, i) => Number((document.querySelector(`[data-i="${i}"][data-f="outQty"]`) || {}).value) > 0);
