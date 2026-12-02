@@ -51,6 +51,19 @@
   }
   const isHigh = r => /high|urgent|critical/i.test(val(r, 'Priority')) && !isClosed(val(r, 'Status'));
 
+
+  // ---------------------------------------------------------------- Excel-like columns: hide/show, resize, move (saved in this browser)
+  let CL = (() => { try { return Object.assign({ hidden: [], widths: {}, order: [] }, JSON.parse(get('tk_cols')) || {}); } catch (e) { return { hidden: [], widths: {}, order: [] }; } })();
+  const saveCL = () => set('tk_cols', JSON.stringify(CL));
+  const defW = h => (/action/i.test(h) ? 320 : /remark/i.test(h) ? 300 : /follow-up/i.test(h) ? 240 : /owner/i.test(h) ? 140 : /task id/i.test(h) ? 80 : 120);
+  const wOf = h => Math.max(50, CL.widths[h] || defW(h));
+  function colOrder() {   // header names in the saved order; new headers go to the end
+    const o = CL.order.filter(h => HEAD.includes(h));
+    HEAD.forEach(h => { if (!o.includes(h)) o.push(h); });
+    return o;
+  }
+  const shownCols = () => colOrder().filter(h => !CL.hidden.includes(h));
+
   async function load() {
     if (busy) return; busy = true;
     try {
@@ -108,16 +121,130 @@
         <select id="fpr">${opt(uniq('Priority'), F.pri, t('អាទិភាពទាំងអស់', 'All priority'))}</select>
         <select id="fct">${opt(uniq('Task Category'), F.cat, t('ប្រភេទទាំងអស់', 'All categories'))}</select>
         <button type="button" class="icon-btn" id="fclr" title="Clear">✕</button>
+        <button type="button" class="tk-btn" id="fcols">⚙ ${t('ជួរឈរ', 'Columns')}</button>
+        <button type="button" class="tk-btn pri" id="fmail">✉ ${t('ផ្ញើអ៊ីមែលតាមដាន', 'Send follow-up email')}</button>
       </div>
       <div class="tk-src">${t('បង្ហាញ', 'Showing')} ${rows.length} / ${ROWS.length} · ${t('ធ្វើបច្ចុប្បន្នភាព', 'Updated')} ${AT ? pad(new Date(AT).getHours()) + ':' + pad(new Date(AT).getMinutes()) : '–'}</div>
-      <div class="tbl-wrap"><table class="tk-tbl"><thead><tr>${HEAD.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.length ? rows.map(r => `<tr${isLate(r) ? ' class="late"' : ''}>${HEAD.map((h, i) => cell(h, String(r[i] || '').trim(), r)).join('')}</tr>`).join('') : `<tr><td colspan="${HEAD.length}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div>`;
+      <div class="tbl-wrap"><table class="tk-tbl" data-nocols style="width:${shownCols().reduce((n, h) => n + wOf(h), 0)}px"><colgroup>${shownCols().map(h => `<col data-h="${esc(h)}" style="width:${wOf(h)}px">`).join('')}</colgroup><thead><tr>${shownCols().map(h => `<th draggable="true" data-h="${esc(h)}">${esc(h)}<i class="rz" data-h="${esc(h)}"></i></th>`).join('')}</tr></thead>
+      <tbody>${rows.length ? rows.map(r => `<tr${isLate(r) ? ' class="late"' : ''}>${shownCols().map(h => cell(h, String(r[HEAD.indexOf(h)] || '').trim(), r)).join('')}</tr>`).join('') : `<tr><td colspan="${shownCols().length || 1}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div>`;
+    wireCols();
     $$('.tk-card').forEach(b => { b.onclick = () => { F.card = F.card === b.dataset.card ? '' : b.dataset.card; saveF(); render(); }; });
     const bind = (id, key) => { $(id).onchange = e => { F[key] = e.target.value; saveF(); render(); }; };
     bind('#fst', 'st'); bind('#fow', 'owner'); bind('#fpr', 'pri'); bind('#fct', 'cat');
     $('#fq').oninput = e => { F.q = e.target.value; saveF(); clearTimeout(render.t); render.t = setTimeout(() => { const p = e.target.selectionStart; render(); const el = $('#fq'); el.focus(); el.setSelectionRange(p, p); }, 250); };
+    $('#fcols').onclick = colsDialog; $('#fmail').onclick = () => mailDialog(rows);
     $('#fclr').onclick = () => { F = { q: '', st: '', owner: '', pri: '', cat: '', card: '' }; saveF(); render(); };
   }
+
+
+  function wireCols() {
+    const tbl = $('.tk-tbl'); if (!tbl) return;
+    const apply = (h, w) => { CL.widths[h] = Math.max(50, Math.round(w)); const c = tbl.querySelector('col[data-h="' + h.replace(/"/g, '\\"') + '"]'); if (c) c.style.width = CL.widths[h] + 'px'; tbl.style.width = shownCols().reduce((n, x) => n + wOf(x), 0) + 'px'; };
+    $$('.tk-tbl th .rz').forEach(z => {
+      z.onclick = e => e.stopPropagation();
+      z.draggable = false;
+      z.ondragstart = e => e.preventDefault();
+      z.onpointerdown = e => {
+        e.preventDefault(); e.stopPropagation(); z.setPointerCapture(e.pointerId);
+        const h = z.dataset.h, x0 = e.clientX, w0 = wOf(h), th = z.parentElement; th.draggable = false;
+        z.onpointermove = m => apply(h, w0 + m.clientX - x0);
+        z.onpointerup = () => { z.onpointermove = z.onpointerup = null; th.draggable = true; saveCL(); };
+      };
+      z.ondblclick = e => {   // double-click = fit to the longest text (like Excel)
+        e.stopPropagation(); const h = z.dataset.h, i = shownCols().indexOf(h);
+        let m = h.length * 9 + 24; $$('.tk-tbl tbody tr').forEach(tr => { const c = tr.children[i]; if (c) m = Math.max(m, Math.min(600, c.textContent.length * 7.2 + 20)); });
+        apply(h, m); saveCL();
+      };
+    });
+    let drag = '';
+    $$('.tk-tbl th').forEach(th => {
+      th.ondragstart = e => { drag = th.dataset.h; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', drag); } catch (x) { /* old browser */ } };
+      th.ondragover = e => { if (drag) { e.preventDefault(); th.classList.add('dropto'); } };
+      th.ondragleave = () => th.classList.remove('dropto');
+      th.ondrop = e => { e.preventDefault(); th.classList.remove('dropto'); const to = th.dataset.h; if (!drag || drag === to) return; const o = colOrder().filter(x => x !== drag); o.splice(o.indexOf(to), 0, drag); CL.order = o; saveCL(); drag = ''; render(); };
+    });
+  }
+  function dlg(html) {
+    const bg = document.createElement('div'); bg.className = 'tk-back'; bg.setAttribute('data-live-hold', '');
+    bg.innerHTML = `<div class="tk-dlg">${html}</div>`;
+    bg.onclick = e => { if (e.target === bg) bg.remove(); };
+    document.body.appendChild(bg); return bg;
+  }
+  function colsDialog() {
+    const bg = dlg(`<h3>⚙ ${t('ជួរឈរ', 'Columns')}</h3><p>${t('ធីកដើម្បីបង្ហាញ/លាក់ · ▲▼ ដើម្បីរៀបលំដាប់ · អូសគែមក្បាលជួរដើម្បីកែទទឹង', 'Tick to show or hide · ▲▼ to move · drag the edge of a header to change its width, double-click to fit')}</p><div class="tk-list" id="cl"></div>
+      <div class="tk-btns"><button type="button" class="tk-btn" id="cAll">${t('បង្ហាញទាំងអស់', 'Show all')}</button><button type="button" class="tk-btn" id="cRst">${t('កំណត់ឡើងវិញ', 'Reset')}</button><span class="sp"></span><button type="button" class="tk-btn pri" id="cOk">OK</button></div>`);
+    const draw = () => {
+      const o = colOrder();
+      $('#cl').innerHTML = o.map((h, i) => `<div class="tk-row"><label><input type="checkbox" data-h="${esc(h)}"${CL.hidden.includes(h) ? '' : ' checked'}> ${esc(h)}</label><button type="button" class="tk-btn" data-up="${i}"${i ? '' : ' disabled'}>▲</button><button type="button" class="tk-btn" data-dn="${i}"${i < o.length - 1 ? '' : ' disabled'}>▼</button></div>`).join('');
+      $$('#cl input').forEach(c => { c.onchange = () => { CL.hidden = CL.hidden.filter(x => x !== c.dataset.h); if (!c.checked) CL.hidden.push(c.dataset.h); saveCL(); render(); }; });
+      const mv = (i, d) => { const x = colOrder(); const [m] = x.splice(i, 1); x.splice(i + d, 0, m); CL.order = x; saveCL(); draw(); render(); };
+      $$('#cl [data-up]').forEach(b => { b.onclick = () => mv(+b.dataset.up, -1); });
+      $$('#cl [data-dn]').forEach(b => { b.onclick = () => mv(+b.dataset.dn, 1); });
+    };
+    draw();
+    $('#cAll').onclick = () => { CL.hidden = []; saveCL(); draw(); render(); };
+    $('#cRst').onclick = () => { CL = { hidden: [], widths: {}, order: [] }; saveCL(); draw(); render(); };
+    $('#cOk').onclick = () => bg.remove();
+  }
+
+  // ---------------------------------------------------------------- follow-up email to a PIC (Outlook mailto + copy with formatting)
+  const MAIL_COLS = ['Task ID', 'Action Item', 'Due Date', 'Priority', 'Status', 'Next Follow-up', 'Remarks'];
+  function mailParts(owner, rows, withDone) {
+    const mine = rows.filter(r => val(r, 'Owner') === owner && (withDone || !isClosed(val(r, 'Status'))));
+    mine.sort((a, b) => (toDate(val(a, 'Due Date')) || 9e15) - (toDate(val(b, 'Due Date')) || 9e15));
+    const cols = MAIL_COLS.filter(c => col(c) >= 0);
+    const late = mine.filter(isLate).length, high = mine.filter(isHigh).length;
+    const first = (owner.split(/[ ,]+/)[0]) || owner;
+    const intro = `Dear ${first},`;
+    const sum = `Please find your follow-up on ${mine.length} task${mine.length === 1 ? '' : 's'}` + (late || high ? ` (${[late && late + ' overdue', high && high + ' high priority'].filter(Boolean).join(', ')})` : '') + '. Kindly update the status and next steps.';
+    const th = 'style="background:#011e41;color:#fff;padding:6px 8px;border:1px solid #c9d3e0;text-align:left;font-size:12px"';
+    const td = 'style="padding:6px 8px;border:1px solid #c9d3e0;vertical-align:top;font-size:12px"';
+    const tr = r => `<tr>${cols.map(c => { let v = val(r, c); if (/date|follow-up/i.test(c)) v = dShow(v); const lateC = c === 'Due Date' && isLate(r) ? ' style="padding:6px 8px;border:1px solid #c9d3e0;vertical-align:top;font-size:12px;color:#c62828;font-weight:bold"' : ' ' + td; return `<td${lateC}>${esc(v)}</td>`; }).join('')}</tr>`;
+    const table = `<table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif"><thead><tr>${cols.map(c => `<th ${th}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${mine.map(tr).join('')}</tbody></table>`;
+    const html = `<div style="font-family:Calibri,Arial,sans-serif;font-size:14px"><p>${esc(intro)}</p><p>${esc(sum)}</p>${table}<p>Thank you.<br>Best regards,</p></div>`;
+    const text = `${intro}\n\n${sum}\n\n` + mine.map(r => '- ' + cols.map(c => { let v = val(r, c); if (/date|follow-up/i.test(c)) v = dShow(v); return c + ': ' + v; }).join(' | ')).join('\n') + '\n\nThank you.\nBest regards,';
+    return { n: mine.length, html, text, subject: `Follow-up: ${mine.length} open task${mine.length === 1 ? '' : 's'} – ${owner}` };
+  }
+  async function copyRich(html, text) {
+    try {
+      if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+        await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+        return true;
+      }
+    } catch (e) { /* fall through */ }
+    try {   // older browsers: select the shown preview and copy it
+      const box = $('#mPrev'); const r = document.createRange(); r.selectNodeContents(box);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); const ok = document.execCommand('copy'); sel.removeAllRanges(); return ok;
+    } catch (e) { return false; }
+  }
+  function mailDialog(rows) {
+    const owners = Array.from(new Set(rows.map(r => val(r, 'Owner')).filter(Boolean))).sort();
+    if (!owners.length) { toast(t('មិនមានម្ចាស់កិច្ចការ', 'No owner (PIC) in the tasks shown.')); return; }
+    let owner = owners.includes(F.owner) ? F.owner : owners.find(o => rows.some(r => val(r, 'Owner') === o && !isClosed(val(r, 'Status')))) || owners[0];
+    let withDone = false;
+    const mails = (() => { try { return JSON.parse(get('tk_mails')) || {}; } catch (e) { return {}; } })();
+    const bg = dlg(`<h3>✉ ${t('អ៊ីមែលតាមដាន PIC', 'Follow-up email to PIC')}</h3>
+      <div class="tk-form"><label>PIC<select id="mOwn">${owners.map(o => `<option${o === owner ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
+      <label>To<input id="mTo" type="email" placeholder="name@company.com"></label>
+      <label class="chk"><input type="checkbox" id="mDone"> ${t('រួមទាំងកិច្ចការបានបញ្ចប់', 'Include completed tasks')}</label></div>
+      <div class="tk-prev" id="mPrev"></div>
+      <p class="tk-note" id="mNote"></p>
+      <div class="tk-btns"><button type="button" class="tk-btn pri" id="mOut">📧 ${t('បើក Outlook', 'Open in Outlook')}</button><button type="button" class="tk-btn" id="mCopy">📋 ${t('ចម្លងអ៊ីមែល', 'Copy email body')}</button><span class="sp"></span><button type="button" class="tk-btn" id="mX">${t('បិទ', 'Close')}</button></div>`);
+    let cur;
+    const paint = () => { owner = $('#mOwn').value; withDone = $('#mDone').checked; cur = mailParts(owner, rows, withDone); $('#mPrev').innerHTML = cur.html; $('#mTo').value = mails[owner] || ''; $('#mNote').textContent = ''; };
+    $('#mOwn').onchange = paint; $('#mDone').onchange = paint; paint();
+    const keepTo = () => { const v = $('#mTo').value.trim(); if (v) { mails[owner] = v; set('tk_mails', JSON.stringify(mails)); } return v; };
+    $('#mCopy').onclick = async () => { keepTo(); $('#mNote').textContent = (await copyRich(cur.html, cur.text)) ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with formatting. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។ ជ្រើសតារាងខាងលើ ហើយចម្លងដោយដៃ។', 'Could not copy. Select the table above and copy it by hand.'); };
+    $('#mOut').onclick = async () => {
+      const to = keepTo(), ok = await copyRich(cur.html, cur.text);
+      const body = 'Dear ' + (owner.split(/[ ,]+/)[0] || owner) + ',\r\n\r\n[Paste the task table here: Ctrl+V]\r\n\r\nThank you.\r\nBest regards,';
+      location.href = 'mailto:' + encodeURIComponent(to) + '?subject=' + encodeURIComponent(cur.subject) + '&body=' + encodeURIComponent(body);
+      $('#mNote').textContent = ok ? t('Outlook កំពុងបើក។ តារាងបានចម្លងរួច៖ បិទភ្ជាប់ (Ctrl+V) ក្នុងអ៊ីមែល។', 'Outlook is opening. The table is copied: paste it (Ctrl+V) into the email.') : t('Outlook កំពុងបើក។ សូមចុច "ចម្លងអ៊ីមែល" រួចបិទភ្ជាប់។', 'Outlook is opening. Press "Copy email body" and paste it into the email.');
+    };
+    $('#mX').onclick = () => bg.remove();
+  }
+  let toastT = 0;
+  function toast(m) { const el = $('#toast'); if (!el) return; el.textContent = m; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3000); }
 
   const prefersDark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   const paintTheme = () => { const th = document.documentElement.getAttribute('data-theme') || (prefersDark() ? 'dark' : 'light'); $('#themeBtn').textContent = th === 'dark' ? '☀️' : '🌙'; };
