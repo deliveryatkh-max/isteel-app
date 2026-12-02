@@ -1071,7 +1071,11 @@
         const g = get(r.material, r.uom, r.desc), q = (Number(r.qtyIn) || 0) - (Number(r.qtyOut) || 0);
         if (r.type === 'IN') g.inq += q; else if (r.type === 'OUT') g.out += q; else if (/^TRANSFER/.test(r.type)) g.tr += q; else g.adj += q; });
       rows.forEach(x => { const g = get(x.material, x.uom, x.desc); g.res[x.res] = (g.res[x.res] || 0) + 1; if (x.res === 'qty' || x.res === 'app' || x.res === 'sap') g.diff = round3(g.diff + (Number(x.diff) || 0)); });
-      const list = Object.keys(M).map(k => M[k]).filter(g => g.open || g.close || g.inq || g.out || g.tr || g.adj || Object.keys(g.res).length).sort((a, b) => a.uom.localeCompare(b.uom) || String(a.mat).localeCompare(String(b.mat)));
+      const list = Object.keys(M).map(k => M[k]).filter(g => g.open || g.close || g.inq || g.out || g.tr || g.adj || Object.keys(g.res).length);
+      // Grouped by Material Group L2 (Kim, 2 Dec), with a subtotal per UoM under each group.
+      const g2Of = g => { const p = (S.products || []).find(x => U(x.material) === U(g.mat)); return (p && (p.group2 || p.group)) || groupOf({ material: g.mat, desc: g.desc }) || T('ផ្សេងៗ', 'Other'); };
+      list.forEach(g => { g.g2 = g2Of(g); });
+      list.sort((a, b) => a.g2.localeCompare(b.g2) || a.uom.localeCompare(b.uom) || String(a.mat).localeCompare(String(b.mat)));
       const P = (S.products || []), unit = g => { const p = P.find(x => U(x.material) === U(g.mat)), l = g.ref || {}; return { ppb: Number((p && p.ppb) || l.pcsPerBundle) || 1, kg: Number((p && p.kg) || l.kgPerPc) || 0 }; };
       const bd = g => { const u = unit(g); if (!(u.ppb > 1) || g.close <= 0) return null; const pcs = SC.isKg(g.uom) ? (u.kg ? g.close / u.kg : null) : g.close; if (pcs == null) return null; const b = Math.floor(pcs / u.ppb); return { b: b, r: Math.round(pcs - b * u.ppb) }; };
       const n = v => (v ? (v < 0 ? '−' : '') + fmtQty(Math.abs(round3(v))) : '0'), sg = v => (v > 0 ? '+' : '') + n(v);
@@ -1079,8 +1083,6 @@
         if (!Object.keys(r).length) return '<span class="mu">–</span>';
         return bad.length ? `<span class="bad">⚠ ${bad.map(o => `${o[1]} ${r[o[0]]}`).join(', ')}${g.diff ? ` (${sg(g.diff)})` : ''}</span>` : `<span class="ok">✓ ${T('ត្រូវគ្នា', 'Matched')}</span>`; };
       const hasAdj = list.some(g => g.adj);
-      const tot = {}; list.forEach(g => { const t = tot[g.uom] || (tot[g.uom] = { open: 0, inq: 0, out: 0, tr: 0, adj: 0, close: 0, bd: 0, ok: 0, bad: 0 }); ['open', 'inq', 'out', 'tr', 'adj', 'close'].forEach(f => { t[f] += g[f]; });
-        const b = bd(g); if (b) t.bd += b.b; const r = g.res; t.bad += (r.qty || 0) + (r.app || 0) + (r.sap || 0); t.ok += (r.ok || 0) + (r.bin || 0) + (r.cor || 0); });
       const cnt = k => rows.filter(x => x.res === k), refs = L => L.slice(0, 5).map(x => esc(x.ref || x.doc)).join(', ') + (L.length > 5 ? ' …' : '');
       const noGi = rows.filter(x => /OUT/.test(x.atype) && x.res !== 'cor' && x.res !== 'bin' && !giOf(x));
       const att = [[cnt('app'), T('ចលនាក្នុងកម្មវិធី មិនទាន់មានក្នុង MB51', 'app movements not yet in MB51')], [cnt('qty'), T('ចលនា ចំនួនខុសពី MB51', 'movements with qty different from MB51')],
@@ -1090,9 +1092,14 @@
       const dd = s => { const d = new Date(s + 'T12:00:00'); return `${('0' + d.getDate()).slice(-2)}-${d.toLocaleString('en-US', { month: 'short' })}-${d.getFullYear()}`; };
       const day = from === to ? dd(from) : dd(from) + ' → ' + dd(to);
       const th = `<tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>UoM</th><th class="r">${T('ដើមគ្រា', 'Opening')}</th><th class="r">${T('ចូល', 'IN')}</th><th class="r">${T('ចេញ', 'OUT')}</th><th class="r">${T('ផ្ទេរ', 'Transfer')}</th>${hasAdj ? `<th class="r">${T('កែតម្រូវ', 'Adjust')}</th>` : ''}<th class="r">${T('ចុងគ្រា', 'Closing')}</th><th class="r">${T('បាច់', 'Bundles')}</th><th>MB51</th></tr>`;
-      const tr = list.map(g => { const b = bd(g); return `<tr><td class="m">${esc(g.mat)}</td><td>${esc(g.desc)}</td><td>${esc(g.uom)}</td><td class="r">${n(g.open)}</td><td class="r in">${g.inq ? sg(g.inq) : ''}</td><td class="r out">${g.out ? n(g.out) : ''}</td><td class="r">${g.tr ? sg(g.tr) : ''}</td>${hasAdj ? `<td class="r">${g.adj ? sg(g.adj) : ''}</td>` : ''}<td class="r b">${n(g.close)}</td><td class="r">${b ? `${fmtQty(b.b)} bd${b.r ? ' + ' + fmtQty(b.r) : ''}` : ''}</td><td>${chk(g)}</td></tr>`; }).join('')
+      const sumOf = L => { const o = {}; L.forEach(g => { const t = o[g.uom] || (o[g.uom] = { open: 0, inq: 0, out: 0, tr: 0, adj: 0, close: 0, bd: 0, ok: 0, bad: 0, n: 0 }); ['open', 'inq', 'out', 'tr', 'adj', 'close'].forEach(f => { t[f] += g[f]; });
+        const b = bd(g); if (b) t.bd += b.b; const r = g.res; t.n++; t.bad += (r.qty || 0) + (r.app || 0) + (r.sap || 0); t.ok += (r.ok || 0) + (r.bin || 0) + (r.cor || 0); }); return o; };
+      const totRows = (o, lbl, cls) => Object.keys(o).sort().map(u => { const t = o[u]; return `<tr class="${cls}"><td colspan="2">${lbl} ${esc(u)} (${t.n})</td><td>${esc(u)}</td><td class="r">${n(t.open)}</td><td class="r">${sg(t.inq)}</td><td class="r">${n(t.out)}</td><td class="r">${sg(t.tr)}</td>${hasAdj ? `<td class="r">${sg(t.adj)}</td>` : ''}<td class="r">${n(t.close)}</td><td class="r">${t.bd ? fmtQty(t.bd) + ' bd' : ''}</td><td>${t.bad ? `<span class="bad">⚠ ${t.bad}</span> · ` : ''}<span class="ok">✓ ${t.ok}</span></td></tr>`; }).join('');
+      const g2s = Array.from(new Set(list.map(g => g.g2))), ncol = hasAdj ? 11 : 10;
+      const lineRow = g => { const b = bd(g); return `<tr><td class="m">${esc(g.mat)}</td><td>${esc(g.desc)}</td><td>${esc(g.uom)}</td><td class="r">${n(g.open)}</td><td class="r in">${g.inq ? sg(g.inq) : ''}</td><td class="r out">${g.out ? n(g.out) : ''}</td><td class="r">${g.tr ? sg(g.tr) : ''}</td>${hasAdj ? `<td class="r">${g.adj ? sg(g.adj) : ''}</td>` : ''}<td class="r b">${n(g.close)}</td><td class="r">${b ? `${fmtQty(b.b)} bd${b.r ? ' + ' + fmtQty(b.r) : ''}` : ''}</td><td>${chk(g)}</td></tr>`; };
+      const tr = g2s.map(k => { const L = list.filter(g => g.g2 === k); return `<tr class="gh"><td colspan="${ncol + 1}">${esc(k)}</td></tr>` + L.map(lineRow).join('') + totRows(sumOf(L), T('សរុប', 'Subtotal') + ' ' + esc(k), 'st'); }).join('')
         || `<tr><td colspan="11" class="mu">${T('គ្មានទិន្នន័យ', 'No data')}</td></tr>`;
-      const tf = Object.keys(tot).sort().map(u => { const t = tot[u]; return `<tr class="gt"><td colspan="2">${T('សរុបរួម', 'Grand total')} ${esc(u)} (${list.filter(g => g.uom === u).length})</td><td>${esc(u)}</td><td class="r">${n(t.open)}</td><td class="r">${sg(t.inq)}</td><td class="r">${n(t.out)}</td><td class="r">${sg(t.tr)}</td>${hasAdj ? `<td class="r">${sg(t.adj)}</td>` : ''}<td class="r">${n(t.close)}</td><td class="r">${t.bd ? fmtQty(t.bd) + ' bd' : ''}</td><td>${t.bad ? `<span class="bad">⚠ ${t.bad}</span> · ` : ''}<span class="ok">✓ ${t.ok}</span></td></tr>`; }).join('');
+      const tf = totRows(sumOf(list), T('សរុបរួម', 'Grand total'), 'gt');
       const sign = r => `<div><div class="ln"></div><b>${r}</b><div class="mu">${T('ឈ្មោះ / ថ្ងៃ', 'Name / Date')}</div></div>`;
       const title = 'Daily Stock Movement Report ' + (from === to ? from : from + '_' + to);
       w.document.open();
@@ -1102,7 +1109,7 @@
 .hd{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #011e41;padding-bottom:8px;margin-bottom:10px}.hd img{height:42px}.hd h1{font-size:18px;margin:0}.hd .i{text-align:right;line-height:1.5}
 table{width:100%;border-collapse:collapse}th{background:#011e41;color:#fff;text-align:left;padding:5px 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:4px 6px;border-bottom:1px solid #e5e9ef}
 tbody tr:nth-child(even){background:#f7f9fc}.r{text-align:right;white-space:nowrap}.m{font-family:monospace}.b{font-weight:700}.in{color:#15803d}.out{color:#dc2626}.ok{color:#15803d;font-weight:700}.bad{color:#c2410c;font-weight:700}.mu{color:#6b7280}
-tr.gt td{background:#e8f1fb;font-weight:800;border-top:2px solid #011e41;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid}
+tr.gh td{background:#dbe4ef;font-weight:800;color:#011e41;font-size:11.5px;padding-top:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.st td{background:#f1f5f9;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.gt td{background:#e8f1fb;font-weight:800;border-top:2px solid #011e41;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid}
 h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;background:#fff7ed;border-radius:6px;padding:6px 10px 6px 24px;margin:0;line-height:1.7;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .sg{display:flex;gap:40px;margin-top:40px;break-inside:avoid}.sg>div{flex:1;text-align:center}.ln{border-top:1px solid #14213d;margin-bottom:4px}.ft{margin-top:10px;font-size:9px;color:#6b7280;display:flex;justify-content:space-between}
 .bar{position:fixed;bottom:12px;right:12px}.bar button{font:inherit;font-size:14px;padding:8px 14px;border:0;border-radius:8px;background:#011e41;color:#fff;cursor:pointer}@media print{.bar{display:none}}</style></head><body>
