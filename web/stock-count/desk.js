@@ -541,7 +541,8 @@
       if (!x.desc && R.dcol >= 0) x.desc = String(r[R.dcol] == null ? '' : r[R.dcol]).trim();
       if (!x.desc) { const mk = String(o.material).trim().toUpperCase(); const known = D.stock.find(l => l.material.toUpperCase() === mk) || (S.products || []).find(q => String(q.material).toUpperCase() === mk); x.desc = known ? known.desc : ''; }
     });
-    const list = Object.keys(all).map(k => { const x = all[k]; const v = round3((x.digital || 0) - (x.sap || 0));
+    // Kim, 2 Dec: a line that is 0 on both sides (SAP file rows with 0 qty, empty app lines) is not a difference: left out.
+    const list = Object.keys(all).filter(k => (all[k].digital || 0) !== 0 || (all[k].sap || 0) !== 0).map(k => { const x = all[k]; const v = round3((x.digital || 0) - (x.sap || 0));
       return Object.assign(x, { variance: v, status: x.sap == null ? 'digital' : x.digital == null ? 'sap' : v === 0 ? 'match' : 'var' }); })
       .sort((a, b) => (a.status === 'match') - (b.status === 'match') || Math.abs(b.variance) - Math.abs(a.variance));
     return { level: level, list: list, bad: bad };
