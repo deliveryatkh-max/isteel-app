@@ -177,9 +177,9 @@
     if (!r) return `<div class="tk-sel off">${t('ចុចលើកិច្ចការមួយ ដើម្បីផ្ញើអ៊ីមែលតាមដាន', 'Click a task to send a follow-up email for it')}</div>`;
     const owner = val(r, 'Owner'); let to = ''; try { to = (JSON.parse(get('tk_mails')) || {})[owner] || ''; } catch (e) { /* none */ }
     return `<div class="tk-sel"><b>${esc(SEL)}</b> · ${esc(owner || '–')} <input id="sTo" type="email" placeholder="${t('អ៊ីមែល PIC', 'PIC email')}" value="${esc(to)}">
-      <button type="button" class="tk-btn pri" id="sOut" title="Opens in Outlook with the task table">📧 ${t('ផ្ញើអ៊ីមែល (Outlook)', 'Send email (Outlook)')}</button>
+      <button type="button" class="tk-btn pri" id="sWeb" title="Opens a new email in Outlook on the web, with the table">📧 ${t('ផ្ញើអ៊ីមែល (Outlook)', 'Send email (Outlook)')}</button>
+      <button type="button" class="tk-btn" id="sOut" title="Saves an unsent draft that opens in Outlook desktop">🖥 ${t('Outlook កុំព្យូទ័រ', 'Outlook desktop')}</button>
       <button type="button" class="tk-btn" id="sCopy">📋 ${t('ចម្លងតារាង', 'Copy with table')}</button>
-      <button type="button" class="tk-btn" id="sWeb" title="Outlook on the web (plain text)">🌐 Web</button>
       <span class="tk-hint" id="sNote"></span>
       <button type="button" class="tk-btn" id="sX">✕</button></div>`;
   }
@@ -217,6 +217,13 @@
 ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
 <p><b>Please reply with:</b> progress %, any blocker or support needed, and the new completion date.<br>Reply by end of day tomorrow.</p><p>Thank you.<br>Best regards,</p></div>`;
   }
+  function oneMailHtmlShort(r) {   // short inline styles so the whole email fits in an Outlook Web link
+    const owner = val(r, 'Owner'), first = owner.split(/[ ,]+/)[0] || 'colleague';
+    const d = dueDays(r), late = isLate(r) && d !== null ? ` <b style="color:#c62828">(overdue ${-d} d)</b>` : '';
+    const th = 'style="background:#011e41;color:#fff;padding:5px 8px;border:1px solid #011e41;text-align:left"', td = 'style="padding:5px 8px;border:1px solid #c9d3e0;vertical-align:top"';
+    const bg = [val(r, 'Remarks').slice(0, 300), val(r, 'Next Follow-up') && 'Next follow-up: ' + val(r, 'Next Follow-up').slice(0, 200)].filter(Boolean).map(esc).join('<br>');
+    return `<p>Dear ${esc(first)},</p><p>Your update is needed on this task:</p><table style="border-collapse:collapse;font-size:12px"><tr><th ${th}>Task ID</th><th ${th}>Action item</th><th ${th}>Due</th><th ${th}>Priority</th><th ${th}>Status</th></tr><tr><td ${td}>${esc(val(r, 'Task ID'))}</td><td ${td}>${esc(val(r, 'Action Item'))}</td><td ${td}>${esc(dShow(val(r, 'Due Date')) || '–')}${late}</td><td ${td}><b>${esc(val(r, 'Priority'))}</b></td><td ${td}><b>${esc(val(r, 'Status'))}</b></td></tr></table>${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}<p><b>Please reply with:</b> progress %, any blocker or support needed, and the new completion date.<br>Reply by end of day tomorrow.</p><p>Thank you.</p>`;
+  }
   const b64 = str => btoa(unescape(encodeURIComponent(str)));
   function downloadEml(to, subject, html) {
     const wrap = x => x.replace(/(.{76})/g, '$1\r\n');
@@ -234,7 +241,12 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
       $('#sNote').textContent = t('បើកឯកសារដែលទើបទាញយក (ចុចលើវាខាងក្រោមកម្មវិធីរុករក) ដើម្បីបើកក្នុង Outlook។', 'Now click the downloaded file at the bottom of your browser: it opens in Outlook with the table.');
     };
     $('#sCopy').onclick = async () => { const ok = await copyRich(oneMailHtml(r), oneMail(r).body); $('#sNote').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with the table. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។', 'Could not copy.'); };
-    $('#sWeb').onclick = () => { const m = oneMail(r); window.open('https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body.replace(/\r\n/g, '\n')), '_blank', 'noopener'); };
+    $('#sWeb').onclick = () => {   // opens a new email in Outlook on the web with the table in the body (no download)
+      const m = oneMail(r); let url = 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(oneMailHtmlShort(r));
+      if (url.length > 7500) url = 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body.replace(/\r\n/g, '\n'));   // too long: plain text
+      window.open(url, '_blank', 'noopener');
+      $('#sNote').textContent = t('កំពុងបើក Outlook ... បើតារាងមិនបង្ហាញ សូមចុច "ចម្លងតារាង" រួចបិទភ្ជាប់។', 'Opening Outlook... if the table is missing, press "Copy with table" and paste.');
+    };
     $('#sX').onclick = () => { SEL = ''; render(); };
   }
   function wireCols() {
