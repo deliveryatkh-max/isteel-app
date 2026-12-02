@@ -158,14 +158,21 @@
       <button type="button" class="tk-btn" id="sWeb" title="Outlook on the web">🌐 Outlook Web</button>
       <button type="button" class="tk-btn" id="sX">✕</button></div>`;
   }
-  function oneMail(r) {
-    const owner = val(r, 'Owner'), first = owner.split(/[ ,]+/)[0] || 'colleague';
-    const L = (k, v) => (v ? k + ': ' + v + '\r\n' : '');
-    const body = `Dear ${first},\r\n\r\nFollow-up on task ${val(r, 'Task ID')}:\r\n\r\n` +
-      L('Task', val(r, 'Action Item')) + L('Due date', dShow(val(r, 'Due Date')) + (isLate(r) ? ' (OVERDUE)' : '')) + L('Priority', val(r, 'Priority')) + L('Status', val(r, 'Status')) +
-      L('Latest remark', val(r, 'Remarks')) + L('Next follow-up', val(r, 'Next Follow-up')) +
-      '\r\nPlease update me on the current status and next steps.\r\n\r\nThank you.\r\nBest regards,';
-    return { subject: `Follow-up: ${val(r, 'Task ID')} – ${val(r, 'Action Item').slice(0, 70)}`, body };
+  function oneMail(r) {   // format B "Action required" (PK, 2 Dec 2026): plain text so Outlook opens with it filled in
+    const owner = val(r, 'Owner'), first = owner.split(/[ ,]+/)[0] || 'colleague', id = val(r, 'Task ID'), N = '\r\n';
+    const due = toDate(val(r, 'Due Date')), today0 = new Date(); today0.setHours(0, 0, 0, 0);
+    const days = isLate(r) && due ? Math.round((today0 - due) / 864e5) : 0;
+    const late = days > 0 ? `overdue ${days} day${days === 1 ? '' : 's'}` : '';
+    const hi = isHigh(r);
+    const what = [late && 'overdue', hi && 'high-priority'].filter(Boolean).join(' ');
+    const bar = '━━━━━━━━━━━━━━━━━━━━━━';
+    const meta = ['Due: ' + (dShow(val(r, 'Due Date')) || '–') + (late ? ` (${late})` : ''), 'Priority: ' + (val(r, 'Priority') || '–'), 'Status: ' + (val(r, 'Status') || '–')].join('  |  ');
+    const notes = [val(r, 'Remarks'), val(r, 'Next Follow-up') && 'Next follow-up: ' + val(r, 'Next Follow-up')].filter(Boolean).join(N);
+    const body = `Dear ${first},${N}${N}Your update is needed on one ${what ? what + ' ' : ''}task.${N}${N}${bar}${N}${id} · ${val(r, 'Action Item')}${N}${bar}${N}${meta}${N}${N}` +
+      (notes ? `Background${N}${notes}${N}${N}` : '') +
+      `What I need from you${N}  1. Current progress (%)${N}  2. Any blocker or support needed${N}  3. New completion date${N}${N}Please reply by end of day tomorrow.${N}${N}Thank you.`;
+    const subject = (late || hi ? 'ACTION REQUIRED' : 'Follow-up') + ` · ${id}` + (late ? ` · ${late[0].toUpperCase() + late.slice(1)}` : ` · ${val(r, 'Action Item').slice(0, 60)}`);
+    return { subject, body };
   }
   function wireSel() {
     $$('.tk-tbl tbody tr[data-id]').forEach(tr => { tr.onclick = () => { if (getSelection().toString()) return; SEL = SEL === tr.dataset.id ? '' : tr.dataset.id; render(); }; });
