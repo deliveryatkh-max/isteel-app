@@ -105,3 +105,7 @@ main { padding-top: 14px; }
 .tk-prev { background: #fff; } .tk-note { color: #7be3a5 !important; }
 @media (max-width: 899px) { .tk-hero { grid-template-columns: 1fr; } .tk-cards { grid-template-columns: repeat(2, 1fr); } .tk-focus { max-height: none; } }
 .tk-focus h3 small { display: inline-block; font-size: 11px; }
+
+.tk-tbl td.al-esc { color: #8e0000; font-weight: 800; background: #fde4e4; }
+.fi.esc { border-left-color: #ff1744; background: rgba(255,23,68,.22); }
+.tk-dlg small { display: inline; }
