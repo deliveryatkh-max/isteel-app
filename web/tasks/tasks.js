@@ -38,6 +38,7 @@
     if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], m[2] - 1, +m[3]);
     if ((m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/))) return new Date(+m[3], m[2] - 1, +m[1]);
     if ((m = v.match(/^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -,]*(\d{4})/))) { const k = MON.findIndex(x => x.toLowerCase() === m[2].toLowerCase()); if (k >= 0) return new Date(+m[3], k, +m[1]); }
+    if ((m = v.match(/^([A-Za-z]{3})[a-z]*\.? +(\d{1,2}),? +(\d{4})/))) { const k = MON.findIndex(x => x.toLowerCase() === m[1].toLowerCase()); if (k >= 0) return new Date(+m[3], k, +m[2]); }
     return null;
   }
   const dShow = v => { const d = toDate(v); return d ? pad(d.getDate()) + '-' + MON[d.getMonth()] + '-' + d.getFullYear() : v; };
