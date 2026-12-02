@@ -98,14 +98,14 @@
 
   const uniq = name => Array.from(new Set(ROWS.map(r => val(r, name)).filter(Boolean))).sort();
   const opt = (arr, cur, all) => `<option value="">${all}</option>` + arr.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
-  function filtered() {
+  function filtered(skip) {
     const q = F.q.trim().toLowerCase();
     return ROWS.filter(r => {
-      if (F.st && val(r, 'Status') !== F.st) return false;
+      if (skip !== 'st' && F.st && val(r, 'Status') !== F.st) return false;
       if (F.owner && val(r, 'Owner') !== F.owner) return false;
-      if (F.pri && val(r, 'Priority') !== F.pri) return false;
-      if (F.grp && grpOf(val(r, 'Task Category')) !== F.grp) return false;
-      if (F.cat && val(r, 'Task Category') !== F.cat) return false;
+      if (skip !== 'pri' && F.pri && val(r, 'Priority') !== F.pri) return false;
+      if (skip !== 'grp' && F.grp && grpOf(val(r, 'Task Category')) !== F.grp) return false;
+      if (skip !== 'cat' && F.cat && val(r, 'Task Category') !== F.cat) return false;
       if (F.card === 'open' && isClosed(val(r, 'Status'))) return false;
       if (F.card === 'late' && !isLate(r)) return false;
       if (F.card === 'today' && !isToday(r)) return false;
@@ -160,6 +160,7 @@
     $$('.tk-card').forEach(b => { b.onclick = () => { F.card = F.card === b.dataset.card ? '' : b.dataset.card; saveF(); render(); }; });
     const bind = (id, key) => { $(id).onchange = e => { F[key] = e.target.value; saveF(); render(); }; };
     bind('#fow', 'owner');
+    $$('.pill-more').forEach(b => { b.onclick = () => { OPEN_ROW[b.dataset.k] = !OPEN_ROW[b.dataset.k]; render(); }; });
     $$('.pill-btn').forEach(b => { b.onclick = () => { const k = b.dataset.k; F[k] = F[k] === b.dataset.v ? '' : b.dataset.v; if (k === 'grp') F.cat = ''; saveF(); render(); }; });
     $$('.pill-all').forEach(b => { b.onclick = () => { F[b.dataset.k] = ''; if (b.dataset.k === 'grp') F.cat = ''; saveF(); render(); }; });
     $('#fgrp').onclick = groupsDialog;
@@ -283,7 +284,16 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     document.body.appendChild(bg); return bg;
   }
 
-  const pills = (k, label, list) => `<div class="pg"><span class="pl">${label}</span><button type="button" class="pill-all${F[k] ? '' : ' on'}" data-k="${k}">${t('ទាំងអស់', 'All')}</button>${list.map(v => `<button type="button" class="pill-btn${F[k] === v ? ' on' : ''}" data-k="${k}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`;
+  const PILL_MAX = 8, OPEN_ROW = {};   // show the 8 biggest buttons; "+N more" opens the rest
+  const pillVal = (k, r) => (k === 'st' ? val(r, 'Status') : k === 'pri' ? val(r, 'Priority') : k === 'grp' ? grpOf(val(r, 'Task Category')) : val(r, 'Task Category'));
+  const pills = (k, label, list) => {
+    const base = filtered(k), cnt = {}; base.forEach(r => { const v = pillVal(k, r); if (v) cnt[v] = (cnt[v] || 0) + 1; });
+    const all = list.slice().sort((a, b) => (cnt[b] || 0) - (cnt[a] || 0) || a.localeCompare(b));
+    const open = OPEN_ROW[k] || all.indexOf(F[k]) >= PILL_MAX;
+    const shown = open ? all : all.slice(0, PILL_MAX), hidden = all.length - shown.length;
+    const dot = k === 'st' ? v => `<i class="dt s-${sClass(v)}"></i>` : k === 'pri' ? v => `<i class="dt p-${/high|urgent|critical/i.test(v) ? 'high' : /low/i.test(v) ? 'low' : 'mid'}"></i>` : () => '';
+    return `<div class="pg"><span class="pl">${label}</span><button type="button" class="pill-all${F[k] ? '' : ' on'}" data-k="${k}">${t('ទាំងអស់', 'All')} <em>${base.length}</em></button>${shown.map(v => `<button type="button" class="pill-btn${F[k] === v ? ' on' : ''}${cnt[v] ? '' : ' zero'}" data-k="${k}" data-v="${esc(v)}">${dot(v)}${esc(v)} <em>${cnt[v] || 0}</em>${F[k] === v ? ' <u>✕</u>' : ''}</button>`).join('')}${hidden > 0 ? `<button type="button" class="pill-more" data-k="${k}">+${hidden} ${t('ទៀត', 'more')} ▾</button>` : (open && all.length > PILL_MAX ? `<button type="button" class="pill-more" data-k="${k}">${t('បង្រួម', 'less')} ▴</button>` : '')}</div>`;
+  };
   function groupsDialog() {
     const cats = uniq('Task Category');
     const bg = dlg(`<h3>🗂 ${t('ក្រុមប្រភេទ (L1)', 'Group Category (L1)')}</h3><p>${t('ដាក់ប្រភេទដែលស្រដៀងគ្នាក្នុងក្រុមតែមួយ (ឧ. SAP)។ ប្រភេទដើមជា L2។', 'Put similar categories in one group (e.g. SAP). Your existing categories are L2. Default group = first word.')}</p>
