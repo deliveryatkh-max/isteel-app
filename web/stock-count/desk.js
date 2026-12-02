@@ -1045,6 +1045,83 @@
     } catch (e) { toast(errText(e)); }
     moves();
   }
+  // Daily Stock Movement Report PDF (Kim, 2 Dec 2026, mockup B): stock card per material (Opening, IN, OUT, Transfer, Closing,
+  // bundles, MB51 check) with grand totals per UoM, then "Needs attention" from the MB51 compare. Opens a print page (Save as PDF).
+  function dsmrPdf(res, rows, giOf) {
+    const F = MB.F, from = F.dfrom || res.from, to = F.dto || res.to;
+    if (!from || !to) { toast(T('មិនមានថ្ងៃ', 'No posting date')); return; }
+    const w = window.open('', '_blank');
+    if (!w) { toast(T('សូមអនុញ្ញាត pop-up', 'Please allow pop-ups')); return; }
+    w.document.write('<p style="font-family:sans-serif;padding:20px">⏳ ' + T('កំពុងរៀបចំរបាយការណ៍…', 'Preparing the report…') + '</p>');
+    const pd = new Date(from + 'T12:00:00'); pd.setDate(pd.getDate() - 1);
+    const prev = `${pd.getFullYear()}-${('0' + (pd.getMonth() + 1)).slice(-2)}-${('0' + pd.getDate()).slice(-2)}`;
+    let tries = 0;
+    const go = () => { const led = asOfRows(prev, '__dsmr'); if (!led) { if (++tries < 150) setTimeout(go, 400); else w.document.body.innerHTML = '⚠️ ' + T('ផ្ទុកមិនបាន', 'Could not load the movements'); return; } build(led); };
+    const build = led => {
+      const U = s => String(s == null ? '' : s).trim().toUpperCase();
+      const mats = new Set(rows.map(x => U(x.material)));
+      const whs = asArr(F.wh), binOk = b => !whs.length || whs.indexOf(whOf(b)) >= 0;
+      const M = {}, get = (mat, uom, desc) => { const k = U(mat) + '|' + U(uom); return M[k] || (M[k] = { mat: mat, uom: U(uom), desc: desc || '', open: 0, inq: 0, out: 0, tr: 0, adj: 0, close: 0, res: {}, diff: 0, ref: null }); };
+      // Opening = stock at end of the day before; Closing = stock at end of the last day (current stock minus later movements).
+      const at = (d, f) => { const m = {}; D.stock.forEach(l => { if (!mats.has(U(l.material)) || !binOk(l.bin)) return; const k = U(l.material) + '|' + U(l.uom); m[k] = (m[k] || 0) + (Number(l.book) || 0); get(l.material, l.uom, l.desc).ref = l; });
+        led.forEach(r => { if (!(String(r.date) > d) || !mats.has(U(r.material)) || !binOk(r.bin)) return; const k = U(r.material) + '|' + U(r.uom); m[k] = (m[k] || 0) - ((Number(r.qtyIn) || 0) - (Number(r.qtyOut) || 0)); get(r.material, r.uom, r.desc); });
+        Object.keys(m).forEach(k => { M[k][f] = round3(m[k]); }); };
+      at(prev, 'open'); at(to, 'close');
+      led.forEach(r => { const d = String(r.date); if (d < from || d > to || !mats.has(U(r.material)) || !binOk(r.bin)) return;
+        const g = get(r.material, r.uom, r.desc), q = (Number(r.qtyIn) || 0) - (Number(r.qtyOut) || 0);
+        if (r.type === 'IN') g.inq += q; else if (r.type === 'OUT') g.out += q; else if (/^TRANSFER/.test(r.type)) g.tr += q; else g.adj += q; });
+      rows.forEach(x => { const g = get(x.material, x.uom, x.desc); g.res[x.res] = (g.res[x.res] || 0) + 1; if (x.res === 'qty' || x.res === 'app' || x.res === 'sap') g.diff = round3(g.diff + (Number(x.diff) || 0)); });
+      const list = Object.keys(M).map(k => M[k]).filter(g => g.open || g.close || g.inq || g.out || g.tr || g.adj || Object.keys(g.res).length).sort((a, b) => a.uom.localeCompare(b.uom) || String(a.mat).localeCompare(String(b.mat)));
+      const P = (S.products || []), unit = g => { const p = P.find(x => U(x.material) === U(g.mat)), l = g.ref || {}; return { ppb: Number((p && p.ppb) || l.pcsPerBundle) || 1, kg: Number((p && p.kg) || l.kgPerPc) || 0 }; };
+      const bd = g => { const u = unit(g); if (!(u.ppb > 1) || g.close <= 0) return null; const pcs = SC.isKg(g.uom) ? (u.kg ? g.close / u.kg : null) : g.close; if (pcs == null) return null; const b = Math.floor(pcs / u.ppb); return { b: b, r: Math.round(pcs - b * u.ppb) }; };
+      const n = v => (v ? (v < 0 ? '−' : '') + fmtQty(Math.abs(round3(v))) : '0'), sg = v => (v > 0 ? '+' : '') + n(v);
+      const chk = g => { const r = g.res, bad = [['qty', T('ចំនួនខុស', 'Qty diff')], ['app', T('តែកម្មវិធី', 'Only app')], ['sap', T('តែ SAP', 'Only SAP')]].filter(o => r[o[0]]);
+        if (!Object.keys(r).length) return '<span class="mu">–</span>';
+        return bad.length ? `<span class="bad">⚠ ${bad.map(o => `${o[1]} ${r[o[0]]}`).join(', ')}${g.diff ? ` (${sg(g.diff)})` : ''}</span>` : `<span class="ok">✓ ${T('ត្រូវគ្នា', 'Matched')}</span>`; };
+      const hasAdj = list.some(g => g.adj);
+      const tot = {}; list.forEach(g => { const t = tot[g.uom] || (tot[g.uom] = { open: 0, inq: 0, out: 0, tr: 0, adj: 0, close: 0, bd: 0, ok: 0, bad: 0 }); ['open', 'inq', 'out', 'tr', 'adj', 'close'].forEach(f => { t[f] += g[f]; });
+        const b = bd(g); if (b) t.bd += b.b; const r = g.res; t.bad += (r.qty || 0) + (r.app || 0) + (r.sap || 0); t.ok += (r.ok || 0) + (r.bin || 0) + (r.cor || 0); });
+      const cnt = k => rows.filter(x => x.res === k), refs = L => L.slice(0, 5).map(x => esc(x.ref || x.doc)).join(', ') + (L.length > 5 ? ' …' : '');
+      const noGi = rows.filter(x => /OUT/.test(x.atype) && x.res !== 'cor' && x.res !== 'bin' && !giOf(x));
+      const att = [[cnt('app'), T('ចលនាក្នុងកម្មវិធី មិនទាន់មានក្នុង MB51', 'app movements not yet in MB51')], [cnt('qty'), T('ចលនា ចំនួនខុសពី MB51', 'movements with qty different from MB51')],
+        [cnt('sap'), T('ជួរក្នុង MB51 មិនមានក្នុងកម្មវិធី', 'MB51 lines not in the app')], [noGi, T('ចលនាចេញ មិនទាន់ GI confirm ក្នុងកម្មវិធី', 'OUT movements without GI confirmation in the app')]]
+        .filter(a => a[0].length).map(a => `<li><b>${a[0].length}</b> ${a[1]} <span class="mu">(${refs(a[0])})</span></li>`).join('');
+      const nowS = (d => `${('0' + d.getDate()).slice(-2)}-${d.toLocaleString('en-US', { month: 'short' })}-${d.getFullYear()} ${('0' + d.getHours()).slice(-2)}:${('0' + d.getMinutes()).slice(-2)}`)(new Date());
+      const dd = s => { const d = new Date(s + 'T12:00:00'); return `${('0' + d.getDate()).slice(-2)}-${d.toLocaleString('en-US', { month: 'short' })}-${d.getFullYear()}`; };
+      const day = from === to ? dd(from) : dd(from) + ' → ' + dd(to);
+      const th = `<tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>UoM</th><th class="r">${T('ដើមគ្រា', 'Opening')}</th><th class="r">${T('ចូល', 'IN')}</th><th class="r">${T('ចេញ', 'OUT')}</th><th class="r">${T('ផ្ទេរ', 'Transfer')}</th>${hasAdj ? `<th class="r">${T('កែតម្រូវ', 'Adjust')}</th>` : ''}<th class="r">${T('ចុងគ្រា', 'Closing')}</th><th class="r">${T('បាច់', 'Bundles')}</th><th>MB51</th></tr>`;
+      const tr = list.map(g => { const b = bd(g); return `<tr><td class="m">${esc(g.mat)}</td><td>${esc(g.desc)}</td><td>${esc(g.uom)}</td><td class="r">${n(g.open)}</td><td class="r in">${g.inq ? sg(g.inq) : ''}</td><td class="r out">${g.out ? n(g.out) : ''}</td><td class="r">${g.tr ? sg(g.tr) : ''}</td>${hasAdj ? `<td class="r">${g.adj ? sg(g.adj) : ''}</td>` : ''}<td class="r b">${n(g.close)}</td><td class="r">${b ? `${fmtQty(b.b)} bd${b.r ? ' + ' + fmtQty(b.r) : ''}` : ''}</td><td>${chk(g)}</td></tr>`; }).join('')
+        || `<tr><td colspan="11" class="mu">${T('គ្មានទិន្នន័យ', 'No data')}</td></tr>`;
+      const tf = Object.keys(tot).sort().map(u => { const t = tot[u]; return `<tr class="gt"><td colspan="2">${T('សរុបរួម', 'Grand total')} ${esc(u)} (${list.filter(g => g.uom === u).length})</td><td>${esc(u)}</td><td class="r">${n(t.open)}</td><td class="r">${sg(t.inq)}</td><td class="r">${n(t.out)}</td><td class="r">${sg(t.tr)}</td>${hasAdj ? `<td class="r">${sg(t.adj)}</td>` : ''}<td class="r">${n(t.close)}</td><td class="r">${t.bd ? fmtQty(t.bd) + ' bd' : ''}</td><td>${t.bad ? `<span class="bad">⚠ ${t.bad}</span> · ` : ''}<span class="ok">✓ ${t.ok}</span></td></tr>`; }).join('');
+      const sign = r => `<div><div class="ln"></div><b>${r}</b><div class="mu">${T('ឈ្មោះ / ថ្ងៃ', 'Name / Date')}</div></div>`;
+      const title = 'Daily Stock Movement Report ' + (from === to ? from : from + '_' + to);
+      w.document.open();
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700&display=swap" rel="stylesheet">
+<style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans Khmer",system-ui,sans-serif;color:#14213d;font-size:10.5px}
+.hd{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #011e41;padding-bottom:8px;margin-bottom:10px}.hd img{height:42px}.hd h1{font-size:18px;margin:0}.hd .i{text-align:right;line-height:1.5}
+table{width:100%;border-collapse:collapse}th{background:#011e41;color:#fff;text-align:left;padding:5px 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:4px 6px;border-bottom:1px solid #e5e9ef}
+tbody tr:nth-child(even){background:#f7f9fc}.r{text-align:right;white-space:nowrap}.m{font-family:monospace}.b{font-weight:700}.in{color:#15803d}.out{color:#dc2626}.ok{color:#15803d;font-weight:700}.bad{color:#c2410c;font-weight:700}.mu{color:#6b7280}
+tr.gt td{background:#e8f1fb;font-weight:800;border-top:2px solid #011e41;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid}
+h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;background:#fff7ed;border-radius:6px;padding:6px 10px 6px 24px;margin:0;line-height:1.7;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sg{display:flex;gap:40px;margin-top:40px;break-inside:avoid}.sg>div{flex:1;text-align:center}.ln{border-top:1px solid #14213d;margin-bottom:4px}.ft{margin-top:10px;font-size:9px;color:#6b7280;display:flex;justify-content:space-between}
+.bar{position:fixed;bottom:12px;right:12px}.bar button{font:inherit;font-size:14px;padding:8px 14px;border:0;border-radius:8px;background:#011e41;color:#fff;cursor:pointer}@media print{.bar{display:none}}</style></head><body>
+<div class="bar"><button onclick="print()">🖨 PDF</button></div>
+<div class="hd"><div style="display:flex;align-items:center;gap:12px"><img src="${logoSrc}" alt="ISI STEEL"><div><h1>Daily Stock Movement Report</h1><div class="mu">${T('កាតស្តុកតាមសម្ភារៈ · ដើមគ្រា ចលនា និងចុងគ្រា', 'Stock card · opening, movements and closing per material')}</div></div></div>
+<div class="i"><div><b>${T('ថ្ងៃ Post', 'Posting date')}:</b> ${esc(day)}</div><div><b>SLoc:</b> ${esc(res.slocs.join(', ') || '—')}${whs.length ? ' · ' + esc(whs.join(', ')) : ''}</div><div><b>${T('បោះពុម្ព', 'Printed')}:</b> ${esc(nowS)}</div></div></div>
+<table><thead>${th}</thead><tbody>${tr}${tf}</tbody></table>
+<h2>⚠ ${T('ត្រូវពិនិត្យ', 'Needs attention')}</h2>${att ? `<ul class="att">${att}</ul>` : `<p class="ok">✓ ${T('គ្មានបញ្ហា — ទាំងអស់ត្រូវគ្នានឹង MB51', 'Nothing to check: everything matches MB51')}</p>`}
+<div class="sg">${sign(T('រៀបចំដោយ', 'Prepared by'))}${sign(T('ពិនិត្យដោយ', 'Checked by'))}${sign(T('អនុម័តដោយ', 'Approved by'))}</div>
+<div class="ft"><span>iSteel · Stock Count › ${T('ចលនាស្តុក', 'Movements')} › MB51 · ${esc(MB.name || '')}</span><span>${T('ដើមគ្រា/ចុងគ្រា = ស្តុកក្នុងកម្មវិធី', 'Opening / Closing = app stock')}</span></div>
+<script>var i=document.querySelector('.hd img');function p(){setTimeout(function(){print()},300)}if(i.complete)p();else{i.onload=p;i.onerror=p}<\/script></body></html>`);
+      w.document.close();
+    };
+    // Logo as a data URL so it is there before the print dialog opens.
+    const logo = new URL('../icons/isi-steel-logo.png', location.href).href;
+    let logoSrc = logo;
+    fetch(logo).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(logo); fr.readAsDataURL(b); }))
+      .then(d => { logoSrc = d; }, () => {}).then(go);
+  }
   function mb51View() {
     loadLedger('moves'); loadGi('moves'); loadVar('moves');
     const F = MB.F, res = MB.rows ? mbCompare() : null;
@@ -1070,7 +1147,7 @@
       ['mbdoc', 'Mat. doc', 'doc', uq('doc').map(v => [v, v])], ['mbref', T('ឯកសារយោង', 'Reference'), 'ref', uq('ref').map(v => [v, v])], ['mbuser', T('អ្នកប្រើ', 'User'), 'user', uq('users').map(v => [v, v])], ['mbmvt', T('ប្រភេទចលនា', 'Movement type'), 'mvt', uq('mvt').map(v => [v, v])],
       ['mbnote', T('កំណត់សម្គាល់', 'Remark'), 'note', st('note', x => x.note || '-', [['batch', T('Batch ខុស', 'Batch different')], ['-', T('គ្មាន', 'None')]])], ['mbwh', T('ឃ្លាំង', 'Warehouse'), 'wh', uq('wh').map(v => [v, v])], ['mbgrp', T('ក្រុមសម្ភារៈ', 'Material Group'), 'grp', uq('grp').map(v => [v, v])], ['mbsloc', 'SLoc', 'sloc', (() => { const set = xopt('sloc', x => x.sloc || '-'); return withSel(set, F.sloc).map(v => [v, v === '-' ? T('គ្មាន SLoc (កម្មវិធី)', 'No SLoc (app)') : v]); })()]];
     view(`
-      <div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), (res ? `<button type="button" class="fb-btn pri" id="giBtn"${MB.tick.size ? '' : ' disabled'}>✔ Confirm GI (${MB.tick.size})</button><button type="button" class="fb-btn" id="corBtn"${MB.tick.size ? '' : ' disabled'} title="${esc(T('ចលនាក្នុងកម្មវិធីសម្រាប់កែការបញ្ចូលខុស (មិនមានក្នុង SAP)', 'App movements made only to fix a wrong input (not in SAP)'))}">✎ ${T('កែការបញ្ចូលខុស', 'Mark as correction')}</button>` : '') + (res && can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : ''),
+      <div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), (res ? `<button type="button" class="fb-btn pri" id="giBtn"${MB.tick.size ? '' : ' disabled'}>✔ Confirm GI (${MB.tick.size})</button><button type="button" class="fb-btn" id="corBtn"${MB.tick.size ? '' : ' disabled'} title="${esc(T('ចលនាក្នុងកម្មវិធីសម្រាប់កែការបញ្ចូលខុស (មិនមានក្នុង SAP)', 'App movements made only to fix a wrong input (not in SAP)'))}">✎ ${T('កែការបញ្ចូលខុស', 'Mark as correction')}</button>` : '') + (res && can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + (res ? `<button type="button" class="fb-btn" id="dsmr">📄 ${T('របាយការណ៍ PDF', 'Daily report PDF')}</button>` : ''),
         () => { Object.assign(F, { res: [], note: [], gi: [], doc: [], ref: [], user: [], mvt: [], wh: [], grp: [], sloc: [], atype: [], dfrom: '', dto: '', q: '' }); moves(); })}
       <section class="card mbfile"><label class="btn sm file">⬆ ${T('នាំចូល MB51 (Excel ឬ CSV)', 'Upload MB51 (Excel / CSV)')}<input type="file" id="mbFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden></label>
         ${DEMO ? `<button type="button" class="btn ghost sm" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''}
@@ -1107,6 +1184,7 @@
       const l0 = D.ledger[0] || {}; g.push(['4900899999', l0.material || 'PIPE-25X25', l0.batch || '', l0.date || dAgo(1), l0.sloc || '2010', '601', '-12', l0.uom || 'PC', l0.desc || '', '81039999', '']);
       loadMb51('MB51_sample.xlsx', g); };
     if (!res) return;
+    $('#dsmr').onclick = () => dsmrPdf(res, rows, giOf);
     keep('#mbq', v => { F.q = v; moves(); });
     $$('tr[data-mbi]').forEach(tr => { tr.onclick = e => { if (e.target.closest('.tk')) return; mbDetail(rows[Number(tr.dataset.mbi)]); }; });
     $$('[data-tk]').forEach(cb => { cb.onchange = () => { const x = rows[Number(cb.dataset.tk)]; if (cb.checked) MB.tick.add(x.key); else MB.tick.delete(x.key); moves(); }; });
