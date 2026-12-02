@@ -1,0 +1,33 @@
+/* Task Dashboard (PK, 2 Dec 2026). Base look from ../overtime/ot.css. Header frozen, every column sortable. */
+main { max-width: 1500px; }
+.tk-err { background: var(--bad-soft); color: var(--bad); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; margin: 0 0 10px; }
+.tk-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 0 0 10px; }
+.tk-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); box-shadow: var(--shadow); cursor: pointer; font: inherit; border-left-width: 5px; border-left-color: #011e41; }
+.tk-card span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.tk-card b { font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tk-card.open { border-left-color: #0b76a0; } .tk-card.prog { border-left-color: #e08600; } .tk-card.late { border-left-color: #c62828; }
+.tk-card.high { border-left-color: #7b3fb0; } .tk-card.done { border-left-color: #1e7b46; }
+.tk-card.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; }
+.tk-bar input, .tk-bar select { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); }
+.tk-bar input[type=search] { flex: 1 1 220px; min-width: 160px; }
+.tk-src { font-size: 12.5px; color: var(--muted); margin: 0 2px 8px; }
+.tbl-wrap { overflow: auto; max-height: calc(100vh - 330px); min-height: 220px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.tk-tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.tk-tbl th { position: sticky; top: 0; z-index: 2; background: #011e41; color: #fff; text-align: left; font-weight: 600; padding: 8px; white-space: nowrap; font-size: 12.5px; }
+.tk-tbl td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tk-tbl tbody tr:hover td { background: var(--soft); }
+.tk-tbl td.wide { min-width: 260px; max-width: 480px; }
+.tk-tbl td.nw { white-space: nowrap; }
+.tk-tbl tr.late td:first-child { box-shadow: inset 4px 0 0 #c62828; }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-weight: 700; font-size: 12px; white-space: nowrap; background: #d4e1f5; color: #011e41; }
+.pill.s-done { background: #dff3e6; color: #1e7b46; } .pill.s-prog { background: #fff1dc; color: #c25e00; }
+.pill.s-hold { background: #eceff3; color: #5b6676; } .pill.s-late { background: #fde4e4; color: #c62828; }
+.pill.p-high { background: #f1e5fa; color: #7b3fb0; }
+:root[data-theme="dark"] .pill { background: #1c3556; color: #d4e1f5; }
+@media (max-width: 700px) {
+  .tk-cards { grid-template-columns: repeat(2, 1fr); }
+  .tbl-wrap { max-height: calc(100vh - 260px); }
+}
+nav.tabs .tab.cur { cursor: default; }
