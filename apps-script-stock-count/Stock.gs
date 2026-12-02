@@ -82,8 +82,49 @@ function route_(action, p, user) {
     case 'reverse': return withLock_(() => reverse_(user, p));
     case 'giConfirm': return withLock_(() => giConfirm_(user, p));
     case 'giList': return giList_(user);
+    case 'mailPeople': return mailPeople_(user);
+    case 'mailReport': return mailReport_(user, p);
     default: fail_('BAD', 'Unknown action');
   }
+}
+
+// ---------------------------------------------------------------- Daily Stock Movement Report email (Kim, 2 Dec 2026)
+// People to pick = active rows of the one user list that have an email. The report HTML from the browser is turned into a PDF here
+// and sent with the summary message. Sent from the script owner's Gmail as "iSteel Stock Count", replies go to the sender.
+function mailPeople_(user) {
+  counter_(user);
+  const sh = SpreadsheetApp.openById(prop_('USERS_SHEET_ID')).getSheetByName('Users');
+  if (!sh || sh.getLastRow() < 2) return [];
+  const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), head = v[0].map(h => String(h).trim());
+  const e = head.indexOf('Email'), n = head.indexOf('Name'), a = head.indexOf('Active');
+  if (e < 0) return [];
+  return v.slice(1).filter(r => /@/.test(String(r[e])) && (a < 0 || yes_(r[a])))
+    .map(r => ({ name: n >= 0 ? String(r[n]).trim() : '', email: String(r[e]).trim().toLowerCase() }));
+}
+function mailReport_(user, p) {
+  const who = counter_(user);
+  const ok = x => /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(x);
+  const list = v => (Array.isArray(v) ? v : String(v || '').split(/[,;]/)).map(x => String(x).trim().toLowerCase()).filter(Boolean);
+  const to = list(p.to), cc = list(p.cc);
+  if (!to.length) fail_('BAD', 'Add at least one email in To.', 'សូមបញ្ចូលអ៊ីមែលយ៉ាងហោចណាស់មួយ។');
+  const bad = to.concat(cc).filter(x => !ok(x));
+  if (bad.length) fail_('BAD', 'Not an email: ' + bad.join(', '), 'អ៊ីមែលមិនត្រឹមត្រូវ៖ ' + bad.join(', '));
+  if (to.length + cc.length > 30) fail_('BAD', 'Too many people (max 30).', 'ច្រើនពេក (អតិបរមា ៣០)។');
+  if (MailApp.getRemainingDailyQuota() < to.length + cc.length) fail_('BUSY', 'The daily email limit is used up. Try tomorrow.', 'អស់កូតាអ៊ីមែលសម្រាប់ថ្ងៃនេះ។');
+  const subject = clip_(p.subject, 200) || 'Daily Stock Movement Report';
+  const fname = (clip_(p.filename, 120) || 'Daily Stock Movement Report').replace(/[\\/:*?"<>|]/g, '-').replace(/\.pdf$/i, '') + '.pdf';
+  const html = String(p.html || '');
+  if (!html || html.length > 3000000) fail_('BAD', 'The report is empty or too big.', 'របាយការណ៍ទទេ ឬធំពេក។');
+  const pdf = Utilities.newBlob(html, 'text/html', 'report.html').getAs('application/pdf').setName(fname);
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const lines = String(p.body || '').slice(0, 20000).split(/\r?\n/);
+  const bodyHtml = lines.map(l => (/^\s*[-•]\s+/.test(l) ? '&nbsp;&nbsp;• ' + esc(l.replace(/^\s*[-•]\s+/, '')) : /^[A-Z][A-Za-z ]{2,30}$/.test(l.trim()) ? '<b>' + esc(l) + '</b>' : esc(l))).join('<br>');
+  const htmlBody = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#14213d;max-width:680px">'
+    + '<div style="background:#011e41;color:#fff;padding:10px 14px;border-radius:8px 8px 0 0;font-weight:bold">ISI <span style="color:#61cbf4">STEEL</span> · Daily Stock Movement</div>'
+    + '<div style="border:1px solid #dde3ea;border-top:0;border-radius:0 0 8px 8px;padding:14px;line-height:1.6">' + bodyHtml + '</div></div>';
+  MailApp.sendEmail({ to: to.join(','), cc: cc.join(','), subject: subject, body: lines.join('\n'), htmlBody: htmlBody, attachments: [pdf],
+    name: 'iSteel Stock Count (' + name_(who, user) + ')', replyTo: user.email });
+  return { sent: to.length + cc.length, file: fname };
 }
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -155,10 +196,11 @@ function setup() {
   return msg;
 }
 
-/** Run once from the editor to allow saving photos to Drive. */
+/** Run once from the editor to allow saving photos to Drive and sending the report email. */
 function authorize() {
   const f = DriveApp.createFolder('permission check');
   f.setTrashed(true);
+  Logger.log('Emails left today: ' + MailApp.getRemainingDailyQuota());   // asks for the send-email permission (report email, 2 Dec 2026)
   Logger.log('OK');
 }
 
@@ -314,7 +356,7 @@ function pmList_() {
   const get = (r, names) => { for (const k in r) if (names.indexOf(norm(k)) >= 0 && r[k] !== '') return r[k]; return ''; };
   const out = objs_(SH.PM, PM_COLS).filter(r => get(r, ['material', 'materialcode', 'sku'])).map(r => ({
     material: get(r, ['material', 'materialcode', 'sku']), desc: get(r, ['description', 'materialdescription']),
-    group: get(r, ['materialgroupl4', 'group']), group2: get(r, ['materialgroupl2']), group1: get(r, ['materialgroupl1']), size: get(r, ['size', 'pipesize']),
+    group: get(r, ['materialgroupl4', 'group']), group2: get(r, ['materialgroupl2']), group3: get(r, ['materialgroupl3']), group1: get(r, ['materialgroupl1']), size: get(r, ['size', 'pipesize']),
     ppb: num_(get(r, ['pcbundle', 'pcsbundle', 'pcsperbundle', 'pcperbundle'])), kg: num_(get(r, ['kgpc', 'kgperpc', 'kgpcs', 'kgperpcs'])),
     uom: String(get(r, ['uom', 'sapuom', 'baseuom', 'unit'])).toUpperCase() }));
   try { cache.put('pml', JSON.stringify(out), 600); } catch (e) { /* too big for the cache: read each time */ }
