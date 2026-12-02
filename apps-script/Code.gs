@@ -5295,7 +5295,7 @@ function tasksWatch() {
   // weekly summary (Friday from 16:00, once a week)
   if (s.weekly && dow === 5 && hour >= 16 && props.getProperty('TASK_LAST_WEEKLY') !== day) {
     props.setProperty('TASK_LAST_WEEKLY', day);
-    tasksSend_(s, '📊 Weekly task summary · ' + day, [['Overdue', rows.filter(t => t.overdue)], ['High priority open', rows.filter(t => t.high && !t.overdue)], ['No update 7 days', rows.filter(t => t.stale)]]);
+    tasksSend_(s, '📊 Weekly task summary · ' + day, [['Escalate: overdue over 7 days', rows.filter(t => t.overdue && t.days < -7)], ['Overdue', rows.filter(t => t.overdue && t.days >= -7)], ['High priority open', rows.filter(t => t.high && !t.overdue)], ['No update 7 days', rows.filter(t => t.stale)]]);
   }
 }
 function tasksDigestGroups_(rows, s) {

@@ -51,6 +51,7 @@
     if (isClosed(val(r, 'Status'))) return { k: 'done', txt: '✔' };
     const d = dueDays(r);
     if (d === null) return { k: 'none', txt: '⚠ no date' };
+    if (d < -7) return { k: 'esc', txt: '🔥 ' + (-d) + ' d late' };
     if (d < 0) return { k: 'late', txt: '🔴 ' + (-d) + ' d late' };
     if (d === 0) return { k: 'today', txt: '🟠 today' };
     if (d <= 3) return { k: 'soon', txt: '🟠 ' + d + ' d' };
@@ -139,7 +140,7 @@
     const rows = filtered();
     view.innerHTML = `${ERR ? `<div class="tk-err">${esc(ERR)}</div>` : ''}
       <div class="tk-hero"><div><h1>${esc(hello)} 👋</h1><p>${nLate + nToday ? (nLate + nToday) + ' ' + t('កិច្ចការត្រូវការការយកចិត្តទុកដាក់ថ្ងៃនេះ', 'tasks need your attention today') : t('គ្មានអ្វីយឺតទេថ្ងៃនេះ', 'Nothing overdue today. 🎉')}</p>
-        <div class="tk-hbtns"><button type="button" class="tk-btn pri" id="hChase"${nLate ? '' : ' disabled'}>✉ ${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}</button><button type="button" class="tk-btn" id="hAlert">⏰ ${t('ការជូនដំណឹង', 'Alerts')}</button></div></div>
+        <div class="tk-hbtns"><button type="button" class="tk-btn pri" id="hChase"${nLate ? '' : ' disabled'}>✉ ${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}</button><button type="button" class="tk-btn" id="hAlert">⏰ ${t('ការជូនដំណឹង', 'Alerts')}</button><button type="button" class="tk-btn" id="hCheck">🩺 ${t('ពិនិត្យទិន្នន័យ', 'Data check')} (${ROWS.filter(r => issuesOf(r).length).length})</button><button type="button" class="tk-btn" id="hIcs">📅 ${t('ប្រតិទិន', 'Calendar')}</button></div></div>
         <div class="tk-cards">${cards.map(c => `<button type="button" class="tk-card ${c[3]}${F.card === c[0] ? ' on' : ''}" data-card="${c[0]}"><span>${c[1]}</span><b>${c[2]}</b></button>`).join('')}</div></div>
       <div class="tk-layout"><aside class="tk-focus"><h3>🎯 ${t('ត្រូវធ្វើថ្ងៃនេះ', 'Today focus')} <small>${focus.length}</small></h3>${focus.length ? focus.slice(0, 12).map(fItem).join('') : `<p class="tk-muted">${t('គ្មាន', 'Nothing urgent.')}</p>`}</aside><section class="tk-body">
       <div class="tk-bar">
@@ -357,10 +358,44 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
   function toast(m) { const el = $('#toast'); if (!el) return; el.textContent = m; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3000); }
 
 
+
+  // ---------------------------------------------------------------- data checks and calendar reminders
+  function issuesOf(r) {
+    if (isClosed(val(r, 'Status'))) return [];
+    const o = [];
+    if (!val(r, 'Due Date')) o.push(t('គ្មានកាលបរិច្ឆេទកំណត់', 'No due date'));
+    else if (!toDate(val(r, 'Due Date'))) o.push(t('មិនអាចអានកាលបរិច្ឆេទ', 'Cannot read the due date'));
+    if (!val(r, 'Owner')) o.push(t('គ្មានម្ចាស់ (PIC)', 'No owner (PIC)'));
+    if (!val(r, 'Priority')) o.push(t('គ្មានអាទិភាព', 'No priority'));
+    if (!val(r, 'Last Updated')) o.push(t('គ្មានកាលបរិច្ឆេទធ្វើបច្ចុប្បន្នភាព', 'No Last Updated date'));
+    return o;
+  }
+  function checkDialog() {
+    const bad = ROWS.map(r => [r, issuesOf(r)]).filter(x => x[1].length);
+    const bg = dlg(`<h3>🩺 ${t('ពិនិត្យទិន្នន័យ', 'Data check')} <small>${bad.length}</small></h3><p>${t('កិច្ចការដែលខ្វះព័ត៌មាន ហេតុនេះការជូនដំណឹងអាចខកខាន។', 'Open tasks with missing information, so alerts could miss them. Click one to find it.')}</p>
+      <div class="tk-list">${bad.length ? bad.map(([r, is]) => `<div class="tk-row" data-id="${esc(val(r, 'Task ID'))}" style="cursor:pointer"><label style="flex:1"><b>${esc(val(r, 'Task ID'))}</b> · ${esc(val(r, 'Action Item').slice(0, 60))}<br><small>${esc(is.join(' · '))}</small></label></div>`).join('') : `<div class="tk-row">✅ ${t('គ្មានបញ្ហា', 'No problems found.')}</div>`}</div>
+      <div class="tk-btns"><span class="sp"></span><button type="button" class="tk-btn pri" id="cX">OK</button></div>`);
+    $$('.tk-list .tk-row[data-id]').forEach(el => { el.onclick = () => { SEL = el.dataset.id; F.q = ''; F.card = ''; saveF(); bg.remove(); render(); const tr = $('.tk-tbl tbody tr.sel'); if (tr) tr.scrollIntoView({ block: 'center' }); }; });
+    $('#cX').onclick = () => bg.remove();
+  }
+  function downloadIcs() {   // all-day event on each due date, with a reminder 9:00 the day before and 9:00 on the day
+    const fmt = d => d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+    const esc2 = x => String(x || '').replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\r?\n/g, '\\n');
+    const ev = ROWS.filter(r => !isClosed(val(r, 'Status')) && toDate(val(r, 'Due Date'))).map(r => {
+      const d = toDate(val(r, 'Due Date')), e = new Date(d); e.setDate(e.getDate() + 1);
+      return ['BEGIN:VEVENT', 'UID:task-' + val(r, 'Task ID').replace(/\W/g, '') + '@isteel', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''), 'DTSTART;VALUE=DATE:' + fmt(d), 'DTEND;VALUE=DATE:' + fmt(e),
+        'SUMMARY:' + esc2('[' + val(r, 'Task ID') + '] ' + val(r, 'Action Item')), 'DESCRIPTION:' + esc2('Owner: ' + val(r, 'Owner') + '\nPriority: ' + val(r, 'Priority') + '\nStatus: ' + val(r, 'Status')),
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Task due tomorrow', 'TRIGGER:-PT15H', 'END:VALARM', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Task due today', 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT'].join('\r\n');
+    });
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ISI STEEL//Tasks//EN', 'CALSCALE:GREGORIAN'].concat(ev, ['END:VCALENDAR']).join('\r\n') + '\r\n';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'ISI-tasks.ics'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    toast(ev.length + t(' កិច្ចការត្រូវបានទាញយក។ បើកឯកសារដើម្បីបន្ថែមក្នុងប្រតិទិន Outlook/Google។', ' tasks exported. Open the file to add them to your Outlook/Google calendar.'));
+  }
   // ---------------------------------------------------------------- hero buttons, today-focus clicks
   function wireHero(rows) {
     $$('.tk-focus .fi').forEach(el => { el.onclick = () => { SEL = el.dataset.id; F.q = ''; render(); const tr = $('.tk-tbl tbody tr.sel'); if (tr) tr.scrollIntoView({ block: 'center' }); }; });
-    $('#hAlert').onclick = alertsDialog;
+    $('#hAlert').onclick = alertsDialog; $('#hCheck').onclick = checkDialog; $('#hIcs').onclick = downloadIcs;
     $('#hChase').onclick = () => { F.card = 'late'; saveF(); render(); mailDialog(ROWS.filter(isLate)); };
   }
   function alertsDialog() {
