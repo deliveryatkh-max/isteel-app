@@ -242,9 +242,8 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
       $('#sNote').textContent = t('បើកឯកសារដែលទើបទាញយក (ចុចលើវាខាងក្រោមកម្មវិធីរុករក) ដើម្បីបើកក្នុង Outlook។', 'Now click the downloaded file at the bottom of your browser: it opens in Outlook with the table.');
     };
     $('#sCopy').onclick = async () => { const ok = await copyRich(oneMailHtml(r), oneMail(r).body); $('#sNote').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with the table. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។', 'Could not copy.'); };
-    $('#sWeb').onclick = () => {   // opens a new email in Outlook on the web with the table in the body (no download)
-      const m = oneMail(r); let url = 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(oneMailHtmlShort(r));
-      if (url.length > 7500) url = 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body.replace(/\r\n/g, '\n'));   // too long: plain text
+    $('#sWeb').onclick = () => {   // Outlook on the web only takes plain text in a link, so the body is plain text
+      const m = oneMail(r); const url = 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body.replace(/\r\n/g, '\n'));
       window.open(url, '_blank', 'noopener');
       $('#sNote').textContent = t('កំពុងបើក Outlook ... បើតារាងមិនបង្ហាញ សូមចុច "ចម្លងតារាង" រួចបិទភ្ជាប់។', 'Opening Outlook... if the table is missing, press "Copy with table" and paste.');
     };
