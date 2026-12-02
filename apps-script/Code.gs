@@ -146,6 +146,10 @@ const ACTIONS = {
   sapPost: sapPost_,
   reportCols: reportColsSave_,
   fbSave: fbSave_,
+  tasksList: tasksList_,
+  tasksSettings: tasksSettingsSave_,
+  tasksConnect: tasksConnect_,
+  tasksTest: tasksTest_,
 };
 
 // ---------- Home menu: which apps each user can open ----------
@@ -5129,4 +5133,195 @@ function otMonthCheck_(p, user) {
   ms.total = Date.now() - t0;
   return { cycle: pick.cur, prev: pick.prev, cycles, dept, depts, managers, issues, print, ms,
     missing: OTM_COLS.filter(h => !print.some(r => ({ Company: r.company, 'Hired Date': r.hired, 'Job Rank': r.rank, Section: r.section })[h])) };
+}
+
+
+// ---------- Task Dashboard + alerts (PK, 3 Dec 2026) ----------
+// Reads PK's personal Tasks Google Sheet (owned by another Gmail: share it with this script's account as Viewer).
+// Read-only. Only admins can use it. Alerts go to a private Telegram bot (TASK_TG_TOKEN in Script Properties) and email.
+// Setup once: Script Properties TASK_TG_TOKEN; message the bot /start; in the dashboard press ⏰ Alerts > Connect Telegram.
+const TASKS_SHEET_ID = '1FUXPcXkJ88umXIoBaHoXi8bAGof1mg-y0U6Sr63ZEPo';
+const TASK_COLS = ['Task ID', 'Meeting Date', 'Action Item', 'Owner', 'Due Date', 'Priority', 'Status', 'Approval Status', 'Next Follow-up', 'Last Updated', 'Remarks', 'Task Category'];
+const TASK_TZ = 'Asia/Phnom_Penh';
+const TASK_WATCH = 'tasksWatch';
+const TASK_DEFAULTS = { digest: true, overdue: true, high: true, due3: true, stale: true, weekly: true, tg: true, email: true, address: '' };
+
+function tasksAdmin_(user) { if (!isAdmin_(user)) throw new Error('NOACCESS: Admins only. / សម្រាប់តែ Admin ប៉ុណ្ណោះ។'); }
+
+function tasksRead_() {
+  let ss;
+  try { ss = SpreadsheetApp.openById(TASKS_SHEET_ID); }
+  catch (e) { throw new Error('The Tasks sheet cannot be opened. Share it with the account that owns this script (Viewer). / មិនអាចបើកសន្លឹក Tasks។ សូម Share ជូនគណនី Master App។'); }
+  const sh = ss.getSheetByName('Tasks') || ss.getSheets()[0];
+  const n = sh.getLastRow(), cols = sh.getLastColumn();
+  const rows = [];
+  if (n >= 2) {
+    const head = sh.getRange(1, 1, 1, cols).getDisplayValues()[0].map(h => String(h).trim());
+    const idx = TASK_COLS.map(c => head.indexOf(c));
+    sh.getRange(2, 1, n - 1, cols).getDisplayValues().forEach(r => {
+      if (String(r[idx[0] >= 0 ? idx[0] : 0]).trim()) rows.push(idx.map(i => (i >= 0 ? String(r[i]) : '')));
+    });
+  }
+  return rows;
+}
+
+function tasksList_(p, user) {
+  tasksAdmin_(user);
+  ensureTasksTrigger_();
+  const cache = CacheService.getScriptCache();
+  if (!p.fresh) { const hit = cache.get('tasks_v1'); if (hit) return JSON.parse(hit); }
+  const out = { cols: TASK_COLS, rows: tasksRead_(), at: new Date().toISOString(), settings: tasksSettings_(), tg: !!tasksChat_() };
+  try { cache.put('tasks_v1', JSON.stringify(out), 30); } catch (e) { /* too big for the cache: fine */ }
+  return out;
+}
+
+function tasksSettings_() {
+  let s = {};
+  try { s = JSON.parse(PropertiesService.getScriptProperties().getProperty('TASK_ALERTS') || '{}'); } catch (e) { /* defaults */ }
+  return Object.assign({}, TASK_DEFAULTS, s);
+}
+function tasksSettingsSave_(p, user) {
+  tasksAdmin_(user);
+  const s = tasksSettings_();
+  Object.keys(TASK_DEFAULTS).forEach(k => {
+    if (p[k] === undefined) return;
+    s[k] = typeof TASK_DEFAULTS[k] === 'boolean' ? !!p[k] : String(p[k] || '').trim().slice(0, 200);
+  });
+  if (!s.address) s.address = user.email;
+  PropertiesService.getScriptProperties().setProperty('TASK_ALERTS', JSON.stringify(s));
+  CacheService.getScriptCache().remove('tasks_v1');
+  return { settings: s };
+}
+
+// ---- dates and classes (same rules as web/tasks/tasks.js)
+function tasksDate_(v) {
+  v = String(v || '').trim(); let m;
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], m[2] - 1, +m[3]);
+  if ((m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/))) return new Date(+m[3], m[2] - 1, +m[1]);
+  if ((m = v.match(/^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -,]*(\d{4})/))) { const k = MON.indexOf(m[2].toLowerCase()); if (k >= 0) return new Date(+m[3], k, +m[1]); }
+  if ((m = v.match(/^([A-Za-z]{3})[a-z]*\.? +(\d{1,2}),? +(\d{4})/))) { const k = MON.indexOf(m[1].toLowerCase()); if (k >= 0) return new Date(+m[3], k, +m[2]); }
+  return null;
+}
+function tasksToday_() { const n = Utilities.formatDate(new Date(), TASK_TZ, 'yyyy-MM-dd').split('-'); return new Date(+n[0], +n[1] - 1, +n[2]); }
+function tasksClassify_(rows) {
+  const today = tasksToday_(), DAY = 864e5;
+  return rows.map(r => {
+    const o = {}; TASK_COLS.forEach((c, i) => { o[c] = String(r[i] || '').trim(); });
+    const closed = /complete|done|close|cancel/i.test(o['Status']);
+    const due = tasksDate_(o['Due Date']), upd = tasksDate_(o['Last Updated']);
+    o.closed = closed;
+    o.days = due ? Math.round((due - today) / DAY) : null;                 // negative = overdue
+    o.overdue = !closed && o.days !== null && o.days < 0;
+    o.today = !closed && o.days === 0;
+    o.soon = !closed && o.days !== null && o.days > 0 && o.days <= 3;
+    o.high = !closed && /high|urgent|critical/i.test(o['Priority']);
+    o.stale = !closed && upd ? Math.round((today - upd) / DAY) >= 7 : false;
+    return o;
+  });
+}
+const tasksEsc_ = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+// ---- sending
+function tasksChat_() { return PropertiesService.getScriptProperties().getProperty('TASK_TG_CHAT') || ''; }
+function tasksTg_(html) {
+  const props = PropertiesService.getScriptProperties(), token = String(props.getProperty('TASK_TG_TOKEN') || '').trim(), chat = tasksChat_();
+  if (!token || !chat) return false;
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'post', muteHttpExceptions: true,
+    payload: { chat_id: chat, text: html.slice(0, 3900), parse_mode: 'HTML', disable_web_page_preview: 'true' } });
+  return res.getResponseCode() === 200;
+}
+function tasksMail_(s, subject, html, text) {
+  const to = s.address; if (!to) return false;
+  MailApp.sendEmail({ to: to, subject: subject, htmlBody: html, body: text, name: 'ISI Task Alerts' });
+  return true;
+}
+function tasksSend_(s, subject, lines, tableRows) {
+  // lines = [[heading, [task...]]]; one Telegram text and one email with a table
+  const tg = ['<b>' + tasksEsc_(subject) + '</b>'];
+  const rowsHtml = [];
+  lines.forEach(g => {
+    if (!g[1].length) return;
+    tg.push('\n<b>' + tasksEsc_(g[0]) + ' (' + g[1].length + ')</b>');
+    g[1].slice(0, 12).forEach(t => tg.push('• ' + tasksEsc_(t['Task ID']) + ' ' + tasksEsc_(t['Owner']) + (t.days !== null && t.days < 0 ? ' · ' + (-t.days) + ' d late' : '') + ' – ' + tasksEsc_(t['Action Item'].slice(0, 60))));
+    if (g[1].length > 12) tg.push('… +' + (g[1].length - 12) + ' more');
+    g[1].forEach(t => rowsHtml.push('<tr><td style="border:1px solid #c9d3e0;padding:5px 8px;font-weight:bold;color:' + (t.overdue ? '#c62828' : t.today ? '#c25e00' : '#1f2937') + '">' + tasksEsc_(g[0]) + '</td><td style="border:1px solid #c9d3e0;padding:5px 8px">' + tasksEsc_(t['Task ID']) + '</td><td style="border:1px solid #c9d3e0;padding:5px 8px">' + tasksEsc_(t['Action Item']) + '</td><td style="border:1px solid #c9d3e0;padding:5px 8px">' + tasksEsc_(t['Owner']) + '</td><td style="border:1px solid #c9d3e0;padding:5px 8px">' + tasksEsc_(t['Due Date']) + (t.overdue ? ' (' + (-t.days) + ' d late)' : '') + '</td></tr>'));
+  });
+  if (tg.length === 1) return false;
+  if (s.tg) { try { tasksTg_(tg.join('\n')); } catch (e) { console.error('Task Telegram: ' + e); } }
+  if (s.email) {
+    const th = 'style="background:#011e41;color:#fff;padding:6px 8px;border:1px solid #011e41;text-align:left;font-size:12px"';
+    const html = '<div style="font-family:Calibri,Arial,sans-serif;font-size:14px"><p><b>' + tasksEsc_(subject) + '</b></p><table style="border-collapse:collapse;font-size:12px"><tr><th ' + th + '>Alert</th><th ' + th + '>Task ID</th><th ' + th + '>Action item</th><th ' + th + '>Owner</th><th ' + th + '>Due</th></tr>' + rowsHtml.join('') + '</table></div>';
+    try { tasksMail_(s, subject, html, tg.join('\n').replace(/<[^>]+>/g, '')); } catch (e) { console.error('Task email: ' + e); }
+  }
+  return true;
+}
+
+// ---- the alerts: one hourly timer does everything
+function ensureTasksTrigger_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TASK_TRIGGER')) return;
+  try {
+    if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === TASK_WATCH)) ScriptApp.newTrigger(TASK_WATCH).timeBased().everyHours(1).create();
+    props.setProperty('TASK_TRIGGER', String(Date.now()));
+  } catch (e) { console.error('Task timer not created: ' + e); }
+}
+
+function tasksWatch() {
+  const props = PropertiesService.getScriptProperties(), s = tasksSettings_();
+  const rows = tasksClassify_(tasksRead_());
+  const now = Utilities.formatDate(new Date(), TASK_TZ, 'yyyy-MM-dd HH u').split(' ');
+  const day = now[0], hour = +Utilities.formatDate(new Date(), TASK_TZ, 'H'), dow = +now[2];   // dow 1 = Monday ... 7 = Sunday
+  // instant: a task that became overdue, or a new High task, since the last hour
+  let seen = {}; try { seen = JSON.parse(props.getProperty('TASK_SEEN') || '{}'); } catch (e) { seen = {}; }
+  const first = !Object.keys(seen).length;
+  const fresh = { overdue: [], high: [] }, nowSeen = {};
+  rows.forEach(t => {
+    const id = t['Task ID']; nowSeen[id] = (t.overdue ? 'o' : '') + (t.high ? 'h' : '');
+    if (first) return;
+    if (t.overdue && (seen[id] || '').indexOf('o') < 0) fresh.overdue.push(t);
+    if (t.high && (seen[id] || '').indexOf('h') < 0) fresh.high.push(t);
+  });
+  props.setProperty('TASK_SEEN', JSON.stringify(nowSeen));
+  const inst = [];
+  if (s.overdue) inst.push(['Now overdue', fresh.overdue]);
+  if (s.high) inst.push(['New high priority', fresh.high.filter(t => !t.overdue)]);
+  if (inst.some(g => g[1].length)) tasksSend_(s, '🔔 Task alert', inst);
+  // morning digest (Mon–Fri, from 08:00, once a day)
+  if (s.digest && dow <= 5 && hour >= 8 && props.getProperty('TASK_LAST_DIGEST') !== day) {
+    props.setProperty('TASK_LAST_DIGEST', day);
+    tasksSend_(s, '📋 Daily task digest · ' + day, tasksDigestGroups_(rows, s));
+  }
+  // weekly summary (Friday from 16:00, once a week)
+  if (s.weekly && dow === 5 && hour >= 16 && props.getProperty('TASK_LAST_WEEKLY') !== day) {
+    props.setProperty('TASK_LAST_WEEKLY', day);
+    tasksSend_(s, '📊 Weekly task summary · ' + day, [['Overdue', rows.filter(t => t.overdue)], ['High priority open', rows.filter(t => t.high && !t.overdue)], ['No update 7 days', rows.filter(t => t.stale)]]);
+  }
+}
+function tasksDigestGroups_(rows, s) {
+  const g = [['Overdue', rows.filter(t => t.overdue).sort((a, b) => a.days - b.days)], ['Due today', rows.filter(t => t.today)]];
+  if (s.due3) g.push(['Due in 3 days', rows.filter(t => t.soon)]);
+  if (s.stale) g.push(['No update 7 days', rows.filter(t => t.stale)]);
+  return g;
+}
+
+// Dashboard buttons: connect Telegram, send a test
+function tasksConnect_(p, user) {
+  tasksAdmin_(user);
+  const props = PropertiesService.getScriptProperties(), token = String(props.getProperty('TASK_TG_TOKEN') || '').trim();
+  if (!token) throw new Error('Add TASK_TG_TOKEN in Apps Script > Project Settings > Script Properties first. / សូមដាក់ TASK_TG_TOKEN ជាមុន។');
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/getUpdates', { muteHttpExceptions: true });
+  const body = JSON.parse(res.getContentText() || '{}');
+  const chats = (body.result || []).map(u => u.message && u.message.chat).filter(c => c && c.type === 'private');
+  if (!chats.length) throw new Error('Open your task bot in Telegram, press Start (or send /start), then press Connect again. / សូមបើក Bot ក្នុង Telegram ហើយចុច Start។');
+  props.setProperty('TASK_TG_CHAT', String(chats[chats.length - 1].id));
+  tasksTg_('✅ <b>ISI Task Alerts connected.</b>\nYou will get the 08:00 digest and instant alerts here.');
+  return { ok: true };
+}
+function tasksTest_(p, user) {
+  tasksAdmin_(user);
+  const s = tasksSettings_(), rows = tasksClassify_(tasksRead_());
+  if (!s.address) s.address = user.email;
+  const sent = tasksSend_(s, '🧪 Test · task digest', tasksDigestGroups_(rows, s)) || tasksSend_(s, '🧪 Test · task digest', [['All open tasks (first 5)', rows.filter(t => !t.closed).slice(0, 5)]]);
+  return { sent: !!sent };
 }

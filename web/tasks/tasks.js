@@ -1,11 +1,10 @@
 /**
- * Task Dashboard (PK, 2 Dec 2026). Shows the Tasks Google Sheet that ChatGPT fills. Read-only.
- * The sheet is published to the web as CSV (File > Share > Publish to web); this page reads that link every minute.
- * No Apps Script and no sign-in. To point it at another sheet, change CSV_URL.
+ * Task Dashboard (PK, 2-3 Dec 2026). Private: reads PK's Tasks Google Sheet through the Master App Apps Script
+ * (action tasksList, admins only) with the iSteel Google sign-in. No public link. Alerts (Telegram + email) run in the same script.
  */
 (function () {
   'use strict';
-  const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ-YU_dA0tMyBzSXX7v-nPOyujqU2x_jw4OnrJTMMMxpVM64uf_s0uz3twxVO7qR1G0j3RzGWYjwu3c/pub?gid=0&single=true&output=csv';
+  const API = (window.APP_CONFIG || {}).API_URL, TOKEN_KEY = 'fr_id_token';
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
   const t = (km, en) => (window.LANG ? LANG.t(km, en) : km);
@@ -14,30 +13,17 @@
   const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } };
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const pad = n => ('0' + n).slice(-2);
-  let HEAD = [], ROWS = [], AT = 0, ERR = '', busy = false, SEL = '';
+  let HEAD = [], ROWS = [], AT = 0, ERR = '', busy = false, SEL = '', SET = null, TG = false;
   let F = Object.assign({ q: '', st: '', owner: '', pri: '', cat: '', grp: '', card: '' }, (() => { try { return JSON.parse(get('tk_f')) || {}; } catch (e) { return {}; } })());
   const saveF = () => set('tk_f', JSON.stringify(F));
 
-  function parseCSV(text) {
-    const rows = []; let row = [], cur = '', q = false;
-    for (let i = 0; i < text.length; i++) {
-      const c = text[i];
-      if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
-      else if (c === '"') q = true;
-      else if (c === ',') { row.push(cur); cur = ''; }
-      else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
-      else if (c !== '\r') cur += c;
-    }
-    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
-    return rows;
-  }
   const GNAME = 'Group Category L1';
   let GM = (() => { try { return JSON.parse(get('tk_groups')) || {}; } catch (e) { return {}; } })();   // category (L2) -> group (L1), saved in this browser
   const l2 = c => String(c || '').trim();
   const grpOf = c => { c = l2(c); if (!c) return ''; return GM[c] || (c.split(/[\s\-_/:,(]+/)[0] || c); };   // default L1 = first word, e.g. "SAP Master Data" -> "SAP"
   const col = name => HEAD.findIndex(h => h.trim().toLowerCase() === name.toLowerCase());
-  const val = (r, name) => { if (name === GNAME) return grpOf(val(r, 'Task Category')); const i = col(name); return i < 0 ? '' : String(r[i] || '').trim(); };
-  const VH = () => { const h = HEAD.slice(); const i = h.findIndex(x => x.toLowerCase() === 'task category'); h.splice(i < 0 ? h.length : i, 0, GNAME); return h; };
+  const val = (r, name) => { if (name === GNAME) return grpOf(val(r, 'Task Category')); if (name === 'Alert') return alertOf(r).txt; const i = col(name); return i < 0 ? '' : String(r[i] || '').trim(); };
+  const VH = () => { const h = HEAD.slice(); const i = h.findIndex(x => x.toLowerCase() === 'task category'); h.splice(i < 0 ? h.length : i, 0, GNAME); const j = h.findIndex(x => x.toLowerCase() === 'status'); h.splice(j < 0 ? h.length : j + 1, 0, 'Alert'); return h; };
   function toDate(v) {   // yyyy-mm-dd, dd/mm/yyyy, dd-Mon-yyyy
     v = String(v || '').trim(); let m;
     if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], m[2] - 1, +m[3]);
@@ -55,6 +41,21 @@
     const n = new Date(); n.setHours(0, 0, 0, 0); return d < n;
   }
   const isHigh = r => /high|urgent|critical/i.test(val(r, 'Priority')) && !isClosed(val(r, 'Status'));
+  const today0 = () => { const n = new Date(); n.setHours(0, 0, 0, 0); return n; };
+  function dueDays(r) { const d = toDate(val(r, 'Due Date')); return d ? Math.round((d - today0()) / 864e5) : null; }
+  const isToday = r => !isClosed(val(r, 'Status')) && dueDays(r) === 0;
+  const isSoon = r => { const d = dueDays(r); return !isClosed(val(r, 'Status')) && d !== null && d > 0 && d <= 3; };
+  function staleDays(r) { const d = toDate(val(r, 'Last Updated')); return d ? Math.round((today0() - d) / 864e5) : null; }
+  const isStale = r => !isClosed(val(r, 'Status')) && (staleDays(r) || 0) >= 7;
+  function alertOf(r) {   // red = overdue, orange = due today / no update 7 days, green = on track
+    if (isClosed(val(r, 'Status'))) return { k: 'done', txt: '✔' };
+    const d = dueDays(r);
+    if (d === null) return { k: 'none', txt: '⚠ no date' };
+    if (d < 0) return { k: 'late', txt: '🔴 ' + (-d) + ' d late' };
+    if (d === 0) return { k: 'today', txt: '🟠 today' };
+    if (d <= 3) return { k: 'soon', txt: '🟠 ' + d + ' d' };
+    return { k: 'ok', txt: '🟢 ' + d + ' d' };
+  }
 
 
   // ---------------------------------------------------------------- Excel-like columns: hide/show, resize, move (saved in this browser)
@@ -69,20 +70,30 @@
   }
   const shownCols = () => colOrder().filter(h => !CL.hidden.includes(h));
 
-  async function load() {
-    if (busy) return; busy = true;
+  const claims = () => { try { return JSON.parse(decodeURIComponent(escape(atob((get(TOKEN_KEY) || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } };
+  const signedIn = () => { const c = claims(); return !!(c && c.exp * 1000 > Date.now() + 60000); };
+  const msgOf = e => { const x = String(e || 'Error'); const m = x.match(/^([A-Z_]+):\s*([\s\S]*)$/); const txt = m ? m[2] : x; const p = txt.split(' / '); return t(p[1] || p[0], p[0]); };
+  async function api(action, payload) {
+    let data;
     try {
-      const res = await fetch(CSV_URL + '&t=' + Date.now(), { cache: 'no-store' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const all = parseCSV(await res.text()).filter(r => r.some(c => String(c).trim()));
-      if (!all.length) throw new Error(t('សន្លឹកទទេ', 'The sheet is empty.'));
-      HEAD = all[0].map(h => String(h).trim());
-      ROWS = all.slice(1).filter(r => String(r[0] || '').trim());
-      AT = Date.now(); ERR = '';
-    } catch (e) { ERR = t('មិនអាចអានសន្លឹកបាន។ ពិនិត្យតំណ Publish to web។', 'Cannot read the sheet. Check the Publish to web link.') + ' (' + e.message + ')'; }
+      const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: get(TOKEN_KEY), payload: payload || {} }) });
+      data = await res.json();
+    } catch (e) { throw new Error(t('មិនអាចភ្ជាប់អ៊ីនធឺណិត។', 'No connection.')); }
+    if (!data.ok) throw new Error(msgOf(data.error));
+    if (data.session) set(TOKEN_KEY, data.session);
+    return data.data;
+  }
+  function apply(d) { HEAD = d.cols; ROWS = d.rows; SET = d.settings; TG = !!d.tg; AT = d.at ? new Date(d.at).getTime() : Date.now(); }
+  async function load(fresh) {
+    if (busy) return;
+    if (!signedIn()) { ERR = t('សូមចូលគណនីពីទំព័រដើមជាមុនសិន។', 'Please sign in from the Home page first.'); render(); return; }
+    busy = true;
+    try { const d = await api('tasksList', fresh === true ? { fresh: 1 } : {}); apply(d); ERR = ''; set('tk_cache', JSON.stringify(d)); notifyOnce(); }
+    catch (e) { ERR = e.message; }
     busy = false;
     if (window.LIVE) LIVE.keep(render); else render();
   }
+  (() => { try { const c = JSON.parse(get('tk_cache')); if (c && c.cols) apply(c); } catch (e) { /* none yet */ } })();
 
   const uniq = name => Array.from(new Set(ROWS.map(r => val(r, name)).filter(Boolean))).sort();
   const opt = (arr, cur, all) => `<option value="">${all}</option>` + arr.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
@@ -95,8 +106,10 @@
       if (F.grp && grpOf(val(r, 'Task Category')) !== F.grp) return false;
       if (F.cat && val(r, 'Task Category') !== F.cat) return false;
       if (F.card === 'open' && isClosed(val(r, 'Status'))) return false;
-      if (F.card === 'prog' && sClass(val(r, 'Status')) !== 'prog') return false;
       if (F.card === 'late' && !isLate(r)) return false;
+      if (F.card === 'today' && !isToday(r)) return false;
+      if (F.card === 'soon' && !isSoon(r)) return false;
+      if (F.card === 'stale' && !isStale(r)) return false;
       if (F.card === 'high' && !isHigh(r)) return false;
       if (F.card === 'done' && !/complete|done|close/i.test(val(r, 'Status'))) return false;
       return !q || r.join(' ').toLowerCase().includes(q);
@@ -104,6 +117,7 @@
   }
   function cell(h, v, r) {
     const k = h.toLowerCase();
+    if (k === 'alert') return `<td class="nw al-${alertOf(r).k}">${esc(v)}</td>`;
     if (k === 'status') return `<td class="nw"><span class="pill s-${isLate(r) ? 'late' : sClass(v)}">${esc(v)}</span></td>`;
     if (k === 'priority') return `<td class="nw">${v ? `<span class="pill${/high|urgent|critical/i.test(v) ? ' p-high' : ''}">${esc(v)}</span>` : ''}</td>`;
     if (/date|follow-up|last updated/.test(k)) return `<td class="nw">${esc(dShow(v))}</td>`;
@@ -114,12 +128,20 @@
     const view = $('#view');
     if (!HEAD.length) { view.innerHTML = ERR ? `<div class="tk-err">${esc(ERR)}</div>` : '<div class="spinner" role="status"></div>'; return; }
     const n = f => ROWS.filter(f).length;
-    const cards = [['', t('សរុប', 'Total'), ROWS.length, ''], ['open', t('នៅបើក', 'Active'), n(r => !isClosed(val(r, 'Status'))), 'open'],
-      ['prog', t('កំពុងធ្វើ', 'In progress'), n(r => sClass(val(r, 'Status')) === 'prog'), 'prog'], ['late', t('ហួសកំណត់', 'Overdue'), n(isLate), 'late'],
-      ['high', t('អាទិភាពខ្ពស់', 'High priority'), n(isHigh), 'high'], ['done', t('បានបញ្ចប់', 'Completed'), n(r => /complete|done|close/i.test(val(r, 'Status'))), 'done']];
+    const nLate = n(isLate), nToday = n(isToday), nSoon = n(isSoon), nStale = n(isStale), nDone = n(r => /complete|done|close/i.test(val(r, 'Status')));
+    const cards = [['late', t('ហួសកំណត់', 'Overdue'), nLate, 'late'], ['today', t('ដល់កំណត់ថ្ងៃនេះ', 'Due today'), nToday, 'today'], ['soon', t('ក្នុង ៣ ថ្ងៃ', 'Due in 3 days'), nSoon, 'soon'],
+      ['stale', t('មិនទាន់ធ្វើបច្ចុប្បន្នភាព ៧ ថ្ងៃ', 'No update 7 d'), nStale, 'stale'], ['high', t('អាទិភាពខ្ពស់', 'High priority'), n(isHigh), 'high'], ['done', t('បានបញ្ចប់', 'Completed'), nDone, 'done'], ['', t('សរុប', 'Total'), ROWS.length, '']];
+    const bell = $('#bellN'); if (bell) { const c = nLate + nToday; bell.textContent = c; bell.hidden = !c; }
+    const hr = new Date().getHours(), cl = claims() || {}, name = String(cl.name || '').split(' ')[0];
+    const hello = (hr < 12 ? t('អរុណសួស្តី', 'Good morning') : hr < 18 ? t('ទិវាសួស្តី', 'Good afternoon') : t('សាយ័ណ្ហសួស្តី', 'Good evening')) + (name ? ', ' + name : '');
+    const focus = ROWS.filter(r => isLate(r) || isToday(r) || (isHigh(r) && isSoon(r)) || (!isClosed(val(r, 'Status')) && dueDays(r) === null)).sort((a, b) => (dueDays(a) === null ? 999 : dueDays(a)) - (dueDays(b) === null ? 999 : dueDays(b)));
+    const fItem = r => { const a = alertOf(r); return `<div class="fi ${a.k}" data-id="${esc(val(r, 'Task ID'))}"><span class="tag">${esc(a.k === 'none' ? t('គ្មានកាលបរិច្ឆេទ', 'no due date') : a.txt.replace(/^[^\w⚠]+/, ''))}</span><b>${esc(val(r, 'Task ID'))} · ${esc(val(r, 'Action Item').slice(0, 70))}</b><small>${esc(val(r, 'Owner') || '–')} · ${esc(val(r, 'Priority') || '–')} · ${esc(val(r, 'Status') || '–')}</small></div>`; };
     const rows = filtered();
     view.innerHTML = `${ERR ? `<div class="tk-err">${esc(ERR)}</div>` : ''}
-      <div class="tk-cards">${cards.map(c => `<button type="button" class="tk-card ${c[3]}${F.card === c[0] ? ' on' : ''}" data-card="${c[0]}"><span>${c[1]}</span><b>${c[2]}</b></button>`).join('')}</div>
+      <div class="tk-hero"><div><h1>${esc(hello)} 👋</h1><p>${nLate + nToday ? (nLate + nToday) + ' ' + t('កិច្ចការត្រូវការការយកចិត្តទុកដាក់ថ្ងៃនេះ', 'tasks need your attention today') : t('គ្មានអ្វីយឺតទេថ្ងៃនេះ', 'Nothing overdue today. 🎉')}</p>
+        <div class="tk-hbtns"><button type="button" class="tk-btn pri" id="hChase"${nLate ? '' : ' disabled'}>✉ ${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}</button><button type="button" class="tk-btn" id="hAlert">⏰ ${t('ការជូនដំណឹង', 'Alerts')}</button></div></div>
+        <div class="tk-cards">${cards.map(c => `<button type="button" class="tk-card ${c[3]}${F.card === c[0] ? ' on' : ''}" data-card="${c[0]}"><span>${c[1]}</span><b>${c[2]}</b></button>`).join('')}</div></div>
+      <div class="tk-layout"><aside class="tk-focus"><h3>🎯 ${t('ត្រូវធ្វើថ្ងៃនេះ', 'Today focus')} <small>${focus.length}</small></h3>${focus.length ? focus.slice(0, 12).map(fItem).join('') : `<p class="tk-muted">${t('គ្មាន', 'Nothing urgent.')}</p>`}</aside><section class="tk-body">
       <div class="tk-bar">
         <input type="search" id="fq" data-live-ok placeholder="${t('ស្វែងរក...', 'Search task, owner, remark...')}" value="${esc(F.q)}">
         <select id="fow">${opt(uniq('Owner'), F.owner, t('ម្ចាស់ទាំងអស់', 'All owners'))}</select>
@@ -132,8 +154,8 @@
       <div class="tk-src">${t('បង្ហាញ', 'Showing')} ${rows.length} / ${ROWS.length} · ${t('ធ្វើបច្ចុប្បន្នភាព', 'Updated')} ${AT ? pad(new Date(AT).getHours()) + ':' + pad(new Date(AT).getMinutes()) : '–'}</div>
       ${selBar()}
       <div class="tbl-wrap"><table class="tk-tbl" data-nocols style="width:${shownCols().reduce((n, h) => n + wOf(h), 0)}px"><colgroup>${shownCols().map(h => `<col data-h="${esc(h)}" style="width:${wOf(h)}px">`).join('')}</colgroup><thead><tr>${shownCols().map(h => `<th draggable="true" data-h="${esc(h)}">${esc(h)}<i class="rz" data-h="${esc(h)}"></i></th>`).join('')}</tr></thead>
-      <tbody>${rows.length ? rows.map(r => `<tr data-id="${esc(val(r, 'Task ID'))}" class="${isLate(r) ? 'late ' : ''}${val(r, 'Task ID') === SEL ? 'sel' : ''}">${shownCols().map(h => cell(h, val(r, h), r)).join('')}</tr>`).join('') : `<tr><td colspan="${shownCols().length || 1}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div>`;
-    wireCols(); wireSel();
+      <tbody>${rows.length ? rows.map(r => `<tr data-id="${esc(val(r, 'Task ID'))}" class="${isLate(r) ? 'late ' : ''}${val(r, 'Task ID') === SEL ? 'sel' : ''}">${shownCols().map(h => cell(h, val(r, h), r)).join('')}</tr>`).join('') : `<tr><td colspan="${shownCols().length || 1}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div></section></div>`;
+    wireCols(); wireSel(); wireHero(rows);
     $$('.tk-card').forEach(b => { b.onclick = () => { F.card = F.card === b.dataset.card ? '' : b.dataset.card; saveF(); render(); }; });
     const bind = (id, key) => { $(id).onchange = e => { F[key] = e.target.value; saveF(); render(); }; };
     bind('#fow', 'owner');
@@ -334,6 +356,40 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
   let toastT = 0;
   function toast(m) { const el = $('#toast'); if (!el) return; el.textContent = m; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3000); }
 
+
+  // ---------------------------------------------------------------- hero buttons, today-focus clicks
+  function wireHero(rows) {
+    $$('.tk-focus .fi').forEach(el => { el.onclick = () => { SEL = el.dataset.id; F.q = ''; render(); const tr = $('.tk-tbl tbody tr.sel'); if (tr) tr.scrollIntoView({ block: 'center' }); }; });
+    $('#hAlert').onclick = alertsDialog;
+    $('#hChase').onclick = () => { F.card = 'late'; saveF(); render(); mailDialog(ROWS.filter(isLate)); };
+  }
+  function alertsDialog() {
+    const S = Object.assign({ digest: true, overdue: true, high: true, due3: true, stale: true, weekly: true, tg: true, email: true, address: '' }, SET || {});
+    const items = [['digest', t('សង្ខេបព្រឹក ០៨:០០ (ច័ន្ទ–សុក្រ)', 'Morning digest 08:00 (Mon–Fri)')], ['overdue', t('កិច្ចការក្លាយជាយឺត (ភ្លាមៗ)', 'Task becomes overdue (instant)')], ['high', t('កិច្ចការអាទិភាពខ្ពស់ថ្មី', 'New High priority task')],
+      ['due3', t('ជូនដំណឹងមុន ៣ ថ្ងៃ', 'Due in 3 days (heads-up)')], ['stale', t('មិនទាន់ធ្វើបច្ចុប្បន្នភាព ៧ ថ្ងៃ', 'No update for 7 days')], ['weekly', t('សង្ខេបសប្តាហ៍ សុក្រ ១៦:០០', 'Weekly summary, Friday 16:00')]];
+    const bg = dlg(`<h3>⏰ ${t('ការជូនដំណឹង', 'Alerts')}</h3><p>${t('ផ្ញើដោយស្វ័យប្រវត្តិពីសន្លឹក Tasks។', 'Sent automatically from your Tasks sheet.')}</p>
+      <div class="tk-list">${items.map(([k, l]) => `<div class="tk-row"><label style="flex:1">${l}</label><input type="checkbox" data-k="${k}"${S[k] ? ' checked' : ''}></div>`).join('')}
+      <div class="tk-row"><label style="flex:1">📱 Telegram ${TG ? '<b style="color:#1e7b46">(' + t('បានភ្ជាប់', 'connected') + ')</b>' : '<b style="color:#c62828">(' + t('មិនទាន់ភ្ជាប់', 'not connected') + ')</b>'}</label><input type="checkbox" data-k="tg"${S.tg ? ' checked' : ''}><button type="button" class="tk-btn" id="aTg">${t('ភ្ជាប់', 'Connect')}</button></div>
+      <div class="tk-row"><label style="flex:1">✉ Email</label><input type="checkbox" data-k="email"${S.email ? ' checked' : ''}><input id="aAddr" class="gin" type="email" placeholder="you@email.com" value="${esc(S.address)}"></div>
+      <div class="tk-row"><label style="flex:1">🔔 ${t('ការជូនដំណឹងក្នុងកម្មវិធីរុករក', 'Browser notification')}</label><button type="button" class="tk-btn" id="aBr">${t('បើក', 'Enable')}</button></div></div>
+      <p class="tk-note" id="aNote"></p>
+      <div class="tk-btns"><button type="button" class="tk-btn" id="aTest">🧪 ${t('ផ្ញើតេស្ត', 'Send test now')}</button><span class="sp"></span><button type="button" class="tk-btn pri" id="aOk">${t('រក្សាទុក', 'Save')}</button></div>`);
+    const note = m => { $('#aNote').textContent = m; };
+    const collect = () => { const o = { address: $('#aAddr').value.trim() }; $$('#aOk').length; $$('.tk-dlg input[data-k]').forEach(i => { o[i.dataset.k] = i.checked; }); return o; };
+    const save = async () => { const d = await api('tasksSettings', collect()); SET = d.settings; return d; };
+    $('#aOk').onclick = async () => { try { await save(); bg.remove(); toast(t('បានរក្សាទុក', 'Saved')); } catch (e) { note(e.message); } };
+    $('#aTg').onclick = async () => { try { await save(); await api('tasksConnect'); TG = true; note(t('Telegram បានភ្ជាប់។ សូមពិនិត្យសារ។', 'Telegram connected. Check your Telegram.')); } catch (e) { note(e.message); } };
+    $('#aTest').onclick = async () => { try { await save(); const r = await api('tasksTest'); note(r.sent ? t('បានផ្ញើតេស្ត។', 'Test sent.') : t('គ្មានអ្វីត្រូវផ្ញើ ឬមិនទាន់ភ្ជាប់។', 'Nothing to send, or no channel connected.')); } catch (e) { note(e.message); } };
+    $('#aBr').onclick = async () => { if (!('Notification' in window)) { note('Not supported in this browser.'); return; } const p = await Notification.requestPermission(); note(p === 'granted' ? t('បានបើក។', 'Enabled.') : t('មិនត្រូវបានអនុញ្ញាត។', 'Not allowed in the browser.')); };
+  }
+  function notifyOnce() {   // browser notification once a day when the page is open
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      const day = new Date().toISOString().slice(0, 10); if (get('tk_notif') === day) return;
+      const c = ROWS.filter(r => isLate(r) || isToday(r)).length; if (!c) return;
+      set('tk_notif', day); new Notification('ISI Tasks', { body: c + ' task(s) overdue or due today', icon: '../icons/app-180.png' });
+    } catch (e) { /* not supported */ }
+  }
   const prefersDark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   const paintTheme = () => { const th = document.documentElement.getAttribute('data-theme') || (prefersDark() ? 'dark' : 'light'); $('#themeBtn').textContent = th === 'dark' ? '☀️' : '🌙'; };
   $('#themeBtn').onclick = () => { const now = document.documentElement.getAttribute('data-theme') || (prefersDark() ? 'dark' : 'light'); const next = now === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', next); set('fr_theme', next); paintTheme(); };
@@ -341,7 +397,8 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
   const paintStatic = () => $$('[data-km]').forEach(el => { el.textContent = t(el.dataset.km, el.dataset.en); });
   if (window.LANG) { LANG.button($('#langBtn')); LANG.onChange(() => { paintStatic(); render(); }); }
   paintStatic();
-  window.ISTEEL_REFRESH = () => { load(); };
+  window.ISTEEL_REFRESH = () => { load(true); };
+  const bellEl = $('#bell'); if (bellEl) bellEl.onclick = () => { const f = $('.tk-focus'); if (f) f.scrollIntoView({ behavior: 'smooth' }); };
   render(); load();
   if (window.LIVE) LIVE.start({ run: load, every: 60000, busy: () => busy });
 })();
