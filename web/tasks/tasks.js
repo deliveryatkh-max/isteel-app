@@ -14,7 +14,7 @@
   const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } };
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const pad = n => ('0' + n).slice(-2);
-  let HEAD = [], ROWS = [], AT = 0, ERR = '', busy = false;
+  let HEAD = [], ROWS = [], AT = 0, ERR = '', busy = false, SEL = '';
   let F = Object.assign({ q: '', st: '', owner: '', pri: '', cat: '', card: '' }, (() => { try { return JSON.parse(get('tk_f')) || {}; } catch (e) { return {}; } })());
   const saveF = () => set('tk_f', JSON.stringify(F));
 
@@ -125,9 +125,10 @@
         <button type="button" class="tk-btn pri" id="fmail">✉ ${t('ផ្ញើអ៊ីមែលតាមដាន', 'Send follow-up email')}</button>
       </div>
       <div class="tk-src">${t('បង្ហាញ', 'Showing')} ${rows.length} / ${ROWS.length} · ${t('ធ្វើបច្ចុប្បន្នភាព', 'Updated')} ${AT ? pad(new Date(AT).getHours()) + ':' + pad(new Date(AT).getMinutes()) : '–'}</div>
+      ${selBar()}
       <div class="tbl-wrap"><table class="tk-tbl" data-nocols style="width:${shownCols().reduce((n, h) => n + wOf(h), 0)}px"><colgroup>${shownCols().map(h => `<col data-h="${esc(h)}" style="width:${wOf(h)}px">`).join('')}</colgroup><thead><tr>${shownCols().map(h => `<th draggable="true" data-h="${esc(h)}">${esc(h)}<i class="rz" data-h="${esc(h)}"></i></th>`).join('')}</tr></thead>
-      <tbody>${rows.length ? rows.map(r => `<tr${isLate(r) ? ' class="late"' : ''}>${shownCols().map(h => cell(h, String(r[HEAD.indexOf(h)] || '').trim(), r)).join('')}</tr>`).join('') : `<tr><td colspan="${shownCols().length || 1}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div>`;
-    wireCols();
+      <tbody>${rows.length ? rows.map(r => `<tr data-id="${esc(val(r, 'Task ID'))}" class="${isLate(r) ? 'late ' : ''}${val(r, 'Task ID') === SEL ? 'sel' : ''}">${shownCols().map(h => cell(h, String(r[HEAD.indexOf(h)] || '').trim(), r)).join('')}</tr>`).join('') : `<tr><td colspan="${shownCols().length || 1}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div>`;
+    wireCols(); wireSel();
     $$('.tk-card').forEach(b => { b.onclick = () => { F.card = F.card === b.dataset.card ? '' : b.dataset.card; saveF(); render(); }; });
     const bind = (id, key) => { $(id).onchange = e => { F[key] = e.target.value; saveF(); render(); }; };
     bind('#fst', 'st'); bind('#fow', 'owner'); bind('#fpr', 'pri'); bind('#fct', 'cat');
@@ -137,6 +138,35 @@
   }
 
 
+
+  // ---------------------------------------------------------------- click a task: send email for that one task (Outlook opens with the text already in the body)
+  const rowById = id => ROWS.find(r => val(r, 'Task ID') === id);
+  function selBar() {
+    const r = SEL && rowById(SEL);
+    if (!r) return `<div class="tk-sel off">${t('ចុចលើកិច្ចការមួយ ដើម្បីផ្ញើអ៊ីមែលតាមដាន', 'Click a task to send a follow-up email for it')}</div>`;
+    const owner = val(r, 'Owner'); let to = ''; try { to = (JSON.parse(get('tk_mails')) || {})[owner] || ''; } catch (e) { /* none */ }
+    return `<div class="tk-sel"><b>${esc(SEL)}</b> · ${esc(owner || '–')} <input id="sTo" type="email" placeholder="${t('អ៊ីមែល PIC', 'PIC email')}" value="${esc(to)}">
+      <button type="button" class="tk-btn pri" id="sOut">📧 ${t('ផ្ញើអ៊ីមែល (Outlook)', 'Send email (Outlook)')}</button>
+      <button type="button" class="tk-btn" id="sWeb" title="Outlook on the web">🌐 Outlook Web</button>
+      <button type="button" class="tk-btn" id="sX">✕</button></div>`;
+  }
+  function oneMail(r) {
+    const owner = val(r, 'Owner'), first = owner.split(/[ ,]+/)[0] || 'colleague';
+    const L = (k, v) => (v ? k + ': ' + v + '\r\n' : '');
+    const body = `Dear ${first},\r\n\r\nFollow-up on task ${val(r, 'Task ID')}:\r\n\r\n` +
+      L('Task', val(r, 'Action Item')) + L('Due date', dShow(val(r, 'Due Date')) + (isLate(r) ? ' (OVERDUE)' : '')) + L('Priority', val(r, 'Priority')) + L('Status', val(r, 'Status')) +
+      L('Latest remark', val(r, 'Remarks')) + L('Next follow-up', val(r, 'Next Follow-up')) +
+      '\r\nPlease update me on the current status and next steps.\r\n\r\nThank you.\r\nBest regards,';
+    return { subject: `Follow-up: ${val(r, 'Task ID')} – ${val(r, 'Action Item').slice(0, 70)}`, body };
+  }
+  function wireSel() {
+    $$('.tk-tbl tbody tr[data-id]').forEach(tr => { tr.onclick = () => { if (getSelection().toString()) return; SEL = SEL === tr.dataset.id ? '' : tr.dataset.id; render(); }; });
+    const r = SEL && rowById(SEL); if (!r) return;
+    const keep = () => { const v = $('#sTo').value.trim(); if (v) { let m = {}; try { m = JSON.parse(get('tk_mails')) || {}; } catch (e) { /* none */ } m[val(r, 'Owner')] = v; set('tk_mails', JSON.stringify(m)); } return v; };
+    $('#sOut').onclick = () => { const m = oneMail(r); location.href = 'mailto:' + encodeURIComponent(keep()) + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body); };
+    $('#sWeb').onclick = () => { const m = oneMail(r); window.open('https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body.replace(/\r\n/g, '\n')), '_blank', 'noopener'); };
+    $('#sX').onclick = () => { SEL = ''; render(); };
+  }
   function wireCols() {
     const tbl = $('.tk-tbl'); if (!tbl) return;
     const apply = (h, w) => { CL.widths[h] = Math.max(50, Math.round(w)); const c = tbl.querySelector('col[data-h="' + h.replace(/"/g, '\\"') + '"]'); if (c) c.style.width = CL.widths[h] + 'px'; tbl.style.width = shownCols().reduce((n, x) => n + wOf(x), 0) + 'px'; };
