@@ -34,22 +34,24 @@
     ['admin', 'Admin', 'Admin', 'គ្រប់យ៉ាង', 'Everything']];
   const isChecker = r => r === 'reviewer' || r === 'supervisor';
   const roleName = r => { const x = ROLES.find(y => y[0] === r) || ROLES[0]; return t(x[1], x[2]); };
-  const COLORS = ['#0B76A0', '#084F6A', '#7a5af8', '#d9480f', '#2b8a3e', '#c2255c', '#5c7cfa', '#e67700', '#0c8599', '#9c36b5'];
+  const COLORS = ['#0B76A0', '#084F6A', '#7456ec', '#ce440e', '#29833b', '#c2255c', '#4f6ad6', '#b25c00', '#0b7e91', '#9c36b5'];   // white initials stay readable (4.5:1)
   const color = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
   const initials = u => (u.name || u.email).split(/[\s.@_-]+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
   const avatar = (u, cls) => `<span class="av ${cls || ''}" style="background:${u.active ? color(u.email) : '#9aa5b1'}">${esc(initials(u))}</span>`;
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const p2 = n => String(n).padStart(2, '0');
   const when = ms => { if (!ms) return ''; const d = new Date(ms); return `${p2(d.getDate())}-${MON[d.getMonth()]}-${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
-  const isWaiting = u => !u.active && !u.offAt;
+  const isWaiting = u => !u.active && !u.offAt && !u.noLogin;
 
   // ------------------------------------------------------------------ data
   let D = null;        // { me, users, apps, depts, log }
+  // New Location removed (Kim, 28 Nov 2026): no tick column even before Code.gs is re-pasted.
+  const noLoc = d => { if (d && d.apps) d.apps = d.apps.filter(a => a.key !== 'location'); return d; };
   let OT = null;       // OT line managers, loaded when an edit screen needs them
   let otBusy = null;
   const sel = new Set();   // selected people (computer table, or phone "Select" mode)
   let PICK = false;        // phone: tap rows to select several people, then change them together (Kim, 2 Nov 2026)
-  const F = { q: '', chip: 'all', dept: '' };   // dept: '' = every department, '-' = no department
+  const F = { q: '', chip: 'all', dept: '', role: '', stock: '', ib: '' };   // dept: '' = every department, '-' = no department
   const TOKEN_KEY = 'fr_id_token';
   const claims = () => { try { return JSON.parse(decodeURIComponent(escape(atob((get(TOKEN_KEY) || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } };
   const signedIn = () => { const c = claims(); return !!(c && c.exp * 1000 > Date.now() + 60000); };
@@ -63,6 +65,10 @@
   // A person with two Gmails is two lines on one row: a save sends back every line of that row.
   const mergeSave = r => merge(r.users && r.users.length ? r.users : [r.user], r.gone);
   const empOf = id => (D.emps || []).find(e => e.id === String(id || '').trim());
+  // Employee ID + password sign-in (Kim, 28 Nov 2026): kept as "<ID>@id.isteel" next to the person's Gmails.
+  const ID_LOGIN = '@id.isteel';
+  const isIdLogin = e => String(e || '').slice(-ID_LOGIN.length) === ID_LOGIN;
+  const shownEmail = e => (isIdLogin(e) ? '🔑 ID ' + e.slice(0, -ID_LOGIN.length) + ' + ' + t('ពាក្យសម្ងាត់', 'password') : e);
   let photos = {};   // card photos already loaded (email → data URL)
   function addLog(log) { if (log && log.length) D.log = log.concat(D.log).slice(0, 100); }
 
@@ -181,6 +187,191 @@
     };
   }
 
+  // ------------------------------------------------------------------ stock access (Kim, 27 Nov 2026, option A)
+  // People down, product groups (Material Group L2, grouped under L1) across. Ticked = the person sees that group in
+  // Stock Count. Nothing ticked = sees everything. Saved in the master Employee List column "Stock Categories".
+  const SF = { q: '', dept: '', whg: '', region: '', role: '', grp: '', only: true, view: 'list' };
+  let SP = {};   // changes not saved yet: email → groups
+  const sCats = u => SP[u.email] || u.stockCats || [];
+  const sChanged = () => D.users.filter(u => SP[u.email] && !sameList(SP[u.email], u.stockCats || []));
+  const sGroups = () => (D.stockGroups || []).map(g => (typeof g === 'string' ? { n: g, p: '' } : g)).filter(g => !SF.grp || g.p === SF.grp);
+  const uniqOf = f => Array.from(new Set(D.users.filter(u => u.active).map(f).filter(Boolean))).sort();
+  function sPeople() {
+    const q = SF.q.trim().toLowerCase();
+    return D.users.filter(u => u.active && (!SF.only || u.role === 'admin' || (u.apps && u.apps.stockcount))
+      && (!SF.dept || (u.deptName || String(u.dept || '').split(' · ')[0]) === SF.dept)
+      && (!SF.whg || (SF.whg === '-' ? !u.whGroup : u.whGroup === SF.whg))
+      && (!SF.region || (SF.region === '-' ? !u.region : u.region === SF.region))
+      && (!SF.role || u.role === SF.role)
+      && (!q || [u.name, u.email, u.empId, u.dept].join(' ').toLowerCase().indexOf(q) >= 0))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
+  }
+  function renderStock() {
+    paintTabs('stock');
+    if (!D.stockGroups) { view(`<div class="card done"><div class="emoji">🔄</div><h2>${t('ត្រូវធ្វើបច្ចុប្បន្នភាព Apps Script', 'Apps Script needs an update')}</h2><p>${t('សូម paste apps-script/Code.gs ថ្មី ហើយ Deploy New version។', 'Re-paste apps-script/Code.gs and deploy a New version.')}</p></div>`); return; }
+    const opt = (list, cur, none) => list.map(v => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(v)}</option>`).join('') + (none ? `<option value="-" ${cur === '-' ? 'selected' : ''}>${t('មិនទាន់កំណត់', 'Not set')}</option>` : '');
+    const l2 = Array.from(new Set((D.stockGroups || []).map(g => g.p || '').filter(Boolean))).sort();
+    view(`<div class="um-head"><h1>📦 ${t('សិទ្ធិមើលស្តុក', 'Stock access')}</h1></div>
+      <p class="mx-hint">${t('ធីក = អ្នកនោះឃើញក្រុមផលិតផលនោះក្នុង ការរាប់ស្តុក។ មិនធីកសោះ = ឃើញទាំងអស់។ ចុចឈ្មោះក្រុម ដើម្បីធីកទាំងជួរ។', 'Ticked = the person sees that product group in Stock Count. Nothing ticked = sees everything. Tap a group name to tick the whole column.')}</p>
+      <div class="fb-wrap">${FB.head('stock', '', `<span class="sx-view">${[['list', '☰ ' + t('បញ្ជី', 'List')], ['table', '▦ ' + t('តារាង', 'Table')]].map(v => `<button type="button" data-sv="${v[0]}" class="${SF.view === v[0] ? 'on' : ''}">${v[1]}</button>`).join('')}</span>`, () => { Object.assign(SF, { q: '', dept: '', whg: '', region: '', role: '', grp: '' }); renderStock(); })}
+      ${FB.panel('stock', FB.field(t('ផ្នែក', 'Department'), `<select id="sDept"><option value="">${t('ទាំងអស់', 'All')}</option>${opt(uniqOf(u => u.deptName || String(u.dept || '').split(' · ')[0]), SF.dept)}</select>`) +
+        FB.field('WH Group', `<select id="sWhg"><option value="">${t('ទាំងអស់', 'All')}</option>${opt(uniqOf(u => u.whGroup), SF.whg, true)}</select>`) +
+        FB.field(t('តំបន់', 'Region'), `<select id="sReg"><option value="">${t('ទាំងអស់', 'All')}</option>${opt(uniqOf(u => u.region), SF.region, true)}</select>`) +
+        FB.field(t('តួនាទី', 'Role'), `<select id="sRole"><option value="">${t('ទាំងអស់', 'All')}</option>${ROLES.filter(x => D.users.some(u => u.active && u.role === x[0])).map(x => `<option value="${x[0]}" ${SF.role === x[0] ? 'selected' : ''}>${esc(t(x[1], x[2]))}</option>`).join('')}</select>`) +
+        FB.field(t('ក្រុមផលិតផល (L1)', 'Product group (L1)'), `<select id="sGrp"><option value="">${t('ទាំងអស់', 'All')}</option>${opt(l2, SF.grp)}</select>`) +
+        FB.field(' ', `<label class="chk"><input type="checkbox" id="sOnly"${SF.only ? ' checked' : ''}> ${t('តែអ្នកមានសិទ្ធិ ការរាប់ស្តុក', 'Only people with Stock Count')}</label>`) +
+        FB.search('sQ', t('ស្វែងរក ឈ្មោះ អ៊ីមែល ID…', 'Search name, email, ID…'), SF.q))}</div>
+      <div id="sres"></div><div id="ssave"></div>`);
+    const on = (id, k, f) => { $(id).onchange = e => { SF[k] = f ? f(e.target) : e.target.value; drawStock(); }; };
+    on('#sDept', 'dept'); on('#sWhg', 'whg'); on('#sReg', 'region'); on('#sRole', 'role'); on('#sGrp', 'grp'); on('#sOnly', 'only', el => el.checked);
+    $('#sQ').oninput = e => { SF.q = e.target.value; clearTimeout(renderStock.h); renderStock.h = setTimeout(drawStock, 120); };
+    $$('[data-sv]').forEach(b => b.onclick = () => { SF.view = b.dataset.sv; $$('[data-sv]').forEach(x => x.classList.toggle('on', x === b)); drawStock(); });
+    drawStock();
+  }
+  function drawStock() {
+    if (SF.view !== 'table') return drawStockList();
+    const box = $('#sres'); if (!box) return;
+    const gs = sGroups(), list = sPeople();
+    if (!gs.length) { box.innerHTML = `<div class="empty">${t('មិនមានក្រុមផលិតផល (Product Master L2)', 'No product groups (Product Master L2)')}</div>`; return; }
+    if (!list.length) { box.innerHTML = `<div class="empty">${t('រកមិនឃើញ', 'Nobody found')}</div>`; drawStockSave(); return; }
+    const parts = []; gs.forEach(g => { const l = parts[parts.length - 1]; if (l && l.p === g.p) l.n++; else parts.push({ p: g.p, n: 1 }); });
+    const pIdx = {}; parts.forEach((x, i) => { pIdx[x.p] = i; });
+    const sees = u => { const c = sCats(u); return c.length ? `<span class="sx-chip">${c.length} ${t('ក្រុម', c.length === 1 ? 'group' : 'groups')}</span>` : `<span class="sx-chip all">${t('ទាំងអស់', 'All')}</span>`; };
+    box.innerHTML = `<div class="tbl-wrap mx-wrap"><table class="tbl mx" data-nosort data-nocols><thead>
+      <tr><th rowspan="2" class="mx-name">${t('ឈ្មោះ', 'Name')} <small>${list.length}</small></th><th rowspan="2" class="mx-sees">${t('ឃើញ', 'Sees')}</th>${parts.map((x, i) => `<th colspan="${x.n}" class="mx-app${i % 2 ? ' alt' : ''}" data-l2col="${esc(x.p)}" title="${esc(t('ធីក / ដកធីក ទាំងក្រុម', 'Tick / untick the whole group'))}" style="cursor:pointer">${esc(x.p || '—')}</th>`).join('')}</tr>
+      <tr>${gs.map((g, j) => `<th class="mx-m${pIdx[g.p] % 2 ? ' alt' : ''}${j === 0 || gs[j - 1].p !== g.p ? ' first' : ''}" data-col="${esc(g.n)}" title="${esc(t('ធីក / ដកធីក ទាំងជួរ', 'Tick / untick the whole column'))}">${esc(g.l || g.n)}</th>`).join('')}</tr></thead>
+      <tbody>${list.map(u => `<tr><td class="mx-name"><b>${esc(u.name)}</b><small>${esc([u.deptName || u.dept, u.whGroup, u.region].filter(Boolean).join(' · ') || u.email)}</small></td><td class="mx-sees" data-sees="${esc(u.email)}">${sees(u)}</td>
+        ${gs.map(g => { const c = sCats(u).indexOf(g.n) >= 0, was = (u.stockCats || []).indexOf(g.n) >= 0;
+          return `<td class="mx-c${c !== was ? ' chg' : ''}"><input type="checkbox" data-u="${esc(u.email)}" data-g="${esc(g.n)}"${c ? ' checked' : ''} aria-label="${esc(u.name + ' · ' + g.n)}"></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+    box.querySelector('tbody').onchange = e => {
+      const cb = e.target; if (!cb.dataset || !cb.dataset.u) return;
+      const u = byEmail(cb.dataset.u); if (!u) return;
+      const c = sCats(u).filter(x => x !== cb.dataset.g);
+      if (cb.checked) c.push(cb.dataset.g);
+      SP[u.email] = c;
+      cb.parentElement.classList.toggle('chg', cb.checked !== ((u.stockCats || []).indexOf(cb.dataset.g) >= 0));
+      const cell = box.querySelector(`[data-sees="${CSS.escape(u.email)}"]`); if (cell) cell.innerHTML = sees(u);
+      drawStockSave();
+    };
+    $$('th[data-l2col]', box).forEach(th => th.onclick = () => {
+      const names = gs.filter(g => g.p === th.dataset.l2col).map(g => g.n);
+      const tick = list.some(u => names.some(n => sCats(u).indexOf(n) < 0));
+      list.forEach(u => { const c = sCats(u).filter(x => names.indexOf(x) < 0); SP[u.email] = tick ? c.concat(names) : c; });
+      drawStock();
+    });
+    $$('th[data-col]', box).forEach(th => th.onclick = () => {
+      const g = th.dataset.col, tick = list.some(u => sCats(u).indexOf(g) < 0);   // any unticked → tick all, else untick all
+      list.forEach(u => { const c = sCats(u).filter(x => x !== g); if (tick) c.push(g); SP[u.email] = c; });
+      drawStock();
+    });
+    drawStockSave();
+  }
+  // Faster ticking (Kim, 28 Nov: "too much to tick one by one"): list view with a group picker per person, tick several
+  // people and set their groups in one go (replace / add / remove), copy another person's groups, tick a whole L1 at once.
+  const SEL = new Set();
+  const allGroups = () => (D.stockGroups || []).map(g => (typeof g === 'string' ? { n: g, p: '' } : g));
+  const gLabel = n => { const g = allGroups().find(x => x.n === n); return g && g.l ? g.l : n; };
+  function drawStockList() {
+    const box = $('#sres'); if (!box) return;
+    const list = sPeople();
+    Array.from(SEL).forEach(e => { if (!list.some(u => u.email === e)) SEL.delete(e); });
+    if (!list.length) { box.innerHTML = `<div class="empty">${t('រកមិនឃើញ', 'Nobody found')}</div>`; drawStockSave(); return; }
+    const chips = u => { const c = sCats(u), was = u.stockCats || [];
+      if (!c.length) return `<span class="sx-chip all${was.length ? ' chg' : ''}">${t('ឃើញទាំងអស់', 'Sees everything')}</span>`;
+      return c.slice(0, 8).map(x => `<span class="sx-chip${was.indexOf(x) < 0 ? ' chg' : ''}" title="${esc(x)}">${esc(x)}</span>`).join('') + (c.length > 8 ? `<span class="sx-chip more">+${c.length - 8}</span>` : ''); };
+    const allOn = list.every(u => SEL.has(u.email));
+    box.innerHTML = `${SEL.size ? `<div class="sx-bulk"><b>☑ ${SEL.size} ${t('នាក់បានជ្រើស', SEL.size === 1 ? 'person selected' : 'people selected')}</b>
+        <button type="button" class="btn ok sm" id="sxBulk">✏️ ${t('កំណត់ក្រុមឲ្យអ្នកដែលបានជ្រើស', 'Set groups for selected')}</button>
+        <button type="button" class="btn sm" id="sxAll0">🌐 ${t('ឲ្យឃើញទាំងអស់', 'Sees everything')}</button>
+        <button type="button" class="btn sm" id="sxNone">✕ ${t('ដកការជ្រើស', 'Clear selection')}</button></div>` : `<p class="mx-hint">☑ ${t('ធីកមនុស្សច្រើននាក់ ដើម្បីកំណត់ក្រុមម្តងតែមួយ។ ចុច ✏️ ដើម្បីជ្រើសក្រុមឲ្យម្នាក់។', 'Tick several people to set their groups in one go, or tap ✏️ to pick groups for one person.')}</p>`}
+      <div class="tbl-wrap"><table class="tbl sx-list" data-nosort data-nocols><thead><tr><th class="sx-ck"><input type="checkbox" id="sxAll"${allOn ? ' checked' : ''} aria-label="${t('ជ្រើសទាំងអស់', 'Select all')}"></th>
+        <th>${t('ឈ្មោះ', 'Name')} <small>${list.length}</small></th><th>${t('ឃើញក្រុម', 'Sees')}</th><th></th></tr></thead>
+      <tbody>${list.map(u => `<tr class="${SEL.has(u.email) ? 'sel' : ''}"><td class="sx-ck"><input type="checkbox" data-sel="${esc(u.email)}"${SEL.has(u.email) ? ' checked' : ''} aria-label="${esc(u.name)}"></td>
+        <td class="sx-who"><b>${esc(u.name)}</b><small>${esc([u.deptName || u.dept, u.whGroup, u.region].filter(Boolean).join(' · ') || u.email)}</small></td>
+        <td class="sx-chips">${chips(u)}</td><td class="sx-ed"><button type="button" class="btn sm" data-edit="${esc(u.email)}">✏️ ${t('កែ', 'Edit')}</button></td></tr>`).join('')}</tbody></table></div>`;
+    $('#sxAll').onchange = e => { list.forEach(u => (e.target.checked ? SEL.add(u.email) : SEL.delete(u.email))); drawStockList(); };
+    $$('[data-sel]', box).forEach(cb => cb.onchange = () => { (cb.checked ? SEL.add(cb.dataset.sel) : SEL.delete(cb.dataset.sel)); drawStockList(); });
+    $$('[data-edit]', box).forEach(b => b.onclick = () => picker([byEmail(b.dataset.edit)]));
+    $$('.sx-who', box).forEach((td, i) => td.onclick = () => picker([list[i]]));
+    if ($('#sxBulk')) $('#sxBulk').onclick = () => picker(list.filter(u => SEL.has(u.email)));
+    if ($('#sxAll0')) $('#sxAll0').onclick = () => { list.filter(u => SEL.has(u.email)).forEach(u => { SP[u.email] = []; }); drawStockList(); };
+    if ($('#sxNone')) $('#sxNone').onclick = () => { SEL.clear(); drawStockList(); };
+    drawStockSave();
+  }
+
+  // The picker: groups by L1 with a tick for the whole L1, search, copy from someone, and for several people Replace / Add / Remove.
+  function picker(people) {
+    people = people.filter(Boolean); if (!people.length) return;
+    const many = people.length > 1, gs = allGroups();
+    let pick = new Set(many ? [] : sCats(people[0])), mode = 'replace', q = '';
+    const parts = []; gs.forEach(g => { const l = parts[parts.length - 1]; if (l && l.p === g.p) l.list.push(g.n); else parts.push({ p: g.p, list: [g.n] }); });
+    const donors = D.users.filter(u => u.active && sCats(u).length && people.indexOf(u) < 0).sort((a, b) => a.name.localeCompare(b.name));
+    const back = document.createElement('div'); back.className = 'sx-back';
+    back.innerHTML = `<div class="sx-pick" role="dialog" aria-modal="true">
+      <div class="sx-ph"><b>📦 ${many ? t(`${people.length} នាក់`, `${people.length} people`) : esc(people[0].name)}</b><button type="button" class="btn sm" data-x>✕</button></div>
+      ${many ? `<div class="sx-mode">${[['replace', t('ជំនួស', 'Replace')], ['add', t('បន្ថែម', 'Add')], ['remove', t('ដកចេញ', 'Remove')]].map(m => `<button type="button" data-mode="${m[0]}" class="${m[0] === mode ? 'on' : ''}">${m[1]}</button>`).join('')}</div>` : ''}
+      <div class="sx-tools"><input type="search" id="sxQ" placeholder="🔍 ${t('ស្វែងរកក្រុម…', 'Search group…')}">
+        ${donors.length ? `<select id="sxCopy"><option value="">📋 ${t('ចម្លងពី…', 'Copy from…')}</option>${donors.map(u => `<option value="${esc(u.email)}">${esc(u.name)} (${sCats(u).length})</option>`).join('')}</select>` : ''}
+        <button type="button" class="btn sm" id="sxClr">${t('ដកធីកទាំងអស់', 'Untick all')}</button></div>
+      <div class="sx-body" id="sxBody"></div>
+      <div class="sx-pf"><span id="sxSum"></span><button type="button" class="btn" data-x>${t('បោះបង់', 'Cancel')}</button><button type="button" class="btn ok" id="sxOk">✓ ${t('យក', 'Apply')}</button></div></div>`;
+    document.body.appendChild(back);
+    const close = () => back.remove();
+    const body = $('#sxBody', back);
+    const draw = () => {
+      const hit = n => !q || n.toLowerCase().indexOf(q) >= 0;
+      body.innerHTML = parts.map((x, i) => { const vis = x.list.filter(hit); if (!vis.length) return '';
+        const n = vis.filter(g => pick.has(g)).length;
+        return `<section class="sx-sec"><label class="sx-l2"><input type="checkbox" data-l2="${i}"${n === vis.length ? ' checked' : ''}${n && n < vis.length ? ' data-mid="1"' : ''}> <b>${esc(x.p || '—')}</b> <small>${n}/${vis.length}</small></label>
+          <div class="sx-grid">${vis.map(g => `<label class="sx-g${pick.has(g) ? ' on' : ''}"><input type="checkbox" data-g="${esc(g)}"${pick.has(g) ? ' checked' : ''}> ${esc(gLabel(g))}</label>`).join('')}</div></section>`; }).join('') || `<div class="empty">${t('រកមិនឃើញ', 'Nothing found')}</div>`;
+      $$('[data-mid]', body).forEach(cb => { cb.indeterminate = true; });
+      $('#sxSum', back).textContent = pick.size ? t(`បានធីក ${pick.size} ក្រុម`, `${pick.size} ${pick.size === 1 ? 'group' : 'groups'} ticked`) : (many && mode !== 'replace' ? '' : t('មិនធីក = ឃើញទាំងអស់', 'Nothing ticked = sees everything'));
+    };
+    body.onchange = e => {
+      const cb = e.target;
+      if (cb.dataset.g) { cb.checked ? pick.add(cb.dataset.g) : pick.delete(cb.dataset.g); }
+      else if (cb.dataset.l2 != null) { parts[+cb.dataset.l2].list.filter(n => !q || n.toLowerCase().indexOf(q) >= 0).forEach(n => (cb.checked ? pick.add(n) : pick.delete(n))); }
+      draw();
+    };
+    $('#sxQ', back).oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+    if ($('#sxCopy', back)) $('#sxCopy', back).onchange = e => { const u = byEmail(e.target.value); if (u) { pick = new Set(sCats(u)); draw(); } };
+    $('#sxClr', back).onclick = () => { pick.clear(); draw(); };
+    $$('[data-mode]', back).forEach(b => b.onclick = () => { mode = b.dataset.mode; $$('[data-mode]', back).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+    $$('[data-x]', back).forEach(b => b.onclick = close);
+    back.onclick = e => { if (e.target === back) close(); };
+    $('#sxOk', back).onclick = () => {
+      const order = gs.map(g => g.n);
+      people.forEach(u => {
+        const cur = new Set(sCats(u));
+        const next = mode === 'add' ? new Set([...cur, ...pick]) : mode === 'remove' ? new Set([...cur].filter(x => !pick.has(x))) : new Set(pick);
+        SP[u.email] = order.filter(n => next.has(n)).concat([...next].filter(n => order.indexOf(n) < 0));
+      });
+      close(); drawStock();
+    };
+    draw();
+    setTimeout(() => $('#sxQ', back).focus(), 50);
+  }
+
+  function drawStockSave() {
+    const bar = $('#ssave'); if (!bar) return;
+    const n = sChanged().length;
+    bar.className = n ? 'mx-save' : '';
+    bar.innerHTML = n ? `<span>✏️ ${t(`កែ ${n} នាក់ មិនទាន់រក្សាទុក`, `${n} ${n === 1 ? 'person' : 'people'} changed, not saved`)}</span>
+      <button type="button" class="btn" id="sUndo">↶ ${t('បោះបង់', 'Undo')}</button>
+      <button type="button" class="btn ok" id="sSave">💾 ${t('រក្សាទុក', 'Save')}</button>` : '';
+    if (!n) return;
+    $('#sUndo').onclick = () => { SP = {}; drawStock(); };
+    $('#sSave').onclick = async () => {
+      const b = $('#sSave'); b.disabled = true; b.textContent = '⏳ ' + t('កំពុងរក្សាទុក…', 'Saving…');
+      try {
+        const r = await api('umStock', { changes: sChanged().map(u => ({ email: u.email, stockCats: SP[u.email] })) });
+        merge(r.users); addLog(r.log); SP = {}; save();
+        toast('✓ ' + t('បានរក្សាទុក', 'Saved'));
+        drawStock();
+      } catch (e) { toast(e.message); b.disabled = false; b.textContent = '💾 ' + t('រក្សាទុក', 'Save'); }
+    };
+  }
+
   // ------------------------------------------------------------------ chrome
   function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { el.hidden = true; }, 2600); }
   function paintStatic() { $$('[data-km]').forEach(el => { el.textContent = t(el.dataset.km, el.dataset.en); }); }
@@ -207,6 +398,9 @@
     if (h === 'dept') return renderDept();
     if (h === 'log') return renderLog();
     if (h === 'menus') return renderMenus();
+    if (h === 'stock') return renderStock();
+    if (h === 'bg') return renderBg();
+    if (h === 'usage') return renderUsage();
     if (h === 'new') return renderEdit(null);
     if (h.indexOf('u/') === 0) return renderEdit(h.slice(2));
     return renderList();
@@ -234,49 +428,85 @@
       if (F.chip === 'reviewer' && !isChecker(u.role)) return false;
       if (F.chip === 'off' && !(!u.active && u.offAt)) return false;
       if (F.chip.indexOf('app:') === 0 && !(u.active && u.apps[F.chip.slice(4)])) return false;
+      if (F.role && u.role !== F.role) return false;
+      // Stock access (blank = sees everything): 'none' = no limit, 'some' = limited, else the group ticked for the person.
+      const sc = u.stockCats || [];
+      if (F.stock === 'none' && sc.length) return false;
+      if (F.stock === 'some' && !sc.length) return false;
+      if (F.stock.indexOf('g:') === 0 && sc.indexOf(F.stock.slice(2)) < 0) return false;
+      // Inbound access: 'All' = All ticked, '-' = nothing ticked, or a warehouse ticked (All counts for every warehouse).
+      const ib = u.ibWh || [];
+      if (F.ib === 'All' && ib.indexOf('All') < 0) return false;
+      if (F.ib === '-' && ib.length) return false;
+      if (F.ib && F.ib !== 'All' && F.ib !== '-' && !(ib.indexOf(F.ib) >= 0 || ib.indexOf('All') >= 0)) return false;
       if (!q) return true;
       return [u.name, u.email, u.empId, u.dept, roleName(u.role)].join(' ').toLowerCase().indexOf(q) >= 0;
     }).sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
   }
-  const pill = u => `<span class="rp ${u.role}">${esc(roleName(u.role))}</span>${isWaiting(u) ? ` <span class="rp wait">${t('រង់ចាំ', 'Waiting')}</span>` : ''}`;
+  const pill = u => `<span class="rp ${u.role}">${esc(roleName(u.role))}</span>${isWaiting(u) ? ` <span class="rp wait">${t('រង់ចាំ', 'Waiting')}</span>` : ''}${u.noLogin ? ` <span class="rp wait" title="${esc(t('មានក្នុង Master list ហើយ មិនទាន់មានសិទ្ធិចូល', 'In the master list, no access yet'))}">${t('មិនទាន់មានសិទ្ធិ', 'No access yet')}</span>` : ''}`;
   const sw = (on, attrs, label) => `<button type="button" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label || '')}" ${attrs}></button>`;
 
   function renderList() {
     paintTabs('list');
     const us = D.users, waiting = us.filter(isWaiting).length;
+    const nF = [F.dept, F.role, F.stock, F.ib, F.chip && F.chip !== 'all' ? F.chip : ''].filter(Boolean).length + (F.q ? 1 : 0);
+    const dot = nF ? `<i class="hdot">${nF}</i>` : '';
+    FB.onClear('users', () => { F.q = ''; F.dept = ''; F.chip = 'all'; F.role = ''; F.stock = ''; F.ib = ''; sel.clear(); renderList(); });
+    const isW = wide(), reqLab = t('សំណើថ្មី', 'New requests'), usageLab = t('ការប្រើប្រាស់', 'Usage'), bgLab = t('រូបផ្ទាំងចូល', 'Sign-in picture'), clrLab = t('សម្អាតទាំងអស់', 'Clear all');
+    const pickLab = PICK ? '✕ ' + t('បោះបង់', 'Cancel') : '☑ ' + t('ជ្រើសច្រើន', 'Select');
     view(`<div class="um-head"><h1>👥 ${t('គ្រប់គ្រងអ្នកប្រើ', 'User Management')}</h1>
-        <span class="hbtns">${wide() ? '' : `<button type="button" class="btn add pk${PICK ? ' on' : ''}" id="pickBtn">${PICK ? '✕ ' + t('បោះបង់', 'Cancel') : '☑ ' + t('ជ្រើសច្រើន', 'Select')}</button>`}
-        <a class="btn ok add" href="#/new">＋ ${t('បន្ថែម', 'Add')}</a></span></div>
-      <div class="stats"><div><b>${us.filter(u => u.active).length}</b><small>${t('សកម្ម', 'Active')}</small></div>
-        <div><b>${us.filter(u => !u.active && u.offAt).length}</b><small>${t('បិទ', 'Off')}</small></div>
-        <a href="#/req" class="${waiting ? 'warn' : ''}"><b>${waiting}</b><small>${t('សំណើរង់ចាំ', 'Requests')}</small></a></div>
-      ${waiting ? `<a class="reqbar" href="#/req">📨 <b>${t('សំណើថ្មី', 'New requests')} ${waiting}</b><span>${t('មើល', 'Open')} ›</span></a>` : ''}
-      <div class="fb-wrap">${FB.head('users', '', '', () => { F.q = ''; F.dept = ''; F.chip = 'all'; sel.clear(); renderList(); })}
-      ${FB.panel('users', FB.field(t('ផ្នែក', 'Department'), `<select id="fDeptF"><option value="">${t('គ្រប់ផ្នែក', 'All departments')}</option>${deptNames().map(d => `<option value="${esc(d)}" ${F.dept === d ? 'selected' : ''}>${esc(d)} (${D.users.filter(u => u.dept === d && !isWaiting(u)).length})</option>`).join('')}${D.users.some(u => !u.dept) ? `<option value="-" ${F.dept === '-' ? 'selected' : ''}>${t('គ្មានផ្នែក', 'No department')}</option>` : ''}</select>`) +
-        FB.search('q', t('ស្វែងរក ឈ្មោះ អ៊ីមែល ID ផ្នែក…', 'Search name, email, ID, department…'), F.q) +
+        <span class="hbtns"><button type="button" class="hb" id="qBtn" title="${t('ស្វែងរក', 'Search')}" aria-label="${t('ស្វែងរក', 'Search')}">🔍</button>
+        <button type="button" class="hb fb-tog${FB.open('users') ? ' on' : ''}" data-fbtog="users" title="${t('តម្រង', 'Filter')}" aria-label="${t('តម្រង', 'Filter')}">⏷${dot}</button>
+        <span class="tcslot" id="tcSlot"></span>
+        ${isW ? `<button type="button" class="hb" data-fbclr="users" title="${clrLab}" aria-label="${clrLab}">✕</button>
+        ${waiting ? `<a class="hb warn" href="#/req" title="${reqLab}" aria-label="${reqLab}">📨<i class="hdot">${waiting}</i></a>` : ''}
+        <a class="hb" href="#/usage" title="${usageLab}" aria-label="${usageLab}">📈</a><a class="hb" href="#/bg" title="${bgLab}" aria-label="${bgLab}">🖼</a>` :
+        `<span class="hmw"><button type="button" class="hb" id="moreBtn" aria-label="${t('ផ្សេងៗ', 'More')}">⋯${waiting ? '<i class="hdot">' + waiting + '</i>' : ''}</button>
+          <div class="hmenu" id="hmenu" hidden><button type="button" id="pickBtn">${pickLab}</button><button type="button" data-fbclr="users">✕ ${clrLab}</button>
+          ${waiting ? `<a href="#/req">📨 ${reqLab} (${waiting})</a>` : ''}<a href="#/usage">📈 ${usageLab}</a><a href="#/bg">🖼 ${bgLab}</a></div></span>`}
+        <a class="btn ok add" href="#/new" aria-label="${t('បន្ថែម', 'Add')}">＋<span class="hlab"> ${t('បន្ថែម', 'Add')}</span></a></span></div>
+      <div class="qrow"${F.q ? '' : ' hidden'} id="qrow">${FB.search('q', t('ស្វែងរក ឈ្មោះ អ៊ីមែល ID ផ្នែក…', 'Search name, email, ID, department…'), F.q)}</div>
+      <div class="fb-wrap">${FB.panel('users', FB.field(t('ផ្នែក', 'Department'), `<select id="fDeptF"><option value="">${t('គ្រប់ផ្នែក', 'All departments')}</option>${deptNames().map(d => `<option value="${esc(d)}" ${F.dept === d ? 'selected' : ''}>${esc(d)} (${D.users.filter(u => u.dept === d && !isWaiting(u)).length})</option>`).join('')}${D.users.some(u => !u.dept) ? `<option value="-" ${F.dept === '-' ? 'selected' : ''}>${t('គ្មានផ្នែក', 'No department')}</option>` : ''}</select>`) +
+        FB.field(t('តួនាទី', 'Role'), `<select id="fRoleF"><option value="">${t('គ្រប់តួនាទី', 'All roles')}</option>${ROLES.filter(x => D.users.some(u => u.role === x[0] && !isWaiting(u))).map(x => `<option value="${x[0]}" ${F.role === x[0] ? 'selected' : ''}>${esc(t(x[1], x[2]))} (${D.users.filter(u => u.role === x[0] && !isWaiting(u)).length})</option>`).join('')}</select>`) +
+        FB.field(t('សិទ្ធិស្តុក', 'Stock access'), `<select id="fStockF"><option value="">${t('ទាំងអស់', 'Any')}</option><option value="none" ${F.stock === 'none' ? 'selected' : ''}>${t('មើលបានទាំងអស់ (គ្មានកំណត់)', 'Sees everything')} (${D.users.filter(u => !isWaiting(u) && !(u.stockCats || []).length).length})</option><option value="some" ${F.stock === 'some' ? 'selected' : ''}>${t('កំណត់ត្រឹមតែខ្លះ', 'Limited to some')} (${D.users.filter(u => (u.stockCats || []).length).length})</option>${(D.stockGroups || []).map(g => (typeof g === 'string' ? g : g.n)).map(n => `<option value="g:${esc(n)}" ${F.stock === 'g:' + n ? 'selected' : ''}>📦 ${esc(n)} (${D.users.filter(u => (u.stockCats || []).indexOf(n) >= 0).length})</option>`).join('')}</select>`) +
+        FB.field(t('សិទ្ធិ Inbound', 'Inbound access'), `<select id="fIbF"><option value="">${t('ទាំងអស់', 'Any')}</option><option value="All" ${F.ib === 'All' ? 'selected' : ''}>${t('គ្រប់ឃ្លាំង', 'All warehouses')}</option>${(D.ibWarehouses || ['WH IB', 'WH OB', 'WH GVM', 'WH BDM', 'WH METAL']).map(w => `<option value="${esc(w)}" ${F.ib === w ? 'selected' : ''}>🏭 ${esc(w)} (${D.users.filter(u => (u.ibWh || []).indexOf(w) >= 0 || (u.ibWh || []).indexOf('All') >= 0).length})</option>`).join('')}<option value="-" ${F.ib === '-' ? 'selected' : ''}>${t('មិនបានកំណត់', 'Nothing ticked')} (${D.users.filter(u => !(u.ibWh || []).length).length})</option></select>`) +
         FB.field(t('ការមើល', 'View'), `<select id="fChip">${chipList().map(c => `<option value="${c[0]}" ${F.chip === c[0] ? 'selected' : ''}>${esc(c[1])} (${c[2]})</option>`).join('')}</select>`))}</div>
-      <div id="bulk"></div><div id="res"></div>`);
+      <div id="bulk"></div><div id="res" data-tc-into="#tcSlot"></div>`);
+    const qb = $('#qBtn'); if (qb) qb.onclick = () => { const r = $('#qrow'); r.hidden = !r.hidden; if (!r.hidden) $('#q').focus(); };
+    const mb = $('#moreBtn'); if (mb) mb.onclick = () => { const m = $('#hmenu'); m.hidden = !m.hidden; };
+    if (!window.__hmClose) { window.__hmClose = 1; document.addEventListener('click', e => { if (!e.target.closest || e.target.closest('#moreBtn')) return; const m = document.getElementById('hmenu'); if (m && !m.hidden) m.hidden = true; }); }
     const pb = $('#pickBtn'); if (pb) pb.onclick = () => { PICK = !PICK; if (!PICK) sel.clear(); renderList(); };
     $('#q').oninput = e => { F.q = e.target.value; drawResults(); };
     $('#fDeptF').onchange = e => { F.dept = e.target.value; sel.clear(); renderList(); };
     $('#fChip').onchange = e => { F.chip = e.target.value; drawResults(); };
+    $('#fRoleF').onchange = e => { F.role = e.target.value; drawResults(); };
+    $('#fStockF').onchange = e => { F.stock = e.target.value; drawResults(); };
+    $('#fIbF').onchange = e => { F.ib = e.target.value; drawResults(); };
     drawResults();
   }
 
+  // Frozen header (Kim, 28 Nov 2026): on computers the user table scrolls inside a box that ends at the window bottom,
+  // so its header row (and the Name column, sideways) always shows.
+  function fitList() {
+    const w = document.querySelector('.ulist');
+    if (!w) return;
+    w.style.maxHeight = wide() ? Math.max(320, window.innerHeight - (w.getBoundingClientRect().top + window.scrollY) - 52) + 'px' : '';
+  }
   function drawResults() {
     const list = filtered();
     const box = $('#res');
     if (!box) return;
+    const slot = $('#tcSlot'); if (slot) slot.innerHTML = '';
     if (!list.length) { box.innerHTML = `<div class="empty">${t('រកមិនឃើញ', 'Nobody found')}</div>`; drawBulk(); return; }
     if (wide()) {
-      box.innerHTML = `<div class="tbl-wrap"><table class="tbl"><thead><tr>
-        <th><input type="checkbox" id="selAll" aria-label="${t('ជ្រើសទាំងអស់', 'Select all')}" ${list.every(u => sel.has(u.email)) ? 'checked' : ''}></th>
-        <th>${t('ឈ្មោះ', 'Name')}</th><th>ID</th><th>${t('ផ្នែក', 'Dept')}</th><th>${t('តួនាទី', 'Role')}</th>
-        ${D.apps.map(a => `<th class="tk" title="${esc(appName(a))}">${appIcon(a.key, 22)}<small>${esc(appName(a))}</small></th>`).join('')}
+      box.innerHTML = `<div class="tbl-wrap ulist"><table class="tbl"><thead><tr>
+        <th class="c-ck"><input type="checkbox" id="selAll" aria-label="${t('ជ្រើសទាំងអស់', 'Select all')}" ${list.every(u => sel.has(u.email)) ? 'checked' : ''}></th>
+        <th class="c-nm">${t('ឈ្មោះ', 'Name')}</th><th>ID</th><th>${t('ផ្នែក', 'Dept')}</th><th>${t('តួនាទី', 'Role')}</th>
+        ${D.apps.map(a => { const n = list.filter(u => u.apps[a.key]).length; return `<th class="tk" title="${esc(appName(a))}">${appIcon(a.key, 22)}<small>${esc(appName(a))}</small><input type="checkbox" class="tkall" data-all="${a.key}" data-n="${n}" ${n === list.length ? 'checked' : ''} aria-label="${esc(t('ធីកទាំងអស់', 'Tick all') + ' · ' + appName(a))}" title="${esc(t('ធីក/ដកទាំងអស់ ដែលបង្ហាញ', 'Tick / untick for everyone shown'))}"></th>`; }).join('')}
         <th>${t('សកម្ម', 'Active')}</th><th></th></tr></thead><tbody>${list.map(u => `
         <tr class="${u.active ? '' : 'off'}${sel.has(u.email) ? ' pick' : ''}" data-row="${esc(u.email)}">
-          <td><input type="checkbox" data-sel="${esc(u.email)}" ${sel.has(u.email) ? 'checked' : ''} aria-label="${esc(u.name)}"></td>
-          <td><a class="nm" href="#/u/${encodeURIComponent(u.email)}">${avatar(u, 'sm')}<span><b>${esc(u.name || '–')}</b><small>${esc(u.email)}</small></span></a></td>
+          <td class="c-ck"><input type="checkbox" data-sel="${esc(u.email)}" ${sel.has(u.email) ? 'checked' : ''} aria-label="${esc(u.name)}"></td>
+          <td class="c-nm"><a class="nm" href="#/u/${encodeURIComponent(u.email)}">${avatar(u, 'sm')}<span><b>${esc(u.name || '–')}</b><small>${esc(shownEmail(u.email))}</small></span></a></td>
           <td>${esc(u.empId || '–')}</td><td>${esc(u.dept || '–')}</td><td>${pill(u)}</td>
           ${D.apps.map(a => `<td class="tk"><button type="button" class="tick${u.apps[a.key] ? ' on' : ''}" data-tick="${esc(u.email)}" data-app="${a.key}" aria-pressed="${!!u.apps[a.key]}" aria-label="${esc(appName(a))}">${u.apps[a.key] ? '✓' : ''}</button></td>`).join('')}
           <td>${sw(u.active, `data-act="${esc(u.email)}"`, t('សកម្ម', 'Active'))}</td>
@@ -285,11 +515,16 @@
       $('#selAll').onchange = e => { list.forEach(u => e.target.checked ? sel.add(u.email) : sel.delete(u.email)); drawResults(); };
       $$('[data-sel]').forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); c.closest('tr').classList.toggle('pick', c.checked); drawBulk(); });
       $$('[data-tick]').forEach(b => b.onclick = () => quickApp(b.dataset.tick, b.dataset.app));
+      $$('.tkall').forEach(c => {
+        c.indeterminate = +c.dataset.n > 0 && +c.dataset.n < list.length;
+        c.onclick = e => e.stopPropagation();   // not a sort click
+        c.onchange = () => { const k = c.dataset.all, on = c.checked, a = D.apps.find(x => x.key === k); c.checked = !on; bulk({ apps: { [k]: on } }, (on ? '✓ ' : '✗ ') + appName(a), list.map(u => u.email)); };
+      });
     } else {
       box.innerHTML = (PICK ? `<label class="pkall"><input type="checkbox" id="selAll" ${list.every(u => sel.has(u.email)) ? 'checked' : ''}> ${t('ជ្រើសទាំងអស់ដែលបង្ហាញ', 'Select all shown')} (${list.length})</label>` : '') + `<div class="card ulist${PICK ? ' picking' : ''}">${list.map(u => `
         <div class="urow${u.active ? '' : ' off'}${PICK && sel.has(u.email) ? ' pick' : ''}">${PICK ? `<input type="checkbox" class="pkc" data-sel="${esc(u.email)}" ${sel.has(u.email) ? 'checked' : ''} aria-label="${esc(u.name)}">` : ''}<a class="um" href="#/u/${encodeURIComponent(u.email)}"${PICK ? ` data-pk="${esc(u.email)}"` : ''}>${avatar(u)}
           <span class="ut"><span class="l1"><b>${esc(u.name || u.email)}</b>${pill(u)}</span>
-          <small>${esc([u.dept, u.empId && 'ID ' + u.empId].filter(Boolean).join(' · ') || u.email)}</small>
+          <small>${esc([isIdLogin(u.email) && '🔑', u.dept, u.empId && 'ID ' + u.empId].filter(Boolean).join(' · ') || u.email)}</small>
           <span class="apps">${D.apps.map(a => `<span class="ai${u.apps[a.key] ? '' : ' no'}" title="${esc(appName(a))}">${appIcon(a.key, 20)}</span>`).join('')}</span></span></a>
           ${PICK ? '' : sw(u.active, `data-act="${esc(u.email)}"`, t('សកម្ម', 'Active'))}</div>`).join('')}</div>`;
       if (PICK) {
@@ -300,28 +535,64 @@
       }
     }
     $$('[data-act]').forEach(b => b.onclick = () => quickActive(b.dataset.act));
+    fitList();
     drawBulk();
   }
 
   // ---- quick changes (no form): saved at once, put back if the server says no
+  // Redraws keep the table where it is (Kim, 28 Nov 2026: ticking a box must not jump to the top row).
+  // Works for every screen: remembers the page and every scrolled box (by tag + class + position), redraws, puts them back.
+  const sigOf = e => e.tagName + '|' + e.className;
+  function keepPlace(fn) {
+    const y = window.scrollY, seen = {}, saved = [];
+    document.querySelectorAll('body *').forEach(e => {
+      const sg = sigOf(e), k = seen[sg] = (seen[sg] == null ? 0 : seen[sg] + 1);
+      if (e.scrollTop || e.scrollLeft) saved.push([sg, k, e.scrollTop, e.scrollLeft]);
+    });
+    fn();
+    if (saved.length) {
+      const seen2 = {};
+      document.querySelectorAll('body *').forEach(e => {
+        const sg = sigOf(e), k = seen2[sg] = (seen2[sg] == null ? 0 : seen2[sg] + 1);
+        const hit = saved.find(x => x[0] === sg && x[1] === k);
+        if (hit) { e.scrollTop = hit[2]; e.scrollLeft = hit[3]; }
+      });
+    }
+    window.scrollTo(0, y);
+  }
+  // ticks on the Menus and Stock screens redraw their tables too: same rule, nothing moves
+  const _drawMenus = drawMenus, _drawStockList = drawStockList, _drawStock = drawStock;
+  drawMenus = function () { keepPlace(_drawMenus); };
+  drawStockList = function () { keepPlace(_drawStockList); };
+  drawStock = function () { keepPlace(_drawStock); };
+  let quickBusy = 0;   // saves in flight: a late answer never pulls a newer tick back
+  function paintTick(email, key) {
+    const u = byEmail(email), on = !!(u && u.apps[key]);
+    $$('[data-tick]').forEach(b => { if (b.dataset.tick === email && b.dataset.app === key) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓' : ''; } });
+  }
   async function quickApp(email, key) {
     const u = byEmail(email); if (!u) return;
     const on = !u.apps[key];
-    const old = JSON.parse(JSON.stringify(u));
-    u.apps[key] = on; drawResults();
-    try { const r = await api('umSave', { email, apps: { [key]: on } }); mergeSave(r); addLog(r.log); save(); toast(`${on ? '✓' : '✗'} ${appName(D.apps.find(a => a.key === key))} · ${u.name}`); }
-    catch (e) { merge([old]); toast(e.message); }
-    drawResults();
+    u.apps[key] = on; paintTick(email, key);
+    quickBusy++;
+    try {
+      const r = await api('umSave', { email, apps: { [key]: on } });
+      if (quickBusy === 1) mergeSave(r);   // the last answer in line has everything; earlier ones would undo ticks made since
+      addLog(r.log); save(); toast(`${on ? '✓' : '✗'} ${appName(D.apps.find(a => a.key === key))} · ${u.name}`);
+    }
+    catch (e) { const v = byEmail(email); if (v) v.apps[key] = !on; toast(e.message); }
+    finally { quickBusy--; }
+    paintTick(email, key);
   }
   async function quickActive(email) {
     const u = byEmail(email); if (!u) return;
     const on = !u.active;
-    if (!on && !confirm(t(`បិទ ${u.name || u.email}? គាត់នឹងចូលកម្មវិធីណាមួយមិនបាន (ប្រវត្តិនៅដដែល)។`, `Switch off ${u.name || u.email}? They can't open any app (their history stays).`))) { drawResults(); return; }
+    if (!on && !confirm(t(`បិទ ${u.name || u.email}? គាត់នឹងចូលកម្មវិធីណាមួយមិនបាន (ប្រវត្តិនៅដដែល)។`, `Switch off ${u.name || u.email}? They can't open any app (their history stays).`))) { keepPlace(drawResults); return; }
     const old = JSON.parse(JSON.stringify(u));
-    u.active = on; if (!on) u.offAt = Date.now(); drawResults();
+    u.active = on; if (!on) u.offAt = Date.now(); keepPlace(drawResults);
     try { const r = await api('umSave', { email, active: on }); mergeSave(r); addLog(r.log); save(); toast(on ? t('បានបើក', 'Switched on') : t('បានបិទ', 'Switched off')); }
     catch (e) { merge([old]); toast(e.message); }
-    if (/^#\/?$|^$/.test(location.hash)) drawResults(); else screen();
+    if (/^#\/?$|^$/.test(location.hash)) keepPlace(drawResults); else screen();
   }
 
   // ---- computer table: one change for everyone selected
@@ -334,7 +605,7 @@
     box.innerHTML = `<div class="bulk"><b>☑ ${t('បានជ្រើស', 'Selected')} ${n}</b>
       <select class="in sm" id="bApp"><option value="">${t('បើក/បិទកម្មវិធី…', 'Tick an app…')}</option>${D.apps.map(a => `<option value="${a.key}:1">✓ ${esc(appName(a))}</option><option value="${a.key}:0">✗ ${esc(appName(a))}</option>`).join('')}</select>
       <select class="in sm" id="bRole"><option value="">${t('ប្តូរតួនាទី…', 'Set role…')}</option>${ROLES.map(r => `<option value="${r[0]}">${esc(t(r[1], r[2]))}</option>`).join('')}</select>
-      <select class="in sm" id="bWh"><option value="">🏭 ${t('ឃ្លាំង Inbound…', 'Inbound warehouse…')}</option>${whs.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('')}<option value="All">🌐 ${t('ទាំងអស់', 'All')}</option><option value="-">${t('គ្មាន (ឃើញទាំងអស់)', 'None (sees all)')}</option></select>
+      <select class="in sm" id="bWh"><option value="">🏭 ${t('WH Group…', 'WH Group…')}</option>${whs.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('')}<option value="All">🌐 ${t('ទាំងអស់', 'All')}</option><option value="-">${t('គ្មាន (ឃើញទាំងអស់)', 'None (sees all)')}</option></select>
       <select class="in sm" id="bDept"><option value="">${t('ប្តូរផ្នែក…', 'Department…')}</option>${D.depts.map(d => `<option>${esc(d.name)}</option>`).join('')}</select>
       <button type="button" class="btn sm" id="bOn">${t('បើក', 'Switch on')}</button>
       <button type="button" class="btn sm bad" id="bOff">${t('បិទ', 'Switch off')}</button>
@@ -347,8 +618,8 @@
     $('#bOff').onclick = () => bulk({ active: false }, t('បិទ', 'Switch off'));
     $('#bClear').onclick = () => { sel.clear(); drawResults(); };
   }
-  async function bulk(patch, what) {
-    const emails = Array.from(sel).filter(byEmail);
+  async function bulk(patch, what, only) {
+    const emails = only || Array.from(sel).filter(byEmail);
     if (!confirm(`${what} → ${emails.length} ${t('នាក់', 'people')}?`)) { drawBulk(); return; }
     $('#bulk').innerHTML = `<div class="bulk"><span class="sp"></span> ${t('កំពុងរក្សាទុក…', 'Saving…')}</div>`;
     try {
@@ -356,7 +627,7 @@
       merge(r.users); addLog(r.log); save();
       toast(`✓ ${what} · ${r.users.length} ${t('នាក់', 'people')}`);
     } catch (e) { toast(e.message); }
-    drawResults();
+    keepPlace(drawResults);
   }
 
   // ------------------------------------------------------------------ edit / add
@@ -369,7 +640,7 @@
       const u = isNew ? null : byEmail(email);
       if (!isNew && !u) { view(`<div class="empty">${t('រកមិនឃើញ', 'Not found')}</div>`); return; }
       const blank = { email: '', name: '', empId: '', dept: '', role: 'user', active: true, apps: {}, offNote: '', ibWh: [] };
-      if (isNew) D.apps.forEach(a => { blank.apps[a.key] = ['fuel', 'transport', 'overtime', 'location', 'incident'].indexOf(a.key) >= 0; });
+      if (isNew) D.apps.forEach(a => { blank.apps[a.key] = ['fuel', 'transport', 'overtime', 'incident'].indexOf(a.key) >= 0; });
       const orig = JSON.parse(JSON.stringify(u || blank));
       if (!orig.ibWh) orig.ibWh = [];
       E = { key, isNew, orig, f: JSON.parse(JSON.stringify(orig)), ot: null, otOrig: null, tried: false };
@@ -381,14 +652,18 @@
     const deptApps = (D.depts.find(d => d.name === f.dept) || {}).apps;
     view(`<div class="prof">${avatar(Object.assign({}, f, { email: f.email || f.name || '?' }), 'big')}<div>
         <h1>${esc(f.name || (isNew ? t('អ្នកប្រើថ្មី', 'New user') : f.email))}</h1>
-        ${isNew ? '' : `<small>${esc(f.email)}${(E.orig.others || []).length ? ' · ' + t('Gmail ផ្សេង', 'also') + ' ' + esc(E.orig.others.join(', ')) : ''}</small>`}
+        ${isNew ? '' : `<small>${esc(shownEmail(f.email))}${(E.orig.others || []).length ? ' · ' + t('Gmail ផ្សេង', 'also') + ' ' + esc(E.orig.others.map(shownEmail).join(', ')) : ''}</small>`}
         ${!isNew && (E.orig.fullName || E.orig.kh) ? `<small>${esc([E.orig.fullName, E.orig.kh].filter(Boolean).join(' · '))}${E.orig.manager ? ' · ' + t('ប្រធាន', 'Manager') + ' ' + esc(E.orig.manager) : ''}</small>` : ''}${!isNew ? `<small>${pill(E.orig)}${E.orig.offAt ? ` · ${t('បិទនៅ', 'Off since')} ${when(E.orig.offAt)}` : ''}</small>` : ''}</div></div>
       <div class="card">
-        ${isNew ? `<div class="field"><label class="f" for="fEmail">${t('អ៊ីមែល Google', 'Google email')} <span class="req">*</span></label>
-          <input class="in${need(f.email)}" id="fEmail" type="email" inputmode="email" autocomplete="off" placeholder="name@gmail.com" value="${esc(f.email)}"></div>` : ''}
+        ${isNew ? `<div class="field"><label class="f">${t('ចូលដោយ', 'Signs in with')}</label>
+          <div class="seg">${[['google', 'Google (Gmail)'], ['id', '🔑 ' + t('Employee ID + ពាក្យសម្ងាត់', 'Employee ID + password')]].map(o => `<button type="button" class="${(f.how || 'google') === o[0] ? 'on' : ''}" data-how="${o[0]}">${esc(o[1])}</button>`).join('')}</div></div>
+          ${f.how === 'id' ? `<div class="field"><label class="f" for="fPw">${t('ពាក្យសម្ងាត់', 'Password')} <span class="req">*</span> <small class="inl">${t('យ៉ាងតិច ៦ តួ · ប្រាប់អ្នកប្រើផ្ទាល់', 'at least 6 characters · tell the person yourself')}</small></label>
+          <input class="in${need(f.pw, E.tried && String(f.pw || '').length < 6)}" id="fPw" type="text" autocomplete="new-password" spellcheck="false" value="${esc(f.pw || '')}"></div>`
+          : `<div class="field"><label class="f" for="fEmail">${t('អ៊ីមែល Google', 'Google email')} <span class="req">*</span></label>
+          <input class="in${need(f.email)}" id="fEmail" type="email" inputmode="email" autocomplete="off" placeholder="name@gmail.com" value="${esc(f.email)}"></div>`}` : ''}
         <div class="row2"><div class="field"><label class="f" for="fName">${t('ឈ្មោះពេញ', 'Full name')} <span class="req">*</span></label>
             <input class="in${need(f.name)}" id="fName" value="${esc(f.name)}"></div>
-          <div class="field"><label class="f" for="fId">Employee ID</label><input class="in" id="fId" inputmode="numeric" list="empList" placeholder="100000–190000" value="${esc(f.empId)}">
+          <div class="field"><label class="f" for="fId">Employee ID${isNew && f.how === 'id' ? ' <span class="req">*</span>' : ''}</label><input class="in${isNew && f.how === 'id' ? need(f.empId) : ''}" id="fId" inputmode="numeric" list="empList" placeholder="100000–190000" value="${esc(f.empId)}">
             ${D.emps && f.empId !== E.orig.empId && f.empId ? `<div class="hint">${empOf(f.empId) ? '→ ' + esc(empOf(f.empId).name) : '➕ ' + t('លេខថ្មី', 'New number')}</div>` : ''}</div></div>
         ${D.emps ? `<datalist id="empList">${D.emps.map(e => `<option value="${esc(e.id)}">${esc(e.name)}${e.kh ? ' · ' + esc(e.kh) : ''}</option>`).join('')}</datalist>` : ''}
         <div class="field"><label class="f" for="fDept">${t('ផ្នែក', 'Department')}</label>
@@ -402,12 +677,16 @@
       </div>
       <div class="sec">${t('កម្មវិធីដែលអាចប្រើ', 'Apps')}${f.role === 'admin' ? ` <small class="inl">· ${t('Admin ប្រើបានទាំងអស់', 'Admins can open all')}</small>` : ''}</div>
       <div class="card apps2">${D.apps.map(a => `<div class="aline">${appIcon(a.key, 30)}<div class="at"><b>${esc(appName(a))}</b>${appExtra(a.key)}</div>${sw(f.apps[a.key], `data-app="${a.key}"`, appName(a))}</div>`).join('')}</div>
+      ${!isNew && E.orig.empId ? pwCard() : ''}
       ${!isNew && (E.orig.others || []).length && !me ? `<button type="button" class="link bad" id="fDrop">✕ ${t('ដក Gmail នេះចេញ', 'Remove this Gmail')} (${esc(f.email)})</button>` : ''}
       <div id="eErr"></div>
       <div class="savebar"><button type="button" class="btn ok big" id="fSave">💾 ${isNew ? t('បន្ថែម', 'Add') : t('រក្សាទុក', 'Save')}</button></div>`);
     const bind = (id, k, cb) => { const el = $(id); if (el) el.oninput = el.onchange = e => { f[k] = e.target.value; if (cb) cb(); }; };
     bind('#fEmail', 'email', () => $('#fEmail').classList.toggle('need', E.tried && !f.email.trim()));
     bind('#fName', 'name', () => $('#fName').classList.toggle('need', E.tried && !f.name.trim()));
+    bind('#fPw', 'pw');
+    $$('[data-how]').forEach(b => b.onclick = () => { f.how = b.dataset.how; renderEdit(email); });
+    bindPw(email);
     bind('#fId', 'empId');
     if ($('#fId') && D.emps) $('#fId').onchange = e => { f.empId = e.target.value.trim(); renderEdit(email); };
     if ($('#fDrop')) $('#fDrop').onclick = async () => {
@@ -437,6 +716,48 @@
     if (f.apps.overtime && !OT) loadOt().then(() => { if (E && E.key === key) renderEdit(email); });
   }
 
+  /** 🔑 Employee ID + password for this person: set, change or remove (saved at once, not with 💾). */
+  function pwCard() {
+    const id = E.orig.empId, on = !!E.orig.idLogin || isIdLogin(E.orig.email) || (E.orig.others || []).some(isIdLogin);
+    return `<div class="sec">🔑 ${t('ចូលដោយ Employee ID + ពាក្យសម្ងាត់', 'Employee ID + password sign-in')}</div>
+      <div class="card pwc"><div class="hint" style="margin-top:0">${on
+        ? `✅ ${t('បើក · ចូលដោយ ID', 'On · signs in with ID')} <b>${esc(id)}</b>`
+        : t('បិទ · កំណត់ពាក្យសម្ងាត់ ដើម្បីឲ្យគាត់ចូលបានដោយគ្មាន Gmail', 'Off · set a password so they can sign in without Gmail')}</div>
+        <div class="pwrow"><input class="in" id="fNewPw" type="text" autocomplete="new-password" spellcheck="false" placeholder="${t('ពាក្យសម្ងាត់ថ្មី (យ៉ាងតិច ៦ តួ)', 'New password (6+ characters)')}">
+        <button type="button" class="btn ok" id="fSetPw">${on ? t('ប្តូរ', 'Change') : t('កំណត់', 'Set')}</button></div>
+        ${on ? `<button type="button" class="link bad" id="fOffPw">✕ ${t('បិទការចូលដោយ ID', 'Turn off ID sign-in')}</button>` : ''}
+        ${`<button type="button" class="link" id="fReopen">🔓 ${t('ឲ្យកែ My info ម្តងទៀត', 'Let them edit My info again')}</button>`}
+        <div class="hint">${t('ប្រាប់ពាក្យសម្ងាត់ទៅគាត់ផ្ទាល់។ ពាក្យសម្ងាត់ត្រូវបានរក្សាទុកជាកូដ ហើយមើលវិញមិនបាន។', 'Tell them the password yourself. It is stored scrambled and can\'t be seen again.')}</div></div>`;
+  }
+  function bindPw(email) {
+    const set = $('#fSetPw'), off = $('#fOffPw');
+    const reo = $('#fReopen');
+    if (reo) reo.onclick = async () => {
+      reo.disabled = true;
+      try { const r = await api('umInfoReopen', { id: E.orig.empId }); toast(t('បានបើកឲ្យកែម្តងទៀត', 'My info is open again')); return r; }
+      catch (e) { $('#eErr').innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; reo.disabled = false; }
+    };
+    const run = async (payload, done) => {
+      try {
+        const r = await api('umPassword', payload);
+        merge(r.users, r.gone); addLog(r.log); save(); toast(done);
+        const keep = (r.users || []).find(u => u.email === email) ? email : ((r.users || []).find(u => !isIdLogin(u.email)) || (r.users || [])[0] || {}).email;
+        E = null;
+        if (keep) { if (keep === email) renderEdit(keep); else go('#/u/' + encodeURIComponent(keep)); } else go('#/');
+      } catch (e) { $('#eErr').innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; if (set) set.disabled = false; }
+    };
+    if (set) set.onclick = () => {
+      const pw = $('#fNewPw').value;
+      if (pw.length < 6) { $('#fNewPw').classList.add('need'); $('#eErr').innerHTML = `<div class="alert bad">${t('ពាក្យសម្ងាត់យ៉ាងតិច ៦ តួ', 'Password: at least 6 characters')}</div>`; return; }
+      set.disabled = true;
+      run({ id: E.orig.empId, pw }, '🔑 ' + t('បានកំណត់ពាក្យសម្ងាត់', 'Password set'));
+    };
+    if (off) off.onclick = () => {
+      if (!confirm(t('បិទការចូលដោយ Employee ID + ពាក្យសម្ងាត់?', 'Turn off Employee ID + password sign-in?'))) return;
+      run({ id: E.orig.empId, off: true }, t('បានបិទ', 'Turned off'));
+    };
+  }
+
   // Extra choice under an app: the line manager for Overtime (Delivery steps come from Role),
   // the warehouse(s) for Inbound (Kim, 2 Nov 2026: each team sees only its own warehouse).
   function appExtra(key) {
@@ -444,7 +765,7 @@
     if (!f.apps[key] && !(key === 'inbound' && f.role === 'admin')) return '';
     if (key === 'inbound') {
       const list = (D.ibWarehouses || ['WH IB', 'WH OB', 'WH GVM', 'WH BDM', 'WH METAL']).concat('All'), on = f.ibWh || [];
-      return `<div class="sub ibwh"><span>🏭 ${t('ឃ្លាំង', 'Warehouse')}</span>${list.map(w => `<button type="button" class="whc${on.indexOf(w) >= 0 ? ' on' : ''}" data-ibwh="${esc(w)}">${on.indexOf(w) >= 0 ? '☑' : '☐'} ${w === 'All' ? '🌐 ' + t('ទាំងអស់', 'All') : esc(w)}</button>`).join('')}
+      return `<div class="sub ibwh"><span>🏭 WH Group</span>${list.map(w => `<button type="button" class="whc${on.indexOf(w) >= 0 ? ' on' : ''}" data-ibwh="${esc(w)}">${on.indexOf(w) >= 0 ? '☑' : '☐'} ${w === 'All' ? '🌐 ' + t('ទាំងអស់', 'All') : esc(w)}</button>`).join('')}
         ${on.length ? '' : `<div class="hint" style="width:100%">${t('មិនទាន់ជ្រើស = ឃើញគ្រប់ឃ្លាំង', 'None ticked = sees every warehouse')}</div>`}</div>`;
     }
     if (key === 'overtime') {
@@ -467,10 +788,14 @@
   async function saveEdit(email) {
     const f = E.f, o = E.orig, isNew = E.isNew;
     E.tried = true;
-    const missing = (isNew && !f.email.trim()) || !f.name.trim();
-    if (missing) { renderEdit(email); $('#eErr').innerHTML = `<div class="alert bad">${t('សូមបំពេញប្រអប់ក្រហម', 'Please fill in the red boxes')}</div>`; return; }
-    const p = isNew ? { isNew: true, email: f.email.trim() } : { email: o.email };
+    const byId = isNew && f.how === 'id';
+    const missing = byId ? (!String(f.empId || '').trim() || String(f.pw || '').length < 6 || (!f.name.trim() && !empOf(f.empId)))
+      : ((isNew && !f.email.trim()) || !f.name.trim());
+    if (missing) { renderEdit(email); $('#eErr').innerHTML = `<div class="alert bad">${t('សូមបំពេញប្រអប់ក្រហម', 'Please fill in the red boxes')}${byId ? ' · ' + t('ពាក្យសម្ងាត់យ៉ាងតិច ៦ តួ', 'password: at least 6 characters') : ''}</div>`; return; }
+    const p = isNew ? { isNew: true, email: byId ? String(f.empId).trim() + ID_LOGIN : f.email.trim() } : { email: o.email };
+    if (byId) p.password = f.pw;
     ['name', 'empId', 'dept', 'role', 'active'].forEach(k => { if (isNew || f[k] !== o[k]) p[k] = f[k]; });
+    if (byId && !String(p.name || '').trim()) delete p.name;   // the name comes from the employee list
     if (!f.active && (f.active !== o.active || f.offNote !== o.offNote)) p.offNote = f.offNote;
     const apps = {};
     D.apps.forEach(a => { if (isNew || !!f.apps[a.key] !== !!o.apps[a.key]) apps[a.key] = !!f.apps[a.key]; });
@@ -597,6 +922,111 @@
     return `<div class="card log">${list.map(l => `<div class="le"><b>${esc(l.by)}</b> → <b>${esc(l.name || l.email)}</b>${l.email && l.name ? ` <small class="inl">${esc(l.email)}</small>` : ''}<div>${esc(l.change)}</div><small>${when(l.time)}</small></div>`).join('')}</div>`;
   }
   let logQ = '';
+  // ------------------------------------------------------------------ 🖼 sign-in picture (Kim, 28 Nov 2026)
+  // The picture behind the sign-in screen (home + Fuel). Default = the ISI poster; an upload replaces it for everyone.
+  const BG_DEF = '../icons/login-bg.jpg';
+  let BG = null;   // { v, pos, src, w, h, file }
+  function renderBg() {
+    paintTabs('list');
+    if (!BG) {
+      BG = { v: '', pos: 'left', src: BG_DEF };
+      api('loginBg', { v: '' }).then(d => { if (d && d.v && d.dataUrl) Object.assign(BG, { v: d.v, pos: d.pos, src: d.dataUrl, w: d.w, h: d.h }); if (location.hash === '#/bg') renderBg(); }).catch(() => {});
+    }
+    const pos = [['left', t('ឆ្វេង', 'Left')], ['center', t('កណ្តាល', 'Middle')], ['right', t('ស្តាំ', 'Right')]];
+    view(`<div class="um-head"><h1>🖼 ${t('រូបផ្ទាំងចូល', 'Sign-in picture')}</h1><a class="btn add" href="#/">‹ ${t('ត្រឡប់', 'Back')}</a></div>
+      <div class="card bgc"><div class="bgprev"><img id="bgImg" src="${esc(BG.src)}" alt=""><i class="bgbox ${esc(BG.pos)}"></i></div>
+        <div class="field"><label class="f">${t('ប្រអប់ចូលនៅ', 'Sign-in boxes on the')}</label>
+          <div class="seg">${pos.map(o => `<button type="button" class="${BG.pos === o[0] ? 'on' : ''}" data-pos="${o[0]}">${esc(o[1])}</button>`).join('')}</div></div>
+        <label class="btn" style="display:block;text-align:center;margin-top:12px">📷 ${t('ជ្រើសរូបថ្មី', 'Choose a new picture')}<input type="file" id="bgFile" accept="image/*" hidden></label>
+        <div id="eErr"></div>
+        <div style="margin-top:12px;display:flex;gap:8px"><button type="button" class="btn ok" id="bgSave" style="flex:1">💾 ${t('រក្សាទុក', 'Save')}</button>
+          ${BG.v || BG.file ? `<button type="button" class="btn" id="bgReset">↺ ${t('រូបដើម', 'Default')}</button>` : ''}</div>
+        <p class="hint">${t('រូបបញ្ឈរល្អបំផុត។ ប្រអប់ពណ៌ខៀវលើរូប = កន្លែងប៊ូតុងចូល។ ប្តូរសម្រាប់គ្រប់គ្នា។', 'A tall picture works best. The blue box shows where the sign-in buttons go. Changes it for everyone.')}</p></div>`);
+    $$('[data-pos]').forEach(b => b.onclick = () => { BG.pos = b.dataset.pos; renderBg(); });
+    $('#bgFile').onchange = e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        Object.assign(BG, { src: c.toDataURL('image/jpeg', 0.85), w: c.width, h: c.height, file: true });
+        renderBg();
+      };
+      img.onerror = () => { $('#eErr').innerHTML = `<div class="alert bad">${t('មិនអាចបើករូបនេះ', 'Could not open this picture')}</div>`; };
+      img.src = url;
+    };
+    const run = async (payload, done) => {
+      const b = $('#bgSave'); b.disabled = true; b.textContent = '⏳';
+      try {
+        const r = await api('loginBgSave', payload);
+        BG = r.v ? Object.assign(BG, { v: r.v, pos: r.pos, file: false }) : { v: '', pos: 'left', src: BG_DEF };
+        try { localStorage.removeItem('idl_bg'); } catch (e) { /* ignore */ }
+        toast(done); renderBg();
+      } catch (e) { $('#eErr').innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; b.disabled = false; b.textContent = '💾 ' + t('រក្សាទុក', 'Save'); }
+    };
+    $('#bgSave').onclick = () => {
+      if (!BG.v && !BG.file) { toast(t('សូមជ្រើសរូបថ្មីសិន', 'Choose a new picture first')); return; }
+      run(BG.file ? { dataUrl: BG.src, w: BG.w, h: BG.h, pos: BG.pos } : { pos: BG.pos }, '🖼 ' + t('បានរក្សាទុក', 'Saved'));
+    };
+    const rs = $('#bgReset');
+    if (rs) rs.onclick = () => {
+      if (!BG.v) { BG = { v: '', pos: 'left', src: BG_DEF }; renderBg(); return; }
+      if (!confirm(t('ប្រើរូបដើមវិញ?', 'Go back to the default picture?'))) return;
+      run({ reset: true }, t('បានប្រើរូបដើមវិញ', 'Default picture back'));
+    };
+  }
+
+  // ------------------------------------------------------------------ 📈 usage (Kim, 28 Nov 2026)
+  // Daily active people and opens per day / per app / per person, from the "Usage Log" tab (every app sends one tiny ping).
+  let U = null, usageDays = 30, usageErr = '';
+  const APP_NAMES2 = { home: ['ទំព័រដើម', 'Home'], fuel: ['ចាក់សាំង', 'Fuel Refill'], delivery: ['ដឹកជញ្ជូន', 'Delivery'], 'stock-count': ['ការរាប់ស្តុក', 'Stock Count'], users: ['អ្នកប្រើប្រាស់', 'Users'], dashboards: ['Dashboard', 'Dashboards'], minutes: ['ប្រជុំ', 'Meetings'], scale: ['ជញ្ជីងឡាន', 'Truck Scale'], dataentry: ['បញ្ចូលទិន្នន័យ', 'Data Entry'], safety: ['សុវត្ថិភាព', 'Safety & 5S'], overtime: ['ថែមម៉ោង', 'Overtime'], inbound: ['ទទួលទំនិញ', 'Inbound'], incident: ['គ្រោះថ្នាក់', 'Incident'], gallery: ['វិចិត្រសាល', 'Gallery'], 'gate-scale': ['Gate vs Scale', 'Gate vs Scale'] };
+  const APP_LABEL = k => { const n = APP_NAMES2[k]; return n ? t(n[0], n[1]) : k; };
+  const lastFmt = s => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) + ' ' + s.slice(11) : '');
+  const dShort = d => { const m = d.split('-'); return Number(m[2]) + '/' + Number(m[1]); };
+  async function renderUsage(fresh) {
+    paintTabs('list');
+    view(`<div class="um-head"><h1>📈 ${t('ការប្រើប្រាស់', 'Usage')}</h1><a class="btn add" href="#/">‹ ${t('ត្រឡប់', 'Back')}</a></div>
+      <div class="chips" id="uChips">${[7, 30, 90].map(n => `<button type="button" class="chip${usageDays === n ? ' on' : ''}" data-ud="${n}">${n} ${t('ថ្ងៃ', 'days')}</button>`).join('')}<button type="button" class="chip" id="uRef">↻ ${t('ធ្វើបច្ចុប្បន្នភាព', 'Refresh')}</button></div>
+      <div id="uBody">${U && U.days === usageDays ? '' : '<div class="spinner"></div>'}</div>`);
+    $$('[data-ud]').forEach(b => b.onclick = () => { usageDays = Number(b.dataset.ud); U = null; renderUsage(); });
+    $('#uRef').onclick = () => { U = null; renderUsage(true); };
+    if (!U || U.days !== usageDays) {
+      try { U = await api('usageData', { days: usageDays, fresh: !!fresh }); usageErr = ''; }
+      catch (e) { usageErr = e.code === 'OLD' ? e.message : e.message; }
+      if (location.hash !== '#/usage') return;
+    }
+    const box = $('#uBody');
+    if (!box) return;
+    if (usageErr || !U) { box.innerHTML = `<div class="alert bad">${esc(usageErr || 'No data')}</div>`; return; }
+    const days = U.perDay, max = Math.max(1, ...days.map(d => d.users));
+    const step = window.innerWidth < 700 ? Math.ceil(days.length / 6) : Math.ceil(days.length / 30);   // fewer date labels when bars are narrow
+    const todayRow = days[days.length - 1] || { users: 0, opens: 0 };
+    const active = days.filter(d => d.users > 0), avg = active.length ? Math.round(days.reduce((a, d) => a + d.users, 0) / days.length * 10) / 10 : 0;
+    const people = D.users.filter(u => u.active && !isWaiting(u));
+    const usedKeys = {};
+    U.people.forEach(q => { usedKeys[q.key] = q; });
+    const rows = people.map(u => {
+      const keys = [u.empId].concat([u.email], u.others || []).filter(Boolean);
+      const q = keys.map(k => usedKeys[k] || usedKeys[String(k).toLowerCase()]).find(Boolean);
+      return { name: u.name || u.email, id: u.empId || '', dept: u.dept || '', opens: q ? q.opens : 0, days: q ? q.days : 0, last: q ? q.last : '', top: q ? q.top : '', phone: q ? q.phone : 0 };
+    });
+    const idle = rows.filter(r => !r.opens).length;
+    box.innerHTML = `<div class="stats usage-k"><span><b>${todayRow.users}</b> ${t('សកម្មថ្ងៃនេះ', 'active today')}</span><span><b>${todayRow.opens}</b> ${t('ការបើកថ្ងៃនេះ', 'opens today')}</span>
+        <span><b>${avg}</b> ${t('មធ្យម/ថ្ងៃ', 'avg users/day')}</span><span><b>${U.people.length}</b> ${t('នាក់បានប្រើ', 'people used')}</span><span class="${idle ? 'warn' : ''}"><b>${idle}</b> ${t('មិនទាន់ប្រើ', 'never opened')}</span></div>
+      <div class="card ubars"><div class="ubar-h">${t('អ្នកសកម្មក្នុងមួយថ្ងៃ', 'Active people per day')} <small>${t('ចុច/ដាក់លើរបារ ដើម្បីមើលលេខ', 'hover a bar for the numbers')}</small></div>
+        <div class="ubar-w">${days.map((d, i) => `<div class="ubar" title="${esc(d.d)} · ${d.users} ${t('នាក់', 'people')} · ${d.opens} ${t('បើក', 'opens')}"><i style="height:${Math.round(d.users / max * 100)}%">${d.users && days.length <= 31 ? `<b>${d.users}</b>` : ''}</i><small>${i % step === 0 ? dShort(d.d) : ''}</small></div>`).join('')}</div></div>
+      <div class="um-sub">${t('តាមកម្មវិធី', 'By app')}</div>
+      <div class="tbl-wrap"><table class="tbl" data-nocols><thead><tr><th>${t('កម្មវិធី', 'App')}</th><th>${t('ការបើក', 'Opens')}</th><th>${t('អ្នកប្រើ', 'People')}</th></tr></thead><tbody>${U.perApp.map(a => `<tr><td>${esc(APP_LABEL(a.app))}</td><td>${a.opens}</td><td>${a.users}</td></tr>`).join('') || `<tr><td colspan="3" class="empty">${t('មិនទាន់មានទិន្នន័យ', 'No data yet')}</td></tr>`}</tbody></table></div>
+      <div class="um-sub">${t('តាមបុគ្គល', 'By person')}</div>
+      <div class="tbl-wrap ulist nock"><table class="tbl" data-nocols><thead><tr><th class="c-nm">${t('ឈ្មោះ', 'Name')}</th><th>ID</th><th>${t('ផ្នែក', 'Dept')}</th><th>${t('ការបើក', 'Opens')}</th><th>${t('ថ្ងៃសកម្ម', 'Days active')}</th><th>${t('ចុងក្រោយ', 'Last seen')}</th><th>${t('កម្មវិធីចម្បង', 'Top app')}</th></tr></thead><tbody>${rows.map(r => `<tr class="${r.opens ? '' : 'off'}"><td class="c-nm">${esc(r.name)}</td><td>${esc(r.id || '–')}</td><td>${esc(r.dept || '–')}</td><td>${r.opens}</td><td>${r.days}</td><td>${esc(r.last ? lastFmt(r.last) : t('មិនទាន់', 'never'))}</td><td>${esc(r.top ? APP_LABEL(r.top) : '–')}</td></tr>`).join('')}</tbody></table></div>
+      <p class="hint">${t('រាប់ម្តងក្នុង ៣០ នាទី ក្នុងមួយកម្មវិធី មួយឧបករណ៍។ រក្សា ៩០ ថ្ងៃ។', 'Counted once per app per device every 30 minutes. Kept for 90 days.')} · ${esc(U.asOf)}</p>`;
+    fitList();
+  }
+
   function renderLog() {
     paintTabs('log');
     view(`<div class="um-head"><h1>🕘 ${t('ប្រវត្តិការផ្លាស់ប្តូរ', 'Change log')}</h1></div>
@@ -614,8 +1044,8 @@
     try {
       const d = await api('umList');
       if (quiet && JSON.stringify(d) === JSON.stringify(D)) return;
-      D = d; save();
-      if (E) paintTabs('list'); else if (quiet) LIVE.keep(screen); else screen();
+      D = noLoc(d); save();
+      if (E) paintTabs('list'); else if (quiet) LIVE.keep(() => keepPlace(screen)); else screen();
     } catch (e) {
       if (e.code === 'AUTH' || e.code === 'NOACCESS' || e.code === 'OLD') { set(bootKey(), null); D = null; blocked(e); return; }
       if (quiet) throw e;
@@ -625,7 +1055,7 @@
   }
   function start() {
     if (!DEMO && !signedIn()) { blocked({ code: 'AUTH' }); return; }
-    try { D = JSON.parse(get(bootKey()) || 'null'); } catch (e) { D = null; }
+    try { D = noLoc(JSON.parse(get(bootKey()) || 'null')); } catch (e) { D = null; }
     if (D) screen();   // opens at once from the saved copy, then checks with the server
     $('#bar').classList.add('busy');
     refresh().finally(() => $('#bar').classList.remove('busy'));
@@ -638,11 +1068,11 @@
   function paintDemo() { if (DEMO) { const d = $('#demo'); d.hidden = false; d.textContent = t('🧪 សាកល្បង — ទិន្នន័យគំរូ មិនរក្សាទុកក្នុង Sheet', '🧪 Demo — sample data, not saved to the Sheet'); } }
   if (window.LANG) { LANG.button($('#langBtn')); LANG.onChange(() => { paintStatic(); paintDemo(); screen(); }); }
   paintDemo(); paintStatic();
-  if (window.LIVE && !DEMO) LIVE.start({ run: () => refresh(true), busy: () => !!E || !D || !!(D && mChanged().length) });
+  if (window.LIVE && !DEMO) LIVE.start({ run: () => refresh(true), busy: () => !!E || !D || quickBusy > 0 || !!(D && mChanged().length) });
   window.ISTEEL_REFRESH = () => { if (E) { toast(t('កំពុងកែ · ចុច រក្សាទុក ឬ ថយក្រោយ', 'Editing · tap Save or Back')); return; } refresh(); };
   window.addEventListener('hashchange', () => { if (!/^#\/(u\/|new)/.test(location.hash)) E = null; screen(); window.scrollTo(0, 0); });
   let wasWide = wide();
-  window.addEventListener('resize', () => { if (wide() !== wasWide) { wasWide = wide(); screen(); } });
+  window.addEventListener('resize', () => { if (wide() !== wasWide) { wasWide = wide(); screen(); } else fitList(); });
 
   // ------------------------------------------------------------------ demo (no API_URL): sample people, nothing saved
   function demoApi(action, p) {
@@ -682,6 +1112,37 @@
           p.changes.forEach(c => { const u = S.users.find(x => x.email === c.email); if (!u) return; u.menusOff = c.menusOff.slice(); out.push(clone(u)); logs.push(...log(u.email, u.name, 'Menus changed')); });
           return resolve({ users: out, log: logs });
         }
+        if (action === 'umStock') {
+          const out = [], logs = [];
+          p.changes.forEach(c => { const u = S.users.find(x => x.email === c.email); if (!u) return; u.stockCats = c.stockCats.slice(); out.push(clone(u)); logs.push(...log(u.email, u.name, 'Stock access: ' + (c.stockCats.join(', ') || 'All'))); });
+          return resolve({ users: out, log: logs });
+        }
+        if (action === 'usageData') {
+          const n = p.days || 30, td = new Date(), pad = x => String(x).padStart(2, '0'), ds = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+          const perDay = Array.from({ length: n }, (_, i) => { const d = new Date(td.getTime() - (n - 1 - i) * 86400000), u = d.getDay() === 0 ? 1 : 6 + ((i * 7) % 9); return { d: ds(d), users: u, opens: u * 3 + (i % 5) }; });
+          const emps = S.users.filter(u => u.empId);
+          return resolve({ days: n, today: ds(td), asOf: pad(td.getDate()) + '-Nov ' + pad(td.getHours()) + ':' + pad(td.getMinutes()), perDay,
+            perApp: [{ app: 'fuel', opens: 220, users: 12 }, { app: 'home', opens: 180, users: 14 }, { app: 'stock-count', opens: 95, users: 6 }, { app: 'scale', opens: 40, users: 3 }],
+            people: emps.slice(0, Math.max(1, emps.length - 1)).map((u, i) => ({ key: u.empId, id: u.empId, email: u.email, name: u.name, opens: 40 - i * 9, days: 12 - i, last: ds(td) + ' ' + pad(8 + i) + ':15', top: i % 2 ? 'fuel' : 'home', phone: 20 })) });
+        }
+        if (action === 'loginBg') return resolve(S.bg && S.bg.v !== p.v ? S.bg : (S.bg ? { v: S.bg.v, pos: S.bg.pos } : { v: '' }));
+        if (action === 'loginBgSave') { S.bg = p.reset ? null : Object.assign(S.bg || {}, p.dataUrl ? { dataUrl: p.dataUrl, w: p.w, h: p.h } : {}, { v: String(Date.now()), pos: p.pos }); return resolve(S.bg ? { v: S.bg.v, pos: S.bg.pos } : { v: '' }); }
+        if (action === 'umPassword') {
+          const id = String(p.id), login = id + ID_LOGIN, base = S.users.find(x => x.empId === id && !isIdLogin(x.email)) || S.users.find(x => x.empId === id);
+          if (!base) throw new Error('Employee ID ' + id + ' is not in the list.');
+          if (!p.off && String(p.pw || '').length < 6) throw new Error('Password needs at least 6 characters. / ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៦ តួ។');
+          if (p.off) {
+            S.users = S.users.filter(x => x.email !== login);
+            S.users.forEach(x => { if (x.empId === id) { x.idLogin = false; x.others = (x.others || []).filter(o => o !== login); } });
+            return resolve({ users: clone(S.users.filter(x => x.empId === id)), gone: [login], log: log(login, base.name, '🔑 Password sign-in removed') });
+          }
+          if (!S.users.find(x => x.email === login)) {
+            S.users.forEach(x => { if (x.empId === id) x.others = (x.others || []).concat(login); });
+            S.users.push(Object.assign(clone(base), { email: login, others: [base.email] }));
+          }
+          S.users.forEach(x => { if (x.empId === id) x.idLogin = true; });
+          return resolve({ users: clone(S.users.filter(x => x.empId === id)), gone: [], log: log(login, base.name, '🔑 Password set') });
+        }
         if (action === 'umPhoto') return resolve({ dataUrl: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" rx="14" fill="#f4f6f9"/><rect x="18" y="30" width="90" height="120" rx="8" fill="#b9c3cf"/><text x="128" y="60" font-family="sans-serif" font-weight="700" font-size="20" fill="#011e41">ISI STEEL</text><text x="128" y="95" font-family="sans-serif" font-size="13" fill="#546274">NAME: SOK DARA</text><text x="128" y="120" font-family="sans-serif" font-size="13" fill="#546274">ID: 108765</text></svg>') });
         if (action === 'umOt') return resolve({ ok: true, byId: { 125771: { manager: 'Sok Dara', tg: '@sokdara' }, 130452: { manager: 'Kim Sopheakdey', tg: '@pheakdey' } }, managers: [{ name: 'Kim Sopheakdey', tg: '@pheakdey' }, { name: 'Sok Dara', tg: '@sokdara' }] });
         if (action === 'umOtSave') return resolve({ manager: p.manager, tg: p.tg, log: log(p.email, '', 'OT approver → ' + p.manager) });
@@ -697,10 +1158,10 @@
       apps: ['fuel', 'transport', 'overtime', 'location', 'meeting', 'incident', 'inbound', 'dashboard'].map(key => ({ key, col: APP_NAMES[key][0] })),
       depts: [{ name: 'Warehouse', active: true, apps: A('10101110') }, { name: 'Transport', active: true, apps: A('11110100') }, { name: 'Security', active: true, apps: A('01100100') }, { name: 'HR', active: false, apps: A('00101100') }],
       users: [
-        { email: 'admin.demo@gmail.com', name: 'Demo Admin', role: 'admin', active: true, empId: '101245', dept: 'Warehouse', apps: A('11111111'), offAt: 0, offNote: '' },
-        { email: 'sokdara.isi@gmail.com', name: 'Sok Dara', role: 'supervisor', active: true, empId: '112308', dept: 'Transport', apps: A('11110001'), offAt: 0, offNote: '' },
+        { email: 'admin.demo@gmail.com', name: 'Demo Admin', role: 'admin', active: true, empId: '101245', dept: 'Warehouse', apps: Object.assign(A('11111111'), { stockcount: true }), offAt: 0, offNote: '', whGroup: 'Central', region: 'Phnom Penh' },
+        { email: 'sokdara.isi@gmail.com', name: 'Sok Dara', role: 'supervisor', active: true, empId: '112308', dept: 'Transport', apps: Object.assign(A('11110001'), { stockcount: true }), offAt: 0, offNote: '', whGroup: 'GVM', region: 'Phnom Penh', stockCats: ['Deformed Bar', 'Wire Rod', 'Wire Roll'] },
         { email: 'vibol.chan@gmail.com', name: 'Chan Vibol', role: 'driver', active: true, empId: '125771', dept: 'Transport', apps: A('11100100'), offAt: 0, offNote: '', menusOff: ['fuel.review', 'fuel.report'] },
-        { email: 'sreymom.h@gmail.com', name: 'Heng Sreymom', role: 'warehouse', active: true, empId: '130452', dept: 'Warehouse', apps: A('10101110'), offAt: 0, offNote: '' },
+        { email: 'sreymom.h@gmail.com', name: 'Heng Sreymom', role: 'warehouse', active: true, empId: '130452', dept: 'Warehouse', apps: Object.assign(A('10101110'), { stockcount: true }), offAt: 0, offNote: '', whGroup: 'Central', region: 'Siem Reap', stockCats: ['Round-GI', 'Square-GI'] },
         { email: 'rithy.phan@gmail.com', name: 'Phan Rithy', role: 'security', active: true, empId: '141903', dept: 'Security', apps: A('01100100'), offAt: 0, offNote: '' },
         { email: 'sophal.keo@gmail.com', name: 'Keo Sophal', role: 'user', active: false, empId: '150617', dept: 'Warehouse', apps: A('10100100'), offAt: now - 2 * day, offNote: 'Left the company' },
         { email: 'chenda.mao@gmail.com', name: 'Mao Chenda', role: 'user', active: false, empId: '163220', dept: 'Transport', apps: A('11110100'), offAt: 0, offNote: '' },
@@ -711,6 +1172,7 @@
       emps: [{ id: '100752', name: 'CHEA SOKOM', kh: 'ជា សុគុម', dept: 'Supply Chain · Central Warehouse', emails: ['chea.sokom@gmail.com'] },
         { id: '104836', name: 'THEY SEYHA', kh: 'ថី សីហា', dept: 'Supply Chain · Transport & Fleet', emails: [] },
         { id: '108765', name: 'SOK DARA', kh: 'សុខ ដារ៉ា', dept: 'Supply Chain · Warehouse GVM', emails: [] }],
+      stockGroups: [['Deformed Bar', 'Trading'], ['Wire Rod', 'Trading'], ['Wire Roll', 'Trading'], ['I-Beam', 'Trading'], ['Round-GI', 'Pipe'], ['Square-GI', 'Pipe'], ['Rectangular-GI', 'Pipe'], ['C-Purlin', 'Roofing'], ['Palm Profile', 'Roofing'], ['GI (Galvanized Coil)', 'Coil']].map(x => ({ n: x[0], p: x[1] })),
       v: 2,
       log: [
         { time: now - 3 * 3600e3, by: 'Demo Admin', email: 'sreymom.h@gmail.com', name: 'Heng Sreymom', change: 'ទទួលទំនិញ ✓' },

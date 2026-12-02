@@ -102,6 +102,7 @@ function route_(action, p, user) {
     case 'gps': return userGps_(p, user);
     case 'gpsReport': return gpsReport_(p, user);
     case 'joinLinks': return joinLinks_(user);
+    case 'whReject': return withLock_(() => whReject_(p, user));
     default: fail_('BAD', 'Unknown action');
   }
 }
@@ -568,6 +569,39 @@ function findZeroPlates() {
   return msg;
 }
 
+/**
+ * Warehouse refuses to load a truck that was not weighed in at the scale (Kim, 28 Nov 2026). Saved in the tab
+ * "Loading Rejected"; the Truck Scale report counts it under "who forgets the 1st weigh". A truck with an open trip
+ * (weighed in) is not refused.
+ */
+const REJECT_COLS = ['Time', 'Truck No.', 'Truck Company', "Driver's Name", 'Warehouse', 'User'];
+function whReject_(p, user) {
+  const plate = normPlate(p.plate);
+  if (!/^[A-Z0-9ក-៿.-]{3,15}$/.test(plate)) fail_('BAD', 'Type the truck plate (example 3A-1234).', 'សូមវាយផ្លាកលេខឡាន (ឧ. 3A-1234)។');
+  const idx = tripsSheetIndex_();
+  const done = { [STAGES.completed.kh]: 1, [STAGES.canceled.kh]: 1 };
+  const inside = Object.keys(idx).filter(id => idx[id].plate === plate && idx[id].gateIn && !idx[id].gateOut && !done[idx[id].status] && Date.now() - idx[id].gateIn < 3 * 86400000);
+  if (inside.length) return { inside: true, tripId: inside[0] };
+  const m = master_();
+  const isi = m.plates.some(x => x.plate === plate);
+  const drv = (m.drivers || []).find(d => normPlate(d.plate) === plate);
+  let sh = ss_().getSheetByName('Loading Rejected');
+  if (!sh) { sh = ss_().insertSheet('Loading Rejected'); sh.getRange(1, 1, 1, REJECT_COLS.length).setValues([REJECT_COLS]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff'); sh.setFrozenRows(1); }
+  const row = [new Date(), plate, isi ? 'ISI' : String(p.company || '').slice(0, 80), drv ? drv.name : '', String(p.wh || '').slice(0, 40), user.name || user.email];
+  sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+  sh.getRange(sh.getLastRow(), 2).setNumberFormat('@').setValue(plate);
+  return { saved: true, plate: plate, driver: row[3] };
+}
+
+/** Customer of a DN from Delivery Plan, for DNs that came only from the Scale (no customer typed). */
+let PLAN_MEMO_ = null;
+function planCust_(dn) {
+  if (!PLAN_MEMO_) PLAN_MEMO_ = plan_();
+  const pl = PLAN_MEMO_[dn] || {};
+  const id = String(pl.custId || '').trim(), name = String(pl.custName || '').trim();
+  return id && name ? id + '-' + name : name || id;
+}
+
 /** Summary of one trip for lists. */
 function tripSummary_(id, rows, tripsIdx, done) {
   const st = tripState(rows, done);
@@ -579,7 +613,7 @@ function tripSummary_(id, rows, tripsIdx, done) {
     plate: meta.plate || pick('plate'), driver: meta.driver || pick('driver'), round: meta.round || pick('round'),
     gateIn: st.gateIn, gateOut: st.gateOut, stage: st.stage, closed: st.closed, lastTime: st.last ? st.last.time : 0,
     lastCode: st.last ? st.last.code : 0, progress: st.lastProgress, lastLoad: st.lastLoad || 0, wh: st.wh || '',
-    dns: st.dnList.map(d => ({ dn: d.dn, cust: d.cust, leg: d.leg, kg: d.kg, loadKg: d.loadKg || 0 })),
+    dns: st.dnList.map(d => ({ dn: d.dn, cust: d.cust || planCust_(d.dn), leg: d.leg, kg: d.kg, loadKg: d.loadKg || 0 })),
     legacy: !tripsIdx[id],
   };
 }
@@ -780,7 +814,7 @@ function scaleGate_(p, user) {
   }
   if (!onSite.length) return { skipped: 'NO_TRIP' };
   const dns = (p.dns || []).map(normDn).filter(Boolean).slice(0, 30);
-  const r = saveEvent_({ code: 7, tripId: onSite[0], remark: '⚖️ ' + [ticket, p.net ? 'Net ' + kgTxt(p.net) : '', dns.length ? 'DN ' + dns.join(', ') : ''].filter(Boolean).join(' · '),
+  const r = saveEvent_({ code: 7, tripId: onSite[0], dns: dns.map(dn => ({ dn: dn })), remark: '⚖️ ' + [ticket, p.net ? 'Net ' + kgTxt(p.net) : '', dns.length ? 'DN ' + dns.join(', ') : ''].filter(Boolean).join(' · '),
     confirm: ['NO_DN', 'NO_GATE_IN'], ref: ticket ? 'scale_out_' + ticket : '' }, who(7));
   return r.needConfirm ? { skipped: 'CONFIRM', warnings: r.needConfirm } : { tripId: r.tripId };
 }
@@ -932,7 +966,11 @@ function saveEvent_(p, who) {
     const rowsOut = [];
     const base = () => new Array(C.width).fill('');
     const put = (row, f, v) => { if (C[f] != null) row[C[f]] = v; };
-    const targets = (ev.scope === 'trip' && !(code === 5 && dns.length)) || (code === 10 && !dns.length) ? [null] : dns;
+    // Gate Out from the Scale (Kim, 27 Nov 2026): DNs the weigher typed that no warehouse recorded at Start Loading
+    // join the trip on the Gate Out row(s), so the driver can scan them at the customer.
+    const newAtOut = code === 7 ? dns.filter(d => !st.dns[d.dn]) : [];
+    const targets = code === 7 ? (newAtOut.length ? newAtOut : [null])
+      : (ev.scope === 'trip' && !(code === 5 && dns.length)) || (code === 10 && !dns.length) ? [null] : dns;
     targets.forEach(d => {
       const row = base();
       const key = nextKey(tripId, keys);

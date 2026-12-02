@@ -72,6 +72,8 @@ function doPost(e) {
     if (req.action === 'requestAccess') return json_({ ok: true, data: requestAccess_(req.token, req.payload || {}) });
     if (req.action === 'requestForm') return json_({ ok: true, data: requestForm_(req.token) });
     if (req.action === 'findEmployee') return json_({ ok: true, data: findEmployee_(req.token, req.payload || {}) });
+    if (req.action === 'pwLogin') return json_({ ok: true, data: pwLogin_(req.payload || {}) });   // no sign-in yet: Employee ID + password
+    if (req.action === 'loginBg') return json_({ ok: true, data: loginBg_(req.payload || {}) });   // sign-in screen picture
     if (!action) throw new Error('Unknown action: ' + req.action);
     if (req.action === 'home') ensureAppColumns_();
     const user = authenticate_(req.token);
@@ -118,9 +120,32 @@ const ACTIONS = {
   umOtSave: umOtSave_,
   umPhoto: umPhoto_,
   umMenus: umMenus_,
+  umStock: umStock_,
+  umPassword: umPassword_,
+  umInfoReopen: umInfoReopen_,
+  loginBgSave: loginBgSave_,
+  usagePing: usagePing_,
+  usageData: usageData_,
+  teamInit: teamInit_,
+  teamFind: teamFind_,
+  teamResign: teamResign_,
+  teamNew: teamNew_,
+  teamVacancy: teamVacancy_,
+  myInfoSave: myInfoSave_,
+  otAdmin: otAdmin_,
+  otMonthInit: otMonthInit_,
+  otMonth: otMonth_,
+  otMonthConfirm: otMonthConfirm_,
+  otMonthDecide: otmDecide_,
+  otMonthCheck: otMonthCheck_,
+  otMonthSheet: otMonthSheet_,
+  otFix: otFix_,
+  otSettings: otSettings_,
+  otSettingsSave: otSettingsSave_,
   saver: fuelSaver_,
   sapPost: sapPost_,
   reportCols: reportColsSave_,
+  fbSave: fbSave_,
 };
 
 // ---------- Home menu: which apps each user can open ----------
@@ -129,7 +154,7 @@ const HOME_APPS = [
   { key: 'fuel', col: 'ចាក់សាំង' },
   { key: 'transport', col: 'ដឹកជញ្ជូន' },
   { key: 'overtime', col: 'ថែមម៉ោង' },
-  { key: 'location', col: 'ទីតាំងថ្មី' },
+  // New Location removed (Kim, 28 Nov 2026): its sheet column is no longer read.
   { key: 'dashboard', col: 'Dashboard' },
   { key: 'meeting', col: 'ប្រជុំ' },
   { key: 'incident', col: 'គ្រោះថ្នាក់' },
@@ -145,7 +170,7 @@ const HOME_APPS = [
 // Agent Data Entry (weighing tickets to Excel, 31 Oct 2026) is not a default either: tick បញ្ចូលទិន្នន័យ.
 // Safety Walk & 5S (4 Nov 2026) is not a default: tick សុវត្ថិភាព for walkers, area leaders and the safety officer.
 // Truck Scale (6 Nov 2026) is not a default: tick ជញ្ជីង for the weighbridge operators.
-const DEFAULT_APPS = ['fuel', 'transport', 'overtime', 'location', 'incident'];
+const DEFAULT_APPS = ['fuel', 'transport', 'overtime', 'incident'];
 const ACTION_APP = {
   config: 'fuel', submit: 'fuel', update: 'fuel', mine: 'fuel', all: 'fuel', review: 'fuel', saver: 'fuel', sapPost: 'fuel', reportCols: 'fuel',
   // Ads (ads, adMedia, adSeen) show in every app, so they need no app tick box; the manager actions are admin only.
@@ -335,6 +360,249 @@ function verifyToken_(token) {
   return info;
 }
 
+// ---------- Sign in with Employee ID + password (Kim, 28 Nov 2026) ----------
+// For staff without a Gmail. The login is kept as "<Employee ID>@id.isteel" in the person's Email cell, so every app
+// treats it like one more Gmail (Users copy, app ticks, Active, menus) with no change in the other scripts.
+// The password itself is never stored: only a salted hash (HMAC-SHA256, 1000 rounds, with a secret pepper PW_PEPPER made
+// once in Script Properties) in Script Property PWH_<ID>. Deleting PW_PEPPER makes every password invalid.
+// 5 wrong tries on one ID lock it for 15 minutes. Admins set, change or remove passwords in 👥 Users.
+const ID_LOGIN = '@id.isteel';
+const idLogin_ = id => idText_(id) + ID_LOGIN;
+const isIdLogin_ = email => String(email || '').toLowerCase().slice(-ID_LOGIN.length) === ID_LOGIN;
+const PW_FAILS = 5, PW_LOCK_S = 900;
+
+function pwPepper_() {
+  const props = PropertiesService.getScriptProperties();
+  let v = props.getProperty('PW_PEPPER');
+  if (v) return v;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    v = props.getProperty('PW_PEPPER');
+    if (!v) { v = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('PW_PEPPER', v); }
+  } finally { lock.releaseLock(); }
+  return v;
+}
+function pwHash_(pw, salt) {
+  const key = Utilities.newBlob(pwPepper_() + ':' + salt).getBytes();
+  let h = Utilities.computeHmacSha256Signature(Utilities.newBlob(String(pw)).getBytes(), key);
+  for (let k = 0; k < 1000; k++) h = Utilities.computeHmacSha256Signature(h, key);
+  return b64url_(h);
+}
+function pwRule_(pw) {
+  pw = String(pw || '');
+  if (pw.length < 6) throw new Error('Password needs at least 6 characters. / ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៦ តួ។');
+  if (pw.length > 64) throw new Error('Password is too long (max 64). / ពាក្យសម្ងាត់វែងពេក។');
+  return pw;
+}
+const pwHas_ = id => !!PropertiesService.getScriptProperties().getProperty('PWH_' + id);
+function pwSet_(id, pw) {
+  const salt = Utilities.getUuid();
+  PropertiesService.getScriptProperties().setProperty('PWH_' + id, salt + '$' + pwHash_(pw, salt));
+}
+function pwCheck_(id, pw) {
+  const v = PropertiesService.getScriptProperties().getProperty('PWH_' + id);
+  if (!v) { pwHash_(pw, 'none'); return false; }   // same work either way
+  const k = v.indexOf('$');
+  return pwHash_(pw, v.slice(0, k)) === v.slice(k + 1);
+}
+
+// Password column (Kim, 28 Nov 2026): Kim added "Password" to the master Employee List and wants the app to use it for
+// every employee. A filled cell is that person's password (it wins over a hash set before); a blank cell falls back to
+// the hash. The first good sign-in adds "<ID>@id.isteel" to the Email cell so every app knows the person.
+const PW_COL = 'Password';
+function pwSheet_(id) {
+  const m = master_();
+  const c = m.col(PW_COL), i = rowById_(m, id);
+  if (c < 0 || i < 0) return { m: m, i: i, pw: '' };
+  return { m: m, i: i, pw: String(m.sh.getRange(i + 2, c + 1).getDisplayValue() || '').trim() };
+}
+const pwSame_ = (a, b) => { a = String(a); b = String(b); if (a.length !== b.length) return false; let d = 0; for (let k = 0; k < a.length; k++) d |= a.charCodeAt(k) ^ b.charCodeAt(k); return d === 0; };
+
+/** Sign in with Employee ID + password: returns this app's 30-day session, the same as after a Google sign-in. */
+function pwLogin_(p) {
+  const id = idText_(p.id), pw = String(p.pw || '');
+  const cache = CacheService.getScriptCache(), key = 'pwfail_' + id;
+  const fails = Number(cache.get(key) || 0);
+  if (fails >= PW_FAILS) throw new Error('Too many wrong tries. Wait 15 minutes. / ព្យាយាមខុសច្រើនដងពេក។ សូមរង់ចាំ ១៥ នាទី។');
+  const okId = /^\d{3,12}$/.test(id) && pw && pw.length <= 64;
+  const sh = okId ? pwSheet_(id) : { i: -1, pw: '' };
+  const good = okId && (sh.pw ? pwSame_(pw.trim(), sh.pw) : pwCheck_(id, pw));
+  if (!good) {
+    cache.put(key, String(fails + 1), PW_LOCK_S);
+    throw new Error('Wrong Employee ID or password. / Employee ID ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ។');
+  }
+  cache.remove(key);
+  // Password from the sheet: make sure the ID login is on the person's row (once), so the apps let them in.
+  if (sh.pw && sh.i >= 0 && emailsOf_(sh.m.values[sh.i][sh.m.col('Email')] || '').indexOf(idLogin_(id)) < 0) {
+    try {
+      umRun_(m => { const i = rowById_(m, id); if (i >= 0) { const e = mRow_(m, m.values[i], i); if (e.emails.indexOf(idLogin_(id)) < 0) mEmails_(m, i, e.emails.concat(idLogin_(id))); } return {}; });
+    } catch (e) { console.warn('ID login add: ' + e); }
+  }
+  return { session: makeSession_(idLogin_(id)) };
+}
+
+/** 👥 Users: set, change ({ id, pw }) or remove ({ id, off: true }) the password of an employee. */
+// ---------- Usage log (Kim, 28 Nov 2026) ----------
+// Every app sends one tiny "opened" ping (web/view-mode.js, at most once per app per 30 minutes per device) after it has loaded,
+// so nobody waits for it. One row per ping in the "Usage Log" tab (new tab, nothing existing is touched); rows older than
+// 90 days are dropped when an admin opens 👥 Users › 📈. usageData_ adds the rows up for the admin page.
+const USAGE_SHEET = 'Usage Log', USAGE_KEEP_DAYS = 90, USAGE_TZ = 'Asia/Phnom_Penh';
+const USAGE_HEAD = ['Date', 'Time', 'Email', 'Name', 'Employee ID', 'App', 'Device'];
+function usageSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(USAGE_SHEET);
+  if (sh) return sh;
+  sh = ss.insertSheet(USAGE_SHEET);
+  sh.getRange(1, 1, 1, USAGE_HEAD.length).setValues([USAGE_HEAD]).setFontWeight('bold');
+  sh.getRange(1, 1, sh.getMaxRows(), 2).setNumberFormat('@');   // dates and times stay text
+  sh.getRange(1, 5, sh.getMaxRows(), 1).setNumberFormat('@');
+  sh.setFrozenRows(1);
+  return sh;
+}
+function usagePing_(p, user) {
+  const app = String(p.app || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30) || 'home';
+  const now = new Date();
+  usageSheet_().appendRow([Utilities.formatDate(now, USAGE_TZ, 'yyyy-MM-dd'), Utilities.formatDate(now, USAGE_TZ, 'HH:mm:ss'),
+    user.email, user.name || '', user.employeeId || '', app, p.device === 'phone' ? 'phone' : 'computer']);
+  return { ok: true };
+}
+function usageData_(p, user) {
+  needAdmin_(user);
+  const days = [7, 30, 90].indexOf(Number(p.days)) >= 0 ? Number(p.days) : 30;
+  const cache = CacheService.getScriptCache(), ck = 'usage_' + days;
+  const hit = cache.get(ck);
+  if (hit && !p.fresh) return JSON.parse(hit);
+  const sh = usageSheet_();
+  const day = d => Utilities.formatDate(d, USAGE_TZ, 'yyyy-MM-dd');
+  const today = new Date(), todayS = day(today);
+  const fromS = day(new Date(today.getTime() - (days - 1) * 86400000));
+  const keepS = day(new Date(today.getTime() - USAGE_KEEP_DAYS * 86400000));
+  let values = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, USAGE_HEAD.length).getValues();
+  const dateOf = v => (v instanceof Date ? day(v) : String(v).slice(0, 10));
+  // Old rows leave once in a while (rows are in time order, so they are at the top).
+  let old = 0;
+  while (old < values.length && dateOf(values[old][0]) < keepS) old++;
+  if (old > 200) { sh.deleteRows(2, old); values = values.slice(old); }
+  const perDay = {}, perApp = {}, perPerson = {};
+  for (let i = 0; i < days; i++) perDay[day(new Date(today.getTime() - (days - 1 - i) * 86400000))] = { d: null, opens: 0, who: {} };
+  values.forEach(r => {
+    const d = dateOf(r[0]);
+    if (d < fromS || d > todayS || !perDay[d]) return;
+    const email = String(r[2]).toLowerCase(), id = String(r[4] || '').trim(), key = id || email, app = String(r[5] || 'home');
+    const pd = perDay[d];
+    pd.opens++; pd.who[key] = 1;
+    const a = perApp[app] || (perApp[app] = { opens: 0, who: {} });
+    a.opens++; a.who[key] = 1;
+    const q = perPerson[key] || (perPerson[key] = { key: key, id: id, email: email, name: '', opens: 0, days: {}, last: '', apps: {}, phone: 0 });
+    q.opens++; q.days[d] = 1; q.name = String(r[3] || q.name); q.email = email;
+    const t = d + ' ' + String(r[1]).slice(0, 5);
+    if (t > q.last) q.last = t;
+    q.apps[app] = (q.apps[app] || 0) + 1;
+    if (r[6] === 'phone') q.phone++;
+  });
+  const out = {
+    days: days, today: todayS, asOf: Utilities.formatDate(today, USAGE_TZ, 'dd-MMM HH:mm'),
+    perDay: Object.keys(perDay).sort().map(d => ({ d: d, opens: perDay[d].opens, users: Object.keys(perDay[d].who).length })),
+    perApp: Object.keys(perApp).map(k => ({ app: k, opens: perApp[k].opens, users: Object.keys(perApp[k].who).length })).sort((a, b) => b.opens - a.opens),
+    people: Object.keys(perPerson).map(k => {
+      const q = perPerson[k];
+      const top = Object.keys(q.apps).sort((a, b) => q.apps[b] - q.apps[a])[0] || '';
+      return { key: q.key, id: q.id, email: q.email, name: q.name, opens: q.opens, days: Object.keys(q.days).length, last: q.last, top: top, phone: q.phone };
+    }),
+  };
+  const json = JSON.stringify(out);
+  if (json.length < 90000) cache.put(ck, json, 120);
+  return out;
+}
+
+// ---------- Sign-in screen picture (Kim, 28 Nov 2026) ----------
+// Default: /icons/login-bg.jpg on the website. An admin can upload another one (👥 Users › 🖼); it is kept in Drive
+// and phones keep a copy, so they download it again only when LOGIN_BG_V changes.
+const LOGIN_BG_POS = ['left', 'center', 'right'];
+function loginBgMeta_() {
+  const sp = PropertiesService.getScriptProperties();
+  const wh = String(sp.getProperty('LOGIN_BG_WH') || '').split('x').map(Number);
+  return { v: sp.getProperty('LOGIN_BG_V') || '', id: sp.getProperty('LOGIN_BG_ID') || '', pos: sp.getProperty('LOGIN_BG_POS') || 'left', w: wh[0] || 0, h: wh[1] || 0 };
+}
+function loginBg_(p) {
+  const m = loginBgMeta_();
+  if (!m.v || !m.id) return { v: '' };
+  const out = { v: m.v, pos: m.pos, w: m.w, h: m.h };
+  if (String(p.v || '') === m.v) return out;   // the phone already has this one
+  try {
+    const blob = DriveApp.getFileById(m.id).getBlob();
+    out.dataUrl = 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
+  } catch (e) { return { v: '' }; }
+  return out;
+}
+function loginBgSave_(p, user) {
+  needAdmin_(user);
+  const sp = PropertiesService.getScriptProperties(), old = loginBgMeta_();
+  const pos = LOGIN_BG_POS.indexOf(p.pos) >= 0 ? p.pos : 'left';
+  let id = old.id, wh = old.w + 'x' + old.h;
+  if (p.reset) {
+    if (old.id) { try { DriveApp.getFileById(old.id).setTrashed(true); } catch (e) { /* already gone */ } }
+    ['LOGIN_BG_V', 'LOGIN_BG_ID', 'LOGIN_BG_POS', 'LOGIN_BG_WH'].forEach(k => sp.deleteProperty(k));
+    return { v: '' };
+  }
+  if (p.dataUrl) {
+    const m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(p.dataUrl));
+    if (!m) throw new Error('Please choose a JPG or PNG picture. / សូមជ្រើសរូបភាព JPG ឬ PNG។');
+    if (m[3].length > 2800000) throw new Error('The picture is too big. / រូបភាពធំពេក។');
+    const blob = Utilities.newBlob(Utilities.base64Decode(m[3]), m[1], 'iSteel sign-in picture.' + (m[2] === 'jpeg' ? 'jpg' : m[2]));
+    id = photoFolder_().createFile(blob).getId();
+    if (old.id) { try { DriveApp.getFileById(old.id).setTrashed(true); } catch (e) { /* already gone */ } }
+    wh = Math.round(Number(p.w) || 0) + 'x' + Math.round(Number(p.h) || 0);
+  }
+  if (!id) throw new Error('Please choose a picture. / សូមជ្រើសរូបភាព។');
+  const v = String(Date.now());
+  sp.setProperties({ LOGIN_BG_V: v, LOGIN_BG_ID: id, LOGIN_BG_POS: pos, LOGIN_BG_WH: wh });
+  return { v: v, pos: pos };
+}
+
+/** Admin reopens My info for one person (Users › person): the one allowed edit is given back. */
+function umInfoReopen_(p, user) {
+  needAdmin_(user);
+  const id = idText_(p.id);
+  if (!id) throw new Error('Employee ID is missing.');
+  return umRun_(m => {
+    const i = rowById_(m, id);
+    if (i < 0) throw new Error('Employee ID ' + id + ' is not in Employee & Approver.');
+    const col = m.col('Email');
+    const emails = [idLogin_(id)].concat(col >= 0 ? String(m.values[i][col] || '').split(/[,;\s]+/) : []).filter(Boolean);
+    const props = PropertiesService.getScriptProperties();
+    emails.forEach(e => props.deleteProperty('MYINFO_ONCE_' + String(e).trim().toLowerCase()));
+    return { reopened: id };
+  });
+}
+
+function umPassword_(p, user) {
+  needAdmin_(user);
+  const id = idText_(p.id);
+  if (!id) throw new Error('Add the Employee ID first. / សូមបញ្ចូល Employee ID ជាមុនសិន។');
+  const pw = p.off ? '' : pwRule_(p.pw);
+  return umRun_(m => {
+    const i = rowById_(m, id);
+    if (i < 0) throw new Error('Employee ID ' + id + ' is not in Employee & Approver.');
+    const e0 = mRow_(m, m.values[i], i), login = idLogin_(id), col = m.col(PW_COL);
+    const had = pwHas_(id) || (col >= 0 && String(m.values[i][col] || '').trim() !== '');
+    if (p.off) {
+      PropertiesService.getScriptProperties().deleteProperty('PWH_' + id);
+      if (col >= 0) { m.sh.getRange(i + 2, col + 1).setValue(''); m.values[i][col] = ''; }
+      if (e0.emails.indexOf(login) >= 0) mDropEmail_(m, i, login);
+    } else {
+      // The Password column is the one place for passwords when it exists (Kim, 28 Nov); else the hash as before.
+      if (col >= 0) { m.sh.getRange(i + 2, col + 1).setNumberFormat('@').setValue(pw); m.values[i][col] = pw; PropertiesService.getScriptProperties().deleteProperty('PWH_' + id); }
+      else pwSet_(id, pw);
+      if (e0.emails.indexOf(login) < 0) mEmails_(m, i, e0.emails.concat(login));
+    }
+    const e = mRow_(m, m.values[i], i);
+    const what = p.off ? '🔑 Password sign-in removed' : had ? '🔑 Password changed' : '🔑 Password sign-in set';
+    return { users: umUsersOfRow_(e), gone: p.off ? [login] : [], log: umLog_(user.name || user.email, login, displayName_(e), [what]) };
+  });
+}
+
 // ---------- One user list: "Employee & Approver" (Kim, 31 Oct 2026) ----------
 // Every person is one row of the "Employee & Approver" tab in SSK_OT_DATA (the OT app's sheet). Kim types columns
 // A–G (Employee ID, Full Name, Khmer Name, Shift, Direct Manager, Department, Function); the access columns to the
@@ -349,9 +617,9 @@ function verifyToken_(token) {
 const DEPT_SHEET = 'Department';
 const EMP_ID_MIN = 100000, EMP_ID_MAX = 190000;   // Kim, 10 Oct 2026
 const MASTER_ACCESS = ['Email', 'Role', 'Active'].concat(HOME_APPS.map(a => a.col),
-  ['TEAM', 'Off Note', 'Off At', 'App Name', 'Card Photo', 'Requested At', 'Claimed ID', 'Inbound Warehouse', 'Hidden Menus']);
+  ['TEAM', 'Off Note', 'Off At', 'App Name', 'Card Photo', 'Requested At', 'Claimed ID', 'Inbound Warehouse', 'Hidden Menus', 'Stock Categories', 'WH Group', 'Region']);
 const COPY_HEAD = ['Email', 'Name', 'Role', 'Active'].concat(HOME_APPS.map(a => a.col),
-  ['Employee ID', 'Department', 'Function', 'TEAM', 'Off Note', 'Off At', 'Inbound Warehouse', 'Hidden Menus', 'Phone']);   // Phone: driver's number on the customer tracking page (22 Nov 2026)
+  ['Employee ID', 'Department', 'Function', 'TEAM', 'Off Note', 'Off At', 'Inbound Warehouse', 'Hidden Menus', 'Phone', 'Stock Categories']);   // Phone: driver's number on the customer tracking page (22 Nov 2026)
 // Inbound app warehouses (Kim, 2 Nov 2026). A person's ticks are kept in "Inbound Warehouse", comma-separated; "All" = every warehouse.
 const IB_WAREHOUSES = ['WH IB', 'WH OB', 'WH GVM', 'WH BDM', 'WH METAL'];
 const ibWhList_ = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -359,6 +627,9 @@ const ibWhList_ = v => String(v || '').split(',').map(x => x.trim()).filter(Bool
 // ("fuel.report, scale.set"), so today's access stays and a new menu shows until an admin unticks it in 👥 Users › Menus.
 // The list of menus is web/menus.js. Admins always see every menu.
 const menuList_ = v => String(v || '').split(',').map(x => x.trim().toLowerCase()).filter(x => /^[a-z]+\.[a-z]+$/.test(x));
+// Who sees which stock (Kim, 27 Nov 2026): "Stock Categories" = Material Group L4 names the person may see in Stock Count,
+// comma-separated; blank = everything. Set in 👥 Users › 📦 Stock access. "WH Group" and "Region" are typed by Kim (filters there).
+const catList_ = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean).filter((x, k, a) => a.indexOf(x) === k);
 const menuOff_ = (user, key) => user.role !== 'admin' && (user.menusOff || []).indexOf(key) >= 0;
 // Fuel actions that belong to one menu: a person whose menu is hidden can't call them either.
 const ACTION_MENU = { submit: 'fuel.new', review: 'fuel.review', sapPost: 'fuel.report', reportCols: 'fuel.report' };
@@ -454,13 +725,21 @@ function mRow_(m, r, i) {
     emails: emailsOf_(g('Email')), role: String(g('Role') || '').trim(), active: g('Active') === true || isYes_(g('Active')),
     apps: apps, team: String(g('TEAM') || '').trim(), offNote: String(g('Off Note') || '').trim(), offAt: at('Off At'),
     appName: String(g('App Name') || '').trim(), photo: String(g('Card Photo') || '').trim(), reqAt: at('Requested At'),
-    claimed: idText_(g('Claimed ID')), ibWh: ibWhList_(g('Inbound Warehouse')), menusOff: menuList_(g('Hidden Menus')),
+    // WH Group = the person's warehouses for Inbound (Kim, 28 Nov 2026); blank falls back to the older "Inbound Warehouse".
+    claimed: idText_(g('Claimed ID')), ibWh: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')), menusOff: menuList_(g('Hidden Menus')),
     phone: String(g('Phone') == null ? '' : g('Phone')).replace(/\.0+$/, '').trim(),
+    stockCats: catList_(g('Stock Categories')), whGroup: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')).join(', '), region: String(g('Region') || '').trim(),
   };
 }
 const displayName_ = e => e.appName || e.kh || e.full;
 const rowsOf_ = m => m.values.map((r, i) => mRow_(m, r, i));
-const rowByEmail_ = (m, email) => m.values.findIndex(r => m.col('Email') >= 0 && emailsOf_(r[m.col('Email')]).indexOf(email) >= 0);
+// A person listed in the master with no login yet is shown as "<ID>@id.isteel"; that name finds their row too.
+const rowByEmail_ = (m, email, exact) => {
+  const i = m.values.findIndex(r => m.col('Email') >= 0 && emailsOf_(r[m.col('Email')]).indexOf(email) >= 0);
+  if (i >= 0 || exact || !isIdLogin_(email) || m.col('Email') < 0) return i;
+  const id = String(email).slice(0, -ID_LOGIN.length);
+  return m.values.findIndex(r => idText_(r[m.c.id]) === id && !emailsOf_(r[m.col('Email')]).length);
+};
 const rowById_ = (m, id) => (id ? m.values.findIndex(r => idText_(r[m.c.id]) === id) : -1);
 
 /** Writes one cell and keeps the copy in memory in step. Tick box columns get a tick box. */
@@ -512,7 +791,7 @@ function syncUsers_(force) {
     seen[email] = 1;
     if (e.active && /admin/i.test(e.role)) admins++;
     rows.push([email, displayName_(e), e.role || 'user', e.active ? 'Yes' : 'No'].concat(HOME_APPS.map(a => !!e.apps[a.key]),
-      [e.id, e.dept, e.fn, e.team, e.offNote, e.offAt ? new Date(e.offAt) : '', e.ibWh.join(', '), e.menusOff.join(', '), e.phone]));
+      [e.id, e.dept, e.fn, e.team, e.offNote, e.offAt ? new Date(e.offAt) : '', e.ibWh.join(', '), e.menusOff.join(', '), e.phone, e.stockCats.join(', ')]));
   }));
   if (!admins) return 'Skipped: no active admin in Employee & Approver.';
   const props = PropertiesService.getScriptProperties();
@@ -548,6 +827,8 @@ function syncUsersNow() {
   try {
     masterCache_ = null;
     cache.remove('usync_again');
+    // Overtime › My Team: the last working day has passed → switched off (Kim, 26 Nov 2026).
+    try { if (teamAutoOff_()) masterCache_ = null; } catch (e) { console.log('Team auto-off: ' + e); }
     out = syncUsers_(false);
   } finally {
     lock.releaseLock();
@@ -649,6 +930,7 @@ function deptApps_(dept, fn) {
 /** What the request screen needs: this Gmail's state and the Department · Function choices. */
 function requestForm_(token) {
   const info = identity_(token);
+  if (isIdLogin_(info.email)) return idLoginAccess_(info.email);   // Employee ID + password: active, or a clear message (no form)
   const row = readTable_(SHEETS.USERS).find(u => String(u['Email'] || '').trim().toLowerCase() === info.email);
   return {
     v: 2,
@@ -694,6 +976,34 @@ function findEmployee_(token, p) {
   };
 }
 
+// ---------- 💬 Comments on the live site (Kim, 27 Nov 2026) ----------
+// Admins tap 💬 in any app, tap a spot and type; one row per comment in the Feedback tab, the screenshot in Drive.
+const FB_TAB = 'Feedback';
+const FB_COLS = ['ID', 'Time', 'By', 'Email', 'App', 'Page', 'Spot (x%, y%)', 'Screen', 'Tapped on', 'Comment', 'Screenshot', 'Status', 'Done note'];
+function fbSave_(p, user) {
+  if (!isAdmin_(user)) throw new Error('Only admins can comment.');
+  const text = String(p.text || '').trim().slice(0, 2000);
+  if (!text) throw new Error('Type the comment.');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActive();
+    let sh = ss.getSheetByName(FB_TAB);
+    if (!sh) { sh = ss.insertSheet(FB_TAB); sh.getRange(1, 1, 1, FB_COLS.length).setValues([FB_COLS]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff'); sh.setFrozenRows(1); }
+    const id = 'FB-' + String(Math.max(1, sh.getLastRow())).padStart(3, '0');
+    let link = '';
+    const m = String(p.shot || '').match(/^data:(image\/(?:jpeg|png));base64,(.+)$/);
+    if (m) {
+      let folder = null; const fid = getSetting_('FEEDBACK_FOLDER_ID');
+      if (fid) { try { folder = DriveApp.getFolderById(fid); } catch (e) { folder = null; } }
+      if (!folder) { const par = photoFolder_().getParents(); folder = (par.hasNext() ? par.next() : DriveApp.getRootFolder()).createFolder('iSteel Feedback'); setSetting_('FEEDBACK_FOLDER_ID', folder.getId()); }
+      link = folder.createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], id + '.jpg')).getUrl();
+    }
+    const cut = (v, n) => String(v == null ? '' : v).slice(0, n);
+    sh.appendRow([id, new Date(), user.name || '', user.email || '', cut(p.app, 40), cut(p.url, 500), cut(p.x, 5) + '%, ' + cut(p.y, 5) + '%', cut(p.screen, 20), cut(p.target, 200), text, link, 'Open', '']);
+    return { id: id };
+  } finally { lock.releaseLock(); }
+}
+
 let cardFolderCache_ = null;
 function cardFolder_() {
   if (cardFolderCache_) return cardFolderCache_;
@@ -713,6 +1023,7 @@ function requestAccess_(token, p) {
   const info = identity_(token);
   const email = info.email;
   p = p || {};
+  if (isIdLogin_(email)) return idLoginAccess_(email);   // Employee ID + password: never a request (Kim, 28 Nov 2026)
   const mode = p.mode || (p.fullName !== undefined ? 'old' : 'id');
   const id = idText_(p.employeeId);
   const pick = String(p.fn || p.department || '').trim().slice(0, 150);
@@ -3113,18 +3424,51 @@ function umUserOf_(e, email) {
     role: UM_ROLES.indexOf(role) >= 0 ? role : 'user', active: e.active, empId: e.id,
     dept: deptKey_(e.dept, e.fn), apps: e.apps, offAt: e.offAt, offNote: e.offNote,
     photo: !!e.photo, claimed: e.claimed, reqAt: e.reqAt, others: e.emails.filter(x => x !== email), manager: e.mgr,
-    ibWh: e.ibWh, menusOff: e.menusOff,
+    ibWh: e.ibWh, menusOff: e.menusOff, stockCats: stockCatsShown_(e.stockCats), whGroup: e.whGroup, region: e.region, fn: e.fn, deptName: e.dept,
+    idLogin: !!e.id && e.emails.indexOf(idLogin_(e.id)) >= 0,   // 🔑 can sign in with Employee ID + password
   };
 }
 const umUsersOfRow_ = e => e.emails.map(x => umUserOf_(e, x));
 
 /** Everything the screen needs in one call. */
+/** Someone signed in with Employee ID + password but has no access yet (the list copy was behind): make sure the login is on
+ *  their row, then let them in if the row is active. Switched off or not approved = a clear message, never a request. */
+function idLoginAccess_(email) {
+  const id = email.slice(0, -ID_LOGIN.length);
+  let status = '';
+  umRun_(m => {
+    const i = rowById_(m, id);
+    if (i < 0) return {};
+    const e = mRow_(m, m.values[i], i);
+    if (e.emails.indexOf(email) < 0) mEmails_(m, i, e.emails.concat(email));
+    status = e.active ? 'active' : 'off';
+    return {};
+  });
+  if (status === 'active') return { status: 'active' };
+  throw new Error('This Employee ID is not switched on. Ask the admin. / លេខ ID នេះមិនទាន់បើកទេ។ សូមសួរ Admin។');
+}
+/** Requests made by an ID login (sign-in or password) while the same login is on an active row are leftovers: remove them. */
+function dropStaleIdRequests_(m) {
+  const rows = rowsOf_(m);
+  const live = {};
+  rows.forEach(e => { if (e.active) e.emails.forEach(x => { live[x] = 1; }); });
+  const stale = rows.filter(e => !e.active && !e.id && e.emails.length && e.emails.every(isIdLogin_) && e.emails.some(x => live[x]));
+  stale.sort((a, b) => b.i - a.i).forEach(e => mDeleteRow_(m, e.i));
+  return stale.length;
+}
 function umList_(p, user) {
   needAdmin_(user);
-  const m = master_();
-  const rows = rowsOf_(m);
+  let m = master_();
+  let rows = rowsOf_(m);
+  if (rows.some(e => !e.active && !e.id && e.emails.length && e.emails.every(isIdLogin_))) {
+    try { if (umRun_(mm => ({ n: dropStaleIdRequests_(mm) })).n) { m = master_(); rows = rowsOf_(m); } } catch (e) { console.warn('stale ID requests: ' + e); }
+  }
   const users = [];
-  rows.forEach(e => Array.prototype.push.apply(users, umUsersOfRow_(e)));
+  rows.forEach(e => {
+    Array.prototype.push.apply(users, umUsersOfRow_(e));
+    // everyone in the master Employee List is here, even without a login yet (Kim, 29 Nov 2026: update from the master list only)
+    if (!e.emails.length && e.id) { const u = umUserOf_(e, idLogin_(e.id)); u.noLogin = true; users.push(u); }
+  });
   return {
     me: user.email,
     users: users,
@@ -3132,9 +3476,58 @@ function umList_(p, user) {
     apps: HOME_APPS.map(a => ({ key: a.key, col: a.col })),
     ibWarehouses: IB_WAREHOUSES.concat(rows.reduce((a, e) => a.concat(e.ibWh), []).filter((x, k, all) => x !== 'All' && IB_WAREHOUSES.indexOf(x) < 0 && all.indexOf(x) === k)),
     depts: deptTable_(),
+    stockGroups: stockGroups_(),
     log: umLogRead_(60),
     v: 2,
   };
+}
+
+/** Material Group L4 names from the master Product tab (📦 Stock access columns), kept 10 minutes. */
+// Stock access groups = Material Group L2 (Kim, 28 Nov 2026: "lookup from Material Group L2"), grouped under L1.
+// Older entries saved as L4 names still work in Stock Count (it matches L2 or L4) and show here as their L2.
+// A group is one L1 + L2 pair (the same L2 name, e.g. Roofing, sits under several L1): saved as "L1 > L2", shown as L2 under its L1.
+function stockGroups_() {
+  const cache = CacheService.getScriptCache(), hit = cache.get('stock_groups3');
+  if (hit) return JSON.parse(hit);
+  const sh = mdTab_('Product');
+  if (!sh || sh.getLastRow() < 2) return [];
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const c2 = head.indexOf('materialgroupl2'), c1 = head.indexOf('materialgroupl1');
+  if (c2 < 0) return [];
+  const v = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getDisplayValues(), seen = {};
+  const out = [];   // [{ n: "L1 > L2" (saved name), p: L1, l: L2 }]
+  v.forEach(r => {
+    const l2 = String(r[c2]).trim(), l1 = c1 >= 0 ? String(r[c1]).trim() : '', n = l1 ? l1 + ' > ' + l2 : l2;
+    if (l2 && !seen[n]) { seen[n] = 1; out.push({ n: n, p: l1, l: l2 }); }
+  });
+  out.sort((x, y) => x.p.localeCompare(y.p) || x.l.localeCompare(y.l));
+  cache.put('stock_groups3', JSON.stringify(out), 600);
+  return out;
+}
+/** L4 name (lower case) → the "L1 > L2" groups it sits in, so a person saved with L4 names shows the right ticks. */
+function stockL4toL2_() {
+  const cache = CacheService.getScriptCache(), hit = cache.get('stock_l4tok');
+  if (hit) return JSON.parse(hit);
+  const sh = mdTab_('Product');
+  if (!sh || sh.getLastRow() < 2) return {};
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const c4 = head.indexOf('materialgroupl4'), c2 = head.indexOf('materialgroupl2'), c1 = head.indexOf('materialgroupl1');
+  const map = {};
+  if (c4 >= 0 && c2 >= 0) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getDisplayValues().forEach(r => {
+    const a = String(r[c4]).trim().toLowerCase(), b = String(r[c2]).trim(), l1 = c1 >= 0 ? String(r[c1]).trim() : '';
+    if (!a || !b) return;
+    const tok = l1 ? l1 + ' > ' + b : b, list = map[a] || (map[a] = []);
+    if (list.indexOf(tok) < 0) list.push(tok);
+  });
+  cache.put('stock_l4tok', JSON.stringify(map), 600);
+  return map;
+}
+function stockCatsShown_(cats) {
+  if (!cats || !cats.length) return cats || [];
+  const tok = {}, byL2 = {}, map = stockL4toL2_();
+  stockGroups_().forEach(g => { tok[g.n.toLowerCase()] = g.n; (byL2[g.l.toLowerCase()] = byL2[g.l.toLowerCase()] || []).push(g.n); });
+  // a saved "L1 > L2" stays; an old plain L2 or L4 name shows as every L1 > L2 group it covers
+  return catList_([].concat.apply([], cats.map(x => { const k = String(x).toLowerCase(); return tok[k] ? [tok[k]] : byL2[k] || map[k] || [x]; })).join(','));
 }
 
 /** Count for the red badge on the 👥 tile: people waiting for an answer. */
@@ -3169,6 +3562,7 @@ function umCheck_(p, isNew) {
     HOME_APPS.forEach(a => { if (p.apps[a.key] !== undefined) out.apps[a.key] = !!p.apps[a.key]; });
   }
   if (p.menusOff !== undefined) out.menusOff = menuList_((Array.isArray(p.menusOff) ? p.menusOff : [p.menusOff]).join(',')).filter((x, k, a) => a.indexOf(x) === k).slice(0, 200);
+  if (p.stockCats !== undefined) out.stockCats = catList_((Array.isArray(p.stockCats) ? p.stockCats : [p.stockCats]).map(x => String(x).replace(/,/g, ' ').slice(0, 60)).join(',')).slice(0, 100);
   if (p.ibWh !== undefined) out.ibWh = (Array.isArray(p.ibWh) ? p.ibWh : ibWhList_(p.ibWh)).map(x => String(x).trim().slice(0, 30)).filter(Boolean).slice(0, 20);
   if (p.removeEmail) out.removeEmail = true;
   return out;
@@ -3180,9 +3574,10 @@ function umCheck_(p, isNew) {
  * an ID that isn't listed yet is written on a row that has none ("add as a new employee").
  */
 function umWrite_(m, email, v, by, isNew) {
-  let i = rowByEmail_(m, email);
+  let i = rowByEmail_(m, email, isNew);
   if (isNew && i >= 0) throw new Error(email + ' is already in the list. / មានក្នុងបញ្ជីរួចហើយ។');
   if (!isNew && i < 0) throw new Error(email + ' is not in Employee & Approver.');
+  if (!isNew && isIdLogin_(email) && !emailsOf_(m.values[i][m.col('Email')]).length) mEmails_(m, i, [email]);   // first change for someone with no login yet: the ID name becomes their login name
   // Never lock yourself out.
   if (email === by && ((v.role && v.role !== 'admin') || v.active === false || v.removeEmail)) {
     throw new Error('You cannot remove your own admin access. / អ្នកមិនអាចដកសិទ្ធិ Admin របស់ខ្លួនឯងបានទេ។');
@@ -3262,13 +3657,18 @@ function umWrite_(m, email, v, by, isNew) {
     log.push(a.col + (on ? ' ✓' : ' ✗'));
   });
   if (v.ibWh !== undefined && v.ibWh.join(', ') !== cur.ibWh.join(', ')) {
-    mPut_(m, i, 'Inbound Warehouse', v.ibWh.join(', '));
-    log.push('Inbound warehouse: ' + (cur.ibWh.join(', ') || '–') + ' → ' + (v.ibWh.join(', ') || '–'));
+    mPut_(m, i, 'WH Group', v.ibWh.join(', '));   // one column (Kim, 28 Nov 2026): WH Group; the old column is emptied
+    if (m.col('Inbound Warehouse') >= 0 && String(m.values[i][m.col('Inbound Warehouse')] || '').trim()) mPut_(m, i, 'Inbound Warehouse', '');
+    log.push('WH Group: ' + (cur.ibWh.join(', ') || '–') + ' → ' + (v.ibWh.join(', ') || '–'));
   }
   if (v.menusOff !== undefined && v.menusOff.slice().sort().join(',') !== cur.menusOff.slice().sort().join(',')) {
     mPut_(m, i, 'Hidden Menus', v.menusOff.join(', '));
     const hid = v.menusOff.filter(x => cur.menusOff.indexOf(x) < 0), back = cur.menusOff.filter(x => v.menusOff.indexOf(x) < 0);
     log.push('Menus: ' + [hid.length ? 'hidden ' + hid.join(', ') : '', back.length ? 'shown ' + back.join(', ') : ''].filter(Boolean).join('; '));
+  }
+  if (v.stockCats !== undefined && v.stockCats.join(', ') !== cur.stockCats.join(', ')) {
+    mPut_(m, i, 'Stock Categories', v.stockCats.join(', '));
+    log.push('Stock access: ' + (cur.stockCats.join(', ') || 'All') + ' → ' + (v.stockCats.join(', ') || 'All'));
   }
   // Rejecting a request: Active is already No, so the change is stamping Off At (it leaves the Requests list).
   if (v.active !== undefined && (v.active !== cur.active || isNew || (!v.active && !cur.offAt))) {
@@ -3326,6 +3726,11 @@ function umSave_(p, user) {
   const isNew = !!p.isNew;
   const v = umCheck_(p, isNew);
   const email = isNew ? v.email : String(p.email || '').trim().toLowerCase();
+  if (isIdLogin_(email)) {
+    if (isNew && (!v.empId || email !== idLogin_(v.empId))) throw new Error('Employee ID sign-in needs the Employee ID. / សូមបញ្ចូល Employee ID។');
+    if (!isNew && v.empId !== undefined && idLogin_(v.empId) !== email) throw new Error('This sign-in belongs to one Employee ID. / មិនអាចប្តូរ Employee ID បានទេ។');
+    if (isNew) pwRule_(p.password);
+  }
   if (isNew) {
     if (v.name === undefined && !v.empId) throw new Error('Full name is required. / សូមបញ្ចូលឈ្មោះពេញ។');
     if (v.role === undefined) v.role = 'user';
@@ -3333,6 +3738,15 @@ function umSave_(p, user) {
   }
   return umRun_(m => {
     const o = umWrite_(m, email, v, user.email, isNew);
+    if (isIdLogin_(email)) {
+      if (isNew) {
+        const id = email.slice(0, -ID_LOGIN.length), col = m.col(PW_COL), i = rowById_(m, id);
+        if (col >= 0 && i >= 0) { m.sh.getRange(i + 2, col + 1).setNumberFormat('@').setValue(String(p.password)); m.values[i][col] = String(p.password); }
+        else pwSet_(id, p.password);
+        o.log.push('🔑 Password sign-in set');
+      }
+      if (o.gone) PropertiesService.getScriptProperties().deleteProperty('PWH_' + email.slice(0, -ID_LOGIN.length));
+    }
     const name = o.e ? displayName_(o.e) : email;
     const out = { user: o.e ? umUserOf_(o.e, email) : null, users: o.e ? umUsersOfRow_(o.e) : [], gone: o.gone ? [email] : [] };
     out.log = umLog_(user.name || user.email, email, name, o.log);
@@ -3369,6 +3783,23 @@ function umMenus_(p, user) {
     const users = [], log = [];
     list.forEach(c => {
       const o = umWrite_(m, c.email, { menusOff: c.v.menusOff }, user.email, false);
+      Array.prototype.push.apply(users, umUsersOfRow_(o.e));
+      Array.prototype.push.apply(log, umLog_(user.name || user.email, c.email, displayName_(o.e), o.log));
+    });
+    return { users, log };
+  });
+}
+
+/** 📦 Stock access screen (Kim, 27 Nov 2026): saves the stock categories of several people. changes = [{ email, stockCats }]. */
+function umStock_(p, user) {
+  needAdmin_(user);
+  const list = (p.changes || []).slice(0, 300).map(c => ({ email: String(c.email || '').trim().toLowerCase(), v: umCheck_({ stockCats: c.stockCats || [] }, false) }))
+    .filter(c => c.email && c.v.stockCats);
+  if (!list.length) throw new Error('Nothing to save.');
+  return umRun_(m => {
+    const users = [], log = [];
+    list.forEach(c => {
+      const o = umWrite_(m, c.email, { stockCats: c.v.stockCats }, user.email, false);
       Array.prototype.push.apply(users, umUsersOfRow_(o.e));
       Array.prototype.push.apply(log, umLog_(user.name || user.email, c.email, displayName_(o.e), o.log));
     });
@@ -3515,4 +3946,1187 @@ function umOtSave_(p, user) {
   }
   const log = umLog_(user.name || user.email, String(p.email || ''), name, ['OT approver: ' + (before || '–') + ' → ' + p.manager]);
   return { manager: p.manager, tg: p.tg, log };
+}
+
+// ---------- Overtime › My Team and My info (Kim, 26 Nov 2026, option C) ----------
+// My Team (supervisors and admins only): mark a resignation, add a new comer, log a vacancy. Everything is written
+// to the one employee list (Employee & Approver / Employee List); vacancies go to a "Recruitment" tab in the same
+// file. My info (everyone signed in): their own English and Khmer name and an employee photo.
+// Every change is a line in the "Team Changes" tab of this (Fuel) spreadsheet.
+const TEAM_LOG = 'Team Changes';
+const TEAM_LOG_COLS = ['Time', 'By', 'Type', 'Employee ID', 'Name', 'Detail'];
+const RECRUIT_TAB = 'Recruitment';
+const RECRUIT_COLS = ['Request ID', 'Vacancy Title', 'Expected Join Date', 'Warehouse', 'Status', 'Added By', 'Added At', 'Filled By ID', 'Filled At'];
+const TEAM_COLS = ['Last Working Day', 'Resign Reason', 'Resignation Letter', 'Employee Photo'];
+const EMP_PHOTO_FOLDER = 'Employee Photos';
+const RESIGN_FOLDER = 'Resignation Letters';
+const KH_ONLY = /^[ក-៿᧠-᧿\s]+$/;
+
+/** Placeholder rows in the employee list ("Vacancy …") are not people (Kim, 26 Nov 2026). */
+const isVacancy_ = s => /^\s*vacan/i.test(String(s || ''));
+const teamCan_ = user => user.role === 'admin' || user.job === 'supervisor';
+function needTeam_(user) {
+  if (!teamCan_(user)) throw new Error('NOACCESS: Supervisors and admins only. / សម្រាប់តែ Supervisor និង Admin ប៉ុណ្ណោះ។');
+}
+const ymdOf_ = d => Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+function dateOfYmd_(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+const ymdCell_ = v => (v instanceof Date ? ymdOf_(v) : String(v || '').slice(0, 10));
+/** The signed-in person's row in the employee list (by Employee ID, else by Gmail), or -1. */
+function myRow_(m, user) {
+  const byId = rowById_(m, idText_(user.employeeId));
+  return byId >= 0 ? byId : rowByEmail_(m, user.email);
+}
+
+function teamLog_(user, type, id, name, detail) {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(TEAM_LOG);
+  if (!sh) {
+    sh = ss.insertSheet(TEAM_LOG);
+    sh.getRange(1, 1, 1, TEAM_LOG_COLS.length).setValues([TEAM_LOG_COLS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  const row = [new Date(), user.name || user.email, type, String(id || ''), name || '', detail || ''];
+  sh.appendRow(row);
+  sh.getRange(sh.getLastRow(), 4).setNumberFormat('@');
+}
+function teamLogRead_(n) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(TEAM_LOG);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const last = sh.getLastRow(), k = Math.min(n, last - 1);
+  return sh.getRange(last - k + 1, 1, k, TEAM_LOG_COLS.length).getValues().reverse().map(r => ({
+    time: r[0] instanceof Date ? r[0].getTime() : 0, by: String(r[1]), type: String(r[2]), id: String(r[3]), name: String(r[4]), detail: String(r[5]),
+  }));
+}
+
+/** The Recruitment tab, in the same file as the employee list (made the first time). */
+function recruitTab_() {
+  const book = master_().sh.getParent();
+  let sh = book.getSheetByName(RECRUIT_TAB);
+  if (!sh) {
+    sh = book.insertSheet(RECRUIT_TAB);
+    sh.getRange(1, 1, 1, RECRUIT_COLS.length).setValues([RECRUIT_COLS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  const header = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(h => String(h).trim());
+  RECRUIT_COLS.filter(h => header.indexOf(h) < 0).forEach(h => { sh.getRange(1, header.length + 1).setValue(h).setFontWeight('bold'); header.push(h); });
+  const n = sh.getLastRow() - 1;
+  const values = n > 0 ? sh.getRange(2, 1, n, header.length).getValues() : [];
+  const col = h => header.indexOf(h);
+  const list = values.map((r, i) => ({
+    i: i, reqId: String(r[col('Request ID')] || '').trim(), title: String(r[col('Vacancy Title')] || '').trim(),
+    join: ymdCell_(r[col('Expected Join Date')]), wh: String(r[col('Warehouse')] || '').trim(),
+    status: String(r[col('Status')] || 'Open').trim() || 'Open', by: String(r[col('Added By')] || ''), filledBy: idText_(r[col('Filled By ID')]),
+  })).filter(v => v.reqId || v.title);
+  return { sh, header, col, list };
+}
+
+let empPhotoFolderCache_ = null;
+function empPhotoFolder_() {
+  if (empPhotoFolderCache_) return empPhotoFolderCache_;
+  const id = getSetting_('EMP_PHOTO_FOLDER_ID');
+  if (id) { try { return (empPhotoFolderCache_ = DriveApp.getFolderById(id)); } catch (e) { /* recreate below */ } }
+  const parents = cardFolder_().getParents();
+  const folder = (parents.hasNext() ? parents.next() : DriveApp.getRootFolder()).createFolder(EMP_PHOTO_FOLDER);
+  setSetting_('EMP_PHOTO_FOLDER_ID', folder.getId());
+  return (empPhotoFolderCache_ = folder);
+}
+let resignFolderCache_ = null;
+function resignFolder_() {
+  if (resignFolderCache_) return resignFolderCache_;
+  const id = getSetting_('RESIGN_FOLDER_ID');
+  if (id) { try { return (resignFolderCache_ = DriveApp.getFolderById(id)); } catch (e) { /* recreate below */ } }
+  const parents = cardFolder_().getParents();
+  const folder = (parents.hasNext() ? parents.next() : DriveApp.getRootFolder()).createFolder(RESIGN_FOLDER);
+  setSetting_('RESIGN_FOLDER_ID', folder.getId());
+  return (resignFolderCache_ = folder);
+}
+/** The resignation letter (photo or PDF from the phone), or null when none was sent. */
+function letterBlob_(dataUrl, id) {
+  if (!dataUrl) return null;
+  const mm = /^data:(image\/(jpeg|png)|application\/pdf);base64,(.+)$/.exec(String(dataUrl));
+  if (!mm) throw new Error('The letter must be a photo (JPG, PNG) or a PDF. / លិខិតត្រូវជារូបថត ឬ PDF។');
+  const ext = mm[1] === 'application/pdf' ? '.pdf' : mm[2] === 'png' ? '.png' : '.jpg';
+  const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss');
+  const blob = Utilities.newBlob(Utilities.base64Decode(mm[3]), mm[1], 'Resignation ' + id + ' ' + stamp + ext);
+  if (blob.getBytes().length > 8e6) throw new Error('The letter file is too big (max 8 MB). / ឯកសារធំពេក។');
+  return blob;
+}
+function photoDataUrl_(url) {
+  const id = fileIdFromUrl_(url);
+  if (!id) return null;
+  try { const b = DriveApp.getFileById(id).getBlob(); return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); }
+  catch (e) { return null; }
+}
+
+/** What the menu needs: my own details, and for supervisors the recent changes, open vacancies and pick lists. */
+function teamInit_(p, user) {
+  const m = master_(TEAM_COLS);
+  const i = myRow_(m, user);
+  const e = i >= 0 ? mRow_(m, m.values[i], i) : null;
+  const photoUrl = e && m.col('Employee Photo') >= 0 ? String(m.values[i][m.col('Employee Photo')] || '') : '';
+  const out = {
+    can: teamCan_(user),
+    me: e ? { id: e.id, full: e.full, kh: e.kh, phone: e.phone, mgr: e.mgr, dept: deptKey_(e.dept, e.fn), photo: p.noPhoto ? null : photoDataUrl_(photoUrl), hasPhoto: !!photoUrl } : null,
+  };
+  if (out.can) Object.assign(out, teamLists_());
+  return out;
+}
+/** The Telegram column that goes with the line manager (OT approvals are sent there). */
+const teamTgCol_ = m => m.header.findIndex(h => { const k = String(h).toLowerCase().replace(/[^a-z0-9]/g, ''); return k.indexOf('telegram') >= 0 && k.indexOf('chat') < 0; });
+/** Line managers already in the employee list (Direct Manager / Approver column), one per name, with their Telegram. */
+function teamManagers_(m) {
+  if (m.c.mgr < 0) return [];
+  const tg = teamTgCol_(m), by = {};
+  m.values.forEach(r => {
+    const name = String(r[m.c.mgr] || '').trim(), t = tg >= 0 ? String(r[tg] || '').trim() : '';
+    if (name && !isVacancy_(name) && (!by[name] || (!by[name].tg && t))) by[name] = { name, tg: t };
+  });
+  return Object.keys(by).sort((a, b) => a.localeCompare(b)).map(k => by[k]);
+}
+function teamLists_() {
+  const r = recruitTab_();
+  const uniq = a => a.filter((x, k) => x && a.indexOf(x) === k).sort();
+  return {
+    managers: teamManagers_(master_(TEAM_COLS)),
+    log: teamLogRead_(20),
+    open: r.list.filter(v => v.status === 'Open').map(v => ({ reqId: v.reqId, title: v.title, join: v.join, wh: v.wh })),
+    titles: uniq(r.list.map(v => v.title)),
+    warehouses: uniq(IB_WAREHOUSES.concat(r.list.map(v => v.wh))),
+  };
+}
+
+/** Search the employee list by ID or any part of the English or Khmer name (at most 20). */
+function teamFind_(p, user) {
+  needTeam_(user);
+  const q = String(p.q || '').trim().toLowerCase();
+  if (q.length < 2) return { list: [] };
+  const m = master_(TEAM_COLS);
+  const lwd = m.col('Last Working Day');
+  const list = [];
+  rowsOf_(m).some(e => {
+    if (!e.id || isVacancy_(e.full)) return false;
+    if ((e.id + ' ' + e.full + ' ' + e.kh).toLowerCase().indexOf(q) < 0) return false;
+    list.push({ id: e.id, full: e.full, kh: e.kh, mgr: e.mgr, dept: deptKey_(e.dept, e.fn), lastDay: lwd >= 0 ? ymdCell_(m.values[e.i][lwd]) : '' });
+    return list.length >= 20;
+  });
+  return { list };
+}
+
+/** Resigned: the last working day is kept; on or after that day the person is switched off in every app. */
+function teamResign_(p, user) {
+  needTeam_(user);
+  const id = idText_(p.id), day = dateOfYmd_(p.lastDay), reason = String(p.reason || '').trim().slice(0, 200);
+  if (!id) throw new Error('Choose the employee. / សូមជ្រើសរើសបុគ្គលិក។');
+  if (!day) throw new Error('Last working day is required. / សូមបញ្ចូលថ្ងៃធ្វើការចុងក្រោយ។');
+  const letter = letterBlob_(p.letter, id);
+  const letterUrl = letter ? 'https://drive.google.com/file/d/' + resignFolder_().createFile(letter).getId() + '/view' : '';
+  let name = '';
+  const out = umRun_(() => {
+    const m = master_(MASTER_ACCESS.concat(TEAM_COLS));
+    const i = rowById_(m, id);
+    if (i < 0) throw new Error('Employee ID ' + id + ' is not in the list. / រកមិនឃើញលេខ ' + id + '។');
+    const e = mRow_(m, m.values[i], i);
+    name = e.full || e.kh;
+    mPut_(m, i, 'Last Working Day', day);
+    mPut_(m, i, 'Resign Reason', reason);
+    if (letterUrl) mPut_(m, i, 'Resignation Letter', letterUrl);
+    mPut_(m, i, 'Off Note', 'Resigned, last day ' + ymdOf_(day) + ' (' + (user.name || user.email) + ')');
+    const today = dateOfYmd_(ymdOf_(new Date()));
+    const offNow = day.getTime() < today.getTime();
+    if (offNow) { mPut_(m, i, 'Active', 'No'); mPut_(m, i, 'Off At', new Date()); }
+    return { id, name, lastDay: ymdOf_(day), offNow };
+  });
+  teamLog_(user, 'Resigned', id, name, 'Last day ' + out.lastDay + (reason ? ' · ' + reason : '') + (letterUrl ? ' · letter attached' : ''));
+  return Object.assign(out, { log: teamLogRead_(20) });
+}
+
+/** New comer: a new row with ID and names; line manager, department and function are the supervisor's own. */
+function teamNew_(p, user) {
+  needTeam_(user);
+  const id = idText_(p.id);
+  const full = String(p.full || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 100);
+  const kh = String(p.kh || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (!/^\d{6}$/.test(id) || +id < EMP_ID_MIN || +id > EMP_ID_MAX) throw new Error('Employee ID must be 6 digits (' + EMP_ID_MIN + '–' + EMP_ID_MAX + '). / លេខកាតត្រូវមាន ៦ ខ្ទង់។');
+  if (!full || !/^[A-Z .'-]+$/.test(full)) throw new Error('Full name in English letters is required. / សូមបញ្ចូលឈ្មោះជាអក្សរឡាតាំង។');
+  if (!kh || !KH_ONLY.test(kh)) throw new Error('Full name in Khmer letters is required. / សូមបញ្ចូលឈ្មោះជាអក្សរខ្មែរ។');
+  const reqId = String(p.reqId || '').trim();
+  let mgr = '';
+  umRun_(() => {
+    const m = master_(MASTER_ACCESS.concat(TEAM_COLS));
+    if (rowById_(m, id) >= 0) throw new Error('DUP: Employee ID ' + id + ' is already in the list. / លេខកាត ' + id + ' មានក្នុងបញ្ជីរួចហើយ។');
+    const mi = myRow_(m, user);
+    const me = mi >= 0 ? mRow_(m, m.values[mi], mi) : null;
+    // A line manager picked from the list keeps the Telegram that goes with them, so OT requests reach the right person.
+    const want = String(p.mgr || '').trim();
+    const list = want ? teamManagers_(m) : [];
+    const pick = list.find(x => x.name === want);
+    if (want && !pick && list.length) throw new Error('Choose the line manager from the list. / សូមជ្រើសរើសប្រធានផ្ទាល់ពីបញ្ជី។');
+    mgr = pick ? pick.name : want.slice(0, 100) || (me ? me.full : '') || user.name || '';
+    const i = mNewRow_(m);
+    const tgc = teamTgCol_(m);
+    if (pick && pick.tg && tgc >= 0) mPut_(m, i, tgc, pick.tg);
+    mPut_(m, i, m.c.id, id);
+    if (m.c.full >= 0) mPut_(m, i, m.c.full, full);
+    if (m.c.kh >= 0) mPut_(m, i, m.c.kh, kh);
+    if (m.c.mgr >= 0 && mgr) mPut_(m, i, m.c.mgr, mgr);
+    if (me && m.c.dept >= 0 && me.dept) mPut_(m, i, m.c.dept, me.dept);
+    if (me && m.c.fn >= 0 && me.fn) mPut_(m, i, m.c.fn, me.fn);
+  });
+  if (reqId) {
+    const r = recruitTab_();
+    const v = r.list.find(x => x.reqId === reqId);
+    if (v) {
+      r.sh.getRange(v.i + 2, r.col('Status') + 1).setValue('Filled');
+      r.sh.getRange(v.i + 2, r.col('Filled By ID') + 1).setNumberFormat('@').setValue(id);
+      r.sh.getRange(v.i + 2, r.col('Filled At') + 1).setValue(new Date());
+    }
+  }
+  teamLog_(user, 'New comer', id, full, kh + (mgr ? ' · manager ' + mgr : '') + (reqId ? ' · fills ' + reqId : ''));
+  return Object.assign({ id, full, kh, mgr }, teamLists_());
+}
+
+/** A vacancy being recruited, in the Recruitment tab. */
+function teamVacancy_(p, user) {
+  needTeam_(user);
+  const title = String(p.title || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const reqId = String(p.reqId || '').replace(/\s+/g, '').trim().toUpperCase().slice(0, 40);
+  const wh = String(p.wh || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const join = dateOfYmd_(p.join);
+  if (!title) throw new Error('Vacancy title is required. / សូមបញ្ចូលមុខតំណែង។');
+  if (!join) throw new Error('Expected join date is required. / សូមបញ្ចូលថ្ងៃរំពឹងចូលធ្វើការ។');
+  if (!reqId) throw new Error('Request ID is required. / សូមបញ្ចូលលេខសំណើ។');
+  if (!wh) throw new Error('Warehouse is required. / សូមជ្រើសរើសឃ្លាំង។');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const r = recruitTab_();
+    if (r.list.some(v => v.reqId.toUpperCase() === reqId)) throw new Error('DUP: Request ID ' + reqId + ' is already in Recruitment. / លេខសំណើនេះមានរួចហើយ។');
+    const row = r.header.map(h => ({ 'Request ID': reqId, 'Vacancy Title': title, 'Expected Join Date': join, 'Warehouse': wh, 'Status': 'Open',
+      'Added By': user.name || user.email, 'Added At': new Date() })[h] || '');
+    r.sh.appendRow(row);
+    r.sh.getRange(r.sh.getLastRow(), r.col('Request ID') + 1).setNumberFormat('@').setValue(reqId);
+  } finally {
+    lock.releaseLock();
+  }
+  teamLog_(user, 'Vacancy', reqId, title, 'Join ' + ymdOf_(join) + ' · ' + wh);
+  return teamLists_();
+}
+
+/** My info: anyone signed in updates their own English and Khmer name and employee photo. The ID stays as it is. */
+function myInfoSave_(p, user) {
+  // Kim (30 Nov 2026): each person may edit My info only once. Admin reopens by deleting the MYINFO_ONCE_ property.
+  const onceKey = 'MYINFO_ONCE_' + String(user.email || '').trim().toLowerCase();
+  if (PropertiesService.getScriptProperties().getProperty(onceKey)) throw new Error('ONCE: You have already edited your info. Ask the admin to reopen it. / អ្នកបានកែព័ត៌មានរួចហើយ។ សូមសួរ Admin។');
+  const full = p.full === undefined ? undefined : String(p.full || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 100);
+  const kh = p.kh === undefined ? undefined : String(p.kh || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (full !== undefined && (!full || !/^[A-Z .'-]+$/.test(full))) throw new Error('Full name in English letters is required. / សូមបញ្ចូលឈ្មោះជាអក្សរឡាតាំង។');
+  if (kh !== undefined && (!kh || !KH_ONLY.test(kh))) throw new Error('Full name in Khmer letters is required. / សូមបញ្ចូលឈ្មោះជាអក្សរខ្មែរ។');
+  // Staff may fix a wrong ID themselves (Kim, 26 Nov 2026), but never take an ID that is already someone else's.
+  const newId = p.id === undefined ? undefined : idText_(String(p.id).replace(/\D/g, ''));
+  if (newId !== undefined && (!/^\d{6}$/.test(newId) || +newId < EMP_ID_MIN || +newId > EMP_ID_MAX)) throw new Error('Employee ID must be 6 digits (' + EMP_ID_MIN + '–' + EMP_ID_MAX + '). / លេខកាតត្រូវមាន ៦ ខ្ទង់។');
+  const phone = p.phone === undefined ? undefined : String(p.phone).replace(/\D/g, '');
+  if (phone && !/^0?\d{8,10}$/.test(phone)) throw new Error('Phone number looks wrong (9 or 10 digits). / លេខទូរស័ព្ទមិនត្រឹមត្រូវ។');
+  let blob = null;
+  if (p.photo) {
+    const mm = /^data:(image\/(jpeg|png));base64,(.+)$/.exec(String(p.photo));
+    if (!mm) throw new Error('Photo must be a JPG or PNG. / រូបថតត្រូវជា JPG ឬ PNG។');
+    blob = Utilities.newBlob(Utilities.base64Decode(mm[3]), mm[1], 'photo');
+    if (blob.getBytes().length > 3e6) throw new Error('The photo is too big. / រូបធំពេក។');
+  }
+  const changes = [];
+  let id = '', name = '';
+  umRun_(() => {
+    const m = master_(MASTER_ACCESS.concat(TEAM_COLS, ['Phone']));
+    const i = myRow_(m, user);
+    if (i < 0) throw new Error('NOTFOUND: Your Gmail is not linked to an Employee ID yet. Ask the admin. / Gmail របស់អ្នកមិនទាន់ភ្ជាប់នឹងលេខកាតទេ។');
+    const e = mRow_(m, m.values[i], i);
+    id = e.id; name = full || e.full;
+    if (newId !== undefined && newId !== e.id) {
+      const j = rowById_(m, newId);
+      if (j >= 0 && j !== i) throw new Error('DUP: Employee ID ' + newId + ' already belongs to ' + (mRow_(m, m.values[j], j).full || 'someone else') + '. Please tell your supervisor or the admin. / លេខកាតនេះជារបស់អ្នកផ្សេង។');
+      mPut_(m, i, m.c.id, newId); changes.push('Employee ID: ' + (e.id || '–') + ' → ' + newId); id = newId;
+    }
+    if (phone !== undefined && phone !== e.phone && m.col('Phone') >= 0) {
+      m.sh.getRange(i + 2, m.col('Phone') + 1).setNumberFormat('@').setValue(phone);   // text, so the leading 0 stays
+      changes.push('Phone: ' + (e.phone || '–') + ' → ' + (phone || '–'));
+    }
+    if (full !== undefined && full !== e.full && m.c.full >= 0) { mPut_(m, i, m.c.full, full); changes.push('English name: ' + (e.full || '–') + ' → ' + full); }
+    if (kh !== undefined && kh !== e.kh && m.c.kh >= 0) { mPut_(m, i, m.c.kh, kh); changes.push('Khmer name: ' + (e.kh || '–') + ' → ' + kh); }
+    if (blob) {
+      const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss');
+      blob.setName((e.id || user.email) + ' ' + stamp + (blob.getContentType() === 'image/png' ? '.png' : '.jpg'));
+      const url = 'https://drive.google.com/file/d/' + empPhotoFolder_().createFile(blob).getId() + '/view';
+      mPut_(m, i, 'Employee Photo', url);
+      changes.push('New photo');
+    }
+  });
+  if (changes.length) { teamLog_(user, 'My info', id, name, changes.join('; ')); PropertiesService.getScriptProperties().setProperty(onceKey, new Date().toISOString()); }
+  return { saved: changes.length, full: full, kh: kh };
+}
+
+/** Run by the user sync trigger: people whose last working day has passed are switched off in every app. */
+function teamAutoOff_() {
+  const m = master_();
+  const lwd = m.col('Last Working Day'), act = m.col('Active');
+  if (lwd < 0 || act < 0) return 0;
+  const today = dateOfYmd_(ymdOf_(new Date())).getTime();
+  let n = 0;
+  m.values.forEach((r, i) => {
+    const d = r[lwd] instanceof Date ? r[lwd] : dateOfYmd_(ymdCell_(r[lwd]));
+    if (!d || d.getTime() >= today) return;
+    if (!(r[act] === true || isYes_(r[act]))) return;
+    mPut_(m, i, 'Active', 'No');
+    if (m.col('Off At') >= 0 && !r[m.col('Off At')]) mPut_(m, i, 'Off At', new Date());
+    n++;
+  });
+  if (n) SpreadsheetApp.flush();
+  return n;
+}
+
+// ---- OT admin menus: Dashboard, Report, Setting (Kim, 27 Nov 2026) ----
+// Admins only. Reads and writes the OT app's own sheet (SSK_OT_DATA) and the master Working Shift tab. Rows are never
+// deleted; every change is written to "OT Log" (events ADMIN_FIX and SETTING). OT.gs keeps department and shift lists
+// for 2 minutes, so a change shows on the request form within 2 minutes.
+const OTA_FIELDS = {
+  date: ['date', 'otdate'], id: ['idno', 'employeeid', 'id'], name: ['name', 'employeename'], kh: ['khmername'],
+  from: ['from', 'start', 'starttime'], to: ['to', 'end', 'endtime'], hours: ['othr', 'othours', 'hours'],
+  reason: ['reasonofot', 'reason', 'otreason'], record: ['datetimerecord', 'submitted'], reqId: ['requestid'],
+  status: ['status'], approver: ['approver'], reviewed: ['reviewedby'], decided: ['decisiontime'],
+  rejectReason: ['rejectionreason'], note: ['note'], dept: ['department'], shift: ['shift'],
+};
+const OTA_RULES = {
+  DATE_TIME_MODE: 'Auto = date is today, Start = end of the shift picked, End = time sent. Manual = staff type them.',
+  MAX_HOURS_PER_REQUEST: 'Largest OT hours one request may have. Blank = no limit.',
+  MAX_DAYS_IN_PAST: 'How many days back an OT date may be (today counts as 0). Blank = 7.',
+  MAX_DAYS_IN_FUTURE: 'How many days ahead an OT date may be. Blank = no limit.',
+  ALLOW_OVERNIGHT: 'Yes = End time earlier than Start means the next morning.',
+  SITE_LATLONG: 'Site GPS as "lat, long". Blank = no location check.',
+  SITE_RADIUS_M: 'How close to the site (metres) the phone must be when SITE_LATLONG is set.',
+  REMIND_AFTER_H: 'Remind the line manager on Telegram once when a request is still Pending after this many hours. Blank = off.',
+  WORKING_DAYS: 'Working days of the week, e.g. Mon,Tue,Wed,Thu,Fri (or Mon-Fri). Other days count as weekend rate (2X). Blank = Mon-Sat.',
+};
+const OTA_DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** "Mon-Fri" or "Mon,Tue,Sat" to day numbers (0 = Sunday). Blank = Mon-Sat. */
+function otaDays_(txt) {
+  const raw = String(txt || '').trim();
+  if (!raw) return [1, 2, 3, 4, 5, 6];
+  const idx = w => OTA_DAYN.findIndex(d => d.toLowerCase() === String(w).trim().slice(0, 3).toLowerCase());
+  const out = {};
+  raw.split(/[,;\s]+/).filter(Boolean).forEach(tok => {
+    const m = tok.split(/[-–]/);
+    if (m.length === 2 && idx(m[0]) >= 0 && idx(m[1]) >= 0) { for (let i = idx(m[0]); ; i = (i + 1) % 7) { out[i] = 1; if (i === idx(m[1])) break; } }
+    else if (idx(tok) >= 0) out[idx(tok)] = 1;
+  });
+  return Object.keys(out).map(Number).sort((a, b) => a - b);
+}
+/** From day to day ("Monday" to "Saturday", wraps over Sunday) as day numbers (0 = Sunday). null when not given. */
+function otaDayRange_(from, to) {
+  const idx = w => OTA_DAYN.findIndex(d => d.toLowerCase() === String(w || '').trim().slice(0, 3).toLowerCase());
+  const a = idx(from), b = idx(to);
+  if (a < 0 || b < 0) return null;
+  const out = [];
+  for (let i = a; ; i = (i + 1) % 7) { out.push(i); if (i === b) break; }
+  return out;
+}
+/** Working days of each shift from the master Working Shift tab (Working Day From / Working Day To), by shift name. */
+function otaShiftDays_() {
+  const out = {};
+  const ws = mdTab_('Working Shift');
+  if (!ws || ws.getLastRow() < 2) return out;
+  const v = ws.getDataRange().getDisplayValues(), h = v[0].map(otaKey_);
+  const c = (...n) => h.findIndex(k => n.indexOf(k) >= 0);
+  const cn = c('shiftid', 'shift', 'shiftname', 'name'), cf = c('workingdayfrom', 'workdayfrom'), ct = c('workingdayto', 'workdayto');
+  if (cn < 0 || cf < 0 || ct < 0) return out;
+  for (let r = 1; r < v.length; r++) {
+    const d = otaDayRange_(v[r][cf], v[r][ct]);
+    if (d && String(v[r][cn]).trim()) out[otmName_(v[r][cn])] = d;
+  }
+  return out;
+}
+function otaWorkDays_(ss) {
+  const sh = ss.getSheetByName('OT App Settings');
+  if (sh && sh.getLastRow() > 1) {
+    const v = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues();
+    for (let i = 0; i < v.length; i++) if (String(v[i][0]).trim() === 'WORKING_DAYS') { const d = otaDays_(v[i][1]); return d.length ? d : [1, 2, 3, 4, 5, 6]; }
+  }
+  return [1, 2, 3, 4, 5, 6];
+}
+const otaKey_ = s => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9º]/g, '');
+function otSS_() { return SpreadsheetApp.openById(getSetting_('OT_SHEET_ID') || OT_SHEET_DEFAULT); }
+function otaMap_(head, fields) {
+  const keys = head.map(otaKey_), map = {};
+  Object.keys(fields).forEach(f => { for (const a of fields[f]) { const i = keys.indexOf(a); if (i >= 0) { map[f] = i; return; } } });
+  return map;
+}
+function otaTab_(ss, name) { const sh = ss.getSheetByName(name); if (!sh) throw new Error('The "' + name + '" tab is missing in the OT sheet.'); return sh; }
+function otaLog_(ss, reqId, event, user, detail) {
+  try {
+    let sh = ss.getSheetByName('OT Log');
+    if (!sh) { sh = ss.insertSheet('OT Log'); sh.getRange(1, 1, 1, 6).setValues([['Time', 'Request ID', 'Event', 'By', 'Detail', 'Key']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+    sh.appendRow([new Date(), reqId || '', event, user.name || user.email, String(detail || '').slice(0, 1000), '']);
+  } catch (e) { console.error('OT log failed: ' + e); }
+}
+const otaYmd_ = d => d instanceof Date && !isNaN(d) ? Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd') : '';
+
+/** Every OT request (compact rows), plus the public holidays and OT rates the payroll split needs. */
+function otAdmin_(p, user) {
+  needAdmin_(user);
+  const ss = otSS_();
+  const sh = otaTab_(ss, 'OT Data');
+  const rng = sh.getDataRange(), v = rng.getValues(), d = rng.getDisplayValues();
+  const m = otaMap_(v[0] || [], OTA_FIELDS);
+  const ms = x => x instanceof Date && !isNaN(x) ? x.getTime() : 0;
+  const rows = [];
+  for (let r = 1; r < v.length; r++) {
+    const g = f => m[f] == null ? '' : v[r][m[f]], gd = f => m[f] == null ? '' : d[r][m[f]];
+    const date = otaYmd_(g('date')), id = otId_(g('id'));
+    if (!date && !id) continue;
+    rows.push([r + 1, date, id, String(g('name') || '').trim(), String(g('kh') || '').trim(), gd('from'), gd('to'), +g('hours') || 0,
+      String(g('reason') || '').trim(), String(g('status') || '').trim(), String(g('approver') || g('reviewed') || '').trim(), ms(g('decided')), ms(g('record')),
+      String(g('reqId') || ''), String(g('dept') || '').trim(), String(g('shift') || '').trim(), String(g('rejectReason') || '').trim()]);
+  }
+  const set = otaSettingTab_(ss);
+  return {
+    cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason'],
+    rows, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), workDays: otaWorkDays_(ss), shiftDays: otaShiftDays_(),
+  };
+}
+
+/** Admin fix of one request: status and/or hours, with a reason. The old values go in Note and in OT Log. */
+function otFix_(p, user) {
+  needAdmin_(user);
+  const why = String(p.why || '').trim();
+  if (why.length < 3) throw new Error('Please type the reason for the change. / សូមសរសេរមូលហេតុនៃការកែ។');
+  const ok = ['Pending', 'Approved', 'Rejected', 'Requires Follow-up'];
+  if (p.status && ok.indexOf(p.status) < 0) throw new Error('Unknown status.');
+  const hours = p.hours === '' || p.hours == null ? null : +p.hours;
+  if (hours != null && (isNaN(hours) || hours <= 0 || hours > 24)) throw new Error('Hours must be between 0 and 24. / ម៉ោងត្រូវនៅចន្លោះ 0 ដល់ 24។');
+  const ss = otSS_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = otaTab_(ss, 'OT Data');
+    const w = sh.getLastColumn();
+    const m = otaMap_(sh.getRange(1, 1, 1, w).getValues()[0], OTA_FIELDS);
+    const row = +p.row;
+    if (!(row >= 2 && row <= sh.getLastRow())) throw new Error('Request not found. Please refresh. / រកមិនឃើញសំណើ។');
+    const v = sh.getRange(row, 1, 1, w).getValues()[0];
+    // The row must still be the same request the admin looked at (rows may have moved since).
+    if (String(v[m.reqId] || '') !== String(p.reqId || '') || otId_(v[m.id]) !== otId_(p.id)) throw new Error('This request changed in the sheet. Please refresh. / សំណើបានផ្លាស់ប្តូរ សូម Refresh។');
+    const before = [], after = [];
+    if (p.status && m.status != null && String(v[m.status] || '') !== p.status) {
+      before.push('Status ' + (v[m.status] || 'Recorded')); after.push('Status ' + p.status);
+      sh.getRange(row, m.status + 1).setValue(p.status);
+      if ((p.status === 'Approved' || p.status === 'Rejected')) {
+        if (m.reviewed != null) sh.getRange(row, m.reviewed + 1).setValue('Admin: ' + (user.name || user.email));
+        if (m.decided != null) sh.getRange(row, m.decided + 1).setValue(new Date()).setNumberFormat('d-mmm-yy h:mm am/pm');
+      }
+    }
+    if (hours != null && m.hours != null && +v[m.hours] !== hours) {
+      before.push('OT hr ' + v[m.hours]); after.push('OT hr ' + hours);
+      sh.getRange(row, m.hours + 1).setValue(hours);
+    }
+    if (!after.length) throw new Error('Nothing changed. / មិនមានអ្វីផ្លាស់ប្តូរ។');
+    const line = 'Admin fix ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd-MMM-yy') + ' by ' + (user.name || user.email) + ': ' + before.join(', ') + ' → ' + after.join(', ') + ' (' + why + ')';
+    if (m.note != null) { const old = String(v[m.note] || ''); sh.getRange(row, m.note + 1).setValue((old ? old + ' | ' : '') + line); }
+    otaLog_(ss, v[m.reqId] || '', 'ADMIN_FIX', user, line);
+    return { ok: true, line };
+  } finally { lock.releaseLock(); }
+}
+
+// ---- Setting tab (holidays K–N, OT rates P–Q); columns are found by header, nothing else on the tab is touched ----
+function otaSettingTab_(ss) {
+  const sh = ss.getSheetByName('Setting');
+  if (!sh) return { sh: null, v: [], head: [] };
+  const v = sh.getDataRange().getValues();
+  return { sh, v, head: (v[0] || []).map(otaKey_) };
+}
+function otaHolidays_(set) {
+  const out = { list: [], c: null };
+  const hc = set.head.indexOf('publicholiday');
+  if (hc < 0) return out;
+  let dc = -1;
+  for (let c = hc - 1; c >= 0; c--) if (set.head[c] === 'date') { dc = c; break; }
+  if (dc < 0) return out;
+  const nc = dc > 0 && /^(no|nº|n)$/.test(set.head[dc - 1]) ? dc - 1 : -1;
+  let kc = set.head.findIndex((h, i) => i > hc && i <= hc + 2 && h.indexOf('khmer') >= 0);
+  if (kc < 0 && !set.head[hc + 1]) kc = hc + 1;
+  out.c = { no: nc, date: dc, en: hc, kh: kc };
+  let last = 1;
+  for (let r = 1; r < set.v.length; r++) {
+    const dt = set.v[r][dc], en = String(set.v[r][hc] || '').trim(), kh = kc >= 0 ? String(set.v[r][kc] || '').trim() : '';
+    if (!(dt instanceof Date) && !en && !kh) continue;
+    last = r + 1;
+    out.list.push({ row: r + 1, date: otaYmd_(dt), en, kh });
+  }
+  out.last = last;
+  return out;
+}
+function otaRates_(set) {
+  const tc = set.head.indexOf('ottype'), rc = set.head.findIndex((h, i) => i > tc && h.indexOf('rate') === 0);
+  if (tc < 0 || rc < 0) return [];
+  const out = [];
+  for (let r = 1; r < set.v.length; r++) {
+    const ty = String(set.v[r][tc] || '').trim();
+    if (ty) out.push({ type: ty, rate: String(set.v[r][rc] || '').trim() });
+  }
+  return out;
+}
+
+/** Everything the Setting screen shows: rules, reasons, departments, approvers, holidays, shifts and the change history. */
+function otSettings_(p, user) {
+  needAdmin_(user);
+  const ss = otSS_();
+  // Rules
+  const rules = {};
+  Object.keys(OTA_RULES).forEach(k => { rules[k] = ''; });
+  const rs = ss.getSheetByName('OT App Settings');
+  if (rs && rs.getLastRow() > 1) rs.getRange(2, 1, rs.getLastRow() - 1, 2).getDisplayValues().forEach(r => { const k = String(r[0]).trim(); if (k in rules) rules[k] = String(r[1]).trim(); });
+  // Reasons
+  const rn = ss.getSheetByName('OT Reason');
+  const reasons = rn && rn.getLastRow() > 1 ? rn.getRange(2, 1, rn.getLastRow() - 1, 1).getDisplayValues().map(r => String(r[0]).trim()).filter(Boolean) : [];
+  // Departments
+  const depts = [];
+  const ds = ss.getSheetByName('OT Departments');
+  if (ds && ds.getLastRow() > 1) {
+    const v = ds.getDataRange().getDisplayValues(), h = v[0].map(otaKey_);
+    const c = n => h.indexOf(n);
+    for (let r = 1; r < v.length; r++) {
+      const name = String(v[r][c('department')] || '').trim();
+      if (!name) continue;
+      depts.push({ row: r + 1, name, fn: c('function') >= 0 ? v[r][c('function')] : '', id: v[r][c('departmentid')] || '',
+        print: c('printqr') >= 0 ? v[r][c('printqr')] : '', active: !(c('active') >= 0 && /^(no|n|false|0)$/i.test(String(v[r][c('active')]).trim())) });
+    }
+  }
+  // Approvers: every line manager in the employee list, and whether their Telegram is linked in "OT Approvers"
+  const linked = [];
+  const as = ss.getSheetByName('OT Approvers');
+  if (as && as.getLastRow() > 1) as.getRange(2, 1, as.getLastRow() - 1, 6).getValues().forEach(r => {
+    if (String(r[2] || '').trim() && !/^(no|n|false|0)$/i.test(String(r[5] || 'Yes'))) linked.push({ user: String(r[0] || '').replace(/^@/, '').toLowerCase(), name: String(r[1] || '').trim().toLowerCase(), tgName: String(r[3] || ''), at: r[4] instanceof Date ? r[4].getTime() : 0 });
+  });
+  const approvers = [];
+  try {
+    const o = otEmpSheet_(), seen = {};
+    for (let r = 1; r < o.values.length; r++) {
+      const mgr = String(o.values[r][o.c.mgr] || '').trim(), tg = o.c.tg >= 0 ? String(o.values[r][o.c.tg] || '').trim() : '';
+      if (!mgr || isVacancy_(mgr)) continue;
+      const k = mgr.toLowerCase();
+      if (seen[k]) { seen[k].staff++; continue; }
+      const u = tg.replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').toLowerCase();
+      const hit = linked.find(a => (u && a.user === u) || a.name === k);
+      seen[k] = { name: mgr, tg, staff: 1, linked: !!hit, tgName: hit ? hit.tgName : '', at: hit ? hit.at : 0 };
+      approvers.push(seen[k]);
+    }
+  } catch (e) { /* employee list unreadable: show none */ }
+  approvers.sort((a, b) => (a.linked - b.linked) || a.name.localeCompare(b.name));
+  // Holidays and shifts
+  const set = otaSettingTab_(ss);
+  const holidays = otaHolidays_(set).list.filter(h => h.date || h.en);
+  const shifts = [];
+  const ws = mdTab_('Working Shift') || ss.getSheetByName('Working Shift');
+  if (ws && ws.getLastRow() > 1) {
+    const v = ws.getDataRange().getDisplayValues(), h = v[0].map(otaKey_);
+    const c = (...n) => h.findIndex(k => n.indexOf(k) >= 0);
+    const cn = c('shiftid', 'shift', 'shiftname', 'name'), cf = c('fromtime', 'from', 'start'), ct = c('totime', 'to', 'end'), cb = c('break'), wf = c('workingdayfrom', 'workdayfrom'), wt = c('workingdayto', 'workdayto');
+    for (let r = 1; r < v.length; r++) if (String(v[r][cn] || '').trim()) shifts.push({ row: r + 1, name: v[r][cn], from: cf >= 0 ? v[r][cf] : '', to: ct >= 0 ? v[r][ct] : '', brk: cb >= 0 ? v[r][cb] : '', wdFrom: wf >= 0 ? v[r][wf] : '', wdTo: wt >= 0 ? v[r][wt] : '' });
+  }
+  // History: the last admin changes
+  const log = [];
+  const ls = ss.getSheetByName('OT Log');
+  if (ls && ls.getLastRow() > 1) {
+    const n = Math.min(400, ls.getLastRow() - 1);
+    ls.getRange(ls.getLastRow() - n + 1, 1, n, 5).getValues().reverse().some(r => {
+      if (/^(SETTING|ADMIN_FIX)$/.test(String(r[2]))) log.push({ time: r[0] instanceof Date ? r[0].getTime() : 0, reqId: String(r[1] || ''), event: String(r[2]), by: String(r[3] || ''), detail: String(r[4] || '') });
+      return log.length >= 40;
+    });
+  }
+  return { rules, help: OTA_RULES, reasons, depts, approvers, holidays, shifts, log, formUrl: 'https://isteel-app.pages.dev/overtime/' };
+}
+
+/** One change from the Setting screen. kind: rules | reason | dept | holiday | holidays | shift. */
+function otSettingsSave_(p, user) {
+  needAdmin_(user);
+  const ss = otSS_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let detail = '';
+  try {
+    const kind = String(p.kind || '');
+    if (kind === 'rules') detail = otaSaveRules_(ss, p.values || {});
+    else if (kind === 'reason') detail = otaSaveReason_(ss, p);
+    else if (kind === 'dept') detail = otaSaveDept_(ss, p);
+    else if (kind === 'holiday' || kind === 'holidays') detail = otaSaveHolidays_(ss, kind === 'holiday' ? [p] : (p.rows || []), kind === 'holidays');
+    else if (kind === 'shift') detail = otaSaveShift_(ss, p);
+    else throw new Error('Unknown setting.');
+    if (detail) otaLog_(ss, '', 'SETTING', user, detail);
+  } finally { lock.releaseLock(); }
+  const out = otSettings_(p, user);
+  out.saved = detail;
+  return out;
+}
+
+function otaSaveRules_(ss, values) {
+  let sh = ss.getSheetByName('OT App Settings');
+  if (!sh) { sh = ss.insertSheet('OT App Settings'); sh.getRange(1, 1, 1, 3).setValues([['Setting', 'Value', 'What it does']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  const last = Math.max(1, sh.getLastRow());
+  const keys = sh.getRange(1, 1, last, 2).getDisplayValues();
+  const changed = [];
+  Object.keys(values).forEach(k => {
+    if (!(k in OTA_RULES)) return;
+    let val = String(values[k] == null ? '' : values[k]).trim();
+    if (k === 'DATE_TIME_MODE') val = /^manual/i.test(val) ? 'Manual' : 'Auto';
+    else if (k === 'ALLOW_OVERNIGHT') val = /^(no|n|false|0)$/i.test(val) ? 'No' : 'Yes';
+    else if (k === 'WORKING_DAYS') { const w = otaDays_(val); if (val && !w.length) throw new Error('Working days must look like Mon-Fri. / ថ្ងៃធ្វើការត្រូវតែដូចជា Mon-Fri។'); val = w.map(n => OTA_DAYN[n]).join(','); }
+    else if (k === 'SITE_LATLONG') { if (val && !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(val)) throw new Error('Site GPS must look like 11.5564, 104.9282.'); }
+    else if (val !== '' && (isNaN(+val) || +val < 0)) throw new Error(k + ' must be a number. / ត្រូវតែជាលេខ។');
+    const i = keys.findIndex(r => String(r[0]).trim() === k);
+    if (i >= 0) {
+      if (String(keys[i][1]).trim() === val) return;
+      sh.getRange(i + 1, 2).setNumberFormat('@').setValue(val);
+      changed.push(k + ': ' + (keys[i][1] || '(blank)') + ' → ' + (val || '(blank)'));
+    } else {
+      sh.appendRow([k, val, OTA_RULES[k]]);
+      keys.push([k, val]);
+      changed.push(k + ': → ' + (val || '(blank)'));
+    }
+  });
+  return changed.length ? 'Rules: ' + changed.join('; ') : '';
+}
+
+function otaSaveReason_(ss, p) {
+  const sh = otaTab_(ss, 'OT Reason');
+  const last = sh.getLastRow();
+  const list = last > 1 ? sh.getRange(2, 1, last - 1, 1).getDisplayValues().map(r => String(r[0]).trim()).filter(Boolean) : [];
+  const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const key = s => clean(s).replace(/[.…\s]+$/, '').toLowerCase();
+  const from = clean(p.from), to = clean(p.to);
+  let next = list.slice(), detail;
+  if (p.op === 'add') {
+    if (to.length < 3) throw new Error('Reason is too short. / មូលហេតុខ្លីពេក។');
+    if (list.some(x => key(x) === key(to))) throw new Error('This reason is already in the list. / មានរួចហើយ។');
+    next.push(to); detail = 'Reason added: ' + to;
+  } else if (p.op === 'rename') {
+    const i = list.indexOf(from);
+    if (i < 0) throw new Error('Reason not found. Please refresh.');
+    if (to.length < 3) throw new Error('Reason is too short. / មូលហេតុខ្លីពេក។');
+    next[i] = to; detail = 'Reason renamed: ' + from + ' → ' + to;
+  } else if (p.op === 'remove') {
+    if (list.indexOf(from) < 0) throw new Error('Reason not found. Please refresh.');
+    next = list.filter(x => x !== from); detail = 'Reason removed: ' + from;
+  } else throw new Error('Unknown action.');
+  next.sort((a, b) => a.localeCompare(b));
+  // Column A only, from row 2: the reasons are rewritten in A–Z order and a freed bottom cell is cleared.
+  const n = Math.max(list.length, next.length);
+  if (n) {
+    if (sh.getMaxRows() < n + 1) sh.insertRowsAfter(sh.getMaxRows(), n + 1 - sh.getMaxRows());
+    sh.getRange(2, 1, n, 1).setValues(Array.from({ length: n }, (_, i) => [next[i] || '']));
+  }
+  return detail;
+}
+
+function otaSaveDept_(ss, p) {
+  const sh = otaTab_(ss, 'OT Departments');
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(otaKey_);
+  const col = n => { let i = head.indexOf(otaKey_(n)); if (i < 0) { i = head.length; head.push(otaKey_(n)); sh.getRange(1, i + 1).setValue(n).setFontWeight('bold'); } return i + 1; };
+  const formUrl = 'https://isteel-app.pages.dev/overtime/';
+  if (p.op === 'add') {
+    const name = String(p.name || '').replace(/\s+/g, ' ').trim();
+    if (name.length < 2) throw new Error('Type the department name. / សូមវាយឈ្មោះផ្នែក។');
+    const v = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getDisplayValues() : [];
+    const cn = col('Department') - 1, ci = col('Department ID') - 1;
+    if (v.some(r => String(r[cn]).trim().toLowerCase() === name.toLowerCase())) throw new Error('This department is already in the list. / មានរួចហើយ។');
+    const used = {}; v.forEach(r => { used[String(r[ci]).trim().toUpperCase()] = 1; });
+    const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let id;
+    do { id = 'D-'; for (let k = 0; k < 6; k++) id += abc[Math.floor(Math.random() * abc.length)]; } while (used[id]);
+    const row = sh.getLastRow() + 1;
+    if (sh.getMaxRows() < row) sh.insertRowsAfter(sh.getMaxRows(), row - sh.getMaxRows());
+    const link = formUrl + '?d=' + id;
+    sh.getRange(row, col('Department')).setValue(name);
+    if (p.fn && head.indexOf('function') >= 0) sh.getRange(row, col('Function')).setValue(String(p.fn).trim());
+    sh.getRange(row, col('Department ID')).setValue(id);
+    sh.getRange(row, col('QR Link')).setValue(link);
+    sh.getRange(row, col('Print QR')).setValue(formUrl + 'qr.html?d=' + id + '&n=' + encodeURIComponent(name));
+    sh.getRange(row, col('QR Code')).setFormula('=IMAGE("https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=' + encodeURIComponent(link) + '")');
+    if (head.indexOf('active') >= 0) sh.getRange(row, col('Active')).setValue('Yes');
+    sh.setRowHeight(row, 130);
+    return 'Department added: ' + name + ' (' + id + ')';
+  }
+  if (p.op === 'active') {
+    const row = +p.row;
+    if (!(row >= 2 && row <= sh.getLastRow())) throw new Error('Department not found. Please refresh.');
+    const name = String(sh.getRange(row, col('Department')).getDisplayValue()).trim();
+    if (name !== String(p.name || '').trim()) throw new Error('The department list changed. Please refresh.');
+    sh.getRange(row, col('Active')).setValue(p.on ? 'Yes' : 'No');
+    return 'Department ' + name + ': ' + (p.on ? 'QR turned on' : 'QR turned off');
+  }
+  throw new Error('Unknown action.');
+}
+
+/** Holidays: edit one, add one, clear one, or upload many (same date = update). Only the holiday columns are written. */
+function otaSaveHolidays_(ss, items, upload) {
+  const set = otaSettingTab_(ss);
+  if (!set.sh) throw new Error('The "Setting" tab is missing in the OT sheet.');
+  const h = otaHolidays_(set);
+  if (!h.c) throw new Error('The "Setting" tab needs Date and Public Holiday headers.');
+  const tz = Session.getScriptTimeZone();
+  const toDate = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '')); if (!m) throw new Error('Bad date: ' + ymd); return new Date(+m[1], +m[2] - 1, +m[3]); };
+  const put = (row, it) => {
+    set.sh.getRange(row, h.c.date + 1).setValue(toDate(it.date)).setNumberFormat('dd-mmm-yy');
+    set.sh.getRange(row, h.c.en + 1).setValue(String(it.en || '').trim());
+    if (h.c.kh >= 0 && it.kh != null) set.sh.getRange(row, h.c.kh + 1).setValue(String(it.kh || '').trim());
+  };
+  let next = h.last + 1, added = 0, updated = 0, removed = 0;
+  const lines = [];
+  items.forEach(it => {
+    const date = String(it.date || '').trim();
+    if (it.remove) {
+      const x = h.list.find(o => o.row === +it.row && o.date === date);
+      if (!x) throw new Error('Holiday not found. Please refresh.');
+      [h.c.no, h.c.date, h.c.en, h.c.kh].filter(c => c >= 0).forEach(c => set.sh.getRange(x.row, c + 1).clearContent());
+      removed++; lines.push('removed ' + date + ' ' + x.en);
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !String(it.en || it.kh || '').trim()) throw new Error('Each holiday needs a date and a name. / ថ្ងៃឈប់នីមួយៗត្រូវមានថ្ងៃខែ និងឈ្មោះ។');
+    const same = it.row ? h.list.find(o => o.row === +it.row) : h.list.find(o => o.date === date);
+    if (same) {
+      if (!upload && it.row && same.date !== String(it.was || same.date)) throw new Error('The holiday list changed. Please refresh.');
+      put(same.row, it); same.date = date; updated++; lines.push('updated ' + date + ' ' + (it.en || it.kh));
+    } else {
+      if (set.sh.getMaxRows() < next) set.sh.insertRowsAfter(set.sh.getMaxRows(), next - set.sh.getMaxRows());
+      put(next, it); h.list.push({ row: next, date }); next++; added++; lines.push('added ' + date + ' ' + (it.en || it.kh));
+    }
+  });
+  // Keep the block in date order and numbered (only the holiday columns move).
+  const c0 = Math.min.apply(null, [h.c.no, h.c.date, h.c.en, h.c.kh].filter(c => c >= 0)), c1 = Math.max(h.c.date, h.c.en, h.c.kh);
+  const lastRow = Math.max(next - 1, h.last);
+  if (lastRow >= 2 && c1 - c0 <= 4) {
+    const blk = set.sh.getRange(2, c0 + 1, lastRow - 1, c1 - c0 + 1);
+    const vals = blk.getValues().filter(r => r[h.c.date - c0] instanceof Date || String(r[h.c.en - c0] || '').trim());
+    vals.sort((a, b) => (a[h.c.date - c0] instanceof Date ? a[h.c.date - c0].getTime() : 9e15) - (b[h.c.date - c0] instanceof Date ? b[h.c.date - c0].getTime() : 9e15));
+    if (h.c.no >= 0) vals.forEach((r, i) => { r[h.c.no - c0] = i + 1; });
+    const width = c1 - c0 + 1;
+    while (vals.length < lastRow - 1) vals.push(new Array(width).fill(''));
+    blk.setValues(vals);
+    set.sh.getRange(2, h.c.date + 1, lastRow - 1, 1).setNumberFormat('dd-mmm-yy');
+  }
+  const head = upload ? 'Holidays uploaded: ' + added + ' added, ' + updated + ' updated' : 'Holiday ' + (removed ? 'removed' : added ? 'added' : 'updated');
+  return head + (lines.length <= 5 ? ' (' + lines.join('; ') + ')' : '');
+}
+
+function otaSaveShift_(ss, p) {
+  const sh = mdTab_('Working Shift') || otaTab_(ss, 'Working Shift');
+  const v = sh.getDataRange().getDisplayValues(), h = v[0].map(otaKey_);
+  const c = (...n) => h.findIndex(k => n.indexOf(k) >= 0);
+  const cn = c('shiftid', 'shift', 'shiftname', 'name'), cf = c('fromtime', 'from', 'start'), ct = c('totime', 'to', 'end'), cb = c('break'), wf = c('workingdayfrom', 'workdayfrom'), wt = c('workingdayto', 'workdayto');
+  if (cn < 0 || cf < 0 || ct < 0) throw new Error('Working Shift needs Shift ID, From Time and To Time headers.');
+  const name = String(p.name || '').replace(/\s+/g, ' ').trim();
+  const time = s => { const m = /^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?$/.exec(String(s || '').trim()); if (!m) throw new Error('Time must look like 7:00 AM. / ម៉ោងត្រូវសរសេរដូចជា 7:00 AM។'); let hh = +m[1]; if (m[3]) hh = (hh % 12) + (/p/i.test(m[3]) ? 12 : 0); if (hh > 23 || +m[2] > 59) throw new Error('Bad time: ' + s); return ((hh % 12) || 12) + ':' + m[2] + (hh < 12 ? ' AM' : ' PM'); };
+  if (!name) throw new Error('Type the shift name. / សូមវាយឈ្មោះវេន។');
+  const from = time(p.from), to = time(p.to), brk = String(p.brk || '').trim();
+  let row = +p.row || 0, was = '';
+  if (row) {
+    if (!(row >= 2 && row <= v.length) || String(v[row - 1][cn]).trim() !== String(p.was || '').trim()) throw new Error('The shift list changed. Please refresh.');
+    was = v[row - 1][cn] + ' ' + v[row - 1][cf] + '–' + v[row - 1][ct];
+  } else {
+    if (v.some((r, i) => i && String(r[cn]).trim().toLowerCase() === name.toLowerCase())) throw new Error('This shift is already in the list. / មានរួចហើយ។');
+    row = sh.getLastRow() + 1;
+    if (sh.getMaxRows() < row) sh.insertRowsAfter(sh.getMaxRows(), row - sh.getMaxRows());
+  }
+  sh.getRange(row, cn + 1).setValue(name);
+  sh.getRange(row, cf + 1).setValue(from);
+  sh.getRange(row, ct + 1).setValue(to);
+  if (cb >= 0) sh.getRange(row, cb + 1).setValue(brk);
+  const dayName = s => { const i = OTA_DAYN.findIndex(d => d.toLowerCase() === String(s || '').trim().slice(0, 3).toLowerCase()); return i < 0 ? '' : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]; };
+  if (wf >= 0 && wt >= 0 && (p.wdFrom || p.wdTo)) {
+    const a = dayName(p.wdFrom), b = dayName(p.wdTo);
+    if (!a || !b) throw new Error('Pick the working days. / សូមជ្រើសរើសថ្ងៃធ្វើការ។');
+    sh.getRange(row, wf + 1).setValue(a);
+    sh.getRange(row, wt + 1).setValue(b);
+  }
+  return was ? 'Shift changed: ' + was + ' → ' + name + ' ' + from + '–' + to : 'Shift added: ' + name + ' ' + from + '–' + to;
+}
+
+// ---- OT monthly cycle: manager summary, Lang check, print-out (Kim, 29 Nov 2026) ----
+// The cycle dates come from the OT sheet's Setting tab (Month Name, Selection, Start Date, End Date): they are not always
+// 21st to 20th. Hours are grouped like Kim's Overtime Report Template: PH = 1X, weekday = 1.5X, Sunday or night = 2X.
+// Night = start 22:00 or later, or end before 05:00. A request that crosses 22:00 or 05:00 is flagged "Check".
+const OTM_COLS = ['Company', 'Hired Date', 'Job Rank', 'Section'];   // added to the Employee List when missing
+const OTM_CONFIRM = 'OT Month Confirm';
+const OTM_MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const OTM_MULT = { PH: '1X', Normal: '1.5X', WK: '2X', NT: '2X' };
+const otmName_ = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const otmR_ = n => Math.round((+n || 0) * 100) / 100;
+
+function otmYM_(v) {
+  if (v instanceof Date && !isNaN(v)) return [v.getFullYear(), v.getMonth()];
+  const m = /^([A-Za-z]{3})[A-Za-z]*[-\s](\d{2,4})$/.exec(String(v || '').trim());
+  const mo = m ? OTM_MON.indexOf(m[1].toLowerCase()) : -1;
+  if (mo < 0) return null;
+  const y = +m[2];
+  return [y < 100 ? 2000 + y : y, mo];
+}
+function otmDay_(v, ym, isStart) {
+  if (v instanceof Date && !isNaN(v)) return otaYmd_(v);
+  const m = /^(\d{1,2})[-\s]([A-Za-z]{3})/.exec(String(v || '').trim());
+  const mo = m ? OTM_MON.indexOf(m[2].toLowerCase()) : -1;
+  if (mo < 0) return '';
+  const y = isStart && mo > ym[1] ? ym[0] - 1 : ym[0];
+  return y + '-' + String(mo + 1).padStart(2, '0') + '-' + String(+m[1]).padStart(2, '0');
+}
+/** Cycles from the Setting tab, oldest first: { key 'yyyy-mm', name, start, end } (dates yyyy-mm-dd). */
+function otmCycles_(ss) {
+  const set = otaSettingTab_(ss);
+  const sc = set.head.indexOf('selection'), a = set.head.indexOf('startdate'), b = set.head.indexOf('enddate'), nc = set.head.indexOf('monthname');
+  if (sc < 0 || a < 0 || b < 0) throw new Error('The Setting tab needs Month Name, Selection, Start Date and End Date columns.');
+  const out = [];
+  for (let r = 1; r < set.v.length; r++) {
+    const ym = otmYM_(set.v[r][sc]);
+    if (!ym) continue;
+    const start = otmDay_(set.v[r][a], ym, true), end = otmDay_(set.v[r][b], ym, false);
+    if (!start || !end) continue;
+    out.push({ key: ym[0] + '-' + String(ym[1] + 1).padStart(2, '0'), name: (nc >= 0 && set.v[r][nc] ? String(set.v[r][nc]).trim() : OTM_MON[ym[1]]) + ' ' + ym[0], start, end });
+  }
+  out.sort((x, y) => x.key.localeCompare(y.key));
+  return out;
+}
+function otmPick_(cycles, key) {
+  if (!cycles.length) throw new Error('No OT cycle dates found in the Setting tab.');
+  const today = otaYmd_(new Date());
+  let i = key ? cycles.findIndex(c => c.key === key) : cycles.findIndex(c => c.start <= today && today <= c.end);
+  if (i < 0) { i = cycles.length - 1; while (i > 0 && cycles[i].start > today) i--; }
+  // The first 10 days of a new cycle are when the cycle that just ended is checked and sent to HR, so that one opens first.
+  else if (!key && i > 0 && Date.parse(today) - Date.parse(cycles[i].start) < 10 * 86400000) i--;
+  return { cur: cycles[i], prev: i > 0 ? cycles[i - 1] : null };
+}
+
+function otmMins_(s) {
+  const m = /(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/.exec(String(s || ''));
+  if (!m) return null;
+  let h = +m[1];
+  if (m[3]) h = (h % 12) + (/p/i.test(m[3]) ? 12 : 0);
+  return h * 60 + +m[2];
+}
+/** Kim's template rule: type, multiplier and whether the times need checking. */
+function otmType_(r, hol, wd) {
+  const g = otmMins_(r.from), h = otmMins_(r.to);
+  if (g == null || h == null) return { type: 'Check', mult: '1.5X', check: true };
+  const sunday = (wd || [1, 2, 3, 4, 5, 6]).indexOf(new Date(r.date + 'T00:00:00Z').getUTCDay()) < 0;   // a day outside the working days = weekend rate
+  const type = (g >= 1320 || h < 300) ? 'NT' : sunday ? 'WK' : hol[r.date] ? 'PH' : 'Normal';
+  const night = (g >= 1320 && h >= g) || (g < 300 && h >= g && h <= 300) || (g >= 1320 && h <= 300);
+  const day = h >= g && g >= 300 && h <= 1320;
+  return { type, mult: OTM_MULT[type], check: !(night || day) };
+}
+const otmCounts_ = st => st === 'Approved' || st === '';       // old rows (before statuses) were entered by HR and count
+const otmWaits_ = st => st === 'Pending' || st === 'Requires Follow-up';
+
+/** OT Data rows inside [from, to] as objects, with type and counting flags. */
+function otmRows_(ss, from, to, hol) {
+  const wd = [1, 2, 3, 4, 5, 6];   // Kim 29 Nov: Sunday is the only weekend day, like the report template
+  const sh = otaTab_(ss, 'OT Data');
+  const rng = sh.getDataRange(), v = rng.getValues(), d = rng.getDisplayValues();
+  const m = otaMap_(v[0] || [], OTA_FIELDS);
+  const out = [];
+  for (let r = 1; r < v.length; r++) {
+    const date = m.date == null ? '' : otaYmd_(v[r][m.date]);
+    if (!date || date < from || date > to) continue;
+    const g = f => m[f] == null ? '' : v[r][m[f]], gd = f => m[f] == null ? '' : d[r][m[f]];
+    const o = { row: r + 1, date, id: otId_(g('id')), name: String(g('name') || '').trim(), from: gd('from'), to: gd('to'), hours: +g('hours') || 0,
+      reason: String(g('reason') || '').trim(), status: String(g('status') || '').trim(), reqId: String(g('reqId') || ''), shift: String(g('shift') || '').trim(), rej: String(g('rejectReason') || '').trim() };
+    if (!o.id) continue;
+    Object.assign(o, otmType_(o, hol, wd));
+    o.counts = otmCounts_(o.status);
+    o.waits = otmWaits_(o.status);
+    out.push(o);
+  }
+  return out;
+}
+function otmHol_(ss) {
+  const hol = {};
+  otaHolidays_(otaSettingTab_(ss)).list.forEach(h => { if (h.date) hol[h.date] = h.en || 'Holiday'; });
+  return hol;
+}
+/** Hours per multiplier for one person's counted rows. */
+function otmSum_(rows) {
+  const s = { h1: 0, h15: 0, h2: 0, total: 0 };
+  rows.forEach(r => { if (!r.counts) return; const k = r.mult === '1X' ? 'h1' : r.mult === '2X' ? 'h2' : 'h15'; s[k] += r.hours; s.total += r.hours; });
+  s.h1 = otmR_(s.h1); s.h15 = otmR_(s.h15); s.h2 = otmR_(s.h2); s.total = otmR_(s.total);
+  return s;
+}
+
+/** Extra Employee List details for the print-out (columns added once, Kim or HR fills them). */
+function otmEmployees_() {
+  const m = master_(OTM_COLS);
+  const pos = m.col('Position');
+  const cell = (r, h) => { const k = m.col(h); const v = k >= 0 ? r[k] : ''; return v instanceof Date ? otaYmd_(v) : String(v == null ? '' : v).trim(); };
+  const list = rowsOf_(m).filter(e => e.id).map(e => {
+    const r = m.values[e.i];
+    return { id: e.id, full: e.full, kh: e.kh, mgr: e.mgr, dept: e.dept, fn: e.fn, position: pos >= 0 ? cell(r, 'Position') : '',
+      company: cell(r, 'Company'), hired: cell(r, 'Hired Date'), rank: cell(r, 'Job Rank'), section: cell(r, 'Section') || e.fn || e.dept, active: e.active, i: e.i };
+  });
+  return { m, list };
+}
+
+function otmConfirms_(ss) {
+  const sh = ss.getSheetByName(OTM_CONFIRM);
+  const out = [];
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach(r => out.push({ cycle: r[0] instanceof Date ? Utilities.formatDate(r[0], ss.getSpreadsheetTimeZone(), 'yyyy-MM') : String(r[0]),   // Sheets turns '2026-11' into a date, so read that back as the cycle key
+       mgr: String(r[1]), by: String(r[2]), at: r[3] instanceof Date ? r[3].getTime() : 0, hours: otmR_(r[4]), requests: +r[5] || 0 }));
+  return out;
+}
+function otmConfirmOf_(list, cycle, mgr, hours) {
+  let hit = null;
+  list.forEach(c => { if (c.cycle === cycle && otmName_(c.mgr) === otmName_(mgr)) hit = c; });
+  if (!hit) return { state: 'open' };
+  return { state: otmR_(hit.hours) === otmR_(hours) ? 'confirmed' : 'changed', by: hit.by, at: hit.at, hours: hit.hours };
+}
+
+/** Whose team is this? A manager sees the people whose Direct Manager is their own name; an admin may pass a manager. */
+function otmWho_(p, user, emps) {
+  const mine = emps.list.find(e => e.id === idText_(user.employeeId)) || emps.list.find(e => e.i === myRow_(emps.m, user));
+  const name = isAdmin_(user) && p.manager ? String(p.manager) : (mine ? mine.full : '');
+  // The whole chain below this person (Direct Manager of Direct Manager…), not only the direct reports.
+  const team = [], seen = {}; const self = mine && mine.id;
+  const queue = name ? [otmName_(name)] : [];
+  seen[queue[0]] = true;
+  while (queue.length) {
+    const boss = queue.shift();
+    emps.list.forEach(e => {
+      const m = otmName_(e.mgr);
+      if (!m || m !== boss || e.id === self || seen[otmName_(e.full)]) return;
+      seen[otmName_(e.full)] = true; team.push(e); queue.push(otmName_(e.full));
+    });
+  }
+  return { name, team, mine };
+}
+
+/** What the menu needs: is this person a line manager, and the cycles. */
+function otMonthInit_(p, user) {
+  const ss = otSS_();
+  const emps = otmEmployees_();
+  const w = otmWho_({}, user, emps);
+  const cycles = otmCycles_(ss);
+  return { manager: w.team.length > 0, admin: isAdmin_(user), name: w.name, staff: w.team.length, cycles, cur: otmPick_(cycles, '').cur.key };
+}
+
+/** One line manager's team for one cycle: hours per person (1X / 1.5X / 2X), each day, what is waiting, and the confirmation. */
+function otMonth_(p, user) {
+  const ss = otSS_();
+  const emps = otmEmployees_();
+  const w = otmWho_(p, user, emps);
+  if (!w.team.length) throw new Error('NOACCESS: No staff have you as Direct Manager in the Employee List. / គ្មានបុគ្គលិកដែលមានអ្នកជាអ្នកគ្រប់គ្រងផ្ទាល់។');
+  const cycles = otmCycles_(ss);
+  const pick = otmPick_(cycles, p.cycle);
+  const hol = otmHol_(ss);
+  const ids = {}; w.team.forEach(e => { ids[e.id] = e; });
+  const rows = otmRows_(ss, pick.cur.start, pick.cur.end, hol).filter(r => ids[r.id]);
+  const by = {};
+  rows.forEach(r => { (by[r.id] = by[r.id] || []).push(r); });
+  const people = Object.keys(by).map(id => Object.assign({ id, name: ids[id].full, kh: ids[id].kh, pending: by[id].filter(r => r.waits).length, check: by[id].filter(r => r.check && r.counts).length }, otmSum_(by[id])))
+    .sort((a, b) => b.total - a.total);
+  const tot = otmSum_(rows);
+  const pending = rows.filter(r => r.waits).length;
+  const days = rows.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.from).localeCompare(String(b.from))).map(r => ({
+    id: r.id, row: r.row, date: r.date, from: r.from, to: r.to, hours: r.hours, type: r.type, mult: r.mult, check: r.check, status: r.status || 'Recorded', reason: r.reason, rej: r.rej, reqId: r.reqId, hol: hol[r.date] || '' }));
+  return { cycle: pick.cur, cycles, manager: w.name, staff: w.team.length, confirmer: user.job === 'supervisor', canDecide: true, people, days, totals: tot, pending, checks: rows.filter(r => r.check && r.counts).length, requests: rows.length,
+    confirm: otmConfirmOf_(otmConfirms_(ss), pick.cur.key, w.name, tot.total) };
+}
+
+function otMonthConfirm_(p, user) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const d = otMonth_(p, user);
+    if (!d.confirmer) throw new Error('Only the Supervisor confirms the team OT. / មានតែ Supervisor ទេដែលបញ្ជាក់ OT ក្រុម។');
+    if (!d.requests) throw new Error('There is no OT in this cycle to confirm. / គ្មាន OT ក្នុងវដ្តនេះ។');
+    const ss = otSS_();
+    let sh = ss.getSheetByName(OTM_CONFIRM);
+    if (!sh) { sh = ss.insertSheet(OTM_CONFIRM); sh.getRange(1, 1, 1, 6).setValues([['Cycle', 'Manager', 'Confirmed By', 'Confirmed At', 'OT Hours', 'Requests']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+    const nr = sh.getLastRow() + 1;
+    sh.getRange(nr, 1).setNumberFormat('@');   // keep the cycle key as text
+    sh.getRange(nr, 1, 1, 6).setValues([[d.cycle.key, d.manager, user.name || user.email, new Date(), d.totals.total, d.requests]]);
+    otaLog_(ss, '', 'MONTH_CONFIRM', user, d.manager + ' confirmed ' + d.cycle.name + ': ' + d.totals.total + ' h, ' + d.requests + ' requests');
+    return otMonth_(p, user);
+  } finally { lock.releaseLock(); }
+}
+
+/** An approver decides one pending OT request in the app, the same result as the Telegram buttons.
+ *  Line manager: own direct reports. Supervisor: everyone in their chain. */
+function otmDecide_(p, user) {
+  const reqId = String(p.reqId || '').trim().toUpperCase();
+  const approve = p.decision === 'approve';
+  if (!/^OT-\d{6}-[A-Z0-9]{5}$/.test(reqId)) throw new Error('INVALID: Request ID is not valid.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = otSS_();
+    const sh = otaTab_(ss, 'OT Data');
+    const v = sh.getDataRange().getValues();
+    const m = otaMap_(v[0] || [], OTA_FIELDS);
+    if (m.reqId == null || m.status == null || m.reviewed == null || m.decided == null) throw new Error('OT Data is missing a column (Request ID, Status, Reviewed By or Decision Time).');
+    let r = -1;
+    for (let i = 1; i < v.length; i++) if (String(v[i][m.reqId]).trim().toUpperCase() === reqId) { r = i; break; }
+    if (r < 0) throw new Error('NOTFOUND: This request was not found.');
+    const id = otId_(v[r][m.id]);
+    const emps = otmEmployees_();
+    const emp = emps.list.find(e => e.id === id);
+    const who = otmWho_({}, user, emps);
+    if (!who.name) throw new Error('NOACCESS: Your name is not in the Employee List.');
+    const direct = !!emp && otmName_(emp.mgr) === otmName_(who.name);
+    const inChain = !!emp && who.team.some(e => e.id === id);
+    if (!direct && !(user.job === 'supervisor' && inChain)) throw new Error('NOACCESS: Only the line manager, or the Supervisor above this person, can decide it.');
+    const status = String(v[r][m.status] || '').trim();
+    if (status !== 'Pending' && status !== 'Requires Follow-up') throw new Error('DONE: This request is already ' + (status || 'decided') + '.');
+    const next = approve ? 'Approved' : 'Rejected';
+    sh.getRange(r + 1, m.status + 1).setValue(next);
+    sh.getRange(r + 1, m.reviewed + 1).setValue(who.name);
+    sh.getRange(r + 1, m.decided + 1).setValue(new Date()).setNumberFormat('d-mmm-yy h:mm am/pm');
+    SpreadsheetApp.flush();
+    otaLog_(ss, reqId, next.toUpperCase(), user, who.name + ' (in app)');
+    return { reqId, status: next };
+  } finally { lock.releaseLock(); }
+}
+
+/** Google Sheet holding Kim's OT report template (Setting, Daily OT, OT_Report). Each run makes a copy and fills it; the template stays clean. */
+const OTM_TEMPLATE_ID = '109phemFpHfmV8ki2ULGac0SZO_RRIQn7FTLGU4H_1XQ';
+const otmSerial_ = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569 : ''; };
+const otmIdVal_ = id => /^\d+$/.test(String(id)) ? +id : String(id);
+
+/** HR (admin): copy the template and fill its yellow Input cells (Daily OT rows, OT_Report employees) for the chosen cycle and department. */
+function otMonthSheet_(p, user) {
+  needAdmin_(user);
+  const ss = otSS_();
+  const emps = otmEmployees_();
+  const cycles = otmCycles_(ss);
+  if (!p.cycle || !cycles.some(x => x.key === p.cycle)) throw new Error('Pick the OT cycle first. / សូមជ្រើសរើសវដ្ត OT ជាមុន។');   // never fall back to another month
+  const pick = otmPick_(cycles, p.cycle);
+  const hol = otmHol_(ss);
+  const byId = {}; emps.list.forEach(e => { byId[e.id] = e; });
+  const dept = String(p.dept || '');
+  const rows = otmRows_(ss, pick.cur.start, pick.cur.end, hol)
+    .filter(r => r.counts && (!dept || (byId[r.id] || {}).dept === dept))
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)) || (otmMins_(a.from) || 0) - (otmMins_(b.from) || 0));
+  if (!rows.length) throw new Error('No approved OT in this cycle for that selection. / មិនមាន OT ដែលបានអនុម័តទេ។');
+  const ids = rows.map(r => r.id).filter((x, i, a) => a.indexOf(x) === i);
+  const people = ids.map(id => byId[id] || { id, full: (rows.find(r => r.id === id) || {}).name, kh: '', dept: '', section: '', fn: '', position: '', rank: '', hired: '' })
+    .sort((a, b) => String(a.section || '').localeCompare(String(b.section || '')) || String(a.full).localeCompare(String(b.full)));
+  if (people.length > 321) throw new Error('The template holds 321 people; this selection has ' + people.length + '. Pick one department.');
+  if (rows.length > 4420) throw new Error('Too many OT rows for the template (' + rows.length + ').');
+
+  const name = 'OT Report - ' + (dept || 'All departments') + ' - ' + pick.cur.name;
+  const file = DriveApp.getFileById(OTM_TEMPLATE_ID).makeCopy(name);
+  try {
+  const out = SpreadsheetApp.openById(file.getId());
+  const set = out.getSheetByName('Setting'), daily = out.getSheetByName('Daily OT'), rep = out.getSheetByName('OT_Report');
+  if (!set || !daily || !rep) { file.setTrashed(true); throw new Error('The template is missing the Setting, Daily OT or OT_Report tab.'); }
+
+  // Setting: the OT cycles (last 12) and the public holidays. These are Sheets tables, which only allow one column at a time.
+  const putCol = (sheet, col, n, vals, fmt) => {
+    const rg = sheet.getRange(2, col, n, 1);
+    rg.clearContent();
+    if (vals.length) { const w = sheet.getRange(2, col, vals.length, 1); w.setValues(vals.map(v => [v])); if (fmt) w.setNumberFormat(fmt); }
+  };
+  const cyc = cycles.slice(-12);
+  const first = k => otmSerial_(k + '-01');
+  putCol(set, 1, 12, cyc.map(c => first(c.key)), 'mmm-yy');
+  putCol(set, 2, 12, cyc.map(c => first(c.key)), 'mmm-yy');
+  putCol(set, 3, 12, cyc.map(c => otmSerial_(c.start)), 'dd-mmm-yy');
+  putCol(set, 4, 12, cyc.map(c => otmSerial_(c.end)), 'dd-mmm-yy');
+  const hl = otaHolidays_(otaSettingTab_(ss)).list.filter(h => h.date).sort((a, b) => a.date.localeCompare(b.date));
+  putCol(set, 11, 199, hl.map((h, i) => i + 1));
+  putCol(set, 12, 199, hl.map(h => otmSerial_(h.date)), 'dd-mmm-yy');
+  putCol(set, 13, 199, hl.map(h => h.en || 'Holiday'));
+
+  // Daily OT: Select Month, then the yellow Input columns (Date, ID, From, To, QTY, Notes)
+  daily.getRange('K1').setValue(otmSerial_(pick.cur.key + '-01'));
+  ['C4:D4423', 'G4:I4423', 'K4:K4423'].forEach(a => daily.getRange(a).clearContent());
+  const n = rows.length;
+  daily.getRange(4, 3, n, 2).setValues(rows.map(r => [otmSerial_(r.date), otmIdVal_(r.id)]));
+  daily.getRange(4, 3, n, 1).setNumberFormat('dd-mmm-yy');
+  daily.getRange(4, 7, n, 3).setValues(rows.map(r => [(otmMins_(r.from) || 0) / 1440, (otmMins_(r.to) || 0) / 1440, r.hours]));
+  daily.getRange(4, 7, n, 2).setNumberFormat('h:mm AM/PM');
+  daily.getRange(4, 11, n, 1).setValues(rows.map(r => [r.reason || '']));
+
+  // OT_Report: department line and the yellow Input columns (ID, Name, Khmer, Hired, Department, Unit, Position, Rank)
+  rep.getRange('A2').setValue('Department: ' + (dept || 'All departments'));
+  rep.getRange(7, 2, 321, 8).clearContent();
+  rep.getRange(7, 2, people.length, 8).setValues(people.map(e => [otmIdVal_(e.id), e.full || '', e.kh || '', e.hired || '', e.dept || '', e.section || e.fn || '', e.position || '', e.rank || '']));
+  SpreadsheetApp.flush();
+  const res = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + file.getId() + '/export?format=xlsx', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Could not export the report as Excel (' + res.getResponseCode() + '). / មិនអាចបម្លែងជា Excel បានទេ។');
+  const xlsx = Utilities.base64Encode(res.getContent());   // handed to the browser as a download
+  file.setTrashed(true);   // the working copy is not kept in Drive (the template stays)
+  return { xlsx, name, people: people.length, rows: n, cycle: pick.cur.name };
+  } catch (e) { try { file.setTrashed(true); } catch (x) { /* keep going */ } throw e; }   // no half-filled copy left behind
+}
+
+/** HR (admin): every manager's state for the cycle, what to check, and the rows for the print-out (this cycle and the one before). */
+/** Small lookups that rarely change are kept for 2 minutes so the HR screens open faster. */
+function otmCached_(key, fn) {
+  const cache = CacheService.getScriptCache();
+  try { const hit = cache.get(key); if (hit) return JSON.parse(hit); } catch (e) { /* read again */ }
+  const v = fn();
+  try { cache.put(key, JSON.stringify(v), 120); } catch (e) { /* too big to keep: fine */ }
+  return v;
+}
+function otMonthCheck_(p, user) {
+  needAdmin_(user);
+  const t0 = Date.now(), ms = {};
+  const ss = otSS_();
+  ms.open = Date.now() - t0;
+  const emps = { list: otmCached_('otm_emps', () => otmEmployees_().list) };
+  ms.people = Date.now() - t0;
+  const cycles = otmCached_('otm_cycles', () => otmCycles_(ss));
+  const hol = otmCached_('otm_hol', () => otmHol_(ss));
+  ms.setting = Date.now() - t0;
+  const pick = otmPick_(cycles, p.cycle);
+  const byId = {}; emps.list.forEach(e => { byId[e.id] = e; });
+  ms.rowsStart = Date.now() - t0;
+  const span = otmRows_(ss, pick.prev ? pick.prev.start : pick.cur.start, pick.cur.end, hol);   // OT Data is read once for both cycles
+  const curRows = span.filter(r => r.date >= pick.cur.start), prevRows = pick.prev ? span.filter(r => r.date <= pick.prev.end) : [];
+  const group = rows => { const o = {}; rows.forEach(r => { (o[r.id] = o[r.id] || []).push(r); }); return o; };
+  const cur = group(curRows), prev = group(prevRows);
+  const dept = String(p.dept || '');
+  const info = id => byId[id] || { id, full: '', kh: '', mgr: '', dept: '', fn: '', position: '', company: '', hired: '', rank: '', section: '' };
+  const inDept = id => !dept || info(id).dept === dept;
+  // Managers
+  const confirms = otmConfirms_(ss);
+  const mg = {};
+  Object.keys(cur).filter(inDept).forEach(id => {
+    const e = info(id), key = otmName_(e.mgr) || '(none)';
+    const x = mg[key] || (mg[key] = { name: e.mgr || '(no manager)', sections: {}, staff: 0, hours: 0, pending: 0, rows: [] });
+    x.staff++; x.sections[e.section] = (x.sections[e.section] || 0) + 1; x.rows = x.rows.concat(cur[id]);
+  });
+  const managers = Object.keys(mg).map(k => {
+    const x = mg[k], s = otmSum_(x.rows);
+    const sec = Object.keys(x.sections).sort((a, b) => x.sections[b] - x.sections[a])[0] || '';
+    return { name: x.name, section: sec, staff: x.staff, hours: s.total, pending: x.rows.filter(r => r.waits).length, confirm: otmConfirmOf_(confirms, pick.cur.key, x.name, s.total) };
+  }).sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name));
+  // Things to check
+  const issues = [];
+  const add = (r, kind, msg) => issues.push({ kind, msg, id: r.id, name: info(r.id).full || r.name, mgr: info(r.id).mgr, date: r.date, from: r.from, to: r.to, hours: r.hours, reqId: r.reqId, row: r.row, status: r.status || 'Recorded' });
+  Object.keys(cur).filter(inDept).forEach(id => {
+    const list = cur[id].filter(r => r.counts || r.waits);
+    list.forEach(r => { if (r.check) add(r, 'check', 'Crosses 10 PM or 5 AM: split into two requests'); if (r.waits) add(r, 'pending', 'Still waiting for the manager'); });
+    const day = {};
+    list.forEach(r => { (day[r.date] = day[r.date] || []).push(r); });
+    Object.keys(day).forEach(dt => {
+      const rs = day[dt], sum = otmR_(rs.reduce((s, r) => s + r.hours, 0));
+      if (sum > 12) add(rs[0], 'long', sum + ' h on one day');
+      const iv = rs.map(r => { const g = otmMins_(r.from), h = otmMins_(r.to); return g == null || h == null ? null : { r, g, h: h <= g ? h + 1440 : h }; }).filter(Boolean).sort((a, b) => a.g - b.g);
+      for (let i = 1; i < iv.length; i++) if (iv[i].g < iv[i - 1].h) add(iv[i].r, 'overlap', 'Overlaps another request on the same day');
+    });
+  });
+  // Print-out rows (anyone with OT in either cycle)
+  const printIds = Object.keys(Object.assign({}, cur, prev)).filter(inDept);
+  const print = printIds.map(id => { const e = info(id), a = otmSum_(prev[id] || []), b = otmSum_(cur[id] || []);
+    return { id, name: e.full || (cur[id] || prev[id])[0].name, kh: e.kh, company: e.company, dept: e.dept, fn: e.fn, section: e.section, position: e.position, rank: e.rank, hired: e.hired, prev: [a.h1, a.h15, a.h2], cur: [b.h1, b.h15, b.h2] }; })
+    .sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name));
+  const depts = Object.keys(Object.assign({}, cur, prev)).map(id => info(id).dept).filter((x, i, a) => x && a.indexOf(x) === i).sort();
+  ms.total = Date.now() - t0;
+  return { cycle: pick.cur, prev: pick.prev, cycles, dept, depts, managers, issues, print, ms,
+    missing: OTM_COLS.filter(h => !print.some(r => ({ Company: r.company, 'Hired Date': r.hired, 'Job Rank': r.rank, Section: r.section })[h])) };
 }
