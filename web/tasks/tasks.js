@@ -15,7 +15,7 @@
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const pad = n => ('0' + n).slice(-2);
   let HEAD = [], ROWS = [], AT = 0, ERR = '', busy = false, SEL = '';
-  let F = Object.assign({ q: '', st: '', owner: '', pri: '', cat: '', card: '' }, (() => { try { return JSON.parse(get('tk_f')) || {}; } catch (e) { return {}; } })());
+  let F = Object.assign({ q: '', st: '', owner: '', pri: '', cat: '', grp: '', card: '' }, (() => { try { return JSON.parse(get('tk_f')) || {}; } catch (e) { return {}; } })());
   const saveF = () => set('tk_f', JSON.stringify(F));
 
   function parseCSV(text) {
@@ -31,8 +31,13 @@
     if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
     return rows;
   }
+  const GNAME = 'Group Category L1';
+  let GM = (() => { try { return JSON.parse(get('tk_groups')) || {}; } catch (e) { return {}; } })();   // category (L2) -> group (L1), saved in this browser
+  const l2 = c => String(c || '').trim();
+  const grpOf = c => { c = l2(c); if (!c) return ''; return GM[c] || (c.split(/[\s\-_/:,(]+/)[0] || c); };   // default L1 = first word, e.g. "SAP Master Data" -> "SAP"
   const col = name => HEAD.findIndex(h => h.trim().toLowerCase() === name.toLowerCase());
-  const val = (r, name) => { const i = col(name); return i < 0 ? '' : String(r[i] || '').trim(); };
+  const val = (r, name) => { if (name === GNAME) return grpOf(val(r, 'Task Category')); const i = col(name); return i < 0 ? '' : String(r[i] || '').trim(); };
+  const VH = () => { const h = HEAD.slice(); const i = h.findIndex(x => x.toLowerCase() === 'task category'); h.splice(i < 0 ? h.length : i, 0, GNAME); return h; };
   function toDate(v) {   // yyyy-mm-dd, dd/mm/yyyy, dd-Mon-yyyy
     v = String(v || '').trim(); let m;
     if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], m[2] - 1, +m[3]);
@@ -58,8 +63,8 @@
   const defW = h => (/action/i.test(h) ? 320 : /remark/i.test(h) ? 300 : /follow-up/i.test(h) ? 240 : /owner/i.test(h) ? 140 : /task id/i.test(h) ? 80 : 120);
   const wOf = h => Math.max(50, CL.widths[h] || defW(h));
   function colOrder() {   // header names in the saved order; new headers go to the end
-    const o = CL.order.filter(h => HEAD.includes(h));
-    HEAD.forEach(h => { if (!o.includes(h)) o.push(h); });
+    const V = VH(), o = CL.order.filter(h => V.includes(h));
+    V.forEach(h => { if (!o.includes(h)) o.push(h); });
     return o;
   }
   const shownCols = () => colOrder().filter(h => !CL.hidden.includes(h));
@@ -87,6 +92,7 @@
       if (F.st && val(r, 'Status') !== F.st) return false;
       if (F.owner && val(r, 'Owner') !== F.owner) return false;
       if (F.pri && val(r, 'Priority') !== F.pri) return false;
+      if (F.grp && grpOf(val(r, 'Task Category')) !== F.grp) return false;
       if (F.cat && val(r, 'Task Category') !== F.cat) return false;
       if (F.card === 'open' && isClosed(val(r, 'Status'))) return false;
       if (F.card === 'prog' && sClass(val(r, 'Status')) !== 'prog') return false;
@@ -116,25 +122,27 @@
       <div class="tk-cards">${cards.map(c => `<button type="button" class="tk-card ${c[3]}${F.card === c[0] ? ' on' : ''}" data-card="${c[0]}"><span>${c[1]}</span><b>${c[2]}</b></button>`).join('')}</div>
       <div class="tk-bar">
         <input type="search" id="fq" data-live-ok placeholder="${t('ស្វែងរក...', 'Search task, owner, remark...')}" value="${esc(F.q)}">
-        <select id="fst">${opt(uniq('Status'), F.st, t('ស្ថានភាពទាំងអស់', 'All status'))}</select>
         <select id="fow">${opt(uniq('Owner'), F.owner, t('ម្ចាស់ទាំងអស់', 'All owners'))}</select>
-        <select id="fpr">${opt(uniq('Priority'), F.pri, t('អាទិភាពទាំងអស់', 'All priority'))}</select>
-        <select id="fct">${opt(uniq('Task Category'), F.cat, t('ប្រភេទទាំងអស់', 'All categories'))}</select>
-        <button type="button" class="icon-btn" id="fclr" title="Clear">✕</button>
+        <button type="button" class="tk-btn clr" id="fclr" title="Clear all filters">✕ ${t('សម្អាត', 'Clear')}</button>
+        <button type="button" class="tk-btn" id="fgrp">🗂 ${t('ក្រុមប្រភេទ', 'Groups')}</button>
         <button type="button" class="tk-btn" id="fcols">⚙ ${t('ជួរឈរ', 'Columns')}</button>
         <button type="button" class="tk-btn pri" id="fmail">✉ ${t('ផ្ញើអ៊ីមែលតាមដាន', 'Send follow-up email')}</button>
       </div>
+      <div class="tk-pills">${pills('st', t('ស្ថានភាព', 'Status'), uniq('Status'))}${pills('pri', t('អាទិភាព', 'Priority'), uniq('Priority'))}${pills('grp', t('ក្រុម L1', 'Group L1'), Array.from(new Set(uniq('Task Category').map(grpOf))).sort())}${F.grp ? pills('cat', t('ប្រភេទ L2', 'Category L2'), uniq('Task Category').filter(c => grpOf(c) === F.grp)) : ''}</div>
       <div class="tk-src">${t('បង្ហាញ', 'Showing')} ${rows.length} / ${ROWS.length} · ${t('ធ្វើបច្ចុប្បន្នភាព', 'Updated')} ${AT ? pad(new Date(AT).getHours()) + ':' + pad(new Date(AT).getMinutes()) : '–'}</div>
       ${selBar()}
       <div class="tbl-wrap"><table class="tk-tbl" data-nocols style="width:${shownCols().reduce((n, h) => n + wOf(h), 0)}px"><colgroup>${shownCols().map(h => `<col data-h="${esc(h)}" style="width:${wOf(h)}px">`).join('')}</colgroup><thead><tr>${shownCols().map(h => `<th draggable="true" data-h="${esc(h)}">${esc(h)}<i class="rz" data-h="${esc(h)}"></i></th>`).join('')}</tr></thead>
-      <tbody>${rows.length ? rows.map(r => `<tr data-id="${esc(val(r, 'Task ID'))}" class="${isLate(r) ? 'late ' : ''}${val(r, 'Task ID') === SEL ? 'sel' : ''}">${shownCols().map(h => cell(h, String(r[HEAD.indexOf(h)] || '').trim(), r)).join('')}</tr>`).join('') : `<tr><td colspan="${shownCols().length || 1}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div>`;
+      <tbody>${rows.length ? rows.map(r => `<tr data-id="${esc(val(r, 'Task ID'))}" class="${isLate(r) ? 'late ' : ''}${val(r, 'Task ID') === SEL ? 'sel' : ''}">${shownCols().map(h => cell(h, val(r, h), r)).join('')}</tr>`).join('') : `<tr><td colspan="${shownCols().length || 1}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div>`;
     wireCols(); wireSel();
     $$('.tk-card').forEach(b => { b.onclick = () => { F.card = F.card === b.dataset.card ? '' : b.dataset.card; saveF(); render(); }; });
     const bind = (id, key) => { $(id).onchange = e => { F[key] = e.target.value; saveF(); render(); }; };
-    bind('#fst', 'st'); bind('#fow', 'owner'); bind('#fpr', 'pri'); bind('#fct', 'cat');
+    bind('#fow', 'owner');
+    $$('.pill-btn').forEach(b => { b.onclick = () => { const k = b.dataset.k; F[k] = F[k] === b.dataset.v ? '' : b.dataset.v; if (k === 'grp') F.cat = ''; saveF(); render(); }; });
+    $$('.pill-all').forEach(b => { b.onclick = () => { F[b.dataset.k] = ''; if (b.dataset.k === 'grp') F.cat = ''; saveF(); render(); }; });
+    $('#fgrp').onclick = groupsDialog;
     $('#fq').oninput = e => { F.q = e.target.value; saveF(); clearTimeout(render.t); render.t = setTimeout(() => { const p = e.target.selectionStart; render(); const el = $('#fq'); el.focus(); el.setSelectionRange(p, p); }, 250); };
     $('#fcols').onclick = colsDialog; $('#fmail').onclick = () => mailDialog(rows);
-    $('#fclr').onclick = () => { F = { q: '', st: '', owner: '', pri: '', cat: '', card: '' }; saveF(); render(); };
+    $('#fclr').onclick = () => { F = { q: '', st: '', owner: '', pri: '', cat: '', grp: '', card: '' }; saveF(); render(); };
   }
 
 
@@ -199,6 +207,17 @@
     bg.innerHTML = `<div class="tk-dlg">${html}</div>`;
     bg.onclick = e => { if (e.target === bg) bg.remove(); };
     document.body.appendChild(bg); return bg;
+  }
+
+  const pills = (k, label, list) => `<div class="pg"><span class="pl">${label}</span><button type="button" class="pill-all${F[k] ? '' : ' on'}" data-k="${k}">${t('ទាំងអស់', 'All')}</button>${list.map(v => `<button type="button" class="pill-btn${F[k] === v ? ' on' : ''}" data-k="${k}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`;
+  function groupsDialog() {
+    const cats = uniq('Task Category');
+    const bg = dlg(`<h3>🗂 ${t('ក្រុមប្រភេទ (L1)', 'Group Category (L1)')}</h3><p>${t('ដាក់ប្រភេទដែលស្រដៀងគ្នាក្នុងក្រុមតែមួយ (ឧ. SAP)។ ប្រភេទដើមជា L2។', 'Put similar categories in one group (e.g. SAP). Your existing categories are L2. Default group = first word.')}</p>
+      <div class="tk-list">${cats.map((c, i) => `<div class="tk-row"><label style="flex:1">${esc(c)}</label><input data-c="${i}" list="gl" value="${esc(grpOf(c))}" class="gin"></div>`).join('') || '<div class="tk-row">–</div>'}</div>
+      <datalist id="gl">${Array.from(new Set(cats.map(grpOf))).map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+      <div class="tk-btns"><button type="button" class="tk-btn" id="gRst">${t('កំណត់ឡើងវិញ', 'Reset')}</button><span class="sp"></span><button type="button" class="tk-btn pri" id="gOk">OK</button></div>`);
+    $('#gOk').onclick = () => { $$('.gin').forEach(i => { const c = cats[+i.dataset.c], v = i.value.trim(); if (v) GM[c] = v; else delete GM[c]; }); set('tk_groups', JSON.stringify(GM)); F.grp = ''; F.cat = ''; saveF(); bg.remove(); render(); };
+    $('#gRst').onclick = () => { GM = {}; set('tk_groups', '{}'); F.grp = ''; F.cat = ''; saveF(); bg.remove(); render(); };
   }
   function colsDialog() {
     const bg = dlg(`<h3>⚙ ${t('ជួរឈរ', 'Columns')}</h3><p>${t('ធីកដើម្បីបង្ហាញ/លាក់ · ▲▼ ដើម្បីរៀបលំដាប់ · អូសគែមក្បាលជួរដើម្បីកែទទឹង', 'Tick to show or hide · ▲▼ to move · drag the edge of a header to change its width, double-click to fit')}</p><div class="tk-list" id="cl"></div>
