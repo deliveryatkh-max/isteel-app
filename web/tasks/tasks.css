@@ -130,3 +130,16 @@ body { background: radial-gradient(1200px 700px at 8% -8%, #0b76a0 0%, transpare
 .tk-pills .pl { color: #cfe3ff; }
 .tk-focus h3 small { color: #fff; font-weight: 700; }
 .tk-card span { white-space: nowrap; font-size: 11.5px; }
+
+/* filter buttons v2: counts, dots, biggest first, +N more */
+.tk-pills { gap: 8px; padding: 10px 14px; border-radius: 16px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.22); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.tk-pills .pg { flex-wrap: wrap; gap: 6px; }
+.tk-pills .pl { min-width: 84px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; }
+.pill-btn, .pill-all, .pill-more { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 5px 12px; transition: background .15s, transform .1s; }
+.pill-btn:hover, .pill-all:hover, .pill-more:hover { background: rgba(255,255,255,.28); transform: translateY(-1px); }
+.pill-btn em, .pill-all em { font-style: normal; font-size: 11.5px; padding: 0 7px; border-radius: 99px; background: rgba(255,255,255,.2); font-weight: 700; }
+.pill-btn.on em, .pill-all.on em { background: rgba(1,30,65,.14); color: #011e41; }
+.pill-btn.zero { opacity: .45; } .pill-btn u { text-decoration: none; opacity: .6; font-size: 11px; }
+.pill-more { border-style: dashed; background: transparent; color: #cfe3ff; font: inherit; font-size: 12.5px; border-radius: 999px; border: 1px dashed rgba(255,255,255,.4); cursor: pointer; }
+.dt { width: 8px; height: 8px; border-radius: 50%; background: #61cbf4; display: inline-block; }
+.dt.s-done { background: #7be3a5; } .dt.s-prog { background: #ffb300; } .dt.s-hold { background: #aeb8c6; } .dt.p-high { background: #b388ff; } .dt.p-mid { background: #61cbf4; } .dt.p-low { background: #aeb8c6; }
