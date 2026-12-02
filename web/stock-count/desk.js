@@ -1046,7 +1046,7 @@
     moves();
   }
   // Daily Stock Movement Report PDF (Kim, 2 Dec 2026, mockup B): stock card per material (Opening, IN, OUT, Transfer, Closing,
-  // bundles, MB51 check) with grand totals per UoM, then "Needs attention" from the MB51 compare. Opens a print page (Save as PDF).
+  // bundles, MB51 check) with grand totals per UoM, then "Needs attention" from the MB51 compare. Opens a print page (Save as PDF) with ✉ Send email.
   function dsmrPdf(res, rows, giOf) {
     const F = MB.F, from = F.dfrom || res.from, to = F.dto || res.to;
     if (!from || !to) { toast(T('មិនមានថ្ងៃ', 'No posting date')); return; }
@@ -1072,8 +1072,8 @@
         if (r.type === 'IN') g.inq += q; else if (r.type === 'OUT') g.out += q; else if (/^TRANSFER/.test(r.type)) g.tr += q; else g.adj += q; });
       rows.forEach(x => { const g = get(x.material, x.uom, x.desc); g.res[x.res] = (g.res[x.res] || 0) + 1; if (x.res === 'qty' || x.res === 'app' || x.res === 'sap') g.diff = round3(g.diff + (Number(x.diff) || 0)); });
       const list = Object.keys(M).map(k => M[k]).filter(g => g.open || g.close || g.inq || g.out || g.tr || g.adj || Object.keys(g.res).length);
-      // Grouped by Material Group L2 (Kim, 2 Dec), with a subtotal per UoM under each group.
-      const g2Of = g => { const p = (S.products || []).find(x => U(x.material) === U(g.mat)); return (p && (p.group2 || p.group)) || groupOf({ material: g.mat, desc: g.desc }) || T('ផ្សេងៗ', 'Other'); };
+      // Grouped by Material Group L3 (Kim, 2 Dec; L2 / L4 until Stock.gs sends group3), with a subtotal per UoM under each group.
+      const g2Of = g => { const p = (S.products || []).find(x => U(x.material) === U(g.mat)); return (p && (p.group3 || p.group2 || p.group)) || groupOf({ material: g.mat, desc: g.desc }) || T('ផ្សេងៗ', 'Other'); };
       list.forEach(g => { g.g2 = g2Of(g); });
       list.sort((a, b) => a.g2.localeCompare(b.g2) || a.uom.localeCompare(b.uom) || String(a.mat).localeCompare(String(b.mat)));
       const P = (S.products || []), unit = g => { const p = P.find(x => U(x.material) === U(g.mat)), l = g.ref || {}; return { ppb: Number((p && p.ppb) || l.pcsPerBundle) || 1, kg: Number((p && p.kg) || l.kgPerPc) || 0 }; };
@@ -1100,27 +1100,81 @@
       const tr = g2s.map(k => { const L = list.filter(g => g.g2 === k); return `<tr class="gh"><td colspan="${ncol + 1}">${esc(k)}</td></tr>` + L.map(lineRow).join('') + totRows(sumOf(L), T('សរុប', 'Subtotal') + ' ' + esc(k), 'st'); }).join('')
         || `<tr><td colspan="11" class="mu">${T('គ្មានទិន្នន័យ', 'No data')}</td></tr>`;
       const tf = totRows(sumOf(list), T('សរុបរួម', 'Grand total'), 'gt');
-      const sign = r => `<div><div class="ln"></div><b>${r}</b><div class="mu">${T('ឈ្មោះ / ថ្ងៃ', 'Name / Date')}</div></div>`;
+      const sign = r => `<td><div class="ln"></div><b>${r}</b><div class="mu">${T('ឈ្មោះ / ថ្ងៃ', 'Name / Date')}</div></td>`;
       const title = 'Daily Stock Movement Report ' + (from === to ? from : from + '_' + to);
-      w.document.open();
-      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700&display=swap" rel="stylesheet">
-<style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans Khmer",system-ui,sans-serif;color:#14213d;font-size:10.5px}
-.hd{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #011e41;padding-bottom:8px;margin-bottom:10px}.hd img{height:42px}.hd h1{font-size:18px;margin:0}.hd .i{text-align:right;line-height:1.5}
+      // Tables (not flex) for header and signatures, so the PDF made on the server for the email looks the same.
+      const css = `@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans Khmer",Arial,sans-serif;color:#14213d;font-size:10.5px}
+.hd{border-bottom:3px solid #011e41;margin-bottom:10px}.hd td{border:0;padding:0 0 8px;vertical-align:middle}.hd img{height:42px;margin-right:12px}.hd h1{font-size:18px;margin:0}.hd .i{text-align:right;line-height:1.5}
 table{width:100%;border-collapse:collapse}th{background:#011e41;color:#fff;text-align:left;padding:5px 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:4px 6px;border-bottom:1px solid #e5e9ef}
-tbody tr:nth-child(even){background:#f7f9fc}.r{text-align:right;white-space:nowrap}.m{font-family:monospace}.b{font-weight:700}.in{color:#15803d}.out{color:#dc2626}.ok{color:#15803d;font-weight:700}.bad{color:#c2410c;font-weight:700}.mu{color:#6b7280}
-tr.gh td{background:#dbe4ef;font-weight:800;color:#011e41;font-size:11.5px;padding-top:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.st td{background:#f1f5f9;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.gt td{background:#e8f1fb;font-weight:800;border-top:2px solid #011e41;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid}
+.rp tbody tr:nth-child(even){background:#f7f9fc}.r{text-align:right;white-space:nowrap}.m{font-family:monospace}.b{font-weight:700}.in{color:#15803d}.out{color:#dc2626}.ok{color:#15803d;font-weight:700}.bad{color:#c2410c;font-weight:700}.mu{color:#6b7280}
+tr.gh td{background:#dbe4ef;font-weight:800;color:#011e41;font-size:11.5px;padding-top:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.st td{background:#f1f5f9;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.gt td{background:#e8f1fb;font-weight:800;border-top:2px solid #011e41;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}
 h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;background:#fff7ed;border-radius:6px;padding:6px 10px 6px 24px;margin:0;line-height:1.7;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.sg{display:flex;gap:40px;margin-top:40px;break-inside:avoid}.sg>div{flex:1;text-align:center}.ln{border-top:1px solid #14213d;margin-bottom:4px}.ft{margin-top:10px;font-size:9px;color:#6b7280;display:flex;justify-content:space-between}
-.bar{position:fixed;bottom:12px;right:12px}.bar button{font:inherit;font-size:14px;padding:8px 14px;border:0;border-radius:8px;background:#011e41;color:#fff;cursor:pointer}@media print{.bar{display:none}}</style></head><body>
-<div class="bar"><button onclick="print()">🖨 PDF</button></div>
-<div class="hd"><div style="display:flex;align-items:center;gap:12px"><img src="${logoSrc}" alt="ISI STEEL"><div><h1>Daily Stock Movement Report</h1><div class="mu">${T('កាតស្តុកតាមសម្ភារៈ · ដើមគ្រា ចលនា និងចុងគ្រា', 'Stock card · opening, movements and closing per material')}</div></div></div>
-<div class="i"><div><b>${T('ថ្ងៃ Post', 'Posting date')}:</b> ${esc(day)}</div><div><b>SLoc:</b> ${esc(res.slocs.join(', ') || '—')}${whs.length ? ' · ' + esc(whs.join(', ')) : ''}</div><div><b>${T('បោះពុម្ព', 'Printed')}:</b> ${esc(nowS)}</div></div></div>
-<table><thead>${th}</thead><tbody>${tr}${tf}</tbody></table>
+.sg{margin-top:40px;page-break-inside:avoid}.sg td{border:0;width:33%;text-align:center;padding:0 20px}.ln{border-top:1px solid #14213d;margin-bottom:4px}.ft td{border:0;font-size:9px;color:#6b7280;padding:10px 0 0}`;
+      const report = `<table class="hd"><tr><td><table><tr><td style="border:0;padding:0;width:1%"><img src="${logoSrc}" alt="ISI STEEL"></td><td style="border:0;padding:0"><h1>Daily Stock Movement Report</h1><div class="mu">${T('កាតស្តុកតាមសម្ភារៈ · ដើមគ្រា ចលនា និងចុងគ្រា', 'Stock card · opening, movements and closing per material')}</div></td></tr></table></td>
+<td class="i"><div><b>${T('ថ្ងៃ Post', 'Posting date')}:</b> ${esc(day)}</div><div><b>SLoc:</b> ${esc(res.slocs.join(', ') || '—')}${whs.length ? ' · ' + esc(whs.join(', ')) : ''}</div><div><b>${T('បោះពុម្ព', 'Printed')}:</b> ${esc(nowS)}</div></td></tr></table>
+<table class="rp"><thead>${th}</thead><tbody>${tr}${tf}</tbody></table>
 <h2>⚠ ${T('ត្រូវពិនិត្យ', 'Needs attention')}</h2>${att ? `<ul class="att">${att}</ul>` : `<p class="ok">✓ ${T('គ្មានបញ្ហា — ទាំងអស់ត្រូវគ្នានឹង MB51', 'Nothing to check: everything matches MB51')}</p>`}
-<div class="sg">${sign(T('រៀបចំដោយ', 'Prepared by'))}${sign(T('ពិនិត្យដោយ', 'Checked by'))}${sign(T('អនុម័តដោយ', 'Approved by'))}</div>
-<div class="ft"><span>iSteel · Stock Count › ${T('ចលនាស្តុក', 'Movements')} › MB51 · ${esc(MB.name || '')}</span><span>${T('ដើមគ្រា/ចុងគ្រា = ស្តុកក្នុងកម្មវិធី', 'Opening / Closing = app stock')}</span></div>
-<script>var i=document.querySelector('.hd img');function p(){setTimeout(function(){print()},300)}if(i.complete)p();else{i.onload=p;i.onerror=p}<\/script></body></html>`);
+<table class="sg"><tr>${sign(T('រៀបចំដោយ', 'Prepared by'))}${sign(T('ពិនិត្យដោយ', 'Checked by'))}${sign(T('អនុម័តដោយ', 'Approved by'))}</tr></table>
+<table class="ft"><tr><td>iSteel · Stock Count › ${T('ចលនាស្តុក', 'Movements')} › MB51 · ${esc(MB.name || '')}</td><td style="text-align:right">${T('ដើមគ្រា/ចុងគ្រា = ស្តុកក្នុងកម្មវិធី', 'Opening / Closing = app stock')}</td></tr></table>`;
+      // Email (Kim, 2 Dec, mockup row 2): summary message in English, the person can edit it before sending.
+      const all = sumOf(list), uq = (f, sgn) => Object.keys(all).sort().map(u => (sgn ? sg(all[u][f]) : n(all[u][f])) + ' ' + u).join(' / ') || '0';
+      const okN = rows.filter(x => x.res === 'ok' || x.res === 'bin' || x.res === 'cor').length;
+      const attTxt = [[cnt('app'), 'app movements not yet in MB51'], [cnt('qty'), 'movements with qty different from MB51'], [cnt('sap'), 'MB51 lines not in the app'], [noGi, 'OUT movements without GI confirmation']]
+        .filter(a => a[0].length).map(a => `- ${a[0].length} ${a[1]}`);
+      const me = (S.user && S.user.name) || '';
+      const subj = `Daily Stock Movement Report · ${day} · SLoc ${res.slocs.join(', ') || '—'}`;
+      const bodyTxt = ['Dear team,', '', `Please find attached the Daily Stock Movement Report for ${day} (SLoc ${res.slocs.join(', ') || '—'}).`, '', 'Summary',
+        `- Stock IN: ${uq('inq', 1)}`, `- Stock OUT: ${uq('out')}`, `- Closing: ${uq('close')}`, `- MB51 match: ${okN} of ${rows.length} (${rows.length ? Math.round(okN / rows.length * 100) : 0}%)`, '',
+        'Needs attention'].concat(attTxt.length ? attTxt : ['- Nothing: everything matches MB51']).concat(['', 'Best regards,', me]).join('\n');
+      let last = {}; try { last = JSON.parse(localStorage.getItem('sc_dsmr_mail') || '{}'); } catch (e) { last = {}; }
+      window.SC_DSMR = {
+        people: () => (DEMO ? Promise.resolve([{ name: 'Demo Manager', email: 'manager@example.com' }, { name: 'Inventory', email: 'inventory@example.com' }]) : SC.api('mailPeople', {})),
+        send: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
+          return DEMO ? new Promise(ok => setTimeout(() => ok({ sent: p.to.length + p.cc.length, demo: true }), 600))
+            : SC.api('mailReport', Object.assign({}, p, { filename: title, html: `<html><head><meta charset="utf-8"><style>${css}</style></head><body>${report}</body></html>` })); } };
+      const K = { to: T('ទៅកាន់', 'To'), cc: 'CC', subj: T('ប្រធានបទ', 'Subject'), msg: T('សារ (កែបាន)', 'Message (you can edit)'), send: T('ផ្ញើ', 'Send'), cancel: T('បោះបង់', 'Cancel'),
+        add: T('វាយឈ្មោះ ឬអ៊ីមែល រួចចុច Enter', 'Type a name or email, then Enter'), need: T('សូមបញ្ចូលអ៊ីមែលយ៉ាងហោចណាស់មួយ', 'Add at least one email in To'), sending: T('កំពុងផ្ញើ…', 'Sending…'),
+        sent: T('បានផ្ញើរួច', 'Sent'), bad: T('មិនស្គាល់', 'Not found') };
+      w.document.open();
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>
+<style>${css}
+body{background:#e9edf2}.page{background:#fff;max-width:1123px;margin:14px auto;padding:24px 28px;box-shadow:0 6px 24px rgba(0,0,0,.15)}
+.bar{position:sticky;top:0;z-index:5;background:#011e41;color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 16px}.bar b{font-size:14px}
+.bar button,.md button{font:inherit;font-size:14px;font-weight:700;padding:9px 14px;border:0;border-radius:10px;cursor:pointer;background:#e5e9ef;color:#011e41}.bar .pri{background:#61cbf4}
+.md{position:fixed;inset:0;background:rgba(1,30,65,.45);display:none;align-items:flex-start;justify-content:center;padding:30px 12px;z-index:9;overflow:auto}.md.on{display:flex}
+.bx{background:#fff;border-radius:16px;width:100%;max-width:620px;padding:18px;display:flex;flex-direction:column;gap:10px;font-size:13px;box-shadow:0 16px 40px rgba(0,0,0,.3)}
+.bx label{color:#6b7280;display:block;margin-bottom:3px}.fld{border:1px solid #dde3ea;border-radius:8px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.fld input{border:0;outline:0;font:inherit;flex:1;min-width:160px;padding:3px}.chip{background:#e8f1fb;color:#011e41;border-radius:99px;padding:3px 10px;cursor:pointer}
+.bx input.t,.bx textarea{width:100%;font:inherit;border:1px solid #dde3ea;border-radius:8px;padding:8px 10px}.bx textarea{min-height:240px;line-height:1.5}
+.att2{border:1px dashed #b6c2d1;border-radius:8px;padding:8px 10px}.act{display:flex;justify-content:flex-end;gap:8px}.go{background:#16a34a!important;color:#fff!important}.er{color:#dc2626}
+@media print{.bar,.md{display:none!important}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}}</style></head><body>
+<div class="bar"><b>📄 Daily Stock Movement Report · ${esc(day)}</b><span style="display:flex;gap:8px"><button type="button" id="pdf">⬇ PDF / 🖨</button><button type="button" class="pri" id="mail">✉ ${T('ផ្ញើអ៊ីមែល', 'Send email')}</button></span></div>
+<div class="page">${report}</div>
+<div class="md" id="md"><div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">✉ ${T('ផ្ញើរបាយការណ៍តាមអ៊ីមែល', 'Send report by email')}</b><button type="button" id="x">✕</button></div>
+<div><label>${K.to} <span class="er">*</span></label><div class="fld" id="fTo"><input list="ppl" placeholder="${esc(K.add)}"></div></div>
+<div><label>${K.cc}</label><div class="fld" id="fCc"><input list="ppl" placeholder="${esc(K.add)}"></div></div>
+<datalist id="ppl"></datalist>
+<div><label>${K.subj}</label><input class="t" id="subj" value="${esc(subj)}"></div>
+<div><label>${K.msg}</label><textarea id="msg">${esc(bodyTxt)}</textarea></div>
+<div class="att2">📎 <b>${esc(title)}.pdf</b></div>
+<div class="er" id="err"></div>
+<div class="act"><button type="button" id="cn">${K.cancel}</button><button type="button" class="go" id="sd">📤 ${K.send}</button></div></div></div>
+<script>(function(){var O=window.opener&&window.opener.SC_DSMR,K=${JSON.stringify(K)},L=${JSON.stringify({ to: last.to || [], cc: last.cc || [] })},P=[],$=function(s){return document.querySelector(s)};
+function em(v){v=String(v).trim();var m=v.match(/<([^>]+)>/);if(m)return m[1].toLowerCase();if(v.indexOf('@')>0)return v.toLowerCase();var f=P.filter(function(p){return p.name&&p.name.toLowerCase()===v.toLowerCase()})[0]||P.filter(function(p){return p.name&&p.name.toLowerCase().indexOf(v.toLowerCase())>=0})[0];return f?f.email:''}
+function nm(e){var f=P.filter(function(p){return p.email===e})[0];return f&&f.name?f.name:e}
+function box(id,list){var f=$(id),inp=f.querySelector('input'),v=list.slice();function draw(){Array.prototype.slice.call(f.querySelectorAll('.chip')).forEach(function(c){c.remove()});v.forEach(function(e,i){var c=document.createElement('span');c.className='chip';c.title=e;c.textContent=nm(e)+' ✕';c.onclick=function(){v.splice(i,1);draw()};f.insertBefore(c,inp)})}
+function add(){var s=inp.value.split(/[,;]/);inp.value='';s.forEach(function(x){if(!x.trim())return;var e=em(x);if(!e){$('#err').textContent=K.bad+': '+x;return}if(v.indexOf(e)<0)v.push(e)});draw()}
+inp.onkeydown=function(e){if(e.key==='Enter'||e.key===','||e.key===';'){e.preventDefault();add()}};inp.onchange=add;inp.onblur=add;f.onclick=function(){inp.focus()};draw();return{get:function(){add();return v},draw:draw}}
+var to=box('#fTo',L.to),cc=box('#fCc',L.cc);
+$('#pdf').onclick=function(){print()};
+$('#mail').onclick=function(){if(!O){alert('Please open the report again from the app.');return}$('#md').classList.add('on');$('#err').textContent='';
+ if(!P.length)O.people().then(function(r){P=r||[];$('#ppl').innerHTML=P.map(function(p){return '<option value="'+(p.name?p.name.replace(/"/g,'')+' <'+p.email+'>':p.email)+'">'}).join('');to.draw();cc.draw()},function(){})};
+$('#x').onclick=$('#cn').onclick=function(){$('#md').classList.remove('on')};
+$('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').textContent=K.need;return}var b=$('#sd');b.disabled=true;b.textContent=K.sending;$('#err').textContent='';
+ O.send({to:t,cc:c,subject:$('#subj').value,body:$('#msg').value}).then(function(r){b.textContent='✓ '+K.sent+(r&&r.sent?' ('+r.sent+')':'');setTimeout(function(){$('#md').classList.remove('on');b.disabled=false;b.textContent='📤 ${K.send}'},1500)},
+ function(e){b.disabled=false;b.textContent='📤 ${K.send}';$('#err').textContent='⚠️ '+String(e&&e.message||e)})};
+})();<\/script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700&display=swap" rel="stylesheet"></body></html>`);
       w.document.close();
     };
     // Logo as a data URL so it is there before the print dialog opens.
