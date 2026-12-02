@@ -588,6 +588,9 @@
     const shown = res ? (F.onlyVar ? vars : list) : [];
     const lvName = res ? res.level.map(k => FIELDS.find(f => f[0] === k)[1]).join(' + ') : '';
     const pct = x => (x.status === 'match' ? '' : x.sap ? (Math.round(x.variance / Math.abs(x.sap) * 1000) / 10) + '%' : x.digital ? '+100%' : '−100%');
+    // Average variance % of the lines shown (Kim, 2 Dec), per unit: total variance ÷ total SAP.
+    const pctU = () => { const v = {}, q = {}; shown.forEach(x => { const k = String(x.uom || '').toUpperCase(); v[k] = (v[k] || 0) + (Number(x.variance) || 0); q[k] = (q[k] || 0) + (Number(x.sap) || 0); });
+      return Object.keys(v).sort().map(k => (q[k] ? (Math.round(v[k] / Math.abs(q[k]) * 1000) / 10) + '%' : '–')).join('<br>') || ''; };
     const sumU = f => { const u = {}; shown.forEach(x => { if (x[f] == null) return; const k = String(x.uom || '').toUpperCase(); u[k] = (u[k] || 0) + Number(x[f]); });
       return Object.keys(u).sort().map(k => `${f === 'variance' && u[k] > 0 ? '+' : ''}${fmtQty(round3(u[k]))} ${esc(k)}`).join('<br>') || '0'; };
     const seen = x => { const c = openCase(lv, x.key); return !c ? (x.status === 'match' ? '' : T('ថ្មី', 'New')) : `<span class="st ${Number(c.Times) >= 3 ? 'st-sap' : 'st-var'}">${esc(c.Times)}× · ${esc(String(c['First Seen']).slice(5, 10))}</span>`; };
@@ -645,7 +648,7 @@
           ${x.status === 'match' ? '<td></td><td></td><td></td>' : `<td><select class="cell${rsnOf(x) ? '' : ' need'}" data-rsn="${esc(x.key)}"><option value="">${T('ជ្រើសមូលហេតុ', 'Choose reason')}</option>${RSN.map(r => `<option value="${esc(r[0])}"${r[0] === rsnOf(x) ? ' selected' : ''}>${esc(T(r[1], r[0]))}</option>`).join('')}</select></td>
           <td><input class="cell" data-rmk="${esc(x.key)}" value="${esc(rmkOf(x))}" placeholder="${T('កំណត់សម្គាល់…', 'Remark…')}"></td><td>${seen(x)}</td>`}</tr>`).join('')
           || `<tr><td class="muted" colspan="${res.level.length + 10}">${T('គ្មានជួរខុសគ្នា 🎉', 'No variances 🎉')}</td></tr>`}</tbody>
-        <tfoot><tr class="gtot"><th>${T('សរុប', 'Subtotal')} (${shown.length})</th>${'<th></th>'.repeat(res.level.length)}<th class="num mono">${sumU('digital')}</th><th class="num mono">${sumU('sap')}</th><th class="num mono">${sumU('variance')}</th>${'<th></th>'.repeat(6)}</tr></tfoot></table></section>
+        <tfoot><tr class="gtot"><th>${T('សរុប', 'Subtotal')} (${shown.length})</th>${'<th></th>'.repeat(res.level.length)}<th class="num mono">${sumU('digital')}</th><th class="num mono">${sumU('sap')}</th><th class="num mono">${sumU('variance')}</th><th class="num mono" title="${esc(T('ខុសគ្នាសរុប ÷ SAP សរុប នៃជួរដែលបង្ហាញ', 'Total variance ÷ total SAP of the lines shown'))}">${pctU()}</th>${'<th></th>'.repeat(5)}</tr></tfoot></table></section>
       <p class="muted">${T('ខុសគ្នា = កាតស្តុក − SAP។ ទិន្នន័យ SAP មិនដែលសរសេរជាន់លើស្តុកក្នុងកាតស្តុកទេ។ ជួរខុសគ្នាត្រូវពិនិត្យដោយការរាប់។', 'Variance = Digital − SAP. SAP figures never overwrite the digital balance. A variance is checked with a count.')}</p>`);
     // Excel files too (Kim, 20 Nov): .xlsx / .xls read from the FIRST sheet, turned into CSV for the same import.
     $('#sapFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
