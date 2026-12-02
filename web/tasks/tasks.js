@@ -179,7 +179,7 @@
     const owner = val(r, 'Owner'); let to = ''; try { to = (JSON.parse(get('tk_mails')) || {})[owner] || ''; } catch (e) { /* none */ }
     return `<div class="tk-sel"><b>${esc(SEL)}</b> · ${esc(owner || '–')} <input id="sTo" type="email" placeholder="${t('អ៊ីមែល PIC', 'PIC email')}" value="${esc(to)}">
       <button type="button" class="tk-btn pri" id="sWeb" title="Opens a new email in Outlook on the web, with the table">📧 ${t('ផ្ញើអ៊ីមែល (Outlook)', 'Send email (Outlook)')}</button>
-      <button type="button" class="tk-btn" id="sOut" title="Saves an unsent draft that opens in Outlook desktop">🖥 ${t('Outlook កុំព្យូទ័រ', 'Outlook desktop')}</button>
+      <button type="button" class="tk-btn" id="sOut" title="Opens a new email in Outlook desktop (your default mail app)">🖥 ${t('Outlook កុំព្យូទ័រ', 'Outlook desktop')}</button>
       <button type="button" class="tk-btn" id="sCopy">📋 ${t('ចម្លងតារាង', 'Copy with table')}</button>
       <span class="tk-hint" id="sNote"></span>
       <button type="button" class="tk-btn" id="sX">✕</button></div>`;
@@ -238,8 +238,8 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     const r = SEL && rowById(SEL); if (!r) return;
     const keep = () => { const v = $('#sTo').value.trim(); if (v) { let m = {}; try { m = JSON.parse(get('tk_mails')) || {}; } catch (e) { /* none */ } m[val(r, 'Owner')] = v; set('tk_mails', JSON.stringify(m)); } return v; };
     $('#sOut').onclick = () => {
-      const m = oneMail(r); downloadEml(keep(), m.subject, oneMailHtml(r));
-      $('#sNote').textContent = t('បើកឯកសារដែលទើបទាញយក (ចុចលើវាខាងក្រោមកម្មវិធីរុករក) ដើម្បីបើកក្នុង Outlook។', 'Now click the downloaded file at the bottom of your browser: it opens in Outlook with the table.');
+      const m = oneMail(r); location.href = 'mailto:' + encodeURIComponent(keep()).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body);   // opens the default mail app (Outlook desktop), no download
+      $('#sNote').textContent = t('កំពុងបើក Outlook ... បើចង់បានតារាង សូមចុច "ចម្លងតារាង" រួចបិទភ្ជាប់។', 'Opening Outlook desktop... for the table, press "Copy with table" and paste.');
     };
     $('#sCopy').onclick = async () => { const ok = await copyRich(oneMailHtml(r), oneMail(r).body); $('#sNote').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with the table. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។', 'Could not copy.'); };
     $('#sWeb').onclick = () => {   // Outlook on the web only takes plain text in a link, so the body is plain text
