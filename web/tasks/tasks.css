@@ -109,3 +109,24 @@ main { padding-top: 14px; }
 .tk-tbl td.al-esc { color: #8e0000; font-weight: 800; background: #fde4e4; }
 .fi.esc { border-left-color: #ff1744; background: rgba(255,23,68,.22); }
 .tk-dlg small { display: inline; }
+
+/* ---------------------------------------------------------------- Match mockup 1 (PK, 3 Dec 2026: "this one") */
+body { background: radial-gradient(1200px 700px at 8% -8%, #0b76a0 0%, transparent 56%), radial-gradient(900px 620px at 102% 12%, #61cbf4 0%, transparent 52%), linear-gradient(135deg, #011e41 0%, #084f6a 100%) fixed !important; }
+.tk-hero, .tk-focus, .tbl-wrap, .tk-sel, .tk-bar-wrap { box-shadow: 0 8px 30px rgba(0,20,60,.35); }
+.tbl-wrap { background: rgba(255,255,255,.1) !important; border: 1px solid rgba(255,255,255,.28) !important; border-radius: 20px; color: #eaf2ff !important; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.tk-tbl th { background: rgba(1,30,65,.62) !important; color: #fff; }
+.tk-tbl td { border-bottom: 1px solid rgba(255,255,255,.15) !important; color: #eaf2ff; }
+.tk-tbl tbody tr:hover td { background: rgba(255,255,255,.12) !important; }
+.tk-tbl tbody tr.sel td { background: rgba(97,203,244,.28) !important; }
+.tk-tbl td.al-late { color: #ff9a9a !important; } .tk-tbl td.al-esc { color: #fff !important; background: rgba(255,23,68,.45) !important; }
+.tk-tbl td.al-today, .tk-tbl td.al-soon, .tk-tbl td.al-none { color: #ffc46b !important; } .tk-tbl td.al-ok { color: #7be3a5 !important; }
+.tk-tbl .pill { background: rgba(97,203,244,.3); color: #fff; } .tk-tbl .pill.p-high { background: rgba(190,120,255,.4); color: #fff; }
+.tk-tbl .pill.s-prog { background: rgba(255,179,0,.4); color: #fff; } .tk-tbl .pill.s-done { background: rgba(123,227,165,.35); color: #fff; }
+.tk-tbl .pill.s-hold { background: rgba(255,255,255,.22); color: #fff; } .tk-tbl .pill.s-late { background: rgba(255,82,82,.4); color: #fff; }
+.tk-tbl tr.late td:first-child { box-shadow: inset 4px 0 0 #ff5252; }
+.tk-hero h1 { font-size: 24px; }
+.tk-card { padding: 12px 14px; } .tk-card b { font-size: 30px; }
+.tk-focus h3 { font-size: 14px; } .fi { background: rgba(255,255,255,.12); }
+.tk-pills .pl { color: #cfe3ff; }
+.tk-focus h3 small { color: #fff; font-weight: 700; }
+.tk-card span { white-space: nowrap; font-size: 11.5px; }

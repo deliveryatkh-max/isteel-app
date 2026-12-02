@@ -131,7 +131,7 @@
     const n = f => ROWS.filter(f).length;
     const nLate = n(isLate), nToday = n(isToday), nSoon = n(isSoon), nStale = n(isStale), nDone = n(r => /complete|done|close/i.test(val(r, 'Status')));
     const cards = [['late', t('ហួសកំណត់', 'Overdue'), nLate, 'late'], ['today', t('ដល់កំណត់ថ្ងៃនេះ', 'Due today'), nToday, 'today'], ['soon', t('ក្នុង ៣ ថ្ងៃ', 'Due in 3 days'), nSoon, 'soon'],
-      ['stale', t('មិនទាន់ធ្វើបច្ចុប្បន្នភាព ៧ ថ្ងៃ', 'No update 7 d'), nStale, 'stale'], ['high', t('អាទិភាពខ្ពស់', 'High priority'), n(isHigh), 'high'], ['done', t('បានបញ្ចប់', 'Completed'), nDone, 'done'], ['', t('សរុប', 'Total'), ROWS.length, '']];
+      ['stale', t('មិនធ្វើបច្ចុប្បន្នភាព ៧ ថ្ងៃ', 'No update 7d'), nStale, 'stale'], ['high', t('អាទិភាពខ្ពស់', 'High priority'), n(isHigh), 'high'], ['done', t('បានបញ្ចប់', 'Completed'), nDone, 'done'], ['', t('សរុប', 'Total'), ROWS.length, '']];
     const bell = $('#bellN'); if (bell) { const c = nLate + nToday; bell.textContent = c; bell.hidden = !c; }
     const hr = new Date().getHours(), cl = claims() || {}, name = String(cl.name || '').split(' ')[0];
     const hello = (hr < 12 ? t('អរុណសួស្តី', 'Good morning') : hr < 18 ? t('ទិវាសួស្តី', 'Good afternoon') : t('សាយ័ណ្ហសួស្តី', 'Good evening')) + (name ? ', ' + name : '');
