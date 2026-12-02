@@ -154,8 +154,10 @@
     if (!r) return `<div class="tk-sel off">${t('ចុចលើកិច្ចការមួយ ដើម្បីផ្ញើអ៊ីមែលតាមដាន', 'Click a task to send a follow-up email for it')}</div>`;
     const owner = val(r, 'Owner'); let to = ''; try { to = (JSON.parse(get('tk_mails')) || {})[owner] || ''; } catch (e) { /* none */ }
     return `<div class="tk-sel"><b>${esc(SEL)}</b> · ${esc(owner || '–')} <input id="sTo" type="email" placeholder="${t('អ៊ីមែល PIC', 'PIC email')}" value="${esc(to)}">
-      <button type="button" class="tk-btn pri" id="sOut">📧 ${t('ផ្ញើអ៊ីមែល (Outlook)', 'Send email (Outlook)')}</button>
-      <button type="button" class="tk-btn" id="sWeb" title="Outlook on the web">🌐 Outlook Web</button>
+      <button type="button" class="tk-btn pri" id="sOut" title="Opens in Outlook with the task table">📧 ${t('ផ្ញើអ៊ីមែល (Outlook)', 'Send email (Outlook)')}</button>
+      <button type="button" class="tk-btn" id="sCopy">📋 ${t('ចម្លងតារាង', 'Copy with table')}</button>
+      <button type="button" class="tk-btn" id="sWeb" title="Outlook on the web (plain text)">🌐 Web</button>
+      <span class="tk-hint" id="sNote"></span>
       <button type="button" class="tk-btn" id="sX">✕</button></div>`;
   }
   function oneMail(r) {   // format B "Action required" (PK, 2 Dec 2026): plain text so Outlook opens with it filled in
@@ -174,11 +176,41 @@
     const subject = (late || hi ? 'ACTION REQUIRED' : 'Follow-up') + ` · ${id}` + (late ? ` · ${late[0].toUpperCase() + late.slice(1)}` : ` · ${val(r, 'Action Item').slice(0, 60)}`);
     return { subject, body };
   }
+  // Format T2 (PK, 3 Dec 2026): one-row task table. Outlook's mail link cannot carry tables, so the button saves a small
+  // unsent-draft file (.eml); opening it shows the new email in Outlook with the table already in the body.
+  function oneMailHtml(r) {
+    const owner = val(r, 'Owner'), first = owner.split(/[ ,]+/)[0] || 'colleague', id = val(r, 'Task ID');
+    const due = toDate(val(r, 'Due Date')), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    const days = isLate(r) && due ? Math.round((t0 - due) / 864e5) : 0;
+    const th = 'style="background:#011e41;color:#ffffff;padding:6px 9px;border:1px solid #011e41;text-align:left;font-size:12px;font-family:Calibri,Arial,sans-serif"';
+    const td = 'style="padding:6px 9px;border:1px solid #c9d3e0;vertical-align:top;font-size:12px;font-family:Calibri,Arial,sans-serif"';
+    const tdRed = td.replace('font-size:12px', 'color:#c62828;font-size:12px');
+    const pri = val(r, 'Priority'), hiP = /high|urgent|critical/i.test(pri);
+    const dueCell = (dShow(val(r, 'Due Date')) || '–') + (days ? `<br><b>overdue ${days} d</b>` : '');
+    const bg = [val(r, 'Remarks'), val(r, 'Next Follow-up') && 'Next follow-up: ' + val(r, 'Next Follow-up')].filter(Boolean).map(esc).join('<br>');
+    return `<div style="font-family:Calibri,Arial,sans-serif;font-size:14px;color:#1f2937"><p>Dear ${esc(first)},</p><p>Your update is needed on this task:</p>
+<table style="border-collapse:collapse"><tr><th ${th}>Task ID</th><th ${th}>Action item</th><th ${th}>Due</th><th ${th}>Priority</th><th ${th}>Status</th></tr>
+<tr><td ${td}>${esc(id)}</td><td ${td}>${esc(val(r, 'Action Item'))}</td><td ${days ? tdRed : td}>${dueCell}</td><td ${td}${hiP ? ' bgcolor="#f1e5fa"' : ''}><b>${esc(pri)}</b></td><td ${td} bgcolor="#d4e1f5"><b>${esc(val(r, 'Status'))}</b></td></tr></table>
+${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
+<p><b>Please reply with:</b> progress %, any blocker or support needed, and the new completion date.<br>Reply by end of day tomorrow.</p><p>Thank you.<br>Best regards,</p></div>`;
+  }
+  const b64 = str => btoa(unescape(encodeURIComponent(str)));
+  function downloadEml(to, subject, html) {
+    const wrap = x => x.replace(/(.{76})/g, '$1\r\n');
+    const eml = (to ? `To: ${to}\r\n` : '') + `Subject: =?UTF-8?B?${b64(subject)}?=\r\nX-Unsent: 1\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n` + wrap(b64('<html><body>' + html + '</body></html>')) + '\r\n';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([eml], { type: 'message/rfc822' }));
+    a.download = 'Follow-up ' + (subject.match(/[A-Za-z]+-?\d+/) || ['task'])[0] + '.eml'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
   function wireSel() {
     $$('.tk-tbl tbody tr[data-id]').forEach(tr => { tr.onclick = () => { if (getSelection().toString()) return; SEL = SEL === tr.dataset.id ? '' : tr.dataset.id; render(); }; });
     const r = SEL && rowById(SEL); if (!r) return;
     const keep = () => { const v = $('#sTo').value.trim(); if (v) { let m = {}; try { m = JSON.parse(get('tk_mails')) || {}; } catch (e) { /* none */ } m[val(r, 'Owner')] = v; set('tk_mails', JSON.stringify(m)); } return v; };
-    $('#sOut').onclick = () => { const m = oneMail(r); location.href = 'mailto:' + encodeURIComponent(keep()) + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body); };
+    $('#sOut').onclick = () => {
+      const m = oneMail(r); downloadEml(keep(), m.subject, oneMailHtml(r));
+      $('#sNote').textContent = t('បើកឯកសារដែលទើបទាញយក (ចុចលើវាខាងក្រោមកម្មវិធីរុករក) ដើម្បីបើកក្នុង Outlook។', 'Now click the downloaded file at the bottom of your browser: it opens in Outlook with the table.');
+    };
+    $('#sCopy').onclick = async () => { const ok = await copyRich(oneMailHtml(r), oneMail(r).body); $('#sNote').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with the table. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។', 'Could not copy.'); };
     $('#sWeb').onclick = () => { const m = oneMail(r); window.open('https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body.replace(/\r\n/g, '\n')), '_blank', 'noopener'); };
     $('#sX').onclick = () => { SEL = ''; render(); };
   }

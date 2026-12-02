@@ -62,3 +62,5 @@ nav.tabs .tab.cur { cursor: default; }
 .pill-btn, .pill-all { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
 .pill-btn.on, .pill-all.on { background: #011e41; border-color: #011e41; color: #fff; font-weight: 600; }
 .gin { font: inherit; padding: 5px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); width: 180px; }
+
+.tk-hint { flex-basis: 100%; font-size: 12.5px; color: #1e7b46; font-weight: 600; } .tk-hint:empty { display: none; }
