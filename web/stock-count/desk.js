@@ -659,7 +659,7 @@
   // Mockup https://claude.ai/artifact/JhSX5qgVn4WwB9RuVfiTAX. The SAP check opens on the server's daily check (app stock at the end of
   // yesterday vs yesterday's MB52, by Material + SLoc, only the SLocs kept). Only the result is loaded, never the SAP file, so it is fast.
   // "Check another file" is the old screen. Setup (admin): SLocs kept (the PC also sends only those) and the check hour.
-  const AC = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', sl: '', q: '', showMatch: false, setup: false, run: false, pick: null, hour: null, cmp: null };
+  const AC = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', sl: '', q: '', showMatch: false, setup: false, run: false, pick: null, hour: null, cmp: null, fv: {}, mat: [], rsn: '' };
   function acLoad(date) {
     if (AC.busy) return; AC.busy = true; AC.err = '';
     SC.api('sapCheck', date ? { date: date } : {}).then(r => { AC.data = r || {}; }, e => { AC.err = errText(e); }).then(() => { AC.busy = false; if (S.view === 'sap') sap(); });
@@ -680,7 +680,15 @@
     const rows = day ? day.rows || [] : [];
     const slocs = Array.from(new Set(rows.map(r => r.s))).sort();
     const q = AC.q.toLowerCase();
-    const shown = rows.filter(r => (AC.showMatch ? r.st === 'match' : r.st !== 'match') && (!AC.sl || r.s === AC.sl) && (!q || [r.m, r.d, r.s].join(' ').toLowerCase().indexOf(q) >= 0))
+    // Filters of the file screen (Kim, 3 Dec: "put back the filters"): product groups L1–L4, Size, Grade, Brand, Class, Material, Reason, search.
+    if (rows.length) loadProducts();
+    const PI = {}, PH = PT.head || [];
+    if (PT.head) { const mi = PH.indexOf('Material'); PT.rows.forEach(x => { PI[String(x[mi]).toUpperCase()] = x; }); }
+    const pAt = (r, name) => { const x = PI[String(r.m || '').trim().toUpperCase()], i = PH.indexOf(name); return x && i >= 0 ? x[i] : ''; };
+    const pfOk = (r, skip) => PF.every(f => f === skip || !AC.fv[f[0]] || pAt(r, f[0]) === AC.fv[f[0]]);
+    const base = rows.filter(r => (AC.showMatch ? r.st === 'match' : r.st !== 'match'));
+    const shown = base.filter(r => (!AC.sl || r.s === AC.sl) && pfOk(r) && (!AC.mat.length || AC.mat.indexOf(r.m) >= 0)
+      && (!AC.rsn || (AC.rsn === '-' ? !r.reason : r.reason === AC.rsn)) && (!q || [r.m, r.d, r.s].join(' ').toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
     const vars = rows.filter(r => r.st !== 'match'), nNew = vars.filter(r => r.n).length, nMatch = rows.length - vars.length;
     const seen = r => (r.st === 'match' ? '' : r.n || !r.times ? `<span class="st st-sap">${T('ថ្មី', 'New')}</span>` : `<span class="st st-var">${esc(r.times)}× · ${T('ចាប់ពី', 'since')} ${esc(dm2(String(r.first || '').slice(0, 10)))}</span>`);
@@ -718,9 +726,14 @@
           : hasF ? `<button type="button" class="mbchip warn" data-acrun="${x}"${adm ? '' : ' disabled'}>${esc(dm2(x))} · ${T('មិនទាន់ពិនិត្យ', 'not checked')}</button>`
           : `<button type="button" class="mbchip" disabled>${esc(dm2(x))} · ${T('គ្មាន MB52', 'no MB52')}</button>`; }).join('')}
         <span class="muted acfast">${T('បើកលឿន៖ ផ្ទុកតែលទ្ធផល មិនមែនឯកសារ SAP ទេ។', 'Opens fast: only the result is loaded, not the SAP file.')}</span></div>
-      ${day ? `<div class="fbar acfil">${slocs.length > 1 ? `<label class="muted">SLoc <select id="acSl"><option value="">${T('ទាំងអស់', 'All')}</option>${slocs.map(x => `<option${x === AC.sl ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
-        <input id="acQ" class="cell" placeholder="🔍 ${T('ស្វែងរក សម្ភារៈ', 'Search material')}" value="${esc(AC.q)}">
-        <span class="muted">${shown.length} ${AC.showMatch ? T('ត្រូវគ្នា', 'match') : T('ខុសគ្នា', 'variances')}</span>${can('export') ? ` <button type="button" class="fb-btn" id="acExp">${FB.xl} Excel</button>` : ''}</div>
+      ${day ? `<div class="fb-wrap sapf">${FB.head('acf', `<span class="muted"><b>${shown.length}</b> ${AC.showMatch ? T('ត្រូវគ្នា', 'match') : T('ខុសគ្នា', 'variances')}</span>`,
+          can('export') ? `<button type="button" class="fb-btn" id="acExp">${FB.xl} Excel</button>` : '', () => { AC.fv = {}; AC.mat = []; AC.rsn = ''; AC.q = ''; AC.sl = ''; sap(); })}
+        ${FB.panel('acf', (slocs.length > 1 ? FB.field('SLoc', `<select id="acSl"><option value="">${T('ទាំងអស់', 'All')}</option>${slocs.map(x => `<option${x === AC.sl ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`) : '')
+          + msel('acMat', T('សម្ភារៈ', 'Material'), (() => { const m = {}; base.forEach(r => { if (r.m && !m[r.m]) m[r.m] = r.d || ''; }); return Object.keys(m).sort().map(k => [k, k + (m[k] ? ' · ' + m[k] : '')]); })(), AC.mat)
+          + (PT.head ? PF.map((f, k) => FB.field(T(f[1], f[2]), `<select id="acf${k}"><option value="">${T('ទាំងអស់', 'All')}</option>${Array.from(new Set(base.filter(r => pfOk(r, f)).map(r => pAt(r, f[0])).filter(Boolean))).sort().map(v => `<option value="${esc(v)}"${v === AC.fv[f[0]] ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`)).join('')
+            : `<p class="muted">${PT.err ? T('តម្រងផលិតផល សម្រាប់អ្នកគ្រប់គ្រង និងប្រធានក្រុម', 'Product filters are for admins and supervisors') : T('កំពុងផ្ទុក…', 'Loading…')}</p>`)
+          + (AC.showMatch ? '' : FB.field(T('មូលហេតុ', 'Reason'), `<select id="acRsn"><option value="">${T('ទាំងអស់', 'All')}</option><option value="-"${AC.rsn === '-' ? ' selected' : ''}>${T('មិនទាន់មានមូលហេតុ', 'No reason yet')}</option>${RSN.map(x => `<option value="${esc(x[0])}"${x[0] === AC.rsn ? ' selected' : ''}>${esc(T(x[1], x[0]))}</option>`).join('')}</select>`))
+          + FB.search('acQ', T('ស្វែងរក សម្ភារៈ', 'Search material'), AC.q))}</div>
       <section class="screp"><table class="rep"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>SLoc</th><th class="num">${T('កម្មវិធី', 'App')} ${esc(dm2(day.date))}</th><th class="num">SAP ${esc(dm2(day.date))}</th><th class="num">${T('ខុសគ្នា', 'Variance')}</th><th>UoM</th><th>${T('ធ្លាប់ឃើញ', 'Seen')}</th><th>${T('មូលហេតុ', 'Reason')}</th></tr></thead><tbody>
         ${shown.map(r => `<tr><td>${esc(r.m)}</td><td>${esc(r.d)}</td><td>${esc(r.s)}</td><td class="num">${r.a == null ? '—' : fmtQty(r.a)}</td><td class="num">${r.p == null ? '—' : fmtQty(r.p)}</td>
           <td class="num ${r.v < 0 ? 'out' : r.v > 0 ? 'in' : ''}"><b>${r.v > 0 ? '+' : ''}${fmtQty(r.v)}</b></td><td>${esc(r.u)}</td><td>${seen(r)}</td>
@@ -744,6 +757,9 @@
       SC.api('sapSetup', { slocs: keep, hour: AC.hour == null ? hour : AC.hour, cmp: AC.cmp || cmp }).then(r => { d.setup = r; AC.pick = null; AC.hour = null; AC.cmp = null; AC.setup = false; toast(T('បានរក្សាទុក។ កុំព្យូទ័រនឹងផ្ញើឯកសារឡើងវិញក្នុងម៉ោងបន្ទាប់។', 'Saved. The PC sends the files again within the hour.')); }, e => toast(errText(e))).then(() => sap()); });
     if ($('#acSl')) $('#acSl').onchange = e => { AC.sl = e.target.value; sap(); };
     if ($('#acQ')) $('#acQ').onchange = e => { AC.q = e.target.value.trim(); sap(); };
+    if ($('#acMat')) mselWire('acMat', v => { AC.mat = v; sap(); });
+    PF.forEach((f, k) => { if ($('#acf' + k)) $('#acf' + k).onchange = e => { AC.fv[f[0]] = e.target.value; sap(); }; });
+    if ($('#acRsn')) $('#acRsn').onchange = e => { AC.rsn = e.target.value; sap(); };
     $$('[data-acr]').forEach(el => { el.onchange = () => { const id = el.dataset.acr, v = el.value;
       SC.api('varUpdate', { id: id, reason: v }).then(() => { rows.forEach(r => { if (r.id === id) r.reason = v; }); el.classList.toggle('need', !v); toast(T('បានរក្សាទុក', 'Saved')); VR.at = 0; }, e => toast(errText(e))); }; });
     on('acExp', () => download('sap-auto-check-' + day.date + '.csv', [['Material', 'Description', 'SLoc', 'App ' + day.date, 'SAP ' + day.date, 'Variance', 'UoM', 'Seen', 'First Seen', 'Reason']]
