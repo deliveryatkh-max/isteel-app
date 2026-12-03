@@ -43,6 +43,14 @@ function SendFile($kind, $file, $date) {
       $xl = New-Object -ComObject Excel.Application; $xl.Visible = $false; $xl.DisplayAlerts = $false
       $wb = $xl.Workbooks.Open($tmp, 0, $true)
       $ws = $wb.Worksheets.Item(1)
+      # Kim, 3 Dec ("loading time is too long"): keep only the columns the app reads, so the file is several times smaller.
+      $keep = @{ mb51 = '^(material|batch|reference|material document|purchase order|order|movement type|mvt.*|posting date|storage location|sloc|quantity|qty in unit of entry|base unit of measure|unit of entry|material description|time of entry|user name|movement type text|name 1|plant)$';
+                 mb52 = '^(material|material description|plant|storage location|batch|unrestricted|base unit of measure|storage bin|material group.*)$' }[$kind]
+      if ($keep) {
+        $ur0 = $ws.UsedRange; $hr = 0
+        for ($r = 1; $r -le [Math]::Min(15, $ur0.Rows.Count) -and -not $hr; $r++) { for ($c = 1; $c -le $ur0.Columns.Count; $c++) { if ("$($ur0.Cells.Item($r, $c).Value2)".Trim() -eq 'Material') { $hr = $r; break } } }
+        if ($hr) { for ($c = $ur0.Columns.Count; $c -ge 1; $c--) { $h = "$($ur0.Cells.Item($hr, $c).Value2)".Trim(); if ($h -notmatch "(?i)$keep") { [void]$ur0.Columns.Item($c).EntireColumn.Delete() } } }
+      }
       # Dates as yyyy-mm-dd and times as hh:mm:ss, so the CSV is the same on every PC (no dd/mm vs mm/dd mix-up).
       $ur = $ws.UsedRange; $nc = $ur.Columns.Count; $top = [Math]::Min(15, $ur.Rows.Count)
       for ($r = 1; $r -le $top; $r++) { for ($c = 1; $c -le $nc; $c++) {
