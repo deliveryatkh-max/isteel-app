@@ -22,6 +22,9 @@
     .stk { border: 0.3mm dashed #bbb; padding: 3mm; display: flex; flex-direction: column; align-items: center; break-inside: avoid; }
     .stk canvas { display: block; }
     .stk.nd { border: 0; padding: 0; }
+    .sheet.pg { height: 276mm; align-content: flex-start; break-after: page; page-break-after: always; overflow: hidden; }
+    .sheet.pg:last-child { break-after: auto; page-break-after: auto; }
+    .ctl small#perInfo { align-self: center; font-size: 13px; opacity: .85; }
     .stk b { font-size: 9mm; line-height: 1; margin-top: 2mm; }
     .stk small { font-size: 2.6mm; color: #555; }
     @media print { .ctl { display: none; } body { background: #fff; } .sheet { margin: 0; padding: 0; width: auto; } }
@@ -34,13 +37,15 @@
     <label><span id="lTo">To no.</span><input type="number" id="to" value="24" min="1" max="249"></label>
     <label><span id="lSize">Code size</span><select id="size"><option value="50">5 cm</option><option value="60">6 cm</option><option value="80" selected>8 cm</option><option value="100">10 cm</option></select></label>
     <label><span id="lCol">Colour</span><span style="display:flex;gap:4px"><select id="col" style="width:130px"></select><input type="color" id="colPick" value="#000000" style="width:44px;padding:2px"></span></label>
+    <label><span id="lPer">Labels per A4</span><select id="per" style="width:110px"><option value="0">Auto</option><option>1</option><option>2</option><option>4</option><option>6</option><option>8</option><option>9</option><option>12</option><option>16</option><option>20</option><option>24</option></select></label>
     <label><span id="lLay">Design</span><select id="lay" style="width:150px"></select></label>
     <label><span id="lNum">Number size</span><select id="num"><option value="3">S</option><option value="4" selected>M</option><option value="5">L</option></select></label>
     <label><span id="lFr">Frame</span><select id="fr"><option value="1" selected>✓</option><option value="0">✕</option></select></label>
+    <small id="perInfo"></small>
     <button type="button" id="print">🖨 Print</button>
     <p id="tip"></p>
   </div>
-  <div class="sheet" id="sheet"></div>
+  <div id="sheet"></div>
   <script src="../lang.js"></script>
   <script src="../vendor/aruco/cv.js"></script>
   <script src="../vendor/aruco/aruco.js"></script>
@@ -84,27 +89,42 @@
       c.dataset.cells = JSON.stringify([W / C, H / C]);
       return c;
     }
+    // Labels per A4 (Kim, 3 Dec 2026): stickers are made as big as fits n per page (190 x 277 mm print area); Auto = the code size picked.
+    const PW = 182, PH = 269, GAP = 4;   // inside the 4 mm sheet padding
+    function fitPer(n, w, h) {   // w, h in cells; best columns for n labels → mm per cell
+      let best = { k: 0, cols: 1 };
+      for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols), k = Math.min((PW - GAP * (cols - 1)) / cols / w, (PH - GAP * (rows - 1)) / rows / h); if (k > best.k) best = { k: k, cols: cols }; }
+      return best;
+    }
     function draw() {
-      const f = Math.max(1, Math.min(249, +$('#from').value || 1)), t = Math.max(f, Math.min(249, +$('#to').value || f)), mm = +$('#size').value;
-      const sheet = $('#sheet'); sheet.innerHTML = '';
-      for (let id = f; id <= t; id++) {
-        const d = document.createElement('div'); d.className = 'stk nd';
-        const c = sticker(id), cell = mm / 8, wh = JSON.parse(c.dataset.cells);   // size = width of the code itself
-        c.style.width = (wh[0] * cell) + 'mm'; c.style.height = (wh[1] * cell) + 'mm';
+      const f = Math.max(1, Math.min(249, +$('#from').value || 1)), t = Math.max(f, Math.min(249, +$('#to').value || f)), per = +$('#per').value;
+      const box = $('#sheet'); box.innerHTML = '';
+      const list = []; for (let id = f; id <= t; id++) list.push(sticker(id));
+      const wh = JSON.parse(list[0].dataset.cells);
+      let cell = +$('#size').value / 8, n = 0;
+      if (per) { cell = Math.floor(fitPer(per, wh[0], wh[1]).k * 10) / 10; n = per; }
+      $('#size').disabled = !!per;
+      $('#perInfo').textContent = per ? T('កូដ', 'Code') + ' ' + (cell * 8 / 10).toFixed(1) + ' cm' : '';
+      let sheet = null;
+      list.forEach((c, i) => {
+        if (!sheet || (n && i % n === 0)) { sheet = document.createElement('div'); sheet.className = 'sheet' + (n ? ' pg' : ''); box.appendChild(sheet); }
+        const d = document.createElement('div'); d.className = 'stk nd'; const w = JSON.parse(c.dataset.cells);
+        c.style.width = (w[0] * cell) + 'mm'; c.style.height = (w[1] * cell) + 'mm';
         d.appendChild(c); sheet.appendChild(d);
-      }
+      });
     }
     function texts() {
       $('#lFrom').textContent = T('ពីលេខ', 'From no.'); $('#lTo').textContent = T('ដល់លេខ', 'To no.'); $('#lSize').textContent = T('ទំហំកូដ', 'Code size');
       $('#lCol').textContent = T('ពណ៌', 'Colour');
       $('#col').innerHTML = COLS.map(o => `<option value="${o[0]}"${o[0] === col ? ' selected' : ''}>${T(o[1], o[2])}</option>`).join('') + (COLS.some(o => o[0] === col) ? '' : `<option value="${col}" selected>${T('ផ្សេងៗ', 'Other')}</option>`);
       $('#print').textContent = '🖨 ' + T('បោះពុម្ព', 'Print');
+      $('#lPer').textContent = T('ចំនួនក្នុង A4', 'Labels per A4'); $('#per').options[0].textContent = T('ស្វ័យប្រវត្តិ', 'Auto');
       $('#lLay').textContent = T('ម៉ូដែល', 'Design'); $('#lNum').textContent = T('ទំហំលេខ', 'Number size'); $('#lFr').textContent = T('ស៊ុម', 'Frame');
       $('#lay').innerHTML = LAYS.map(o => `<option value="${o[0]}"${o[0] === lay ? ' selected' : ''}>${T(o[1], o[2])}</option>`).join('');
       $('#tip').textContent = T('បិទស្ទីគ័រ ១ ក្នុង ១ បាច់ នៅចុងបាច់ ឲ្យរាបស្មើ បែរមុខចេញ។ លេខមិនត្រូវស្ទួនក្នុងទីតាំងតែមួយ។ ទំហំ ៨ សង់ទីម៉ែត្រ សម្រាប់ថតពីចម្ងាយ ៣–៥ ម៉ែត្រ (៦ ស.ម បើគំនរតូច)។ បោះពុម្ពលើក្រដាសស្អិតធន់ទឹក (ប្រសិនបើមាន)។',
         'Stick one per bundle on the bundle end, flat, facing out. No repeated number in the same bin. 8 cm for photos from 3–5 m (6 cm for small stacks). Print on waterproof sticker paper if you can.');
     }
-    ['from', 'to', 'size', 'num', 'fr'].forEach(k => { $('#' + k).oninput = draw; $('#' + k).onchange = draw; });
+    ['from', 'to', 'size', 'num', 'fr', 'per'].forEach(k => { $('#' + k).oninput = draw; $('#' + k).onchange = draw; });
     $('#lay').onchange = e => { lay = e.target.value; draw(); };
     const setCol = v => { if (lum(v) > 0.5) { alert(T('ពណ៌ស្រាលពេក ម៉ាស៊ីនអានមិនច្បាស់។ សូមជ្រើសពណ៌ចាស់។', 'This colour is too light to read well. Please pick a darker colour.')); return; }
       col = v; $('#colPick').value = v; texts(); draw(); };
