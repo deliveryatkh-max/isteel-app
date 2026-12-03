@@ -185,7 +185,7 @@
     const owner = val(r, 'Owner'); let to = ''; try { to = (JSON.parse(get('tk_mails')) || {})[owner] || ''; } catch (e) { /* none */ }
     return `<div class="tk-sel"><b>${esc(SEL)}</b> · ${esc(owner || '–')} <input id="sTo" type="email" placeholder="${t('អ៊ីមែល PIC', 'PIC email')}" value="${esc(to)}">
       <button type="button" class="tk-btn pri" id="sSend" title="Sends the email from the app, no Outlook needed">🚀 ${t('ផ្ញើឥឡូវនេះ', 'Send now')}</button><button type="button" class="tk-btn" id="sWeb" title="Opens a new email in Outlook on the web, with the table">📧 ${t('ផ្ញើអ៊ីមែល (Outlook)', 'Send email (Outlook)')}</button>
-      <button type="button" class="tk-btn" id="sOut" title="Opens a new email in Outlook desktop (your default mail app)">🖥 ${t('Outlook កុំព្យូទ័រ', 'Outlook desktop')}</button>
+      <button type="button" class="tk-btn" id="sOut" title="Opens a ready draft with the table in Outlook desktop; you choose who to send to">🖥 ${t('Outlook កុំព្យូទ័រ', 'Outlook desktop')}</button>
       <button type="button" class="tk-btn pri" id="sUpd">✏ ${t('ធ្វើបច្ចុប្បន្នភាព', 'Update progress')}</button>
       <button type="button" class="tk-btn" id="sCopy">📋 ${t('ចម្លងតារាង', 'Copy with table')}</button>
       <span class="tk-hint" id="sNote"></span>
@@ -222,12 +222,14 @@
     const tdRed = td.replace('font-size:12px', 'color:#c62828;font-size:12px');
     const pri = val(r, 'Priority'), hiP = /high|urgent|critical/i.test(pri);
     const dueCell = (dShow(val(r, 'Due Date')) || '–') + (days ? `<br><b>overdue ${days} d</b>` : '');
-    const bg = [val(r, 'Remarks'), val(r, 'Next Follow-up') && 'Next follow-up: ' + val(r, 'Next Follow-up')].filter(Boolean).map(esc).join('<br>');
+    const fix = x => esc(String(x).replace(/\bPK\b/g, 'Sopheakdey')).replace(/^\[([^\]]+)\]/, '<span style="background-color:#00ff00">[$1]</span>');   // PK = Sopheakdey; date tag highlighted green (PK, 3 Dec 2026)
+    const lis = x => String(x || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `<li>${fix(l)}</li>`).join('');
+    const bgList = lis(val(r, 'Remarks')), nfList = lis(val(r, 'Next Follow-up'));
     return `<div style="font-family:Calibri,Arial,sans-serif;font-size:14px;color:#1f2937"><p>Dear ${esc(first)},</p><p>Your update is needed on this task:</p>
 <table style="border-collapse:collapse"><tr><th ${th}>Task ID</th><th ${th}>Action item</th><th ${th}>Due</th><th ${th}>Priority</th><th ${th}>Status</th></tr>
 <tr><td ${td}>${esc(id)}</td><td ${td}>${esc(val(r, 'Action Item'))}</td><td ${days ? tdRed : td}>${dueCell}</td><td ${td}${hiP ? ' bgcolor="#f1e5fa"' : ''}><b>${esc(pri)}</b></td><td ${td} bgcolor="#d4e1f5"><b>${esc(val(r, 'Status'))}</b></td></tr></table>
-${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
-<p><b>Please reply with:</b> progress %, any blocker or support needed, and the new completion date.<br>Reply by end of day tomorrow.</p><p>Thank you.<br>Best regards,</p></div>`;
+${bgList ? `<p style="margin-bottom:0"><b>Background:</b></p><ul style="margin-top:2px">${bgList}</ul>` : ''}${nfList ? `<p style="margin-bottom:0"><b>Next follow-up:</b></p><ul style="margin-top:2px">${nfList}</ul>` : ''}
+<p><b>Please reply with:</b> progress %, any blocker or support needed, and the new completion date.<br>Reply by end of day tomorrow.<br>Thank you.</p></div>`;
   }
   function oneMailHtmlShort(r) {   // short inline styles so the whole email fits in an Outlook Web link
     const owner = val(r, 'Owner'), first = owner.split(/[ ,]+/)[0] || 'colleague';
@@ -252,12 +254,10 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     const r = SEL && rowById(SEL); if (!r) return;
     const keep = () => { const v = $('#sTo').value.trim(); if (v) { let m = {}; try { m = JSON.parse(get('tk_mails')) || {}; } catch (e) { /* none */ } m[val(r, 'Owner')] = v; set('tk_mails', JSON.stringify(m)); } return v; };
     const note = () => t('បានចម្លងតារាង។ ក្នុង Outlook ចុចក្នុងតួអ៊ីមែល រួច Ctrl+V។', 'Table copied. In Outlook click the email body and press Ctrl+V.');
-    $('#sOut').onclick = () => {   // table copied to the clipboard, Outlook opens empty: Ctrl+V gives the T2 table
-      const m = oneMail(r); copyRich(oneMailHtml(r), m.body);
-      location.href = 'mailto:' + encodeURIComponent(keep()).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(shell(r));
-      $('#sNote').textContent = note();
+    $('#sOut').onclick = () => {   // ready draft with the table; To is left for PK (3 Dec 2026). Click the downloaded file once; Chrome can open it automatically ("Always open files of this type").
+      const m = oneMail(r); downloadEml(keep(), m.subject, oneMailHtml(r));
+      $('#sNote').textContent = t('ចុចឯកសារដែលទើបទាញយក វានឹងបើកក្នុង Outlook។ គន្លឹះ៖ ចុច ⋮ លើឯកសារ រួចជ្រើស "បើកជានិច្ច"។', 'Click the file that just downloaded: it opens in Outlook desktop, To empty. Tip: on the download choose ⋮ › "Always open files of this type".');
     };
-    $('#sSend').onclick = () => sendNow($('#sSend'), $('#sNote'), () => { const to = keep(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) { $('#sNote').textContent = '⚠ ' + t('សូមវាយអ៊ីមែល PIC។', 'Type the PIC email first.'); return null; } const m = oneMail(r); return { to, subject: m.subject, html: oneMailHtml(r), text: m.body }; });
     $('#sUpd').onclick = () => updateDialog(r);
     $('#sCopy').onclick = async () => { const ok = await copyRich(oneMailHtml(r), oneMail(r).body); $('#sNote').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with the table. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។', 'Could not copy.'); };
     $('#sWeb').onclick = () => {
@@ -354,8 +354,8 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     const td = 'style="padding:6px 8px;border:1px solid #c9d3e0;vertical-align:top;font-size:12px"';
     const tr = r => `<tr>${cols.map(c => { let v = val(r, c); if (/date|follow-up/i.test(c)) v = dShow(v); const lateC = c === 'Due Date' && isLate(r) ? ' style="padding:6px 8px;border:1px solid #c9d3e0;vertical-align:top;font-size:12px;color:#c62828;font-weight:bold"' : ' ' + td; return `<td${lateC}>${esc(v)}</td>`; }).join('')}</tr>`;
     const table = `<table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif"><thead><tr>${cols.map(c => `<th ${th}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${mine.map(tr).join('')}</tbody></table>`;
-    const html = `<div style="font-family:Calibri,Arial,sans-serif;font-size:14px"><p>${esc(intro)}</p><p>${esc(sum)}</p>${table}<p>Thank you.<br>Best regards,</p></div>`;
-    const text = `${intro}\n\n${sum}\n\n` + mine.map(r => '- ' + cols.map(c => { let v = val(r, c); if (/date|follow-up/i.test(c)) v = dShow(v); return c + ': ' + v; }).join(' | ')).join('\n') + '\n\nThank you.\nBest regards,';
+    const html = `<div style="font-family:Calibri,Arial,sans-serif;font-size:14px"><p>${esc(intro)}</p><p>${esc(sum)}</p>${table}<p>Thank you.</p></div>`;
+    const text = `${intro}\n\n${sum}\n\n` + mine.map(r => '- ' + cols.map(c => { let v = val(r, c); if (/date|follow-up/i.test(c)) v = dShow(v); return c + ': ' + v; }).join(' | ')).join('\n') + '\n\nThank you.';
     return { n: mine.length, html, text, subject: `Follow-up: ${mine.length} open task${mine.length === 1 ? '' : 's'} – ${owner}` };
   }
   async function copyRich(html, text) {
@@ -402,7 +402,7 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     $('#mCopy').onclick = async () => { keepTo(); $('#mNote').textContent = (await copyRich(cur.html, cur.text)) ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with formatting. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។ ជ្រើសតារាងខាងលើ ហើយចម្លងដោយដៃ។', 'Could not copy. Select the table above and copy it by hand.'); };
     $('#mOut').onclick = async () => {
       const to = keepTo(), ok = await copyRich(cur.html, cur.text);
-      const body = 'Dear ' + (owner.split(/[ ,]+/)[0] || owner) + ',\r\n\r\n[Paste the task table here: Ctrl+V]\r\n\r\nThank you.\r\nBest regards,';
+      const body = 'Dear ' + (owner.split(/[ ,]+/)[0] || owner) + ',\r\n\r\n[Paste the task table here: Ctrl+V]\r\n\r\nThank you.';
       location.href = 'mailto:' + encodeURIComponent(to) + '?subject=' + encodeURIComponent(cur.subject) + '&body=' + encodeURIComponent(body);
       $('#mNote').textContent = ok ? t('Outlook កំពុងបើក។ តារាងបានចម្លងរួច៖ បិទភ្ជាប់ (Ctrl+V) ក្នុងអ៊ីមែល។', 'Outlook is opening. The table is copied: paste it (Ctrl+V) into the email.') : t('Outlook កំពុងបើក។ សូមចុច "ចម្លងអ៊ីមែល" រួចបិទភ្ជាប់។', 'Outlook is opening. Press "Copy email body" and paste it into the email.');
     };
