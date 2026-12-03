@@ -140,7 +140,7 @@
     const rows = filtered();
     view.innerHTML = `${ERR ? `<div class="tk-err">${esc(ERR)}</div>` : ''}
       <div class="tk-hero"><div><h1>${esc(hello)} 👋</h1><p>${nLate + nToday ? (nLate + nToday) + ' ' + t('កិច្ចការត្រូវការការយកចិត្តទុកដាក់ថ្ងៃនេះ', 'tasks need your attention today') : t('គ្មានអ្វីយឺតទេថ្ងៃនេះ', 'Nothing overdue today. 🎉')}</p>
-        <div class="tk-hbtns"><button type="button" class="tk-btn pri" id="hChase"${nLate ? '' : ' disabled'}>✉ ${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}</button><button type="button" class="tk-btn" id="hAlert">⏰ ${t('ការជូនដំណឹង', 'Alerts')}</button><button type="button" class="tk-btn" id="hCheck">🩺 ${t('ពិនិត្យទិន្នន័យ', 'Data check')} (${ROWS.filter(r => issuesOf(r).length).length})</button><button type="button" class="tk-btn" id="hIcs">📅 ${t('ប្រតិទិន', 'Calendar')}</button></div></div>
+        <div class="tk-hbtns"><button type="button" class="tk-btn pri" id="hChase"${nLate ? '' : ' disabled'}>✉ ${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}</button><button type="button" class="tk-btn" id="hAlert">⏰ ${t('ការជូនដំណឹង', 'Alerts')}</button><button type="button" class="tk-btn" id="hCheck">🩺 ${t('ពិនិត្យទិន្នន័យ', 'Data check')} (${ROWS.filter(r => issuesOf(r).length).length})</button><button type="button" class="tk-btn" id="hNew">➕ ${t('កិច្ចការថ្មី', 'New task / minute')}</button><button type="button" class="tk-btn" id="hIcs">📅 ${t('ប្រតិទិន', 'Calendar')}</button></div></div>
         <div class="tk-cards">${cards.map(c => `<button type="button" class="tk-card ${c[3]}${F.card === c[0] ? ' on' : ''}" data-card="${c[0]}"><span>${c[1]}</span><b>${c[2]}</b></button>`).join('')}</div></div>
       <div class="tk-layout"><aside class="tk-focus"><h3>🎯 ${t('ត្រូវធ្វើថ្ងៃនេះ', 'Today focus')} <small>${focus.length}</small></h3>${focus.length ? focus.slice(0, 12).map(fItem).join('') : `<p class="tk-muted">${t('គ្មាន', 'Nothing urgent.')}</p>`}</aside><section class="tk-body">
       <div class="tk-bar">
@@ -180,6 +180,7 @@
     return `<div class="tk-sel"><b>${esc(SEL)}</b> · ${esc(owner || '–')} <input id="sTo" type="email" placeholder="${t('អ៊ីមែល PIC', 'PIC email')}" value="${esc(to)}">
       <button type="button" class="tk-btn pri" id="sWeb" title="Opens a new email in Outlook on the web, with the table">📧 ${t('ផ្ញើអ៊ីមែល (Outlook)', 'Send email (Outlook)')}</button>
       <button type="button" class="tk-btn" id="sOut" title="Opens a new email in Outlook desktop (your default mail app)">🖥 ${t('Outlook កុំព្យូទ័រ', 'Outlook desktop')}</button>
+      <button type="button" class="tk-btn pri" id="sUpd">✏ ${t('ធ្វើបច្ចុប្បន្នភាព', 'Update progress')}</button>
       <button type="button" class="tk-btn" id="sCopy">📋 ${t('ចម្លងតារាង', 'Copy with table')}</button>
       <span class="tk-hint" id="sNote"></span>
       <button type="button" class="tk-btn" id="sX">✕</button></div>`;
@@ -241,6 +242,7 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
       const m = oneMail(r); location.href = 'mailto:' + encodeURIComponent(keep()).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body);   // opens the default mail app (Outlook desktop), no download
       $('#sNote').textContent = t('កំពុងបើក Outlook ... បើចង់បានតារាង សូមចុច "ចម្លងតារាង" រួចបិទភ្ជាប់។', 'Opening Outlook desktop... for the table, press "Copy with table" and paste.');
     };
+    $('#sUpd').onclick = () => updateDialog(r);
     $('#sCopy').onclick = async () => { const ok = await copyRich(oneMailHtml(r), oneMail(r).body); $('#sNote').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with the table. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។', 'Could not copy.'); };
     $('#sWeb').onclick = () => {   // Outlook on the web only takes plain text in a link, so the body is plain text
       const m = oneMail(r); const url = 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body.replace(/\r\n/g, '\n'));
@@ -413,10 +415,73 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     toast(ev.length + t(' កិច្ចការត្រូវបានទាញយក។ បើកឯកសារដើម្បីបន្ថែមក្នុងប្រតិទិន Outlook/Google។', ' tasks exported. Open the file to add them to your Outlook/Google calendar.'));
   }
+
+  // ---------------------------------------------------------------- update progress + copy for ChatGPT
+  function gptPrompt(r, status, pct, note) {
+    const L = [`Task ${val(r, 'Task ID')}: ${val(r, 'Action Item')}`, `Owner: ${val(r, 'Owner') || '-'} | Due: ${dShow(val(r, 'Due Date')) || '-'} | Priority: ${val(r, 'Priority') || '-'}`,
+      `Status: ${status || val(r, 'Status')}${pct ? ' | Progress: ' + pct + '%' : ''}`, val(r, 'Remarks') && 'Earlier notes: ' + val(r, 'Remarks').replace(/\n/g, ' / '), `My update today: ${note || '(none)'}`].filter(Boolean);
+    return L.join('\n') + '\n\nPlease rewrite my update as a clear, professional progress note (2-3 lines), then suggest the next steps and any risk to watch.';
+  }
+  function updateDialog(r) {
+    const id = val(r, 'Task ID'), sts = Array.from(new Set(['Open', 'In Progress', 'On Hold', 'Completed'].concat(uniq('Status'))));
+    const cur = val(r, 'Status'), m = (val(r, 'Remarks').match(/\[[^\]]*?(\d{1,3})%\]\s*[^\n]*$/) || [])[1] || '';
+    const bg = dlg(`<h3>✏ ${esc(id)} <small>${esc(val(r, 'Owner') || '')}</small></h3><p>${esc(val(r, 'Action Item'))}</p>
+      <label>${t('ស្ថានភាព', 'Status')}<select id="uSt">${sts.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label>${t('វឌ្ឍនភាព', 'Progress')} <b id="uPv">${m || 0}%</b><input id="uPc" type="range" min="0" max="100" step="5" value="${m || 0}"></label>
+      <label>${t('កំណត់ចំណាំ', 'Note')}<textarea id="uNote" rows="3" placeholder="${t('តើមានអ្វីថ្មី?', 'What is new?')}"></textarea></label>
+      <div class="tk-btns"><button type="button" class="tk-btn" id="uGpt">🤖 ${t('ចម្លងសម្រាប់ ChatGPT', 'Copy for ChatGPT')}</button><span class="sp"></span><button type="button" class="tk-btn" id="uX">${t('បោះបង់', 'Cancel')}</button><button type="button" class="tk-btn pri" id="uOk">${t('រក្សាទុក', 'Save')}</button></div>
+      <div class="tk-hint" id="uMsg"></div>`);
+    $('#uPc').oninput = e => { $('#uPv').textContent = e.target.value + '%'; };
+    $('#uX').onclick = () => bg.remove();
+    $('#uGpt').onclick = async () => {
+      const txt = gptPrompt(r, $('#uSt').value, $('#uPc').value !== '0' ? $('#uPc').value : '', $('#uNote').value.trim());
+      let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (e2) { /* none */ } ta.remove(); }
+      $('#uMsg').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង ChatGPT។', 'Copied. Paste it into ChatGPT.') : t('មិនអាចចម្លងបាន។', 'Could not copy.');
+    };
+    $('#uOk').onclick = async () => {
+      const b = $('#uOk'); b.disabled = true; $('#uMsg').textContent = t('កំពុងរក្សាទុក...', 'Saving...');
+      try {
+        await api('tasksUpdate', { id, status: $('#uSt').value, pct: $('#uPc').value !== '0' ? $('#uPc').value : '', note: $('#uNote').value.trim() });
+        bg.remove(); toast(t('បានរក្សាទុកក្នុង Google Sheet។', 'Saved to your Google Sheet.')); load(true);
+      } catch (e) { $('#uMsg').textContent = '⚠ ' + e.message; b.disabled = false; }
+    };
+  }
+
+  // ---------------------------------------------------------------- new task / meeting minute
+  const STARTER_CATS = ['SAP Master Data', 'SAP Inbound', 'SAP Outbound', 'SAP Policy', 'WH Master', 'WH Racks', 'WH Safety', 'WH Stock Count', 'Delivery Planning', 'Delivery 3PL', 'Fuel Control', 'Billing Process', 'Material Handling', 'Production Support', 'Dev App', 'Dev Reports', 'HR Staffing', 'Budget Cost', 'Safety Incident'];
+  function newDialog() {
+    const cats = Array.from(new Set(STARTER_CATS.concat(uniq('Task Category')))).sort((a, b) => grpOf(a).localeCompare(grpOf(b)) || a.localeCompare(b));
+    const groups = {}; cats.forEach(c => { (groups[grpOf(c)] = groups[grpOf(c)] || []).push(c); });
+    const owners = uniq('Owner'), pris = Array.from(new Set(['High', 'Medium', 'Low'].concat(uniq('Priority'))));
+    const bg = dlg(`<h3>➕ ${t('កិច្ចការថ្មី / កំណត់ត្រាប្រជុំ', 'New task / meeting minute')}</h3>
+      <label>${t('ប្រភេទ', 'Type')}<select id="nTy"><option value="">${t('កិច្ចការ', 'Task')}</option><option value="m">${t('កំណត់ត្រាប្រជុំ (កាលបរិច្ឆេទប្រជុំ = ថ្ងៃនេះ)', 'Meeting minute (meeting date = today)')}</option></select></label>
+      <label>${t('ក្រុមប្រភេទ', 'Category')}<select id="nCat"><option value="">${t('ជ្រើសរើស...', 'Choose...')}</option>${Object.keys(groups).map(g => `<optgroup label="${esc(g)}">${groups[g].map(c => `<option>${esc(c)}</option>`).join('')}</optgroup>`).join('')}<option value="__new">➕ ${t('ប្រភេទថ្មី...', 'New category...')}</option></select></label>
+      <input id="nCatNew" placeholder="${t('ឈ្មោះប្រភេទថ្មី', 'New category name, e.g. SAP Returns')}" hidden>
+      <label>${t('សរសេរអ្វីដែលត្រូវធ្វើ / បច្ចុប្បន្នភាព', 'Write the task or update')}<textarea id="nItem" rows="4"></textarea></label>
+      <label>${t('ម្ចាស់ (PIC)', 'Owner (PIC)')}<input id="nOwn" list="nOwnL" placeholder="${t('ជ្រើស ឬវាយ', 'Pick or type')}"><datalist id="nOwnL">${owners.map(o => `<option value="${esc(o)}">`).join('')}</datalist></label>
+      <label>${t('កាលបរិច្ឆេទកំណត់', 'Due date')}<input id="nDue" type="date"></label>
+      <label>${t('អាទិភាព', 'Priority')}<select id="nPri">${pris.map(x => `<option${x === 'Medium' ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label>${t('កំណត់ចំណាំ', 'Remarks')}<input id="nRem"></label>
+      <div class="tk-btns"><span class="sp"></span><button type="button" class="tk-btn" id="nX">${t('បោះបង់', 'Cancel')}</button><button type="button" class="tk-btn pri" id="nOk">${t('បន្ថែម', 'Add')}</button></div>
+      <div class="tk-hint" id="nMsg"></div>`);
+    $('#nCat').onchange = e => { $('#nCatNew').hidden = e.target.value !== '__new'; };
+    $('#nX').onclick = () => bg.remove();
+    $('#nOk').onclick = async () => {
+      let cat = $('#nCat').value; if (cat === '__new') cat = $('#nCatNew').value.trim();
+      const item = $('#nItem').value.trim();
+      if (!cat) { $('#nMsg').textContent = t('សូមជ្រើសប្រភេទ។', 'Please choose a category.'); return; }
+      if (!item) { $('#nMsg').textContent = t('សូមសរសេរកិច្ចការ។', 'Please write the task.'); return; }
+      const b = $('#nOk'); b.disabled = true; $('#nMsg').textContent = t('កំពុងរក្សាទុក...', 'Saving...');
+      try {
+        const d = await api('tasksAdd', { cat, item, owner: $('#nOwn').value.trim(), due: $('#nDue').value, pri: $('#nPri').value, remarks: $('#nRem').value.trim(), meeting: $('#nTy').value === 'm' });
+        bg.remove(); toast(t('បានបន្ថែម ', 'Added ') + d.id); await load(true); SEL = d.id; F.q = ''; render();
+      } catch (e) { $('#nMsg').textContent = '⚠ ' + e.message; b.disabled = false; }
+    };
+  }
   // ---------------------------------------------------------------- hero buttons, today-focus clicks
   function wireHero(rows) {
     $$('.tk-focus .fi').forEach(el => { el.onclick = () => { SEL = el.dataset.id; F.q = ''; render(); const tr = $('.tk-tbl tbody tr.sel'); if (tr) tr.scrollIntoView({ block: 'center' }); }; });
-    $('#hAlert').onclick = alertsDialog; $('#hCheck').onclick = checkDialog; $('#hIcs').onclick = downloadIcs;
+    $('#hAlert').onclick = alertsDialog; $('#hCheck').onclick = checkDialog; $('#hIcs').onclick = downloadIcs; $('#hNew').onclick = newDialog;
     $('#hChase').onclick = () => { F.card = 'late'; saveF(); render(); mailDialog(ROWS.filter(isLate)); };
   }
   function alertsDialog() {

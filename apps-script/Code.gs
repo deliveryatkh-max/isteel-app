@@ -150,6 +150,8 @@ const ACTIONS = {
   tasksSettings: tasksSettingsSave_,
   tasksConnect: tasksConnect_,
   tasksTest: tasksTest_,
+  tasksUpdate: tasksUpdate_,
+  tasksAdd: tasksAdd_,
 };
 
 // ---------- Home menu: which apps each user can open ----------
@@ -5324,4 +5326,65 @@ function tasksTest_(p, user) {
   if (!s.address) s.address = user.email;
   const sent = tasksSend_(s, '🧪 Test · task digest', tasksDigestGroups_(rows, s)) || tasksSend_(s, '🧪 Test · task digest', [['All open tasks (first 5)', rows.filter(t => !t.closed).slice(0, 5)]]);
   return { sent: !!sent };
+}
+
+
+// Progress update from the app (PK, 3 Dec 2026): sets Status, adds a dated line to Remarks, stamps Last Updated.
+// The Tasks sheet must be shared as Editor with the account that owns this script.
+function tasksUpdate_(p, user) {
+  tasksAdmin_(user);
+  const id = String(p.id || '').trim();
+  if (!id) throw new Error('No task id.');
+  let ss;
+  try { ss = SpreadsheetApp.openById(TASKS_SHEET_ID); } catch (e) { throw new Error('The Tasks sheet cannot be opened.'); }
+  const sh = ss.getSheetByName('Tasks') || ss.getSheets()[0];
+  const n = sh.getLastRow(), cols = sh.getLastColumn();
+  const head = sh.getRange(1, 1, 1, cols).getDisplayValues()[0].map(h => String(h).trim());
+  const ci = name => head.indexOf(name) + 1;
+  const idC = ci('Task ID'); if (!idC) throw new Error('Task ID column not found.');
+  const ids = sh.getRange(2, idC, Math.max(n - 1, 1), 1).getDisplayValues().map(r => String(r[0]).trim());
+  const at = ids.indexOf(id); if (at < 0) throw new Error('Task ' + id + ' not found.');
+  const row = at + 2, tz = TASK_TZ, now = new Date();
+  try {
+    if (p.status && ci('Status')) sh.getRange(row, ci('Status')).setValue(String(p.status));
+    if (ci('Last Updated')) sh.getRange(row, ci('Last Updated')).setValue(Utilities.formatDate(now, tz, 'yyyy-MM-dd'));
+    const note = String(p.note || '').trim(), pct = String(p.pct || '').trim();
+    if ((note || pct) && ci('Remarks')) {
+      const cell = sh.getRange(row, ci('Remarks')), old = String(cell.getValue() || '').trim();
+      const line = '[' + Utilities.formatDate(now, tz, 'dd-MMM') + (pct ? ' ' + pct + '%' : '') + '] ' + note;
+      cell.setValue(old ? old + '\n' + line : line);
+    }
+  } catch (e) { throw new Error('Cannot save. Share the Tasks sheet as Editor with the account that owns this script. / មិនអាចរក្សាទុក។ សូម Share សន្លឹក Tasks ជា Editor។'); }
+  CacheService.getScriptCache().remove('tasks_v1');
+  return { ok: true };
+}
+
+// New task or meeting minute from the app: appends a row with the next Task ID of the category's prefix.
+function tasksAdd_(p, user) {
+  tasksAdmin_(user);
+  const item = String(p.item || '').trim(), cat = String(p.cat || '').trim();
+  if (!item) throw new Error('Write the task first.');
+  let ss;
+  try { ss = SpreadsheetApp.openById(TASKS_SHEET_ID); } catch (e) { throw new Error('The Tasks sheet cannot be opened.'); }
+  const sh = ss.getSheetByName('Tasks') || ss.getSheets()[0];
+  const n = sh.getLastRow(), cols = sh.getLastColumn();
+  const head = sh.getRange(1, 1, 1, cols).getDisplayValues()[0].map(h => String(h).trim());
+  const ci = name => head.indexOf(name);
+  if (ci('Task ID') < 0) throw new Error('Task ID column not found.');
+  const data = n >= 2 ? sh.getRange(2, 1, n - 1, cols).getDisplayValues() : [];
+  const pre = x => (String(x).match(/^([A-Za-z]+)-\d+$/) || [])[1] || '';
+  const count = {};
+  data.forEach(r => { if (ci('Task Category') >= 0 && String(r[ci('Task Category')]).trim() === cat) { const k = pre(r[ci('Task ID')]); if (k) count[k] = (count[k] || 0) + 1; } });
+  let prefix = Object.keys(count).sort((a, b) => count[b] - count[a])[0] || String(cat.split(/[\s\-_/:,(]+/)[0] || 'TSK').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 4) || 'TSK';
+  let max = 0; data.forEach(r => { const m = String(r[ci('Task ID')]).match(/^([A-Za-z]+)-(\d+)$/); if (m && m[1].toUpperCase() === prefix.toUpperCase()) max = Math.max(max, Number(m[2])); });
+  const id = prefix + '-' + String(max + 1).padStart(3, '0');
+  const today = Utilities.formatDate(new Date(), TASK_TZ, 'yyyy-MM-dd');
+  const row = head.map(() => '');
+  const put = (name, v) => { const i = ci(name); if (i >= 0) row[i] = v; };
+  put('Task ID', id); put('Action Item', item); put('Owner', String(p.owner || '')); put('Due Date', String(p.due || '')); put('Priority', String(p.pri || 'Medium'));
+  put('Status', 'Open'); put('Last Updated', today); put('Remarks', String(p.remarks || '')); put('Task Category', cat);
+  put('Meeting Date', p.meeting ? today : '');
+  try { sh.appendRow(row); } catch (e) { throw new Error('Cannot save. Share the Tasks sheet as Editor with the account that owns this script. / មិនអាចរក្សាទុក។ សូម Share សន្លឹក Tasks ជា Editor។'); }
+  CacheService.getScriptCache().remove('tasks_v1');
+  return { id: id };
 }
