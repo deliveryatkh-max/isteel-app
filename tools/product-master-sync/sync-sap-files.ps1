@@ -49,7 +49,7 @@ function SendFile($kind, $file, $date) {
         $h = "$($ur.Cells.Item($r, $c).Value2)".Trim()
         if ($h -match '(?i)date$|^date') { $ur.Columns.Item($c).NumberFormat = 'yyyy-mm-dd' }
         elseif ($h -match '(?i)^time') { $ur.Columns.Item($c).NumberFormat = 'hh:mm:ss' } } }
-      $ws.Activate(); $wb.SaveAs($csv, 62)   # 62 = CSV UTF-8
+      [void]$ws.Activate(); [void]$wb.SaveAs($csv, 62)   # 62 = CSV UTF-8
       $wb.Close($false); $wb = $null
     }
   } finally {
@@ -65,7 +65,7 @@ function SendFile($kind, $file, $date) {
   $body = @{ action = 'sapFilePush'; key = $key; kind = $kind; date = $date; file = $file.Name; modified = $file.LastWriteTime.ToString('yyyy-MM-dd HH:mm'); gz = $b64 } | ConvertTo-Json -Compress
   $res = Invoke-RestMethod -Uri $url -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'text/plain; charset=utf-8'
   if (-not $res.ok) { throw "App said: $($res.error)" }
-  return $ms.Length
+  return [long]$ms.Length
 }
 
 $since = (Get-Date).AddDays(-62).ToString('yyyy-MM-dd')
