@@ -51,6 +51,7 @@ function doPost(e) {
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json_({ ok: false, error: 'BAD: Bad request' }); }
   try {
     if (body.action === 'pmSync') return json_({ ok: true, data: pmSync_(body) });   // Kim's PC pushes the Excel Product Master (key, no sign-in)
+    if (body.action === 'sapFilePush') return json_({ ok: true, data: sapFilePush_(body) });   // Kim's PC pushes the newest MB51 / MB52 / EWM file (key, no sign-in)
     if (body.action === 'mdBackup') return json_({ ok: true, data: mdBackup_(body) });   // Kim's PC pulls a nightly Excel copy of the master sheet
     const user = authenticate_(body.token);
     const out = { ok: true, data: route_(body.action, body.payload || {}, user) };
@@ -84,8 +85,43 @@ function route_(action, p, user) {
     case 'giList': return giList_(user);
     case 'mailPeople': return mailPeople_(user);
     case 'mailReport': return mailReport_(user, p);
+    case 'sapFiles': return sapFiles_(user, p);
     default: fail_('BAD', 'Unknown action');
   }
+}
+
+// ---------------------------------------------------------------- SAP files from OneDrive (Kim, 3 Dec 2026)
+// The team saves MB51 / MB52 / EWM exports in OneDrive ...\00. Data Warehouse\SAP Report Raw Data. A task on Kim's PC
+// (tools/sap-file-sync) sends the newest file of each kind here every hour as gzip CSV, with the PM_SYNC_KEY. It is kept
+// in Drive (Stock Count Photos folder) and the app loads it by itself, so nobody has to upload the file.
+const SAP_KINDS = ['mb51', 'mb52', 'ewm'];
+function sapFilePush_(body) {
+  const key = prop_('PM_SYNC_KEY');
+  if (!key || String(body.key || '') !== key) fail_('AUTH', 'Wrong sync key.');
+  const kind = String(body.kind || '');
+  if (SAP_KINDS.indexOf(kind) < 0) fail_('BAD', 'Unknown file kind.');
+  const bytes = Utilities.base64Decode(String(body.gz || ''));
+  if (bytes.length < 50) fail_('BAD', 'Empty file.');
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('SC_FOLDER_ID')) props.setProperty('SC_FOLDER_ID', DriveApp.createFolder('Stock Count Photos').getId());
+  const folder = DriveApp.getFolderById(props.getProperty('SC_FOLDER_ID'));
+  const old = JSON.parse(props.getProperty('SAP_FILE_' + kind) || '{}');
+  const f = folder.createFile(Utilities.newBlob(bytes, 'application/gzip', 'SAP-' + kind + '.csv.gz'));
+  if (old.id) { try { DriveApp.getFileById(old.id).setTrashed(true); } catch (e) { /* already gone */ } }
+  const meta = { id: f.getId(), file: String(body.file || '').slice(0, 200), modified: String(body.modified || ''), at: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), size: bytes.length };
+  props.setProperty('SAP_FILE_' + kind, JSON.stringify(meta));
+  return { kind: kind, file: meta.file, size: meta.size };
+}
+// p.kind empty = info for every kind; p.kind set = that file too (base64 gzip CSV, unzipped in the browser).
+function sapFiles_(user, p) {
+  const props = PropertiesService.getScriptProperties(), out = {};
+  SAP_KINDS.forEach(k => { const m = JSON.parse(props.getProperty('SAP_FILE_' + k) || 'null'); if (m) out[k] = { file: m.file, modified: m.modified, at: m.at, size: m.size }; });
+  const k = String(p.kind || '');
+  if (k && out[k]) {
+    const m = JSON.parse(props.getProperty('SAP_FILE_' + k));
+    out[k].gz = Utilities.base64Encode(DriveApp.getFileById(m.id).getBlob().getBytes());
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- Daily Stock Movement Report email (Kim, 2 Dec 2026)

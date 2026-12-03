@@ -614,6 +614,29 @@
   let xlsxP = null;
   const xlsxLib = () => (window.XLSX ? Promise.resolve(window.XLSX) : (xlsxP = xlsxP || new Promise((ok, no) => {
     const sc = document.createElement('script'); sc.src = '../vendor/xlsx.mini.min.js'; sc.onload = () => (window.XLSX ? ok(window.XLSX) : no()); sc.onerror = () => { xlsxP = null; no(); }; document.head.appendChild(sc); })));
+  // SAP files from OneDrive (Kim, 3 Dec 2026): a task on Kim's PC sends the newest MB51 / MB52 / EWM file from
+  // ...\00. Data Warehouse\SAP Report Raw Data every hour (tools/product-master-sync/sync-sap-files.ps1). The SAP check and
+  // Movements > MB51 load it by themselves; the upload button stays as a backup.
+  const OD = { info: null, busy: '', tried: {}, err: '' };
+  const OD_L = { mb51: 'MB51', mb52: 'MB52', ewm: 'EWM' };
+  const odInfo = () => (DEMO ? Promise.resolve({}) : SC.api('sapFiles', {}).then(r => { OD.info = r || {}; return OD.info; }));
+  function odLoad(kind, use, redraw) {
+    if (DEMO || OD.busy) return;
+    OD.busy = kind; OD.err = ''; redraw();
+    SC.api('sapFiles', { kind: kind }).then(r => { OD.info = r || {}; const f = OD.info[kind];
+      if (!f || !f.gz) throw new Error(T('មិនទាន់មានឯកសារ ' + OD_L[kind] + ' ពី OneDrive', 'No ' + OD_L[kind] + ' file from OneDrive yet'));
+      const bin = Uint8Array.from(atob(f.gz), c => c.charCodeAt(0));
+      return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(t => ({ name: '📂 ' + f.file + ' · OneDrive ' + (f.modified || f.at), text: t.replace(/^\uFEFF/, '') })); })
+      .then(x => { OD.busy = ''; use(x); }, e => { OD.busy = ''; OD.err = errText(e); redraw(); });
+  }
+  // Open the screen with nothing loaded: take the newest file by itself (SAP check: EWM when it is newer than MB52).
+  function odAuto(id, kinds, use, redraw) {
+    if (DEMO || OD.tried[id]) return; OD.tried[id] = 1;
+    odInfo().then(i => { const have = kinds.filter(k => i[k]); if (!have.length) return redraw();
+      const k = have.sort((a, b) => String(i[b].modified || i[b].at).localeCompare(String(i[a].modified || i[a].at)))[0]; odLoad(k, use, redraw); }, () => {});
+  }
+  const odBtns = (kinds, cls) => (DEMO ? '' : kinds.filter(k => OD.info && OD.info[k]).map(k => `<button type="button" class="${cls}" data-od="${k}" title="${esc(OD.info[k].file)}">📂 ${OD_L[k]} · OneDrive ${esc(String(OD.info[k].modified || OD.info[k].at).slice(5))}</button>`).join('')
+    + (OD.busy ? `<span class="muted">⏳ ${T('កំពុងបើក ' + OD_L[OD.busy] + ' ពី OneDrive…', 'Loading ' + OD_L[OD.busy] + ' from OneDrive…')}</span>` : '') + (OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : ''));
   function sap() {
     wide();
     // Filters start closed here (Option A); after that the Filter button remembers open/closed as everywhere else.
@@ -659,7 +682,7 @@
       <section class="card">
         <div class="fbar"><label class="btn sm file">⬆ ${T('ជ្រើសឯកសារ Excel ឬ CSV ពី SAP', 'Choose SAP Excel or CSV file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>
           ${DEMO ? `<button type="button" class="btn ghost sm" data-sample="mb52">${T('គំរូ MB52', 'Sample MB52')}</button>
-          <button type="button" class="btn ghost sm" data-sample="ewm">${T('គំរូ EWM (មានទីតាំង)', 'Sample EWM (with bins)')}</button>` : ''}</div>
+          <button type="button" class="btn ghost sm" data-sample="ewm">${T('គំរូ EWM (មានទីតាំង)', 'Sample EWM (with bins)')}</button>` : ''}${odBtns(['mb52', 'ewm'], 'btn ghost sm')}</div>
         <details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
           <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details>
         ${R.error ? `<p class="bad">⚠️ ${esc(R.error)}</p>` : ''}
@@ -669,7 +692,7 @@
       </section>
 ` : `
       <div class="fb-wrap sapf">${FB.head('sapf', `<span class="sapbar"><label class="fb-btn fb-pri file">⬆ ${T('ជ្រើសឯកសារ SAP', 'Choose SAP file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>
-          ${DEMO ? `<button type="button" class="fb-btn" data-sample="mb52">MB52</button><button type="button" class="fb-btn" data-sample="ewm">EWM</button>` : ''}
+          ${DEMO ? `<button type="button" class="fb-btn" data-sample="mb52">MB52</button><button type="button" class="fb-btn" data-sample="ewm">EWM</button>` : ''}${odBtns(['mb52', 'ewm'], 'fb-btn')}
           <span class="muted sapinfo">📄 <b>${esc(R.name)}</b> · ${R.rows.length} ${T('ជួរ', 'rows')} · ${esc(R.at)}${res.bad ? ` · <span class="bad">${res.bad} ${T('ជួរមិនអាចអាន', 'rows skipped')}</span>` : ''}</span>
           <button type="button" class="fb-btn sapmapbtn${R.showMap ? ' on' : ''}" id="mapTog" title="${T('ផ្គូផ្គងជួរឈរ', 'Column mapping')}: ${mapTxt}">⚙ ${FIELDS.filter(f => R.map[f[0]] >= 0).length} ${T('ជួរឈររកឃើញ', 'columns found')} ✓</button></span>`,
         `<button type="button" class="fb-btn fb-pri" id="varSave">💾 ${T('រក្សាទុកខុសគ្នា', 'Save variance')}</button><label class="chk"><input type="checkbox" id="onlyVar"${F.onlyVar ? ' checked' : ''}> ${T('បង្ហាញតែជួរខុសគ្នា', 'Variances only')}</label>`
@@ -708,6 +731,9 @@
           loadSap(f.name + ' · ' + wb.SheetNames[0], X.utils.sheet_to_csv(sh, { blankrows: false })); }, () => toast(T('មិនអាចអាន Excel បានទេ', 'Could not read the Excel file')));
         rd.readAsArrayBuffer(f);
       } else { rd.onload = () => loadSap(f.name, String(rd.result)); rd.readAsText(f); } };
+    const sapUse = x => loadSap(x.name, x.text), sapRedraw = () => { if (S.view === 'sap') sap(); };
+    $$('[data-od]').forEach(b => { b.onclick = () => odLoad(b.dataset.od, sapUse, sapRedraw); });
+    if (!R.rows.length) odAuto('sap', ['mb52', 'ewm'], sapUse, sapRedraw);
     $$('[data-sample]').forEach(b => { b.onclick = () => loadSap(b.dataset.sample === 'mb52' ? 'MB52_sample.csv' : 'EWM_stock_sample.csv', toCsv(SAMPLE[b.dataset.sample]())); });
     if ($('#mapTog')) $('#mapTog').onclick = () => { R.showMap = !R.showMap; sap(); };
     $$('[data-sc]').forEach(b => { b.onclick = () => { if (b.dataset.sc === 'var') F.onlyVar = !F.onlyVar; else SR = SR === '-' ? '' : '-'; sap(); }; });
@@ -1262,7 +1288,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
       <div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), (res ? `<button type="button" class="fb-btn pri" id="giBtn"${MB.tick.size ? '' : ' disabled'}>✔ Confirm GI (${MB.tick.size})</button><button type="button" class="fb-btn" id="corBtn"${MB.tick.size ? '' : ' disabled'} title="${esc(T('ចលនាក្នុងកម្មវិធីសម្រាប់កែការបញ្ចូលខុស (មិនមានក្នុង SAP)', 'App movements made only to fix a wrong input (not in SAP)'))}">✎ ${T('កែការបញ្ចូលខុស', 'Mark as correction')}</button>` : '') + (res && can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + (res ? `<button type="button" class="fb-btn" id="dsmr">📄 ${T('របាយការណ៍ PDF', 'Daily report PDF')}</button>` : ''),
         () => { Object.assign(F, { res: [], note: [], gi: [], doc: [], ref: [], user: [], mvt: [], wh: [], grp: [], sloc: [], atype: [], dfrom: '', dto: '', q: '' }); moves(); })}
       <section class="card mbfile"><label class="btn sm file">⬆ ${T('នាំចូល MB51 (Excel ឬ CSV)', 'Upload MB51 (Excel / CSV)')}<input type="file" id="mbFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden></label>
-        ${DEMO ? `<button type="button" class="btn ghost sm" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''}
+        ${DEMO ? `<button type="button" class="btn ghost sm" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''}${odBtns(['mb51'], 'btn ghost sm')}
         ${MB_PAST.length ? `<select id="mbPast" class="mbpast"><option value="">📂 ${T('ឯកសារមុនៗ', 'Past files')}</option>${MB_PAST.map(f => `<option value="${esc(f.name)}">${esc(f.name)} · ${esc(f.at.slice(5))} · ${f.n}</option>`).join('')}</select>` : ''}
         ${MB.err ? `<span class="bad">⚠️ ${esc(MB.err)}</span>` : res ? `<span class="muted">📄 <b>${esc(MB.name)}</b> · ${MB.rows.length} ${T('ជួរ', 'rows')} · ${esc(res.from)} → ${esc(res.to)} · SLoc ${esc(res.slocs.join(', ') || '—')}${res.skipped ? ` · ${res.skipped} ${T('ជួរ SLoc ផ្សេង មិនបានប្រៀបធៀប', 'rows of other SLocs skipped')}` : ''}${res.transit ? ` · ${res.transit} ${T('ជួរគ្មាន SLoc (ក្នុងដំណើរ) មិនបានរាប់', 'rows without SLoc (in transit) left out')}` : ''}</span>${mbInfo(L, giOf)}`
           : `<span class="muted">${T('នាំចេញ MB51 ពី SAP ជា Excel រួចជ្រើសនៅទីនេះ (សន្លឹកទីមួយ)។ ផ្គូផ្គងតាម ឯកសារយោង + សម្ភារៈ + Batch។', 'Export MB51 from SAP to Excel and choose it here (first sheet). Lines are matched on Reference + Material + Batch.')}</span>`}</section>
@@ -1281,6 +1307,9 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
         'App Reference (DN / PO / GR) is matched with MB51 Reference, Material Document, Purchase order or Order, plus Material + Batch. Out = negative qty. Transfers: a bin move with no MB51 line needs no SAP posting (green). Adjustments are not compared.')}</p>` : ''}`);
     pvWire('moves', moves);
     if (res) setTimeout(fitRep, 0);
+    { const use = x => loadMb51(x.name, parseCsv(x.text)), redraw = () => { if ($('#mbFile')) moves(); };
+      $$('[data-od]').forEach(b => { b.onclick = () => odLoad(b.dataset.od, use, redraw); });
+      if (!MB.rows) odAuto('mb51', ['mb51'], use, redraw); }
     $('#mbFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
       if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) {
         rd.onload = () => xlsxLib().then(X => { const wb = X.read(new Uint8Array(rd.result), { type: 'array', cellDates: true }); const sh = wb.Sheets[wb.SheetNames[0]];
