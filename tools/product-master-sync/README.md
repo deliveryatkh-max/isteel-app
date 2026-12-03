@@ -12,3 +12,9 @@ so it no longer has to be typed into the Google Sheet.
 ## Nightly master data copy (28 Nov 2026)
 
 install.cmd also adds the task "iSteel Master Data Backup" (every night 23:00). It saves a read-only Excel copy of the Google Sheet "Master Data - All - For Apps" as `Master Data (All)\Master Data - All - For Apps (app copy).xlsx`. Edit only the Google Sheet; the copy is overwritten every night.
+
+## SAP files from OneDrive (3 Dec 2026)
+
+install.cmd also adds the hourly task "iSteel SAP File Sync" (`sync-sap-files.ps1`). For MB51, MB52 and EWM it takes the newest file in OneDrive `00. Data Warehouse\SAP Report Raw Data` (folders `Material Movement Data MB51`, `Stock Reports MB52`, `EWM Stock Report`, subfolders included; "Final" in the name wins), saves it as CSV with Excel, zips it and posts it to the app (`action: sapFilePush`, same key). SAP check and Movements › MB51 load it by themselves. Log: `sap-sync-log.txt`.
+
+Suggested daily names: `MB51 - Material Movement Report - YYYY-MM-DD.xlsx`, `MB52 - Warehouse Stock - YYYY-MM-DD.xlsx`, `EWM - Stock by Bin - YYYY-MM-DD.xlsx`.
