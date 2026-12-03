@@ -621,23 +621,33 @@
   const OD = { info: null, busy: '', tried: {}, err: '' };
   const OD_L = { mb51: 'MB51', mb52: 'MB52', ewm: 'EWM' };
   const odInfo = () => (DEMO ? Promise.resolve({}) : SC.api('sapFiles', {}).then(r => { OD.info = r || {}; return OD.info; }));
+  // Kim, 3 Dec ("loading time is too long"): each file is kept in this browser (IndexedDB, last 12), so opening it again is instant.
+  const ODB = fn => new Promise((ok, no) => { try { const rq = indexedDB.open('sc_od', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('f', { keyPath: 'k' });
+    rq.onsuccess = () => { const tx = rq.result.transaction('f', 'readwrite'); const r = fn(tx.objectStore('f')); tx.oncomplete = () => ok(r && r.result); tx.onerror = () => no(tx.error); }; rq.onerror = () => no(rq.error); } catch (e) { no(e); } });
+  const odKey = (kind, m) => [kind, m.date || '', m.file, m.modified, m.size].join('|');
+  const odMeta = (kind, date) => (date ? odDays(kind).find(x => x.date === date) : OD.info && OD.info[kind]) || null;
   function odLoad(kind, use, redraw, date) {
     if (DEMO || OD.busy) return;
     OD.busy = kind; OD.err = ''; redraw();
-    SC.api('sapFiles', date ? { kind: kind, date: date } : { kind: kind }).then(r => { OD.info = r || {}; const f = OD.info.file || OD.info[kind];
+    const m0 = odMeta(kind, date);
+    (m0 ? ODB(st => st.get(odKey(kind, m0))).catch(() => null) : Promise.resolve(null))
+      .then(hit => (hit ? Object.assign({}, m0, { gz: hit.gz }) : SC.api('sapFiles', date ? { kind: kind, date: date } : { kind: kind }).then(r => { OD.info = r || {}; const f = OD.info.file || OD.info[kind];
+        if (f && f.gz) ODB(st => { st.put({ k: odKey(kind, f), gz: f.gz, at: Date.now() }); }).then(() => ODB(st => st.getAllKeys())).then(keys => (keys && keys.length > 12 ? ODB(st => st.getAll()).then(all => ODB(st => { all.sort((a, b) => a.at - b.at).slice(0, all.length - 12).forEach(x => st.delete(x.k)); })) : null)).catch(() => {});
+        return f; })))
+      .then(f => {
       if (!f || !f.gz) throw new Error(T('មិនទាន់មានឯកសារ ' + OD_L[kind] + ' ពី OneDrive', 'No ' + OD_L[kind] + ' file from OneDrive yet'));
       const bin = Uint8Array.from(atob(f.gz), c => c.charCodeAt(0));
       return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(t => ({ name: '📂 ' + f.file + ' · OneDrive ' + (f.modified || f.at), text: t.replace(/^\uFEFF/, ''), date: f.date || odDate(f), kind: kind })); })
-      .then(x => { OD.busy = ''; use(x); }, e => { OD.busy = ''; OD.err = errText(e); redraw(); });
+      .then(x => { OD.busy = ''; use(x); }).catch(e => { OD.busy = ''; OD.err = errText(e); redraw(); });
   }
   // Stock date of a file (Kim, 3 Dec): the date in its name (YYYY-MM-DD or DD-MM-YYYY), else the day it was saved.
   const odDate = f => { const n = String(f.file || ''); let m = n.match(/(20\d\d)[-_.](\d\d)[-_.](\d\d)/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
     m = n.match(/(\d\d)[-_.](\d\d)[-_.](20\d\d)/); if (m) return m[3] + '-' + m[2] + '-' + m[1]; return String(f.modified || f.at || '').slice(0, 10); };
   // Open the screen with nothing loaded: take the newest file by itself (SAP check: EWM when it is newer than MB52).
-  function odAuto(id, kinds, use, redraw) {
+  function odAuto(id, kinds, use, redraw, maxSize) {
     if (DEMO || OD.tried[id]) return; OD.tried[id] = 1;
     odInfo().then(i => { const have = kinds.filter(k => i[k]); if (!have.length) return redraw();
-      const k = have.sort((a, b) => String(i[b].date || i[b].modified || i[b].at).localeCompare(String(i[a].date || i[a].modified || i[a].at)))[0]; odLoad(k, use, redraw); }, () => {});
+      const k = have.sort((a, b) => String(i[b].date || i[b].modified || i[b].at).localeCompare(String(i[a].date || i[a].modified || i[a].at)))[0]; if (maxSize && Number(i[k].size) > maxSize) return redraw(); odLoad(k, use, redraw); }, () => {});
   }
   // Compare date (Kim, 3 Dec, mockup A): the stock dates kept for a kind, and the nearest one to a day.
   const odDays = k => (OD.info && OD.info.days && OD.info.days[k]) || [];
@@ -1328,7 +1338,8 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
     { const use = x => loadMb51(x.name, parseCsv(x.text)), redraw = () => { if ($('#mbFile')) moves(); };
       $$('[data-od]').forEach(b => { b.onclick = () => odLoad(b.dataset.od, use, redraw); });
       if ($('#mbDay')) $('#mbDay').onchange = e => { if (e.target.value) odLoad('mb51', use, redraw, e.target.value); };
-      if (!MB.rows) odAuto('mb51', ['mb51'], use, redraw); }
+      // Auto-open only a small file (a daily MB51); a big one (a whole month) waits for the 📂 button, so the screen stays fast.
+      if (!MB.rows) odAuto('mb51', ['mb51'], use, redraw, 1500000); }
     $('#mbFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
       if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) {
         rd.onload = () => xlsxLib().then(X => { const wb = X.read(new Uint8Array(rd.result), { type: 'array', cellDates: true }); const sh = wb.Sheets[wb.SheetNames[0]];
