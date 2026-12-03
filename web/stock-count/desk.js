@@ -655,7 +655,99 @@
   const dmy = d => (d ? d.slice(8, 10) + '-' + d.slice(5, 7) + '-' + d.slice(0, 4) : '');
   const odBtns = (kinds, cls) => (DEMO ? '' : kinds.filter(k => OD.info && OD.info[k]).map(k => `<button type="button" class="${cls}" data-od="${k}" title="${esc(OD.info[k].file)}">📂 ${OD_L[k]} · OneDrive ${esc(String(OD.info[k].modified || OD.info[k].at).slice(5))}</button>`).join('')
     + (OD.busy ? `<span class="muted">⏳ ${T('កំពុងបើក ' + OD_L[OD.busy] + ' ពី OneDrive…', 'Loading ' + OD_L[OD.busy] + ' from OneDrive…')}</span>` : '') + (OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : ''));
+  // ------------------------------------------------------------------ Daily SAP auto-check (Kim, 3 Dec 2026)
+  // Mockup https://claude.ai/artifact/JhSX5qgVn4WwB9RuVfiTAX. The SAP check opens on the server's daily check (app stock at the end of
+  // yesterday vs yesterday's MB52, by Material + SLoc, only the SLocs kept). Only the result is loaded, never the SAP file, so it is fast.
+  // "Check another file" is the old screen. Setup (admin): SLocs kept (the PC also sends only those) and the check hour.
+  const AC = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', sl: '', q: '', showMatch: false, setup: false, run: false, pick: null, hour: null };
+  function acLoad(date) {
+    if (AC.busy) return; AC.busy = true; AC.err = '';
+    SC.api('sapCheck', date ? { date: date } : {}).then(r => { AC.data = r || {}; }, e => { AC.err = errText(e); }).then(() => { AC.busy = false; if (S.view === 'sap') sap(); });
+  }
+  function acRun(date) {
+    if (AC.run) return; AC.run = true; sap();
+    SC.api('sapCheckRun', date ? { date: date } : {}).then(r => { AC.data = r || {}; toast(T('បានពិនិត្យរួច', 'Check done')); }, e => toast(errText(e))).then(() => { AC.run = false; if (S.view === 'sap') sap(); });
+  }
+  const sapTabs = () => (DEMO ? '' : `<div class="mbchips sapmode"><button type="button" class="mbchip${AC.mode === 'auto' ? ' on' : ''}" data-sapmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${AC.mode === 'file' ? ' on' : ''}" data-sapmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
+  const sapTabsBind = () => { $$('[data-sapmode]').forEach(b => { b.onclick = () => { AC.mode = b.dataset.sapmode; sap(); }; }); };
+  const dm2 = d => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '');
+  function sapAuto() {
+    wide();
+    if (!AC.data && !AC.busy && !AC.err) acLoad('');
+    const d = AC.data || {}, day = d.day, adm = !!d.admin, st = d.setup || { slocs: [], appSlocs: [], hour: 8, trigger: true };
+    const sum = (d.days || []).reduce((m, x) => { m[x.date] = x; return m; }, {}), files = d.files || [];
+    const chips = []; for (let i = 1; i <= 7; i++) chips.push(dAgo(i));
+    const rows = day ? day.rows || [] : [];
+    const slocs = Array.from(new Set(rows.map(r => r.s))).sort();
+    const q = AC.q.toLowerCase();
+    const shown = rows.filter(r => (AC.showMatch ? r.st === 'match' : r.st !== 'match') && (!AC.sl || r.s === AC.sl) && (!q || [r.m, r.d, r.s].join(' ').toLowerCase().indexOf(q) >= 0))
+      .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    const vars = rows.filter(r => r.st !== 'match'), nNew = vars.filter(r => r.n).length, nMatch = rows.length - vars.length;
+    const seen = r => (r.st === 'match' ? '' : r.n || !r.times ? `<span class="st st-sap">${T('ថ្មី', 'New')}</span>` : `<span class="st st-var">${esc(r.times)}× · ${T('ចាប់ពី', 'since')} ${esc(dm2(String(r.first || '').slice(0, 10)))}</span>`);
+    const keep = AC.pick || (st.slocs.length ? st.slocs.slice() : st.appSlocs.slice());
+    const allS = Array.from(new Set(st.appSlocs.concat(st.slocs, keep))).sort();
+    const hour = AC.hour == null ? st.hour : AC.hour;
+    view(sapTabs() + `
+      <h2 class="ptitle">${T('ពិនិត្យ SAP ស្វ័យប្រវត្តិ', 'SAP auto-check')}</h2>
+      ${AC.err ? `<section class="card"><p class="bad">⚠️ ${esc(AC.err)}</p><p class="muted">${T('បើទើបតែដាក់កូដថ្មី សូម paste Stock.gs ហើយ Deploy New version។', 'If this is new, re-paste Stock.gs and deploy a New version.')}</p></section>` : ''}
+      ${!AC.data && !AC.err ? `<section class="card"><p class="muted">⏳ ${T('កំពុងផ្ទុក…', 'Loading…')}</p></section>` : ''}
+      ${AC.data && !st.trigger && adm ? `<section class="card odmiss"><b>⚠️ ${T('ការពិនិត្យម៉ោង ' + st.hour + ':00 មិនទាន់ចាប់ផ្តើម។', 'The ' + st.hour + ':00 check is not started yet.')}</b><br><span class="muted">${T('ក្នុង Apps Script ជ្រើស authorize ហើយចុច Run ម្តង។', 'In Apps Script, pick authorize and press Run once.')}</span></section>` : ''}
+      ${AC.data ? `<section class="card acsum">
+        <div class="achead"><b>${day ? `✅ ${T('ពិនិត្យ', 'Auto-check')} ${esc(dmy(day.date))} · ${esc(String(day.at || '').slice(11))}` : T('មិនទាន់មានលទ្ធផល', 'No auto-check yet')}</b>
+          <span class="muted">${day ? `${T('ស្តុកកម្មវិធីចុងថ្ងៃ', 'App stock end of')} ${esc(dm2(day.date))} ${T('ធៀបនឹង', 'vs')} MB52 ${esc(dm2(day.date))} · SLoc ${esc(day.slocs || T('ទាំងអស់', 'all'))} · ${rows.length} ${T('ជួរ', 'lines')} · ${esc(day.by || '')}`
+            : files.length ? T('មានឯកសារ MB52 ហើយ។ ការពិនិត្យដំណើរការម៉ោង ', 'MB52 files are in. The check runs at ') + st.hour + ':00.' : T('កំពុងរង់ចាំឯកសារ MB52 ពី OneDrive។', 'Waiting for MB52 files from OneDrive.')}</span></div>
+        ${day ? `<div class="mbchips">
+          <button type="button" class="mbchip in${AC.showMatch ? ' on' : ''}" id="acMatch"><b>${nMatch}</b> ${T('ត្រូវគ្នា', 'match')}</button>
+          <button type="button" class="mbchip out${!AC.showMatch ? ' on' : ''}" id="acVar"><b>${nNew}</b> ${T('ខុសគ្នាថ្មី', 'new variances')}</button>
+          <button type="button" class="mbchip warn" id="acOpen"><b>${vars.length - nNew}</b> ${T('នៅបើក', 'still open')}</button>
+          <button type="button" class="mbchip" disabled><b>${rows.length ? Math.round(nMatch / rows.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button></div>` : ''}
+        ${adm ? `<div class="acact"><button type="button" class="fb-btn${AC.setup ? ' on' : ''}" id="acSet">⚙ ${T('កំណត់', 'Setup')}</button>${files.length ? `<button type="button" class="fb-btn" id="acRun"${AC.run ? ' disabled' : ''}>${AC.run ? '⏳ ' + T('កំពុងពិនិត្យ…', 'Checking…') : '▶ ' + T('ពិនិត្យឥឡូវ', 'Run now')} (${esc(dm2(day ? day.date : files[0]))})</button>` : ''}</div>` : ''}
+      </section>
+      ${AC.setup && adm ? `<section class="card acsetup">
+        <div><b>1 · ${T('SLoc ដែលរក្សាទុក', 'Storage locations kept')}</b><p class="muted">${T('កុំព្យូទ័រផ្ញើតែ SLoc ទាំងនេះ (MB51 និង MB52) ហើយការពិនិត្យប្រៀបធៀបតែ SLoc ទាំងនេះ។ មិនជ្រើស = SLoc ទាំងអស់ក្នុងស្តុកកម្មវិធី។', 'The PC sends only these SLocs (MB51 and MB52) and the check compares only these. None ticked = every SLoc in the app stock.')}</p>
+          <div class="mbchips">${allS.map(x => `<button type="button" class="mbchip${keep.indexOf(x) >= 0 ? ' on' : ''}" data-acsl="${esc(x)}">${keep.indexOf(x) >= 0 ? '✓ ' : ''}${esc(x)}</button>`).join('')}
+          <input id="acAdd" class="cell" placeholder="+ SLoc" size="6"></div></div>
+        <div><b>2 · ${T('ម៉ោងពិនិត្យ', 'Check time')}</b><p class="muted">${T('ប្រៀបធៀបស្តុកកម្មវិធីចុងថ្ងៃម្សិលមិញ ជាមួយ MB52 ម្សិលមិញ។ បើគ្មាន MB52 ព្យាយាមម្តងទៀតរៀងរាល់ម៉ោង។', "Compares app stock at the end of yesterday with yesterday's MB52. If MB52 is not in yet, it tries again every hour.")}</p>
+          <select id="acHour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === hour ? ' selected' : ''}>${('0' + h).slice(-2)}:00</option>`).join('')}</select> ${T('រៀងរាល់ថ្ងៃ', 'every day')}</div>
+        <div><button type="button" class="btn sm" id="acSave">💾 ${T('រក្សាទុក', 'Save')}</button></div>
+      </section>` : ''}
+      <div class="mbchips acdays"><b>${T('៧ ថ្ងៃចុងក្រោយ', 'Last 7 days')}</b>${chips.map(x => { const sm = sum[x], hasF = files.indexOf(x) >= 0, on = day && day.date === x;
+        return sm ? `<button type="button" class="mbchip${on ? ' on' : sm.vars ? ' out' : ' in'}" data-acday="${x}">${esc(dm2(x))} · ${sm.vars}</button>`
+          : hasF ? `<button type="button" class="mbchip warn" data-acrun="${x}"${adm ? '' : ' disabled'}>${esc(dm2(x))} · ${T('មិនទាន់ពិនិត្យ', 'not checked')}</button>`
+          : `<button type="button" class="mbchip" disabled>${esc(dm2(x))} · ${T('គ្មាន MB52', 'no MB52')}</button>`; }).join('')}
+        <span class="muted acfast">${T('បើកលឿន៖ ផ្ទុកតែលទ្ធផល មិនមែនឯកសារ SAP ទេ។', 'Opens fast: only the result is loaded, not the SAP file.')}</span></div>
+      ${day ? `<div class="fbar acfil">${slocs.length > 1 ? `<label class="muted">SLoc <select id="acSl"><option value="">${T('ទាំងអស់', 'All')}</option>${slocs.map(x => `<option${x === AC.sl ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
+        <input id="acQ" class="cell" placeholder="🔍 ${T('ស្វែងរក សម្ភារៈ', 'Search material')}" value="${esc(AC.q)}">
+        <span class="muted">${shown.length} ${AC.showMatch ? T('ត្រូវគ្នា', 'match') : T('ខុសគ្នា', 'variances')}</span>${can('export') ? ` <button type="button" class="fb-btn" id="acExp">${FB.xl} Excel</button>` : ''}</div>
+      <section class="screp"><table class="rep"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>SLoc</th><th class="num">${T('កម្មវិធី', 'App')} ${esc(dm2(day.date))}</th><th class="num">SAP ${esc(dm2(day.date))}</th><th class="num">${T('ខុសគ្នា', 'Variance')}</th><th>UoM</th><th>${T('ធ្លាប់ឃើញ', 'Seen')}</th><th>${T('មូលហេតុ', 'Reason')}</th></tr></thead><tbody>
+        ${shown.map(r => `<tr><td>${esc(r.m)}</td><td>${esc(r.d)}</td><td>${esc(r.s)}</td><td class="num">${r.a == null ? '—' : fmtQty(r.a)}</td><td class="num">${r.p == null ? '—' : fmtQty(r.p)}</td>
+          <td class="num ${r.v < 0 ? 'out' : r.v > 0 ? 'in' : ''}"><b>${r.v > 0 ? '+' : ''}${fmtQty(r.v)}</b></td><td>${esc(r.u)}</td><td>${seen(r)}</td>
+          <td>${r.st === 'match' ? '' : r.id ? `<select class="cell${r.reason ? '' : ' need'}" data-acr="${esc(r.id)}"><option value="">${T('ជ្រើសមូលហេតុ', 'Choose reason')}</option>${RSN.map(x => `<option value="${esc(x[0])}"${x[0] === r.reason ? ' selected' : ''}>${esc(T(x[1], x[0]))}</option>`).join('')}</select>` : ''}</td></tr>`).join('')
+          || `<tr><td class="muted" colspan="9">${AC.showMatch ? '—' : T('គ្មានជួរខុសគ្នា 🎉', 'No variances 🎉')}</td></tr>`}</tbody></table></section>
+      <p class="muted">${T('ខុសគ្នា = កម្មវិធី − SAP។ ជួរខុសគ្នាត្រូវបានរក្សាទុកក្នុង ប្រវត្តិខុសគ្នា ដោយស្វ័យប្រវត្តិ។', 'Variance = App − SAP. Variances are saved to Variance history by themselves.')}</p>` : ''}` : ''}`);
+    sapTabsBind();
+    const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
+    on('acMatch', () => { AC.showMatch = true; sap(); });
+    on('acVar', () => { AC.showMatch = false; sap(); });
+    on('acOpen', () => { AC.showMatch = false; sap(); });
+    on('acSet', () => { AC.setup = !AC.setup; AC.pick = null; AC.hour = null; sap(); });
+    on('acRun', () => acRun(day ? day.date : files[0]));
+    $$('[data-acday]').forEach(b => { b.onclick = () => acLoad(b.dataset.acday); });
+    $$('[data-acrun]').forEach(b => { b.onclick = () => acRun(b.dataset.acrun); });
+    $$('[data-acsl]').forEach(b => { b.onclick = () => { const k = b.dataset.acsl, i = keep.indexOf(k); if (i >= 0) keep.splice(i, 1); else keep.push(k); AC.pick = keep; sap(); }; });
+    if ($('#acAdd')) $('#acAdd').onchange = e => { const v = e.target.value.trim().toUpperCase(); if (/^[A-Z0-9]{1,10}$/.test(v) && keep.indexOf(v) < 0) { keep.push(v); AC.pick = keep; } sap(); };
+    if ($('#acHour')) $('#acHour').onchange = e => { AC.hour = Number(e.target.value); };
+    on('acSave', () => { const b = $('#acSave'); b.disabled = true;
+      SC.api('sapSetup', { slocs: keep, hour: AC.hour == null ? hour : AC.hour }).then(r => { d.setup = r; AC.pick = null; AC.hour = null; AC.setup = false; toast(T('បានរក្សាទុក។ កុំព្យូទ័រនឹងផ្ញើឯកសារឡើងវិញក្នុងម៉ោងបន្ទាប់។', 'Saved. The PC sends the files again within the hour.')); }, e => toast(errText(e))).then(() => sap()); });
+    if ($('#acSl')) $('#acSl').onchange = e => { AC.sl = e.target.value; sap(); };
+    if ($('#acQ')) $('#acQ').onchange = e => { AC.q = e.target.value.trim(); sap(); };
+    $$('[data-acr]').forEach(el => { el.onchange = () => { const id = el.dataset.acr, v = el.value;
+      SC.api('varUpdate', { id: id, reason: v }).then(() => { rows.forEach(r => { if (r.id === id) r.reason = v; }); el.classList.toggle('need', !v); toast(T('បានរក្សាទុក', 'Saved')); VR.at = 0; }, e => toast(errText(e))); }; });
+    on('acExp', () => download('sap-auto-check-' + day.date + '.csv', [['Material', 'Description', 'SLoc', 'App ' + day.date, 'SAP ' + day.date, 'Variance', 'UoM', 'Seen', 'First Seen', 'Reason']]
+      .concat(shown.map(r => [r.m, r.d, r.s, r.a == null ? '' : r.a, r.p == null ? '' : r.p, r.v, r.u, r.st === 'match' ? '' : r.n ? 'New' : (r.times || '') + 'x', r.first || '', r.reason || '']))));
+  }
   function sap() {
+    if (AC.mode === 'auto') return sapAuto();
     wide();
     // Filters start closed here (Option A); after that the Filter button remembers open/closed as everywhere else.
     // Closed by default only the first time (a re-render must not fold the panel again while filtering).
@@ -697,7 +789,7 @@
       + (SMAT.length ? `<button type="button" class="mbchip on" data-sfx="m">${T('សម្ភារៈ', 'Material')}: ${esc(SMAT.length > 2 ? SMAT.length + ' ' + T('សម្ភារៈ', 'materials') : SMAT.join(', '))} ✕</button>` : '')
       + (SR && SR !== '-' ? `<button type="button" class="mbchip on" data-sfx="r">${T('មូលហេតុ', 'Reason')}: ${esc(SR)} ✕</button>` : '')
       + (sq ? `<button type="button" class="mbchip on" data-sfx="q">🔍 ${esc(sq)} ✕</button>` : '') : '';
-    view(!res ? `
+    view(sapTabs() + (!res ? `
       <h2 class="ptitle">${T('នាំចូល SAP និងផ្ទៀងផ្ទាត់', 'SAP import and reconciliation')}</h2>
       <section class="card">
         <div class="fbar"><label class="btn sm file">⬆ ${T('ជ្រើសឯកសារ Excel ឬ CSV ពី SAP', 'Choose SAP Excel or CSV file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>
@@ -748,7 +840,8 @@
           <td><input class="cell" data-rmk="${esc(x.key)}" value="${esc(rmkOf(x))}" placeholder="${T('កំណត់សម្គាល់…', 'Remark…')}"></td><td>${seen(x)}</td>`}</tr>`).join('')
           || `<tr><td class="muted" colspan="${res.level.length + 10}">${T('គ្មានជួរខុសគ្នា 🎉', 'No variances 🎉')}</td></tr>`}</tbody>
         <tfoot><tr class="gtot"><th>${T('សរុប', 'Subtotal')} (${shown.length})</th>${'<th></th>'.repeat(res.level.length)}<th class="num mono">${sumU('digital')}</th><th class="num mono">${sumU('sap')}</th><th class="num mono">${sumU('variance')}</th><th class="num mono" title="${esc(T('ខុសគ្នាសរុប ÷ SAP សរុប នៃជួរដែលបង្ហាញ', 'Total variance ÷ total SAP of the lines shown'))}">${pctU()}</th>${'<th></th>'.repeat(5)}</tr></tfoot></table></section>
-      <p class="muted">${T('ខុសគ្នា = កាតស្តុក − SAP។ ទិន្នន័យ SAP មិនដែលសរសេរជាន់លើស្តុកក្នុងកាតស្តុកទេ។ ជួរខុសគ្នាត្រូវពិនិត្យដោយការរាប់។', 'Variance = Digital − SAP. SAP figures never overwrite the digital balance. A variance is checked with a count.')}</p>`);
+      <p class="muted">${T('ខុសគ្នា = កាតស្តុក − SAP។ ទិន្នន័យ SAP មិនដែលសរសេរជាន់លើស្តុកក្នុងកាតស្តុកទេ។ ជួរខុសគ្នាត្រូវពិនិត្យដោយការរាប់។', 'Variance = Digital − SAP. SAP figures never overwrite the digital balance. A variance is checked with a count.')}</p>`));
+    sapTabsBind();
     // Excel files too (Kim, 20 Nov): .xlsx / .xls read from the FIRST sheet, turned into CSV for the same import.
     $('#sapFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
       if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) {

@@ -52,6 +52,7 @@ function doPost(e) {
   try {
     if (body.action === 'pmSync') return json_({ ok: true, data: pmSync_(body) });   // Kim's PC pushes the Excel Product Master (key, no sign-in)
     if (body.action === 'sapFilePush') return json_({ ok: true, data: sapFilePush_(body) });   // Kim's PC pushes the newest MB51 / MB52 / EWM file (key, no sign-in)
+    if (body.action === 'sapSlocs') return json_({ ok: true, data: sapSlocsKey_(body) });   // Kim's PC asks which SLocs to keep before it sends
     if (body.action === 'mdBackup') return json_({ ok: true, data: mdBackup_(body) });   // Kim's PC pulls a nightly Excel copy of the master sheet
     const user = authenticate_(body.token);
     const out = { ok: true, data: route_(body.action, body.payload || {}, user) };
@@ -86,6 +87,9 @@ function route_(action, p, user) {
     case 'mailPeople': return mailPeople_(user);
     case 'mailReport': return mailReport_(user, p);
     case 'sapFiles': return sapFiles_(user, p);
+    case 'sapCheck': return sapCheck_(user, p);
+    case 'sapCheckRun': return sapCheckRunNow_(user, p);
+    case 'sapSetup': return withLock_(() => sapSetupSave_(user, p));
     default: fail_('BAD', 'Unknown action');
   }
 }
@@ -139,6 +143,129 @@ function sapFiles_(user, p) {
   if (k) {
     const raw = p.date ? all['SAP_F_' + k + '_' + p.date] : all['SAP_FILE_' + k];
     if (raw) { const m = JSON.parse(raw); out.file = Object.assign(pub(m), { kind: k, gz: Utilities.base64Encode(DriveApp.getFileById(m.id).getBlob().getBytes()) }); }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- Daily SAP auto-check (Kim, 3 Dec 2026)
+// Mockup https://claude.ai/artifact/JhSX5qgVn4WwB9RuVfiTAX. Every hour from SAP_CHECK_HOUR (default 8:00) a trigger compares the
+// app stock at the end of yesterday with yesterday's MB52, by Material + SLoc, for the SLocs kept (SAP_SLOCS; blank = the
+// SLocs in Stock On Hand). Variances go to the Variance Log (the same cases as "Save variance"); the day's lines go to a small
+// JSON file in Drive (SAP_CHK_<date> = its summary, last 62 days). It runs on Google, so Kim's PC may be off.
+// Kim's PC asks for the same SLocs (action sapSlocs) and sends only those rows, so the files are small.
+const SAP_LV = 'material+sloc';
+const rnd3_ = v => Math.round((Number(v) || 0) * 1000) / 1000;
+function sapAppSlocs_() { const m = {}; stock_('').forEach(l => { const k = String(l.sloc || '').trim(); if (k) m[k] = 1; }); return Object.keys(m).sort(); }
+function sapSetupGet_() {
+  const saved = prop_('SAP_SLOCS').split(',').map(x => x.trim()).filter(Boolean), hp = prop_('SAP_CHECK_HOUR'), h = Number(hp);
+  let trig = false; try { trig = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'sapAutoTick'); } catch (e) { /* run authorize once */ }
+  return { slocs: saved, appSlocs: sapAppSlocs_(), hour: hp !== '' && h >= 0 && h <= 23 ? h : 8, trigger: trig };
+}
+const sapKeep_ = st => (st.slocs.length ? st.slocs : st.appSlocs);
+function sapSlocsKey_(body) {
+  const key = prop_('PM_SYNC_KEY');
+  if (!key || String(body.key || '') !== key) fail_('AUTH', 'Wrong sync key.');
+  return { slocs: sapKeep_(sapSetupGet_()) };
+}
+function sapTrigger_() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'sapAutoTick').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('sapAutoTick').timeBased().everyHours(1).create();
+}
+function sapSetupSave_(user, p) {
+  const who = counter_(user);
+  if (!who.admin) fail_('AUTH', 'Only admins can change the auto-check.', 'មានតែអ្នកគ្រប់គ្រងទេ ដែលអាចកែបាន។');
+  const props = PropertiesService.getScriptProperties();
+  if (Array.isArray(p.slocs)) props.setProperty('SAP_SLOCS', p.slocs.map(x => String(x).trim().toUpperCase()).filter(x => /^[A-Z0-9]{1,10}$/.test(x)).slice(0, 40).join(','));
+  if (p.hour != null && Number(p.hour) >= 0 && Number(p.hour) <= 23) props.setProperty('SAP_CHECK_HOUR', String(Math.floor(Number(p.hour))));
+  try { sapTrigger_(); } catch (e) { /* the triggers permission comes with running authorize once */ }
+  return sapSetupGet_();
+}
+// Hourly trigger: from the check hour on, run yesterday's check once its MB52 is in (again when a newer MB52 of that day comes).
+function sapAutoTick() {
+  const now = new Date(), st = sapSetupGet_();
+  if (Number(fmt_(now, 'H')) < st.hour) return;
+  const d = fmt_(new Date(now.getTime() - 864e5), 'yyyy-MM-dd');
+  const f = prop_('SAP_F_mb52_' + d);
+  if (!f || JSON.parse(prop_('SAP_CHK_' + d) || '{}').fileId === JSON.parse(f).id) return;
+  withLock_(() => sapCheckRun_(d, 'Auto-check'));
+}
+function sapCheckRun_(d, by) {
+  const raw = prop_('SAP_F_mb52_' + d);
+  if (!raw) fail_('BAD', 'No MB52 file for ' + d + ' yet.', 'មិនទាន់មានឯកសារ MB52 សម្រាប់ថ្ងៃ ' + d + '។');
+  const meta = JSON.parse(raw), st = sapSetupGet_(), keep = sapKeep_(st), set = {};
+  keep.forEach(x => { set[String(x).toUpperCase()] = 1; });
+  const inS = v => !keep.length || !!set[String(v == null ? '' : v).trim().toUpperCase()];
+  const text = Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^﻿/, '');
+  const rows = Utilities.parseCsv(text);
+  const hr = rows.findIndex((r, i) => i < 15 && r.some(c => /^material$/i.test(String(c).trim())));
+  if (hr < 0) fail_('BAD', 'The MB52 file has no Material column.');
+  const H = rows[hr].map(h => String(h).trim()), col = re => H.findIndex(h => re.test(h));
+  const cM = col(/^material$/i), cS = col(/sloc|storage loc|^s\.?loc/i), cQ = col(/unrestricted/i) >= 0 ? col(/unrestricted/i) : col(/quantity|qty/i), cU = col(/uom|unit/i), cD = col(/desc/i);
+  if (cS < 0 || cQ < 0) fail_('BAD', 'The MB52 file needs Storage Location and Unrestricted columns.');
+  const all = {};
+  const slot = (m, sl) => { const k = (m + '|' + sl).toUpperCase(); return all[k] || (all[k] = { key: k, material: m, sloc: sl, desc: '', uom: '', digital: null, sap: null }); };
+  // App stock at the end of d = today's balance minus every movement after d (same as the browser's "Stock as of").
+  stock_('').forEach(l => { if (!inS(l.sloc)) return; const x = slot(String(l.material).trim(), String(l.sloc).trim()); x.digital = rnd3_((x.digital || 0) + l.book); x.desc = x.desc || l.desc; x.uom = x.uom || l.uom; });
+  objs_(SH.LED, LED_COLS).forEach(r => {
+    if (!(String(r.Date) > d) || !inS(r.SLOC)) return;
+    const dq = num_(r.In) - num_(r.Out); if (!dq) return;
+    const x = slot(String(r.Material).trim(), String(r.SLOC).trim()); x.digital = rnd3_((x.digital || 0) - dq); x.desc = x.desc || r.Description; x.uom = x.uom || r.UoM;
+  });
+  rows.slice(hr + 1).forEach(r => {
+    const m = String(r[cM] == null ? '' : r[cM]).trim(), q = String(r[cQ] == null ? '' : r[cQ]).replace(/,/g, '').trim();
+    if (!m || q === '' || !isFinite(Number(q)) || !inS(r[cS])) return;
+    const x = slot(m, String(r[cS]).trim()); x.sap = rnd3_((x.sap || 0) + Number(q));
+    if (!x.uom && cU >= 0) x.uom = String(r[cU]).trim();
+    if (!x.desc && cD >= 0) x.desc = String(r[cD]).trim();
+  });
+  const pm = pm_();
+  const list = Object.keys(all).map(k => all[k]).filter(x => (x.digital || 0) !== 0 || (x.sap || 0) !== 0).map(x => {
+    const v = rnd3_((x.digital || 0) - (x.sap || 0));
+    if (!x.desc) x.desc = (pm[x.material.toUpperCase()] || {}).desc || '';
+    return Object.assign(x, { variance: v, status: x.sap == null ? 'digital' : x.digital == null ? 'sap' : v === 0 ? 'match' : 'var' });
+  });
+  const open = {}; objs_(SH.VAR, VAR_COLS).forEach(c => { if (!isResolved_(c.Status)) open[c.Key] = String(c['First Seen'] || '-'); });
+  const vars = list.filter(x => x.status !== 'match');
+  vars.forEach(x => { const f = open[SAP_LV + ':' + x.key]; x.isNew = !f || f === d; });   // a re-run of the same day keeps "New"
+  varSaveCore_(by, { file: 'Auto-check MB52', at: d, level: SAP_LV, lines: list.length, match: list.length - vars.length,
+    matched: list.filter(x => x.status === 'match').map(x => x.key), rows: vars });
+  // The day's lines (matches too) in Drive; the summary in a script property.
+  const props = PropertiesService.getScriptProperties();
+  const folder = DriveApp.getFolderById(props.getProperty('SC_FOLDER_ID'));
+  const old = JSON.parse(props.getProperty('SAP_CHK_' + d) || '{}');
+  const jf = folder.createFile(Utilities.newBlob(JSON.stringify({ rows: list.map(x => ({ m: x.material, s: x.sloc, d: x.desc, u: x.uom, a: x.digital, p: x.sap, v: x.variance, st: x.status, n: x.isNew ? 1 : 0 })) }), 'application/json', 'SAP-check-' + d + '.json'));
+  const trash = id => { if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* gone */ } } };
+  trash(old.jsonId);
+  const sum = { date: d, at: fmt_(new Date(), 'yyyy-MM-dd HH:mm'), by: by, fileId: meta.id, file: meta.file, jsonId: jf.getId(), lines: list.length, match: list.length - vars.length,
+    vars: vars.length, newV: vars.filter(x => x.isNew).length, open: vars.filter(x => !x.isNew).length, slocs: keep.join(',') };
+  props.setProperty('SAP_CHK_' + d, JSON.stringify(sum));
+  const allP = props.getProperties(), mine = Object.keys(allP).filter(k => k.indexOf('SAP_CHK_') === 0).sort();
+  mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { trash(JSON.parse(allP[k] || '{}').jsonId); props.deleteProperty(k); });
+  return sum;
+}
+function sapCheckRunNow_(user, p) {
+  const who = counter_(user);
+  if (!who.admin) fail_('AUTH', 'Only admins can run the check.', 'មានតែអ្នកគ្រប់គ្រងទេ ដែលអាចដំណើរការបាន។');
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? String(p.date) : fmt_(new Date(Date.now() - 864e5), 'yyyy-MM-dd');
+  withLock_(() => sapCheckRun_(d, name_(who, user)));
+  return sapCheck_(user, { date: d });
+}
+// The SAP check screen: the last 14 checks, the MB52 dates in, and the lines of one day with the case's reason / times seen.
+function sapCheck_(user, p) {
+  const who = counter_(user), see = seeFn_(who), all = PropertiesService.getScriptProperties().getProperties();
+  const pub = s => { const o = Object.assign({}, s); delete o.fileId; delete o.jsonId; return o; };
+  const days = Object.keys(all).filter(k => k.indexOf('SAP_CHK_') === 0).sort().reverse().slice(0, 14).map(k => JSON.parse(all[k]));
+  const files = Object.keys(all).filter(k => k.indexOf('SAP_F_mb52_') === 0).map(k => k.slice(11)).sort().reverse().slice(0, 14);
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? String(p.date) : (days[0] ? days[0].date : '');
+  const out = { days: days.map(pub), files: files, setup: sapSetupGet_(), admin: !!who.admin, date: d };
+  const s = d && all['SAP_CHK_' + d] ? JSON.parse(all['SAP_CHK_' + d]) : null;
+  if (s) {
+    let j = { rows: [] }; try { j = JSON.parse(DriveApp.getFileById(s.jsonId).getBlob().getDataAsString('UTF-8')); } catch (e) { /* file gone */ }
+    const cases = {};
+    objs_(SH.VAR, VAR_COLS).forEach(c => { if (String(c.Key).indexOf(SAP_LV + ':') === 0 && (!cases[c.Key] || !isResolved_(c.Status))) cases[c.Key] = c; });
+    out.day = Object.assign(pub(s), { rows: j.rows.filter(r => !see || see(r.m)).map(r => {
+      const c = r.st === 'match' ? null : cases[SAP_LV + ':' + (r.m + '|' + r.s).toUpperCase()];
+      return c ? Object.assign(r, { id: c['Case ID'], reason: c.Reason, times: c.Times, first: c['First Seen'], status: c.Status }) : r; }) });
   }
   return out;
 }
@@ -256,6 +383,7 @@ function authorize() {
   const f = DriveApp.createFolder('permission check');
   f.setTrashed(true);
   Logger.log('Emails left today: ' + MailApp.getRemainingDailyQuota());   // asks for the send-email permission (report email, 2 Dec 2026)
+  sapTrigger_();   // daily SAP auto-check (3 Dec 2026): asks for the triggers permission and starts the hourly check
   Logger.log('OK');
 }
 
@@ -507,7 +635,10 @@ function writeObjs_(name, cols, list) {
   if (list.length) sh.getRange(2, 1, list.length, head.length).setNumberFormat('@').setValues(list.map(o => head.map(h => (o[h] == null ? '' : String(o[h])))));
 }
 function varSave_(user, p) {
-  const who = counter_(user), by = name_(who, user);
+  const who = counter_(user);
+  return varSaveCore_(name_(who, user), p);
+}
+function varSaveCore_(by, p) {
   const file = clip_(p.file, 120), snap = clip_(p.at, 40), level = clip_(p.level, 60);
   if (!file || !snap) fail_('BAD', 'Load a SAP file first.', 'សូមនាំចូលឯកសារ SAP ជាមុនសិន។');
   const rows = Array.isArray(p.rows) ? p.rows.slice(0, 5000) : [];

@@ -65,6 +65,25 @@ function SendFile($kind, $file, $date) {
     if ($xl) { $xl.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($xl) }
     Remove-Item $tmp -ErrorAction SilentlyContinue
   }
+  # Kim, 3 Dec (daily auto-check): MB51 / MB52 keep only the SLocs set in the app (SAP check > Setup), so the files are small.
+  if ($slocs.Count -and $kind -ne 'ewm') {
+    $lines = [IO.File]::ReadAllLines($csv, [Text.Encoding]::UTF8)
+    $cells = { param($l) @($l -split ',(?=(?:[^"]*"[^"]*")*[^"]*$)' | ForEach-Object { $_.Trim().Trim('"').Trim() }) }
+    $hi = -1; $si = -1
+    for ($i = 0; $i -lt [Math]::Min(15, $lines.Count) -and $hi -lt 0; $i++) {
+      $h = & $cells $lines[$i]
+      if ($h -contains 'Material') { $hi = $i; for ($c = 0; $c -lt $h.Count; $c++) { if ($h[$c] -match '(?i)^(storage location|sloc|s\.?loc)$') { $si = $c; break } } } }
+    if ($hi -ge 0 -and $si -ge 0) {
+      $set = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+      foreach ($x in $slocs) { [void]$set.Add("$x") }
+      $out = New-Object 'System.Collections.Generic.List[string]'
+      for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($i -le $hi) { $out.Add($lines[$i]); continue }
+        $v = & $cells $lines[$i]
+        if ($v.Count -gt $si -and $set.Contains($v[$si])) { $out.Add($lines[$i]) } }
+      [IO.File]::WriteAllLines($csv, $out, (New-Object Text.UTF8Encoding($true)))
+    }
+  }
   $raw = [IO.File]::ReadAllBytes($csv); Remove-Item $csv -ErrorAction SilentlyContinue
   $ms = New-Object IO.MemoryStream
   $gz = New-Object IO.Compression.GZipStream($ms, [IO.Compression.CompressionMode]::Compress)
@@ -76,6 +95,13 @@ function SendFile($kind, $file, $date) {
   return [long]$ms.Length
 }
 
+# SLocs to keep, from the app (SAP check > Setup; blank there = the SLocs in Stock On Hand). A change sends the files again.
+$slocs = @()
+try {
+  $sr = Invoke-RestMethod -Uri $url -Method Post -Body ([Text.Encoding]::UTF8.GetBytes((@{ action = 'sapSlocs'; key = $key } | ConvertTo-Json -Compress))) -ContentType 'text/plain; charset=utf-8'
+  if ($sr.ok) { $slocs = @($sr.data.slocs | Where-Object { "$_".Trim() }) }
+} catch { Log ("WARN  SLoc list: {0}" -f $_.Exception.Message) }
+$slocSig = ($slocs -join ',')
 $since = (Get-Date).AddDays(-62).ToString('yyyy-MM-dd')
 foreach ($k in $kinds) {
   try {
@@ -94,7 +120,7 @@ foreach ($k in $kinds) {
       try {
         $stamp = Join-Path $here ('last-' + $k.kind + '-' + $date + '.txt')
         if (-not $k.daily) { $stamp = Join-Path $here ('last-' + $k.kind + '.txt') }
-        $sig = "$($file.FullName)|$($file.LastWriteTimeUtc.Ticks)"
+        $sig = "$($file.FullName)|$($file.LastWriteTimeUtc.Ticks)|$slocSig"
         if ((Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $sig) -and -not $force) { continue }
         $n = @(SendFile $k.kind $file $date)[-1]
         Set-Content $stamp $sig -Encoding UTF8
