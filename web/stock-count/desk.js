@@ -690,6 +690,11 @@
     const shown = base.filter(r => (!AC.sl || r.s === AC.sl) && pfOk(r) && (!AC.mat.length || AC.mat.indexOf(r.m) >= 0)
       && (!AC.rsn || (AC.rsn === '-' ? !r.reason : r.reason === AC.rsn)) && (!q || [r.m, r.d, r.s].join(' ').toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    // Grand total + variance % (Kim, 3 Dec): % = variance ÷ SAP; totals per UoM of the lines shown.
+    const acPct = (v, p, a) => (!v ? '' : p ? (Math.round(v / Math.abs(p) * 1000) / 10) + '%' : a ? '+100%' : '');
+    const acTot = f => { const u = {}; shown.forEach(r => { const k = String(r.u || '').toUpperCase(); u[k] = round3((u[k] || 0) + (Number(r[f]) || 0)); }); return u; };
+    const acSum = f => { const u = acTot(f); return Object.keys(u).sort().map(k => `${f === 'v' && u[k] > 0 ? '+' : ''}${fmtQty(u[k])} ${esc(k)}`).join('<br>') || '0'; };
+    const acSumPct = () => { const v = acTot('v'), p = acTot('p'); return Object.keys(v).sort().map(k => (p[k] ? (Math.round(v[k] / Math.abs(p[k]) * 1000) / 10) + '%' : '–')).join('<br>'); };
     const vars = rows.filter(r => r.st !== 'match'), nNew = vars.filter(r => r.n).length, nMatch = rows.length - vars.length;
     const seen = r => (r.st === 'match' ? '' : r.n || !r.times ? `<span class="st st-sap">${T('ថ្មី', 'New')}</span>` : `<span class="st st-var">${esc(r.times)}× · ${T('ចាប់ពី', 'since')} ${esc(dm2(String(r.first || '').slice(0, 10)))}</span>`);
     const keep = AC.pick || (st.slocs.length ? st.slocs.slice() : st.appSlocs.slice());
@@ -734,11 +739,12 @@
             : `<p class="muted">${PT.err ? T('តម្រងផលិតផល សម្រាប់អ្នកគ្រប់គ្រង និងប្រធានក្រុម', 'Product filters are for admins and supervisors') : T('កំពុងផ្ទុក…', 'Loading…')}</p>`)
           + (AC.showMatch ? '' : FB.field(T('មូលហេតុ', 'Reason'), `<select id="acRsn"><option value="">${T('ទាំងអស់', 'All')}</option><option value="-"${AC.rsn === '-' ? ' selected' : ''}>${T('មិនទាន់មានមូលហេតុ', 'No reason yet')}</option>${RSN.map(x => `<option value="${esc(x[0])}"${x[0] === AC.rsn ? ' selected' : ''}>${esc(T(x[1], x[0]))}</option>`).join('')}</select>`))
           + FB.search('acQ', T('ស្វែងរក សម្ភារៈ', 'Search material'), AC.q))}</div>
-      <section class="screp"><table class="rep"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>SLoc</th><th class="num">${T('កម្មវិធី', 'App')} ${esc(dm2(day.date))}</th><th class="num">SAP ${esc(dm2(day.date))}</th><th class="num">${T('ខុសគ្នា', 'Variance')}</th><th>UoM</th><th>${T('ធ្លាប់ឃើញ', 'Seen')}</th><th>${T('មូលហេតុ', 'Reason')}</th></tr></thead><tbody>
+      <section class="screp"><table class="rep"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>SLoc</th><th class="num">${T('កម្មវិធី', 'App')} ${esc(dm2(day.date))}</th><th class="num">SAP ${esc(dm2(day.date))}</th><th class="num">${T('ខុសគ្នា', 'Variance')}</th><th class="num">%</th><th>UoM</th><th>${T('ធ្លាប់ឃើញ', 'Seen')}</th><th>${T('មូលហេតុ', 'Reason')}</th></tr></thead><tbody>
         ${shown.map(r => `<tr><td>${esc(r.m)}</td><td>${esc(r.d)}</td><td>${esc(r.s)}</td><td class="num">${r.a == null ? '—' : fmtQty(r.a)}</td><td class="num">${r.p == null ? '—' : fmtQty(r.p)}</td>
-          <td class="num ${r.v < 0 ? 'out' : r.v > 0 ? 'in' : ''}"><b>${r.v > 0 ? '+' : ''}${fmtQty(r.v)}</b></td><td>${esc(r.u)}</td><td>${seen(r)}</td>
+          <td class="num ${r.v < 0 ? 'out' : r.v > 0 ? 'in' : ''}"><b>${r.v > 0 ? '+' : ''}${fmtQty(r.v)}</b></td><td class="num">${acPct(r.v, r.p, r.a)}</td><td>${esc(r.u)}</td><td>${seen(r)}</td>
           <td>${r.st === 'match' ? '' : r.id ? `<select class="cell${r.reason ? '' : ' need'}" data-acr="${esc(r.id)}"><option value="">${T('ជ្រើសមូលហេតុ', 'Choose reason')}</option>${RSN.map(x => `<option value="${esc(x[0])}"${x[0] === r.reason ? ' selected' : ''}>${esc(T(x[1], x[0]))}</option>`).join('')}</select>` : ''}</td></tr>`).join('')
-          || `<tr><td class="muted" colspan="9">${AC.showMatch ? '—' : T('គ្មានជួរខុសគ្នា 🎉', 'No variances 🎉')}</td></tr>`}</tbody></table></section>
+          || `<tr><td class="muted" colspan="10">${AC.showMatch ? '—' : T('គ្មានជួរខុសគ្នា 🎉', 'No variances 🎉')}</td></tr>`}</tbody>
+        <tfoot><tr class="gtot"><th colspan="3">${T('សរុប', 'Grand total')} (${shown.length})</th><th class="num mono">${acSum('a')}</th><th class="num mono">${acSum('p')}</th><th class="num mono">${acSum('v')}</th><th class="num mono" title="${esc(T('ខុសគ្នាសរុប ÷ SAP សរុប', 'Total variance ÷ total SAP'))}">${acSumPct()}</th><th colspan="3"></th></tr></tfoot></table></section>
       <p class="muted">${T('ខុសគ្នា = កម្មវិធី − SAP។ ជួរខុសគ្នាត្រូវបានរក្សាទុកក្នុង ប្រវត្តិខុសគ្នា ដោយស្វ័យប្រវត្តិ។', 'Variance = App − SAP. Variances are saved to Variance history by themselves.')}</p>` : ''}` : ''}`);
     sapTabsBind();
     const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
@@ -762,8 +768,8 @@
     if ($('#acRsn')) $('#acRsn').onchange = e => { AC.rsn = e.target.value; sap(); };
     $$('[data-acr]').forEach(el => { el.onchange = () => { const id = el.dataset.acr, v = el.value;
       SC.api('varUpdate', { id: id, reason: v }).then(() => { rows.forEach(r => { if (r.id === id) r.reason = v; }); el.classList.toggle('need', !v); toast(T('បានរក្សាទុក', 'Saved')); VR.at = 0; }, e => toast(errText(e))); }; });
-    on('acExp', () => download('sap-auto-check-' + day.date + '.csv', [['Material', 'Description', 'SLoc', 'App ' + day.date, 'SAP ' + day.date, 'Variance', 'UoM', 'Seen', 'First Seen', 'Reason']]
-      .concat(shown.map(r => [r.m, r.d, r.s, r.a == null ? '' : r.a, r.p == null ? '' : r.p, r.v, r.u, r.st === 'match' ? '' : r.n ? 'New' : (r.times || '') + 'x', r.first || '', r.reason || '']))));
+    on('acExp', () => download('sap-auto-check-' + day.date + '.csv', [['Material', 'Description', 'SLoc', 'App ' + day.date, 'SAP ' + day.date, 'Variance', 'Variance %', 'UoM', 'Seen', 'First Seen', 'Reason']]
+      .concat(shown.map(r => [r.m, r.d, r.s, r.a == null ? '' : r.a, r.p == null ? '' : r.p, r.v, acPct(r.v, r.p, r.a), r.u, r.st === 'match' ? '' : r.n ? 'New' : (r.times || '') + 'x', r.first || '', r.reason || '']))));
   }
   function sap() {
     if (AC.mode === 'auto') return sapAuto();
