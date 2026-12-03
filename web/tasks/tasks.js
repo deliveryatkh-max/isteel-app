@@ -191,6 +191,10 @@
       <span class="tk-hint" id="sNote"></span>
       <button type="button" class="tk-btn" id="sX">✕</button></div>`;
   }
+  function shell(r) {   // short text body around the pasted table, so the email is never blank
+    const first = (val(r, 'Owner').split(/[ ,]+/)[0] || 'colleague'), N = '\r\n';
+    return `Dear ${first},${N}${N}Your update is needed on this task. >>> Press Ctrl+V here to paste the task table <<<${N}${N}Please reply with: progress %, any blocker or support needed, and the new completion date. Reply by end of day tomorrow.${N}${N}Thank you.`;
+  }
   function oneMail(r) {   // format B "Action required" (PK, 2 Dec 2026): plain text so Outlook opens with it filled in
     const owner = val(r, 'Owner'), first = owner.split(/[ ,]+/)[0] || 'colleague', id = val(r, 'Task ID'), N = '\r\n';
     const due = toDate(val(r, 'Due Date')), today0 = new Date(); today0.setHours(0, 0, 0, 0);
@@ -250,7 +254,7 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     const note = () => t('បានចម្លងតារាង។ ក្នុង Outlook ចុចក្នុងតួអ៊ីមែល រួច Ctrl+V។', 'Table copied. In Outlook click the email body and press Ctrl+V.');
     $('#sOut').onclick = () => {   // table copied to the clipboard, Outlook opens empty: Ctrl+V gives the T2 table
       const m = oneMail(r); copyRich(oneMailHtml(r), m.body);
-      location.href = 'mailto:' + encodeURIComponent(keep()).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(m.subject);
+      location.href = 'mailto:' + encodeURIComponent(keep()).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(shell(r));
       $('#sNote').textContent = note();
     };
     $('#sSend').onclick = () => sendNow($('#sSend'), $('#sNote'), () => { const to = keep(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) { $('#sNote').textContent = '⚠ ' + t('សូមវាយអ៊ីមែល PIC។', 'Type the PIC email first.'); return null; } const m = oneMail(r); return { to, subject: m.subject, html: oneMailHtml(r), text: m.body }; });
@@ -258,7 +262,7 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     $('#sCopy').onclick = async () => { const ok = await copyRich(oneMailHtml(r), oneMail(r).body); $('#sNote').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with the table. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។', 'Could not copy.'); };
     $('#sWeb').onclick = () => {
       const m = oneMail(r); copyRich(oneMailHtml(r), m.body);
-      window.open('https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject), '_blank', 'noopener');
+      window.open('https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(shell(r).replace(/\r\n/g, '\n')), '_blank', 'noopener');
       $('#sNote').textContent = note();
     };
     $('#sX').onclick = () => { SEL = ''; render(); };
