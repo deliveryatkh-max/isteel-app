@@ -1,0 +1,11 @@
+/* ISI Group font for every app (Kim, 3 Dec 2026): ABC Ginto (Latin) + MiSans Khmer, same as Tasks / Overtime */
+@font-face { font-family: "ABC Ginto"; src: url("fonts/ABCGinto-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "ABC Ginto"; src: url("fonts/ABCGinto-Medium.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "ABC Ginto"; src: url("fonts/ABCGinto-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "ABC Ginto"; src: url("fonts/MiSansKhmer-Regular.otf") format("opentype"); font-weight: 400; unicode-range: U+1780-17FF, U+19E0-19FF, U+200B, U+25CC; font-display: swap; }
+@font-face { font-family: "ABC Ginto"; src: url("fonts/MiSansKhmer-Medium.otf") format("opentype"); font-weight: 500; unicode-range: U+1780-17FF, U+19E0-19FF, U+200B, U+25CC; font-display: swap; }
+@font-face { font-family: "ABC Ginto"; src: url("fonts/MiSansKhmer-Bold.otf") format("opentype"); font-weight: 700; unicode-range: U+1780-17FF, U+19E0-19FF, U+200B, U+25CC; font-display: swap; }
+html body, html body button, html body input, html body select, html body textarea { font-family: "ABC Ginto", "MiSans Khmer", "Noto Sans Khmer", "Helvetica Neue", Arial, system-ui, sans-serif; }
+html, html.glass, :root { --g-display: "ABC Ginto", "MiSans Khmer", "Noto Sans Khmer", system-ui, sans-serif; --g-sans: "ABC Ginto", "MiSans Khmer", "Noto Sans Khmer", system-ui, sans-serif; }
+html.glass body, html.glass h2, html.glass .rp-kpi b, html.glass .seg-n, html.glass .rv-right b, html.glass .sheet-h, html.glass .rp-sap h3 { font-family: "ABC Ginto", "MiSans Khmer", "Noto Sans Khmer", system-ui, sans-serif; }
+html body .num, html body h3 { font-family: "ABC Ginto", "MiSans Khmer", "Noto Sans Khmer", system-ui, sans-serif; }
