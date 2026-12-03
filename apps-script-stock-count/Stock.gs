@@ -159,7 +159,8 @@ function sapAppSlocs_() { const m = {}; stock_('').forEach(l => { const k = Stri
 function sapSetupGet_() {
   const saved = prop_('SAP_SLOCS').split(',').map(x => x.trim()).filter(Boolean), hp = prop_('SAP_CHECK_HOUR'), h = Number(hp);
   let trig = false; try { trig = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'sapAutoTick'); } catch (e) { /* run authorize once */ }
-  return { slocs: saved, appSlocs: sapAppSlocs_(), hour: hp !== '' && h >= 0 && h <= 23 ? h : 8, trigger: trig };
+  // Compare by (Kim, 3 Dec: "blank is not always 1021, let me decide"): 'matsloc' = Material + SLoc, 'mat' = Material only.
+  return { slocs: saved, appSlocs: sapAppSlocs_(), hour: hp !== '' && h >= 0 && h <= 23 ? h : 8, trigger: trig, cmp: prop_('SAP_CMP_BY') === 'mat' ? 'mat' : 'matsloc' };
 }
 const sapKeep_ = st => (st.slocs.length ? st.slocs : st.appSlocs);
 function sapSlocsKey_(body) {
@@ -176,6 +177,7 @@ function sapSetupSave_(user, p) {
   if (!who.admin) fail_('AUTH', 'Only admins can change the auto-check.', 'មានតែអ្នកគ្រប់គ្រងទេ ដែលអាចកែបាន។');
   const props = PropertiesService.getScriptProperties();
   if (Array.isArray(p.slocs)) props.setProperty('SAP_SLOCS', p.slocs.map(x => String(x).trim().toUpperCase()).filter(x => /^[A-Z0-9]{1,10}$/.test(x)).slice(0, 40).join(','));
+  if (p.cmp === 'mat' || p.cmp === 'matsloc') props.setProperty('SAP_CMP_BY', p.cmp);
   if (p.hour != null && Number(p.hour) >= 0 && Number(p.hour) <= 23) props.setProperty('SAP_CHECK_HOUR', String(Math.floor(Number(p.hour))));
   try { sapTrigger_(); } catch (e) { /* the triggers permission comes with running authorize once */ }
   return sapSetupGet_();
@@ -212,13 +214,15 @@ function sapCheckRun_(d, by) {
   if (fileSloc) keep = [fileSloc];   // one-SLoc file: compare only that SLoc
   keep.forEach(x => { set[String(x).toUpperCase()] = 1; });
   const all = {};
-  const slot = (m, sl) => { const k = (m + '|' + sl).toUpperCase(); return all[k] || (all[k] = { key: k, material: m, sloc: sl, desc: '', uom: '', digital: null, sap: null }); };
+  // Material only: one line per material (blank-SLoc app lines included); Material + SLoc: a blank app SLoc is its own SLoc.
+  const byMat = st.cmp === 'mat', LV = byMat ? 'material' : SAP_LV;
+  const slot = (m, sl) => { const k = (byMat ? m : m + '|' + sl).toUpperCase(); const x = all[k] || (all[k] = { key: k, material: m, sls: {}, desc: '', uom: '', digital: null, sap: null }); if (sl) x.sls[sl] = 1; return x; };
+  const appIn = v => (byMat && !String(v == null ? '' : v).trim()) || inS(v);
   // App stock at the end of d = today's balance minus every movement after d (same as the browser's "Stock as of").
-  // Kim, 3 Dec ("app qty show 0"): app lines often have a blank SLoc; with one SLoc kept they count as that SLoc.
-  const slocOf = v => String(v == null ? '' : v).trim() || (keep.length === 1 ? String(keep[0]) : '');
-  stock_('').forEach(l => { if (!inS(slocOf(l.sloc))) return; const x = slot(String(l.material).trim(), slocOf(l.sloc)); x.digital = rnd3_((x.digital || 0) + l.book); x.desc = x.desc || l.desc; x.uom = x.uom || l.uom; });
+  const slocOf = v => String(v == null ? '' : v).trim();
+  stock_('').forEach(l => { if (!appIn(l.sloc)) return; const x = slot(String(l.material).trim(), slocOf(l.sloc)); x.digital = rnd3_((x.digital || 0) + l.book); x.desc = x.desc || l.desc; x.uom = x.uom || l.uom; });
   objs_(SH.LED, LED_COLS).forEach(r => {
-    if (!(String(r.Date) > d) || !inS(slocOf(r.SLOC))) return;
+    if (!(String(r.Date) > d) || !appIn(r.SLOC)) return;
     const dq = num_(r.In) - num_(r.Out); if (!dq) return;
     const x = slot(String(r.Material).trim(), slocOf(r.SLOC)); x.digital = rnd3_((x.digital || 0) - dq); x.desc = x.desc || r.Description; x.uom = x.uom || r.UoM;
   });
@@ -231,6 +235,7 @@ function sapCheckRun_(d, by) {
     if (!x.desc && cD >= 0) x.desc = String(r[cD]).trim();
   });
   const pm = pm_();
+  Object.keys(all).forEach(k => { all[k].sloc = Object.keys(all[k].sls).sort().join(', '); });
   const list = Object.keys(all).map(k => all[k]).filter(x => (x.digital || 0) !== 0 || (x.sap || 0) !== 0).map(x => {
     const v = rnd3_((x.digital || 0) - (x.sap || 0));
     if (!x.desc) x.desc = (pm[x.material.toUpperCase()] || {}).desc || '';
@@ -238,8 +243,8 @@ function sapCheckRun_(d, by) {
   });
   const open = {}; objs_(SH.VAR, VAR_COLS).forEach(c => { if (!isResolved_(c.Status)) open[c.Key] = String(c['First Seen'] || '-'); });
   const vars = list.filter(x => x.status !== 'match');
-  vars.forEach(x => { const f = open[SAP_LV + ':' + x.key]; x.isNew = !f || f === d; });   // a re-run of the same day keeps "New"
-  varSaveCore_(by, { file: 'Auto-check MB52', at: d, level: SAP_LV, lines: list.length, match: list.length - vars.length,
+  vars.forEach(x => { const f = open[LV + ':' + x.key]; x.isNew = !f || f === d; });   // a re-run of the same day keeps "New"
+  varSaveCore_(by, { file: 'Auto-check MB52', at: d, level: LV, lines: list.length, match: list.length - vars.length,
     matched: list.filter(x => x.status === 'match').map(x => x.key), rows: vars });
   // The day's lines (matches too) in Drive; the summary in a script property.
   const props = PropertiesService.getScriptProperties();
@@ -249,7 +254,7 @@ function sapCheckRun_(d, by) {
   const trash = id => { if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* gone */ } } };
   trash(old.jsonId);
   const sum = { date: d, at: fmt_(new Date(), 'yyyy-MM-dd HH:mm'), by: by, fileId: meta.id, file: meta.file, jsonId: jf.getId(), lines: list.length, match: list.length - vars.length,
-    vars: vars.length, newV: vars.filter(x => x.isNew).length, open: vars.filter(x => !x.isNew).length, slocs: keep.join(',') };
+    vars: vars.length, newV: vars.filter(x => x.isNew).length, open: vars.filter(x => !x.isNew).length, slocs: keep.join(','), cmp: st.cmp };
   props.setProperty('SAP_CHK_' + d, JSON.stringify(sum));
   const allP = props.getProperties(), mine = Object.keys(allP).filter(k => k.indexOf('SAP_CHK_') === 0).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { trash(JSON.parse(allP[k] || '{}').jsonId); props.deleteProperty(k); });
@@ -350,7 +355,7 @@ function sapCheckRunNow_(user, p) {
 // The SAP check screen: the last 14 checks, the MB52 dates in, and the lines of one day with the case's reason / times seen.
 function sapCheck_(user, p) {
   const who = counter_(user), see = seeFn_(who), all = PropertiesService.getScriptProperties().getProperties();
-  const mb = p.kind === 'mb51', pre = mb ? 'SAP_MCK_' : 'SAP_CHK_', lv = mb ? 'mb51' : SAP_LV;
+  const mb = p.kind === 'mb51', pre = mb ? 'SAP_MCK_' : 'SAP_CHK_'; let lv = mb ? 'mb51' : SAP_LV;
   const pub = s => { const o = Object.assign({}, s); delete o.fileId; delete o.jsonId; return o; };
   const days = Object.keys(all).filter(k => k.indexOf(pre) === 0).sort().reverse().slice(0, 14).map(k => JSON.parse(all[k]));
   const files = Object.keys(all).filter(k => k.indexOf(mb ? 'SAP_F_mb51_' : 'SAP_F_mb52_') === 0).map(k => k.slice(11)).sort().reverse().slice(0, 14);
@@ -358,11 +363,12 @@ function sapCheck_(user, p) {
   const out = { days: days.map(pub), files: files, setup: sapSetupGet_(), admin: !!who.admin, date: d };
   const s = d && all[pre + d] ? JSON.parse(all[pre + d]) : null;
   if (s) {
+    const byMat = !mb && s.cmp === 'mat'; if (byMat) lv = 'material';
     let j = { rows: [] }; try { j = JSON.parse(DriveApp.getFileById(s.jsonId).getBlob().getDataAsString('UTF-8')); } catch (e) { /* file gone */ }
     const cases = {};
     objs_(SH.VAR, VAR_COLS).forEach(c => { if (String(c.Key).indexOf(lv + ':') === 0 && (!cases[c.Key] || !isResolved_(c.Status))) cases[c.Key] = c; });
     out.day = Object.assign(pub(s), { rows: j.rows.filter(r => !see || see(r.m)).map(r => {
-      const c = r.st === 'match' || r.r === 'ok' || r.r === 'bin' ? null : cases[lv + ':' + (mb ? String(r.k) : r.m + '|' + r.s).toUpperCase()];
+      const c = r.st === 'match' || r.r === 'ok' || r.r === 'bin' ? null : cases[lv + ':' + (mb ? String(r.k) : byMat ? r.m : r.m + '|' + r.s).toUpperCase()];
       return c ? Object.assign(r, { id: c['Case ID'], reason: c.Reason, times: c.Times, first: c['First Seen'], status: c.Status }) : r; }) });
   }
   return out;
