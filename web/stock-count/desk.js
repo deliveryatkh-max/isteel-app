@@ -288,6 +288,7 @@
     setTimeout(() => { const off = e => { if (!pop.contains(e.target) && e.target !== btn) { pop.remove(); const a = CAL.a; CAL.a = ''; if (a) onPick(a + '..' + a); document.removeEventListener('click', off, true); } }; document.addEventListener('click', off, true); }, 0);
     draw();
   }
+  let STK_BACK = null;   // Kim, 3 Dec: Back button after tapping a material row (it fills the Bin + Material filters).
   function stock() {
     wide(); loadLedger('stock');
     const dt = lineDates();
@@ -360,7 +361,7 @@
         () => { FILTERS.forEach(f => { F[f[2]] = f[4] ? [] : ''; }); F.q = ''; F.asof = ''; stock(); })}
       ${FB.panel('stock', asOfField('fasof', F.asof) + FILTERS.map(f => (f[0] === 'fcd' ? `<div class="fb-field">${f[1]}<button type="button" class="msel-btn calbtn${F.cd ? ' on' : ''}" id="fcd">${esc(cdLabel(F.cd))}</button></div>` : f[4] ? msel(f[0], f[1], f[3], F[f[2]]) : FB.field(f[1], `<select id="${f[0]}">${f[3].map(o => `<option value="${esc(o[0])}"${o[0] === F[f[2]] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`))).join('')
         + FB.search('fq', T('ស្វែងរក ទីតាំង សម្ភារៈ ឬ Batch', 'Search bin, material or batch'), F.q))}</div>
-      <div class="sumline">${asOfNote(F.asof, F.asof ? stockAt(F.asof, 'stock') : 1)} ${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
+      <div class="sumline">${STK_BACK && byBin ? `<button type="button" class="fb-btn" id="stkBack">‹ ${T('ត្រឡប់ទៅបញ្ជីសម្ភារៈ', 'Back to material list')}</button> ` : ''}${asOfNote(F.asof, F.asof ? stockAt(F.asof, 'stock') : 1)} ${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
         · <span class="muted">${byBin ? T('តាមទីតាំង', 'By bin') : T('សរុបតាមសម្ភារៈ (ជ្រើសទីតាំង ដើម្បីមើលតាមទីតាំង)', 'Totals by material (pick a bin to see each bin)')}</span></div>
       <section class="screp">${table}</section>
       ${oldNote()}<p class="muted">${byBin ? T('ចុចលើជួរ ដើម្បីបើកទីតាំង។', 'Tap a row to open the bin.') : T('ចុចលើជួរ ដើម្បីមើលទីតាំងដែលមានសម្ភារៈនេះ។', 'Tap a row to see the bins that hold this material.')}</p>`);
@@ -373,7 +374,9 @@
     const ccount = {}; Object.keys(cdays).forEach(k => { ccount[k] = cdays[k].size; });
     $('#fcd').onclick = e => { e.stopPropagation(); calPop($('#fcd'), ccount, (v, keepOpen) => { F.cd = v; if (keepOpen) { const b = $('#fcd'); b.textContent = cdLabel(v); return; } stock(); }); };
     $$('tr.go[data-bin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.bin); });
-    $$('tr.go[data-mi]').forEach(tr => { tr.onclick = () => { const g = mrows[Number(tr.dataset.mi)]; F.mat = [g.material]; F.bin = Array.from(g.bins).sort(); stock(); }; });
+    if ($('#stkBack')) $('#stkBack').onclick = () => { F.mat = STK_BACK.mat; F.bin = STK_BACK.bin; STK_BACK = null; stock(); };
+    if (!byBin) STK_BACK = null;
+    $$('tr.go[data-mi]').forEach(tr => { tr.onclick = () => { const g = mrows[Number(tr.dataset.mi)]; STK_BACK = { mat: asArr(F.mat).slice(), bin: asArr(F.bin).slice() }; F.mat = [g.material]; F.bin = Array.from(g.bins).sort(); stock(); }; });
     if ($('#exp')) $('#exp').onclick = () => (byBin
       ? download('stock-on-hand.csv', [['Bin', 'Warehouse', 'Zone', 'Material Group', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'On hand', 'UoM', 'Stock Date', 'Count Date', ohHeadCsv, 'Counted Qty', 'Difference', 'Counted By']]
         .concat(rows.map(l => [l.bin, l.wh, l.zone, l.grp, l.material, l.desc, l.size, l.batch, l.sloc, l.book, l.uom, l.sd, l.cd, l.ohc, l.counted == null ? '' : l.counted, l.diff == null ? '' : l.diff, l.by])))
