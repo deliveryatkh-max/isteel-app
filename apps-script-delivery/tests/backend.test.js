@@ -638,10 +638,11 @@ test('warehouse refuses a truck that was not weighed in; a truck inside is not r
 
 test('loading queue: number at Gate In, same ticket keeps its number, call, status, board', () => {
   const e = env(); e.run('setup()');
-  const a = ok(e.call('scaleGate', { kind: 'in', plate: 'TEST-0001', ticket: 'T1', kg: 9000 }, GUARD));
-  const b = ok(e.call('scaleGate', { kind: 'in', plate: 'TEST-0002', ticket: 'T2', kg: 9000 }, GUARD));
+  assert.strictEqual(ok(e.call('scaleGate', { kind: 'in', plate: 'TEST-0001', ticket: 'T0', kg: 9000 }, GUARD)).q, null);   // ISI trucks: no queue number
+  const a = ok(e.call('scaleGate', { kind: 'in', plate: '4Z-9001', ticket: 'T1', kg: 9000 }, GUARD));
+  const b = ok(e.call('scaleGate', { kind: 'in', plate: '4Z-9002', ticket: 'T2', kg: 9000 }, GUARD));
   assert.strictEqual(a.q.no, 1); assert.strictEqual(b.q.no, 2);
-  assert.strictEqual(ok(e.call('scaleGate', { kind: 'in', plate: 'TEST-0001', ticket: 'T1' }, GUARD)).q.no, 1);
+  assert.strictEqual(ok(e.call('scaleGate', { kind: 'in', plate: '4Z-9001', ticket: 'T1' }, GUARD)).q.no, 1);
   const st = ok(e.call('qStatus', { d: b.q.date, n: 2, k: b.q.k }, null));
   assert.strictEqual(st.pos, 2); assert.strictEqual(st.state, 'waiting');
   assert.ok(!e.call('qStatus', { d: b.q.date, n: 2, k: 'wrong' }, null).ok);

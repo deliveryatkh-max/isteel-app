@@ -811,11 +811,11 @@ function scaleGate_(p, user) {
   const who = c => ({ email: user.email, recorder: String(allowed[c] || '').split('|')[0].trim(), scale: true });
   const kgTxt = n => (Number(n) ? Number(n).toLocaleString('en-US') + ' kg' : '');
   if (kind === 'in') {
-    if (onSite.length) return { tripId: onSite[0], existed: true, q: queueIssue_(plate, p.driver, ticket, onSite[0]) };
-    const isi = master_().plates.some(x => x.plate === plate);
+    const isi = master_().plates.some(x => x.plate === plate);   // ISI's own trucks take no queue number (Kim, 3 Dec 2026)
+    if (onSite.length) return { tripId: onSite[0], existed: true, q: isi ? null : queueIssue_(plate, p.driver, ticket, onSite[0]) };
     const r = saveEvent_({ code: 1, plate: plate, driver: String(p.driver || '').slice(0, 80), company: String(p.company || '').slice(0, 80),
       truckType: isi ? 'isi' : 'rented', remark: '⚖️ ' + [ticket, kgTxt(p.kg)].filter(Boolean).join(' · '), confirm: ['OPEN_PREV_TRIP'], ref: ticket ? 'scale_in_' + ticket : '' }, who(1));
-    return r.needConfirm ? { skipped: 'CONFIRM', warnings: r.needConfirm } : { tripId: r.tripId, round: r.round, q: queueIssue_(plate, p.driver, ticket, r.tripId) };
+    return r.needConfirm ? { skipped: 'CONFIRM', warnings: r.needConfirm } : { tripId: r.tripId, round: r.round, q: isi ? null : queueIssue_(plate, p.driver, ticket, r.tripId) };
   }
   if (!onSite.length) return { skipped: 'NO_TRIP' };
   const dns = (p.dns || []).map(normDn).filter(Boolean).slice(0, 30);
