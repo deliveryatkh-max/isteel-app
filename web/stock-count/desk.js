@@ -565,10 +565,11 @@
     return out.filter(r => r.some(c => String(c).trim() !== ''));
   }
   function loadSap(name, text, fdate) {
+    // Kim, 3 Dec: R.fdate = the SAP file's date, shown as "SAP dd/mm" in the header; R.od = it came from OneDrive.
     const rows = parseCsv(text.replace(/^﻿/, ''));
     R.error = '';
     if (rows.length < 2) { R.error = T('ឯកសារគ្មានទិន្នន័យ', 'The file has no data rows'); R.rows = []; return sap(); }
-    R.name = name; R.at = now(); R.od = !!fdate; R.fdate = fdate || odDate({ file: name, modified: '' });   // Kim, 3 Dec: header "SAP dd/mm" = the file's date R.headers = rows[0].map(h => String(h).trim()); R.rows = rows.slice(1); R.map = {};
+    R.name = name; R.at = now(); R.od = !!fdate; R.fdate = fdate || odDate({ file: name, modified: '' }); R.headers = rows[0].map(h => String(h).trim()); R.rows = rows.slice(1); R.map = {};
     FIELDS.forEach(f => { const i = R.headers.findIndex((h, k) => f[2].test(h) && !/desc/i.test(h) && Object.values(R.map).indexOf(k) < 0); R.map[f[0]] = i; });
     R.dcol = R.headers.findIndex(h => /desc/i.test(h));
     sap();
