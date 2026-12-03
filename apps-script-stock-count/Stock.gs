@@ -192,16 +192,23 @@ function sapAutoTick() {
 function sapCheckRun_(d, by) {
   const raw = prop_('SAP_F_mb52_' + d);
   if (!raw) fail_('BAD', 'No MB52 file for ' + d + ' yet.', 'មិនទាន់មានឯកសារ MB52 សម្រាប់ថ្ងៃ ' + d + '។');
-  const meta = JSON.parse(raw), st = sapSetupGet_(), keep = sapKeep_(st), set = {};
-  keep.forEach(x => { set[String(x).toUpperCase()] = 1; });
+  const meta = JSON.parse(raw), st = sapSetupGet_();
+  let keep = sapKeep_(st), set = {};
   const inS = v => !keep.length || !!set[String(v == null ? '' : v).trim().toUpperCase()];
   const text = Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^﻿/, '');
   const rows = Utilities.parseCsv(text);
   const hr = rows.findIndex((r, i) => i < 15 && r.some(c => /^material$/i.test(String(c).trim())));
   if (hr < 0) fail_('BAD', 'The MB52 file has no Material column.');
   const H = rows[hr].map(h => String(h).trim()), col = re => H.findIndex(h => re.test(h));
-  const cM = col(/^material$/i), cS = col(/sloc|storage loc|^s\.?loc/i), cQ = col(/unrestricted/i) >= 0 ? col(/unrestricted/i) : col(/quantity|qty/i), cU = col(/uom|unit/i), cD = col(/desc/i);
-  if (cS < 0 || cQ < 0) fail_('BAD', 'The MB52 file needs Storage Location and Unrestricted columns.');
+  // Kim's 30-11 file is an MB5B-style export of one SLoc: Closing Stock and no SLoc column; the SLoc is in the file name ("MB52 1021 ...").
+  const cM = col(/^material$/i), cS = col(/sloc|storage loc|^s\.?loc/i), cU = col(/uom|unit/i), cD = col(/desc/i);
+  const cQ = [/unrestricted/i, /closing stock/i, /^quantity$|^qty$/i].map(col).find(i => i >= 0);
+  const fname = String(meta.file || '').replace(/(20\d\d)[-_.]\d\d[-_.]\d\d|\d\d[-_.]\d\d[-_.](20\d\d)/g, ''), fm = fname.match(/\b(\d{4})\b/);
+  const fileSloc = cS >= 0 ? '' : fm ? fm[1] : keep.length === 1 ? String(keep[0]) : '';
+  if (cQ == null) fail_('BAD', 'The MB52 file needs an Unrestricted or Closing Stock column.');
+  if (cS < 0 && !fileSloc) fail_('BAD', 'The MB52 file has no Storage Location column and no SLoc in its name.');
+  if (fileSloc) keep = [fileSloc];   // one-SLoc file: compare only that SLoc
+  keep.forEach(x => { set[String(x).toUpperCase()] = 1; });
   const all = {};
   const slot = (m, sl) => { const k = (m + '|' + sl).toUpperCase(); return all[k] || (all[k] = { key: k, material: m, sloc: sl, desc: '', uom: '', digital: null, sap: null }); };
   // App stock at the end of d = today's balance minus every movement after d (same as the browser's "Stock as of").
@@ -213,8 +220,9 @@ function sapCheckRun_(d, by) {
   });
   rows.slice(hr + 1).forEach(r => {
     const m = String(r[cM] == null ? '' : r[cM]).trim(), q = String(r[cQ] == null ? '' : r[cQ]).replace(/,/g, '').trim();
-    if (!m || q === '' || !isFinite(Number(q)) || !inS(r[cS])) return;
-    const x = slot(m, String(r[cS]).trim()); x.sap = rnd3_((x.sap || 0) + Number(q));
+    const sl = cS >= 0 ? String(r[cS] == null ? '' : r[cS]).trim() : fileSloc;
+    if (!m || q === '' || !isFinite(Number(q)) || !inS(sl)) return;
+    const x = slot(m, sl); x.sap = rnd3_((x.sap || 0) + Number(q));
     if (!x.uom && cU >= 0) x.uom = String(r[cU]).trim();
     if (!x.desc && cD >= 0) x.desc = String(r[cD]).trim();
   });

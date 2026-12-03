@@ -546,7 +546,7 @@
 
   // ------------------------------------------------------------------ SAP import and reconciliation
   const FIELDS = [['material', 'Material', /material$|^material|product$|^sku|item code/i, true], ['bin', 'Bin', /\bbin\b/i], ['batch', 'Batch', /batch/i], ['sloc', 'SLoc', /sloc|storage loc|^s\.?loc/i],
-    ['qty', 'Quantity', /unrestricted|quantity|qty|on hand/i, true], ['uom', 'UoM', /uom|unit/i]];
+    ['qty', 'Quantity', /unrestricted|closing stock|quantity|qty|on hand/i, true], ['uom', 'UoM', /uom|unit/i]];
   const R = { name: '', at: '', headers: [], rows: [], map: {}, error: '', by: (() => { try { return localStorage.getItem('sc_sap_by') || 'all'; } catch (e) { return 'all'; } })() };
   const SBY = { all: null, mat: ['material'], matb: ['material', 'batch'], binm: ['bin', 'material'] };
   function parseCsv(text) {
