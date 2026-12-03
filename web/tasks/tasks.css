@@ -167,3 +167,20 @@ body { background: radial-gradient(1200px 700px at 8% -8%, #0b76a0 0%, transpare
 .tk-chip.on { background: #fff; color: #011e41; font-weight: 700; }
 .tk-lb { font-size: 11.5px; font-weight: 700; color: #c3dafa; text-transform: uppercase; letter-spacing: .05em; margin-top: 4px; }
 #nSug input, #nSug select { margin: 3px 5px 3px 0; max-width: 100%; }
+
+/* layout B (PK, 3 Dec 2026): slim number bar, filters as small drop-downs, table starts higher */
+.tk-hero.slim { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 14px; margin: 0 0 8px; border-radius: 14px; }
+.tk-hero.slim h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+.tk-hero.slim .tk-cards { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; margin: 0; }
+.tk-hero.slim .tk-card { flex-direction: row; align-items: baseline; gap: 6px; padding: 3px 10px; border-radius: 99px; }
+.tk-hero.slim .tk-card span { font-size: 11.5px; } .tk-hero.slim .tk-card b { font-size: 15px; }
+.tk-hero.slim .tk-hbtns { gap: 6px; flex-wrap: nowrap; } .tk-hero.slim .tk-btn { padding: 5px 10px; font-size: 12.5px; }
+.tk-dd { position: relative; display: inline-block; }
+.tk-ddb { white-space: nowrap; } .tk-ddb b { font-weight: 700; } .tk-ddb.has { background: #fff; color: #011e41; }
+.tk-pop { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: min(560px, 92vw); padding: 10px 12px; border-radius: 14px; background: rgba(8,36,70,.97); border: 1px solid rgba(255,255,255,.28); box-shadow: 0 12px 36px rgba(0,10,40,.5); }
+.tk-pop .pl { display: none; } .tk-pop .pg { display: flex; flex-wrap: wrap; gap: 6px; }
+.tbl-wrap { max-height: calc(100vh - 215px); }
+.tk-focus { max-height: calc(100vh - 150px); }
+@media (max-width: 700px) { .tk-hero.slim .tk-hbtns { flex-wrap: wrap; } .tk-pop { position: fixed; left: 12px; right: 12px; top: 20vh; width: auto; } .tbl-wrap { max-height: 70vh; } }
+
+.tk-bar input[type=search] { flex: 1 1 150px; min-width: 120px; } .tk-bar #fow { max-width: 150px; }

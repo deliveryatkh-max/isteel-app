@@ -139,19 +139,19 @@
     const fItem = r => { const a = alertOf(r); return `<div class="fi ${a.k}" data-id="${esc(val(r, 'Task ID'))}"><span class="tag">${esc(a.k === 'none' ? t('គ្មានកាលបរិច្ឆេទ', 'no due date') : a.txt.replace(/^[^\w⚠]+/, ''))}</span><b>${esc(val(r, 'Task ID'))} · ${esc(val(r, 'Action Item').slice(0, 70))}</b><small>${esc(val(r, 'Owner') || '–')} · ${esc(val(r, 'Priority') || '–')} · ${esc(val(r, 'Status') || '–')}</small></div>`; };
     const rows = filtered();
     view.innerHTML = `${ERR ? `<div class="tk-err">${esc(ERR)}</div>` : ''}
-      <div class="tk-hero"><div><h1>${esc(hello)} 👋</h1><p>${nLate + nToday ? (nLate + nToday) + ' ' + t('កិច្ចការត្រូវការការយកចិត្តទុកដាក់ថ្ងៃនេះ', 'tasks need your attention today') : t('គ្មានអ្វីយឺតទេថ្ងៃនេះ', 'Nothing overdue today. 🎉')}</p>
-        <div class="tk-hbtns"><button type="button" class="tk-btn pri" id="hChase"${nLate ? '' : ' disabled'}>✉ ${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}</button><button type="button" class="tk-btn" id="hAlert">⏰ ${t('ការជូនដំណឹង', 'Alerts')}</button><button type="button" class="tk-btn" id="hCheck">🩺 ${t('ពិនិត្យទិន្នន័យ', 'Data check')} (${ROWS.filter(r => issuesOf(r).length).length})</button><button type="button" class="tk-btn" id="hNew">➕ ${t('កិច្ចការថ្មី', 'New task / minute')}</button><button type="button" class="tk-btn" id="hIcs">📅 ${t('ប្រតិទិន', 'Calendar')}</button></div></div>
-        <div class="tk-cards">${cards.map(c => `<button type="button" class="tk-card ${c[3]}${F.card === c[0] ? ' on' : ''}" data-card="${c[0]}"><span>${c[1]}</span><b>${c[2]}</b></button>`).join('')}</div></div>
+      <div class="tk-hero slim"><h1>${esc(hello)} 👋</h1>
+        <div class="tk-cards">${cards.map(c => `<button type="button" class="tk-card ${c[3]}${F.card === c[0] ? ' on' : ''}" data-card="${c[0]}"><span>${c[1]}</span><b>${c[2]}</b></button>`).join('')}</div>
+        <div class="tk-hbtns"><button type="button" class="tk-btn pri" id="hChase" title="${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}"${nLate ? '' : ' disabled'}>✉ ${t('ទាមទារ', 'Chase')}</button><button type="button" class="tk-btn" id="hNew" title="${t('កិច្ចការថ្មី', 'New task / minute')}">➕ ${t('ថ្មី', 'New')}</button><button type="button" class="tk-btn" id="hAlert" title="${t('ការជូនដំណឹង', 'Alerts')}">⏰</button><button type="button" class="tk-btn" id="hCheck" title="${t('ពិនិត្យទិន្នន័យ', 'Data check')}">🩺 ${ROWS.filter(r => issuesOf(r).length).length}</button><button type="button" class="tk-btn" id="hIcs" title="${t('ប្រតិទិន', 'Calendar')}">📅</button></div></div>
       <div class="tk-layout"><aside class="tk-focus"><h3>🎯 ${t('ត្រូវធ្វើថ្ងៃនេះ', 'Today focus')} <small>${focus.length}</small></h3>${focus.length ? focus.slice(0, 12).map(fItem).join('') : `<p class="tk-muted">${t('គ្មាន', 'Nothing urgent.')}</p>`}</aside><section class="tk-body">
       <div class="tk-bar">
         <input type="search" id="fq" data-live-ok placeholder="${t('ស្វែងរក...', 'Search task, owner, remark...')}" value="${esc(F.q)}">
         <select id="fow">${opt(uniq('Owner'), F.owner, t('ម្ចាស់ទាំងអស់', 'All owners'))}</select>
+        ${dd('st', t('ស្ថានភាព', 'Status'), uniq('Status'))}${dd('pri', t('អាទិភាព', 'Priority'), uniq('Priority'))}${dd('grp', t('ក្រុម L1', 'Group'), Array.from(new Set(uniq('Task Category').map(grpOf))).sort())}${F.grp ? dd('cat', t('ប្រភេទ L2', 'Category'), uniq('Task Category').filter(c => grpOf(c) === F.grp)) : ''}
         <button type="button" class="tk-btn clr" id="fclr" title="Clear all filters">✕ ${t('សម្អាត', 'Clear')}</button>
         <button type="button" class="tk-btn" id="fgrp">🗂 ${t('ក្រុមប្រភេទ', 'Groups')}</button>
         <button type="button" class="tk-btn" id="fcols">⚙ ${t('ជួរឈរ', 'Columns')}</button>
         <button type="button" class="tk-btn pri" id="fmail">✉ ${t('ផ្ញើអ៊ីមែលតាមដាន', 'Send follow-up email')}</button>
       </div>
-      <div class="tk-pills">${pills('st', t('ស្ថានភាព', 'Status'), uniq('Status'))}${pills('pri', t('អាទិភាព', 'Priority'), uniq('Priority'))}${pills('grp', t('ក្រុម L1', 'Group L1'), Array.from(new Set(uniq('Task Category').map(grpOf))).sort())}${F.grp ? pills('cat', t('ប្រភេទ L2', 'Category L2'), uniq('Task Category').filter(c => grpOf(c) === F.grp)) : ''}</div>
       <div class="tk-src">${t('បង្ហាញ', 'Showing')} ${rows.length} / ${ROWS.length} · ${t('ធ្វើបច្ចុប្បន្នភាព', 'Updated')} ${AT ? pad(new Date(AT).getHours()) + ':' + pad(new Date(AT).getMinutes()) : '–'}</div>
       ${selBar()}
       <div class="tbl-wrap"><table class="tk-tbl" data-nocols style="width:${shownCols().reduce((n, h) => n + wOf(h), 0)}px"><colgroup>${shownCols().map(h => `<col data-h="${esc(h)}" style="width:${wOf(h)}px">`).join('')}</colgroup><thead><tr>${shownCols().map(h => `<th draggable="true" data-h="${esc(h)}">${esc(h)}<i class="rz" data-h="${esc(h)}"></i></th>`).join('')}</tr></thead>
@@ -161,8 +161,10 @@
     const bind = (id, key) => { $(id).onchange = e => { F[key] = e.target.value; saveF(); render(); }; };
     bind('#fow', 'owner');
     $$('.pill-more').forEach(b => { b.onclick = () => { OPEN_ROW[b.dataset.k] = !OPEN_ROW[b.dataset.k]; render(); }; });
-    $$('.pill-btn').forEach(b => { b.onclick = () => { const k = b.dataset.k; F[k] = F[k] === b.dataset.v ? '' : b.dataset.v; if (k === 'grp') F.cat = ''; saveF(); render(); }; });
-    $$('.pill-all').forEach(b => { b.onclick = () => { F[b.dataset.k] = ''; if (b.dataset.k === 'grp') F.cat = ''; saveF(); render(); }; });
+    { const pop = $('.tk-pop'), btn = pop && pop.parentNode.querySelector('.tk-ddb'); if (pop && btn && window.innerWidth > 700) { const r = btn.getBoundingClientRect(), w = Math.min(560, window.innerWidth - 24); pop.style.cssText = 'position:fixed;width:' + w + 'px;top:' + (r.bottom + 6) + 'px;left:' + Math.max(12, Math.min(r.left, window.innerWidth - w - 12)) + 'px'; } }
+    $$('.tk-ddb').forEach(b => { b.onclick = () => { OPEN_POP = OPEN_POP === b.dataset.k ? '' : b.dataset.k; render(); }; });
+    $$('.pill-btn').forEach(b => { b.onclick = () => { OPEN_POP = ''; const k = b.dataset.k; F[k] = F[k] === b.dataset.v ? '' : b.dataset.v; if (k === 'grp') F.cat = ''; saveF(); render(); }; });
+    $$('.pill-all').forEach(b => { b.onclick = () => { OPEN_POP = ''; F[b.dataset.k] = ''; if (b.dataset.k === 'grp') F.cat = ''; saveF(); render(); }; });
     $('#fgrp').onclick = groupsDialog;
     $('#fq').oninput = e => { F.q = e.target.value; saveF(); clearTimeout(render.t); render.t = setTimeout(() => { const p = e.target.selectionStart; render(); const el = $('#fq'); el.focus(); el.setSelectionRange(p, p); }, 250); };
     $('#fcols').onclick = colsDialog; $('#fmail').onclick = () => mailDialog(rows);
@@ -287,6 +289,9 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
 
   const PILL_MAX = 8, OPEN_ROW = {};   // show the 8 biggest buttons; "+N more" opens the rest
   const pillVal = (k, r) => (k === 'st' ? val(r, 'Status') : k === 'pri' ? val(r, 'Priority') : k === 'grp' ? grpOf(val(r, 'Task Category')) : val(r, 'Task Category'));
+  let OPEN_POP = '';
+  const dd = (k, label, list) => `<span class="tk-dd"><button type="button" class="tk-btn tk-ddb${F[k] ? ' has' : ''}" data-k="${k}">${esc(label)}: <b>${esc(F[k] || t('ទាំងអស់', 'All'))}</b> ▾</button>${OPEN_POP === k ? `<div class="tk-pop">${pills(k, label, list)}</div>` : ''}</span>`;
+  document.addEventListener('click', e => { if (OPEN_POP && !e.target.closest('.tk-dd')) { OPEN_POP = ''; render(); } });
   const pills = (k, label, list) => {
     const base = filtered(k), cnt = {}; base.forEach(r => { const v = pillVal(k, r); if (v) cnt[v] = (cnt[v] || 0) + 1; });
     const all = list.slice().sort((a, b) => (cnt[b] || 0) - (cnt[a] || 0) || a.localeCompare(b));
