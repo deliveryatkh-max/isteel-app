@@ -241,7 +241,10 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
   }
   function wireSel() {
-    $$('.tk-tbl tbody tr[data-id]').forEach(tr => { tr.onclick = () => { if (getSelection().toString()) return; SEL = SEL === tr.dataset.id ? '' : tr.dataset.id; render(); }; });
+    $$('.tk-tbl tbody tr[data-id]').forEach(tr => { tr.onclick = e => {
+      if (getSelection().toString()) return;
+      if (e.target.closest('td.wide')) { SEL = tr.dataset.id; render(); detailDialog(rowById(SEL)); return; }   // click the action text: full detail pop-up (PK, 3 Dec 2026)
+      SEL = SEL === tr.dataset.id ? '' : tr.dataset.id; render(); }; });
     const r = SEL && rowById(SEL); if (!r) return;
     const keep = () => { const v = $('#sTo').value.trim(); if (v) { let m = {}; try { m = JSON.parse(get('tk_mails')) || {}; } catch (e) { /* none */ } m[val(r, 'Owner')] = v; set('tk_mails', JSON.stringify(m)); } return v; };
     const note = () => t('បានចម្លងតារាង។ ក្នុង Outlook ចុចក្នុងតួអ៊ីមែល រួច Ctrl+V។', 'Table copied. In Outlook click the email body and press Ctrl+V.');
@@ -427,6 +430,16 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     toast(ev.length + t(' កិច្ចការត្រូវបានទាញយក។ បើកឯកសារដើម្បីបន្ថែមក្នុងប្រតិទិន Outlook/Google។', ' tasks exported. Open the file to add them to your Outlook/Google calendar.'));
   }
 
+
+  function detailDialog(r) {
+    if (!r) return;
+    const a = alertOf(r), skip = new Set(['Task ID', 'Action Item']);
+    const bg = dlg(`<h3>${esc(val(r, 'Task ID'))} <small>${esc(a.txt)}</small></h3><p class="tk-big">${esc(val(r, 'Action Item'))}</p>
+      <div class="tk-det">${HEAD.filter(h => !skip.has(h) && val(r, h)).map(h => `<div><span>${esc(h)}</span><b>${esc(/date|follow/i.test(h) ? dShow(val(r, h)) : val(r, h)).replace(/\n/g, '<br>')}</b></div>`).join('')}</div>
+      <div class="tk-btns"><button type="button" class="tk-btn pri" id="dUpd">✏ ${t('ធ្វើបច្ចុប្បន្នភាព', 'Update progress')}</button><span class="sp"></span><button type="button" class="tk-btn" id="dX">${t('បិទ', 'Close')}</button></div>`);
+    $('#dX').onclick = () => bg.remove();
+    $('#dUpd').onclick = () => { bg.remove(); updateDialog(r); };
+  }
   // ---------------------------------------------------------------- update progress + copy for ChatGPT
   function gptPrompt(r, status, pct, note) {
     const L = [`Task ${val(r, 'Task ID')}: ${val(r, 'Action Item')}`, `Owner: ${val(r, 'Owner') || '-'} | Due: ${dShow(val(r, 'Due Date')) || '-'} | Priority: ${val(r, 'Priority') || '-'}`,

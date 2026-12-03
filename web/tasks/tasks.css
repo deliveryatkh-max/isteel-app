@@ -196,3 +196,9 @@ body { background: radial-gradient(1200px 700px at 8% -8%, #0b76a0 0%, transpare
   nav.tabs .tk-focus.in-nav .fi small { font-size: 11px; display: block; }
   nav.tabs .tk-focus.in-nav .fi .tag { position: static; display: inline-block; margin-bottom: 3px; }
 }
+
+.tk-tbl td.wide { cursor: zoom-in; }
+.tk-big { font-size: 16px !important; color: #fff !important; line-height: 1.45; }
+.tk-det { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 14px; }
+.tk-det div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.08); }
+.tk-det span { font-size: 11px; font-weight: 700; color: #a9c4ea; text-transform: uppercase; letter-spacing: .05em; } .tk-det b { font-weight: 500; overflow-wrap: anywhere; }
