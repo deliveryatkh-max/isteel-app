@@ -1381,7 +1381,68 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
     fetch(logo).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(logo); fr.readAsDataURL(b); }))
       .then(d => { logoSrc = d; }, () => {}).then(go);
   }
+  // MB51 daily auto-check (Kim, 3 Dec 2026, mockup https://claude.ai/artifact/HxLrZFzitJRxSPmMeD8VCw): Movements › ⇄ MB51 opens on the
+  // server's 08:00 check of yesterday's app IN / OUT vs MB51 (Stock.gs mbCheckRun_, the same rules as mbCompare). Only the result loads.
+  const MA = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', res: '', q: '', run: false };
+  function maLoad(date) {
+    if (MA.busy) return; MA.busy = true; MA.err = '';
+    SC.api('sapCheck', Object.assign({ kind: 'mb51' }, date ? { date: date } : {})).then(r => { MA.data = r || {}; }, e => { MA.err = errText(e); }).then(() => { MA.busy = false; if (S.view === 'moves') moves(); });
+  }
+  function maRun(date) {
+    if (MA.run) return; MA.run = true; moves();
+    SC.api('sapCheckRun', { kind: 'mb51', date: date }).then(r => { MA.data = r || {}; toast(T('បានពិនិត្យរួច', 'Check done')); }, e => toast(errText(e))).then(() => { MA.run = false; if (S.view === 'moves') moves(); });
+  }
+  const mbTabs = () => (DEMO ? '' : `<div class="mbchips sapmode"><button type="button" class="mbchip${MA.mode === 'auto' ? ' on' : ''}" data-mbmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${MA.mode === 'file' ? ' on' : ''}" data-mbmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
+  const mbTabsBind = () => { $$('[data-mbmode]').forEach(b => { b.onclick = () => { MA.mode = b.dataset.mbmode; moves(); }; }); };
+  const MAR = { ok: ['ត្រូវគ្នា', 'Match', 'st-match'], bin: ['ផ្លាស់ទីតាំង (OK)', 'Bin move (OK)', 'st-match'], qty: ['ចំនួនខុស', 'Qty differs', 'st-var'], app: ['មិនមានក្នុង SAP', 'Not in SAP', 'st-sap'], sap: ['មិនមានក្នុងកម្មវិធី', 'Not in app', 'st-digital'] };
+  function mbAuto() {
+    if (!MA.data && !MA.busy && !MA.err) maLoad('');
+    const d = MA.data || {}, day = d.day, adm = !!d.admin;
+    const sum = (d.days || []).reduce((m, x) => { m[x.date] = x; return m; }, {}), files = d.files || [];
+    const chips = []; for (let i = 1; i <= 7; i++) chips.push(dAgo(i));
+    const rows = day ? day.rows || [] : [], q = MA.q.toLowerCase();
+    const cnt = r => rows.filter(x => x.r === r).length, bad = rows.filter(x => /^(qty|app|sap)$/.test(x.r));
+    const shown = rows.filter(x => (MA.res ? (MA.res === 'ok' ? x.r === 'ok' || x.r === 'bin' : x.r === MA.res) : /^(qty|app|sap)$/.test(x.r)) && (!q || [x.ref, x.m, x.d, x.b, x.bin].join(' ').toLowerCase().indexOf(q) >= 0))
+      .sort((a, b) => Math.abs(b.v || 0) - Math.abs(a.v || 0));
+    const sq = v => (v == null ? '—' : `<span class="${v < 0 ? 'out' : v > 0 ? 'in' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${fmtQty(Math.abs(v))}</span>`);
+    const seen = x => (!/^(qty|app|sap)$/.test(x.r) ? '' : x.n || !x.times ? `<span class="st st-sap">${T('ថ្មី', 'New')}</span>` : `<span class="st st-var">${esc(x.times)}× · ${T('ចាប់ពី', 'since')} ${esc(dm2(String(x.first || '').slice(0, 10)))}</span>`);
+    const chip = (k, n, cls, lbl) => `<button type="button" class="mbchip ${cls}${MA.res === k ? ' on' : ''}" data-mares="${k}"><b>${n}</b> ${lbl}</button>`;
+    view(`<div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), '', () => {}, true)}</div>` + mbTabs() + `
+      ${MA.err ? `<section class="card"><p class="bad">⚠️ ${esc(MA.err)}</p><p class="muted">${T('បើទើបតែដាក់កូដថ្មី សូម paste Stock.gs ហើយ Deploy New version។', 'If this is new, re-paste Stock.gs and deploy a New version.')}</p></section>` : ''}
+      ${!MA.data && !MA.err ? `<section class="card"><p class="muted">⏳ ${T('កំពុងផ្ទុក…', 'Loading…')}</p></section>` : ''}
+      ${MA.data ? `<section class="card acsum">
+        <div class="achead"><b>${day ? `✅ ${T('ពិនិត្យ', 'Auto-check')} ${esc(dmy(day.date))} · ${esc(String(day.at || '').slice(11))}` : T('មិនទាន់មានលទ្ធផល', 'No auto-check yet')}</b>
+          <span class="muted">${day ? `${T('ចលនាកម្មវិធីថ្ងៃ', 'App IN / OUT of')} ${esc(dm2(day.date))} ${T('ធៀបនឹង', 'vs')} MB51 ${esc(dm2(day.date))} · SLoc ${esc(day.slocs || T('ទាំងអស់', 'all'))} · ${T('ផ្គូផ្គងតាម ឯកសារយោង + សម្ភារៈ + Batch', 'matched on Reference + Material + Batch')}`
+            : files.length ? T('មានឯកសារ MB51 ហើយ។ ការពិនិត្យដំណើរការម៉ោង ', 'MB51 files are in. The check runs at ') + ((d.setup || {}).hour == null ? 8 : d.setup.hour) + ':00.' : T('កំពុងរង់ចាំឯកសារ MB51 ពី OneDrive។', 'Waiting for MB51 files from OneDrive.')}</span></div>
+        ${day ? `<div class="mbchips">${chip('ok', cnt('ok') + cnt('bin'), 'in', T('ត្រូវគ្នា', 'match'))}${chip('app', cnt('app'), 'out', T('មិនមានក្នុង SAP', 'not in SAP'))}${chip('sap', cnt('sap'), 'warn', T('មិនមានក្នុងកម្មវិធី', 'not in app'))}${chip('qty', cnt('qty'), 'warn', T('ចំនួនខុស', 'qty differs'))}
+          <button type="button" class="mbchip" disabled><b>${rows.length ? Math.round((rows.length - bad.length) / rows.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button></div>` : ''}
+        ${adm && files.length ? `<div class="acact"><button type="button" class="fb-btn" id="maRun"${MA.run ? ' disabled' : ''}>${MA.run ? '⏳ ' + T('កំពុងពិនិត្យ…', 'Checking…') : '▶ ' + T('ពិនិត្យឥឡូវ', 'Run now')} (${esc(dm2(day ? day.date : dAgo(1)))})</button></div>` : ''}
+      </section>
+      <div class="mbchips acdays"><b>${T('៧ ថ្ងៃចុងក្រោយ', 'Last 7 days')}</b>${chips.map(x => { const sm = sum[x], on = day && day.date === x, hasF = files.some(f => f >= x);
+        return sm ? `<button type="button" class="mbchip${on ? ' on' : sm.vars ? ' out' : ' in'}" data-maday="${x}">${esc(dm2(x))} · ${sm.vars}</button>`
+          : hasF ? `<button type="button" class="mbchip warn" data-marun="${x}"${adm ? '' : ' disabled'}>${esc(dm2(x))} · ${T('មិនទាន់ពិនិត្យ', 'not checked')}</button>`
+          : `<button type="button" class="mbchip" disabled>${esc(dm2(x))} · ${T('គ្មាន MB51', 'no MB51')}</button>`; }).join('')}
+        <span class="muted acfast">${T('បើកលឿន៖ ផ្ទុកតែលទ្ធផល មិនមែនឯកសារ MB51 ទេ។', 'Opens fast: only the result is loaded, not the MB51 file.')}</span></div>
+      ${day ? `<div class="fbar acfil"><input id="maQ" class="cell" placeholder="🔍 ${T('ស្វែងរក ឯកសារយោង សម្ភារៈ', 'Search reference, material')}" value="${esc(MA.q)}"><span class="muted">${shown.length} ${T('ជួរ', 'lines')}</span>${can('export') ? ` <button type="button" class="fb-btn" id="maExp">${FB.xl} Excel</button>` : ''}</div>
+      <section class="screp"><table class="rep"><thead><tr><th>${T('ឯកសារយោង', 'Reference')}</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>Batch</th><th>SLoc</th><th>${T('ទីតាំង', 'Bin')}</th><th>${T('ប្រភេទ', 'Type')}</th><th class="num">${T('កម្មវិធី', 'App')}</th><th class="num">MB51</th><th class="num">${T('ខុសគ្នា', 'Diff')}</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>${T('ធ្លាប់ឃើញ', 'Seen')}</th><th>${T('មូលហេតុ', 'Reason')}</th></tr></thead><tbody>
+        ${shown.map(x => `<tr><td>${esc(x.ref)}</td><td>${esc(x.m)}</td><td>${esc(x.d)}</td><td>${esc(x.b)}</td><td>${esc(x.s)}</td><td>${esc(x.bin)}</td><td>${esc(x.t)}</td><td class="num mono">${sq(x.a)}</td><td class="num mono">${sq(x.p)}</td><td class="num mono"><b>${x.v ? sq(x.v) : ''}</b></td><td>${esc(x.u)}</td>
+          <td><span class="st ${MAR[x.r][2]}">${T(MAR[x.r][0], MAR[x.r][1])}</span></td><td>${seen(x)}</td>
+          <td>${x.id ? `<select class="cell${x.reason ? '' : ' need'}" data-mar="${esc(x.id)}"><option value="">${T('ជ្រើសមូលហេតុ', 'Choose reason')}</option>${RSN.map(o => `<option value="${esc(o[0])}"${o[0] === x.reason ? ' selected' : ''}>${esc(T(o[1], o[0]))}</option>`).join('')}</select>` : ''}</td></tr>`).join('')
+          || `<tr><td class="muted" colspan="14">${MA.res ? '—' : T('គ្មានជួរខុសគ្នា 🎉', 'No differences 🎉')}</td></tr>`}</tbody></table></section>
+      <p class="muted">${T('ជួរខុសគ្នាត្រូវបានរក្សាទុកក្នុង ប្រវត្តិខុសគ្នា ដោយស្វ័យប្រវត្តិ។ ការផ្លាស់ទីតាំងដែលគ្មាន MB51 គឺត្រឹមត្រូវ។', 'Differences are saved to Variance history by themselves. A bin move with no MB51 line is fine.')}</p>` : ''}` : ''}`);
+    pvWire('moves', moves); mbTabsBind();
+    $$('[data-mares]').forEach(b => { b.onclick = () => { MA.res = MA.res === b.dataset.mares ? '' : b.dataset.mares; moves(); }; });
+    $$('[data-maday]').forEach(b => { b.onclick = () => maLoad(b.dataset.maday); });
+    $$('[data-marun]').forEach(b => { b.onclick = () => maRun(b.dataset.marun); });
+    if ($('#maRun')) $('#maRun').onclick = () => maRun(day ? day.date : dAgo(1));
+    if ($('#maQ')) $('#maQ').onchange = e => { MA.q = e.target.value.trim(); moves(); };
+    $$('[data-mar]').forEach(el => { el.onchange = () => { const id = el.dataset.mar, v = el.value;
+      SC.api('varUpdate', { id: id, reason: v }).then(() => { rows.forEach(r => { if (r.id === id) r.reason = v; }); el.classList.toggle('need', !v); toast(T('បានរក្សាទុក', 'Saved')); VR.at = 0; }, e => toast(errText(e))); }; });
+    if ($('#maExp')) $('#maExp').onclick = () => download('mb51-auto-check-' + day.date + '.csv', [['Reference', 'Material', 'Description', 'Batch', 'SLoc', 'Bin', 'Type', 'App', 'MB51', 'Diff', 'UoM', 'Result', 'Seen', 'Reason']]
+      .concat(shown.map(x => [x.ref, x.m, x.d, x.b, x.s, x.bin, x.t, x.a == null ? '' : x.a, x.p == null ? '' : x.p, x.v || '', x.u, MAR[x.r][1], /^(qty|app|sap)$/.test(x.r) ? (x.n ? 'New' : (x.times || '') + 'x') : '', x.reason || ''])));
+  }
   function mb51View() {
+    if (MA.mode === 'auto') return mbAuto();
     loadLedger('moves'); loadGi('moves'); loadVar('moves');
     const F = MB.F, res = MB.rows ? mbCompare() : null;
     const L = res ? res.list : [];
@@ -1408,6 +1469,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
     view(`
       <div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), (res ? `<button type="button" class="fb-btn pri" id="giBtn"${MB.tick.size ? '' : ' disabled'}>✔ Confirm GI (${MB.tick.size})</button><button type="button" class="fb-btn" id="corBtn"${MB.tick.size ? '' : ' disabled'} title="${esc(T('ចលនាក្នុងកម្មវិធីសម្រាប់កែការបញ្ចូលខុស (មិនមានក្នុង SAP)', 'App movements made only to fix a wrong input (not in SAP)'))}">✎ ${T('កែការបញ្ចូលខុស', 'Mark as correction')}</button>` : '') + (res && can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + (res ? `<button type="button" class="fb-btn" id="dsmr">📄 ${T('របាយការណ៍ PDF', 'Daily report PDF')}</button>` : ''),
         () => { Object.assign(F, { res: [], note: [], gi: [], doc: [], ref: [], user: [], mvt: [], wh: [], grp: [], sloc: [], atype: [], dfrom: '', dto: '', q: '' }); moves(); })}
+      ${mbTabs()}
       <section class="card mbfile"><label class="btn sm file">⬆ ${T('នាំចូល MB51 (Excel ឬ CSV)', 'Upload MB51 (Excel / CSV)')}<input type="file" id="mbFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden></label>
         ${DEMO ? `<button type="button" class="btn ghost sm" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''}${odBtns(['mb51'], 'btn ghost sm')}${odDays('mb51').length > 1 ? `<select id="mbDay" class="mbpast" title="${esc(T('ឯកសារ MB51 ក្នុង OneDrive', 'MB51 files in OneDrive'))}"><option value="">📂 MB51 OneDrive (${odDays('mb51').length})</option>${odDays('mb51').map(x => `<option value="${esc(x.date)}">${esc(dmy(x.date))} · ${esc(x.file)}</option>`).join('')}</select>` : ''}
         ${MB_PAST.length ? `<select id="mbPast" class="mbpast"><option value="">📂 ${T('ឯកសារមុនៗ', 'Past files')}</option>${MB_PAST.map(f => `<option value="${esc(f.name)}">${esc(f.name)} · ${esc(f.at.slice(5))} · ${f.n}</option>`).join('')}</select>` : ''}
@@ -1426,7 +1488,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
         <tfoot><tr class="gtot"><th></th><th>${T('សរុប', 'Subtotal')} (${rows.length})${MB.tick.size ? ` · ☑ ${MB.tick.size}` : ''}</th>${'<th></th>'.repeat(10)}<th class="num mono">${sumU('appQty')}</th><th class="num mono">${sumU('sapQty')}</th><th class="num mono">${sumU('diff')}</th><th></th><th></th><th></th><th></th></tr></tfoot></table></section>
       <p class="muted">${T('ផ្គូផ្គង ឯកសារយោងក្នុងកម្មវិធី (DN / PO / GR) ជាមួយ Reference, Material Document, Purchase order ឬ Order ក្នុង MB51 + សម្ភារៈ + Batch។ ចេញ = ចំនួនអវិជ្ជមាន។ ការផ្ទេររវាងទីតាំង និងការកែតម្រូវ មិនបានប្រៀបធៀបទេ។',
         'App Reference (DN / PO / GR) is matched with MB51 Reference, Material Document, Purchase order or Order, plus Material + Batch. Out = negative qty. Transfers: a bin move with no MB51 line needs no SAP posting (green). Adjustments are not compared.')}</p>` : ''}`);
-    pvWire('moves', moves);
+    pvWire('moves', moves); mbTabsBind();
     if (res) setTimeout(fitRep, 0);
     { const use = x => loadMb51(x.name, parseCsv(x.text)), redraw = () => { if ($('#mbFile')) moves(); };
       $$('[data-od]').forEach(b => { b.onclick = () => odLoad(b.dataset.od, use, redraw); });
