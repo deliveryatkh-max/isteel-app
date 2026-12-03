@@ -659,7 +659,7 @@
   // Mockup https://claude.ai/artifact/JhSX5qgVn4WwB9RuVfiTAX. The SAP check opens on the server's daily check (app stock at the end of
   // yesterday vs yesterday's MB52, by Material + SLoc, only the SLocs kept). Only the result is loaded, never the SAP file, so it is fast.
   // "Check another file" is the old screen. Setup (admin): SLocs kept (the PC also sends only those) and the check hour.
-  const AC = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', sl: '', q: '', showMatch: false, setup: false, run: false, pick: null, hour: null };
+  const AC = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', sl: '', q: '', showMatch: false, setup: false, run: false, pick: null, hour: null, cmp: null };
   function acLoad(date) {
     if (AC.busy) return; AC.busy = true; AC.err = '';
     SC.api('sapCheck', date ? { date: date } : {}).then(r => { AC.data = r || {}; }, e => { AC.err = errText(e); }).then(() => { AC.busy = false; if (S.view === 'sap') sap(); });
@@ -686,7 +686,7 @@
     const seen = r => (r.st === 'match' ? '' : r.n || !r.times ? `<span class="st st-sap">${T('ថ្មី', 'New')}</span>` : `<span class="st st-var">${esc(r.times)}× · ${T('ចាប់ពី', 'since')} ${esc(dm2(String(r.first || '').slice(0, 10)))}</span>`);
     const keep = AC.pick || (st.slocs.length ? st.slocs.slice() : st.appSlocs.slice());
     const allS = Array.from(new Set(st.appSlocs.concat(st.slocs, keep))).sort();
-    const hour = AC.hour == null ? st.hour : AC.hour;
+    const hour = AC.hour == null ? st.hour : AC.hour, cmp = AC.cmp || st.cmp || 'matsloc';
     view(sapTabs() + `
       <h2 class="ptitle">${T('ពិនិត្យ SAP ស្វ័យប្រវត្តិ', 'SAP auto-check')}</h2>
       ${AC.err ? `<section class="card"><p class="bad">⚠️ ${esc(AC.err)}</p><p class="muted">${T('បើទើបតែដាក់កូដថ្មី សូម paste Stock.gs ហើយ Deploy New version។', 'If this is new, re-paste Stock.gs and deploy a New version.')}</p></section>` : ''}
@@ -694,7 +694,7 @@
       ${AC.data && !st.trigger && adm ? `<section class="card odmiss"><b>⚠️ ${T('ការពិនិត្យម៉ោង ' + st.hour + ':00 មិនទាន់ចាប់ផ្តើម។', 'The ' + st.hour + ':00 check is not started yet.')}</b><br><span class="muted">${T('ក្នុង Apps Script ជ្រើស authorize ហើយចុច Run ម្តង។', 'In Apps Script, pick authorize and press Run once.')}</span></section>` : ''}
       ${AC.data ? `<section class="card acsum">
         <div class="achead"><b>${day ? `✅ ${T('ពិនិត្យ', 'Auto-check')} ${esc(dmy(day.date))} · ${esc(String(day.at || '').slice(11))}` : T('មិនទាន់មានលទ្ធផល', 'No auto-check yet')}</b>
-          <span class="muted">${day ? `${T('ស្តុកកម្មវិធីចុងថ្ងៃ', 'App stock end of')} ${esc(dm2(day.date))} ${T('ធៀបនឹង', 'vs')} MB52 ${esc(dm2(day.date))} · SLoc ${esc(day.slocs || T('ទាំងអស់', 'all'))} · ${rows.length} ${T('ជួរ', 'lines')} · ${esc(day.by || '')}`
+          <span class="muted">${day ? `${T('ស្តុកកម្មវិធីចុងថ្ងៃ', 'App stock end of')} ${esc(dm2(day.date))} ${T('ធៀបនឹង', 'vs')} MB52 ${esc(dm2(day.date))} · SLoc ${esc(day.slocs || T('ទាំងអស់', 'all'))} · ${day.cmp === 'mat' ? T('តាមសម្ភារៈ', 'by Material') : T('តាម Material + SLoc', 'by Material + SLoc')} · ${rows.length} ${T('ជួរ', 'lines')} · ${esc(day.by || '')}`
             : files.length ? T('មានឯកសារ MB52 ហើយ។ ការពិនិត្យដំណើរការម៉ោង ', 'MB52 files are in. The check runs at ') + st.hour + ':00.' : T('កំពុងរង់ចាំឯកសារ MB52 ពី OneDrive។', 'Waiting for MB52 files from OneDrive.')}</span></div>
         ${day ? `<div class="mbchips">
           <button type="button" class="mbchip in${AC.showMatch ? ' on' : ''}" id="acMatch"><b>${nMatch}</b> ${T('ត្រូវគ្នា', 'match')}</button>
@@ -709,6 +709,8 @@
           <input id="acAdd" class="cell" placeholder="+ SLoc" size="6"></div></div>
         <div><b>2 · ${T('ម៉ោងពិនិត្យ', 'Check time')}</b><p class="muted">${T('ប្រៀបធៀបស្តុកកម្មវិធីចុងថ្ងៃម្សិលមិញ ជាមួយ MB52 ម្សិលមិញ។ បើគ្មាន MB52 ព្យាយាមម្តងទៀតរៀងរាល់ម៉ោង។', "Compares app stock at the end of yesterday with yesterday's MB52. If MB52 is not in yet, it tries again every hour.")}</p>
           <select id="acHour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === hour ? ' selected' : ''}>${('0' + h).slice(-2)}:00</option>`).join('')}</select> ${T('រៀងរាល់ថ្ងៃ', 'every day')}</div>
+        <div><b>3 · ${T('ប្រៀបធៀបតាម', 'Compare by')}</b><p class="muted">${T('សម្ភារៈតែប៉ុណ្ណោះ = បូកគ្រប់ SLoc (រួមទាំង SLoc ទទេក្នុងកម្មវិធី)។', 'Material only = all kept SLocs added up (app lines with a blank SLoc included).')}</p>
+          <select id="acCmp"><option value="matsloc"${cmp === 'matsloc' ? ' selected' : ''}>Material + SLoc</option><option value="mat"${cmp === 'mat' ? ' selected' : ''}>${T('សម្ភារៈតែប៉ុណ្ណោះ', 'Material only')}</option></select></div>
         <div><button type="button" class="btn sm" id="acSave">💾 ${T('រក្សាទុក', 'Save')}</button></div>
       </section>` : ''}
       <div class="mbchips acdays"><b>${T('៧ ថ្ងៃចុងក្រោយ', 'Last 7 days')}</b>${chips.map(x => { const sm = sum[x], hasF = files.indexOf(x) >= 0, on = day && day.date === x;
@@ -737,8 +739,9 @@
     $$('[data-acsl]').forEach(b => { b.onclick = () => { const k = b.dataset.acsl, i = keep.indexOf(k); if (i >= 0) keep.splice(i, 1); else keep.push(k); AC.pick = keep; sap(); }; });
     if ($('#acAdd')) $('#acAdd').onchange = e => { const v = e.target.value.trim().toUpperCase(); if (/^[A-Z0-9]{1,10}$/.test(v) && keep.indexOf(v) < 0) { keep.push(v); AC.pick = keep; } sap(); };
     if ($('#acHour')) $('#acHour').onchange = e => { AC.hour = Number(e.target.value); };
+    if ($('#acCmp')) $('#acCmp').onchange = e => { AC.cmp = e.target.value; };
     on('acSave', () => { const b = $('#acSave'); b.disabled = true;
-      SC.api('sapSetup', { slocs: keep, hour: AC.hour == null ? hour : AC.hour }).then(r => { d.setup = r; AC.pick = null; AC.hour = null; AC.setup = false; toast(T('បានរក្សាទុក។ កុំព្យូទ័រនឹងផ្ញើឯកសារឡើងវិញក្នុងម៉ោងបន្ទាប់។', 'Saved. The PC sends the files again within the hour.')); }, e => toast(errText(e))).then(() => sap()); });
+      SC.api('sapSetup', { slocs: keep, hour: AC.hour == null ? hour : AC.hour, cmp: AC.cmp || cmp }).then(r => { d.setup = r; AC.pick = null; AC.hour = null; AC.cmp = null; AC.setup = false; toast(T('បានរក្សាទុក។ កុំព្យូទ័រនឹងផ្ញើឯកសារឡើងវិញក្នុងម៉ោងបន្ទាប់។', 'Saved. The PC sends the files again within the hour.')); }, e => toast(errText(e))).then(() => sap()); });
     if ($('#acSl')) $('#acSl').onchange = e => { AC.sl = e.target.value; sap(); };
     if ($('#acQ')) $('#acQ').onchange = e => { AC.q = e.target.value.trim(); sap(); };
     $$('[data-acr]').forEach(el => { el.onchange = () => { const id = el.dataset.acr, v = el.value;
