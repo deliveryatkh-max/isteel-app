@@ -18,7 +18,7 @@
     .ctl select#num, .ctl select#fr { width: 64px; }
     .ctl button, .ctl a { font: inherit; font-size: 16px; padding: 8px 14px; border-radius: 10px; border: 0; background: #61cbf4; color: #011e41; font-weight: 700; cursor: pointer; text-decoration: none; }
     .ctl p { flex-basis: 100%; margin: 4px 0 0; font-size: 13px; opacity: .85; }
-    .sheet { width: 190mm; margin: 12px auto; background: #fff; display: flex; flex-wrap: wrap; gap: 4mm; padding: 4mm; }
+    .sheet { width: 190mm; margin: 12px auto; background: #fff; display: flex; flex-wrap: wrap; gap: 0; padding: 4mm; }
     .stk { border: 0.3mm dashed #bbb; padding: 3mm; display: flex; flex-direction: column; align-items: center; break-inside: avoid; }
     .stk canvas { display: block; }
     .stk.nd { border: 0; padding: 0; }
@@ -89,8 +89,8 @@
       c.dataset.cells = JSON.stringify([W / C, H / C]);
       return c;
     }
-    // Labels per A4 (Kim, 3 Dec 2026): stickers are made as big as fits n per page (190 x 277 mm print area); Auto = the code size picked.
-    const PW = 182, PH = 269, GAP = 4;   // inside the 4 mm sheet padding
+    // Labels per A4 (Kim, 3 Dec 2026; no gap between labels): stickers are made as big as fits n per page (190 x 277 mm print area); Auto = the code size picked.
+    const PW = 182, PH = 269, GAP = 0;   // inside the 4 mm sheet padding
     function fitPer(n, w, h) {   // w, h in cells; best columns for n labels → mm per cell
       let best = { k: 0, cols: 1 };
       for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols), k = Math.min((PW - GAP * (cols - 1)) / cols / w, (PH - GAP * (rows - 1)) / rows / h); if (k > best.k) best = { k: k, cols: cols }; }
