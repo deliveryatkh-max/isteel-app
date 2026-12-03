@@ -400,6 +400,9 @@
     try { return zx.decodeFromCanvas(zxCanvas).getText(); } catch (e) { return ''; }
   }
   const zxCanvas = document.createElement('canvas');
+  // Live camera: a code is taken only when the same text is read twice in a row (Kim, 3 Dec 2026: DN 5011993935 was saved as
+  // 501199393 because one blurry frame of a line barcode gave a short read). A photo is still read once.
+  const twice = () => { let last = '', n = 0; return t => { t = String(t || '').trim(); if (!t) return ''; n = t === last ? n + 1 : 1; last = t; return n >= 2 ? t : ''; }; };
   let zxP = null;
   const zxReader = () => (zxP = zxP || import('../vendor/zxing-browser.min.js').then(z => new z.BrowserMultiFormatReader(new Map([[3, true]]))).catch(() => { zxP = null; return null; }));
   const scanner = { on: false, stream: null, timer: 0 };
@@ -419,9 +422,10 @@
       scanner.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
       if (!scanner.on) { stopScan(); return; }
       video.srcObject = scanner.stream; await video.play();
+      const ok2 = twice();
       const tick = async () => {
         if (!scanner.on) return;
-        const text = await decodeQr(video).catch(() => '');
+        const text = ok2(await decodeQr(video).catch(() => ''));
         if (text) { stopScan(); openBin(text.trim()); } else scanner.timer = setTimeout(tick, 180);
       };
       tick();
@@ -595,9 +599,10 @@
         if (!on) { stream.getTracks().forEach(x => x.stop()); return; }
         const video = bg.querySelector('video');
         video.srcObject = stream; await video.play();
+        const ok2 = twice();
         const tick = async () => {
           if (!on) return;
-          const text = await decodeQr(video).catch(() => '');
+          const text = ok2(await decodeQr(video).catch(() => ''));
           if (text) { close(); onText(text.trim()); } else timer = setTimeout(tick, 180);
         };
         tick();
