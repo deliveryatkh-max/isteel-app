@@ -94,6 +94,7 @@
     busy = false;
     if (window.LIVE) LIVE.keep(render); else render();
   }
+  { let wide = window.innerWidth >= 900; window.addEventListener('resize', () => { const w = window.innerWidth >= 900; if (w !== wide) { wide = w; if (HEAD.length) render(); } }); }
   (() => { try { const c = JSON.parse(get('tk_cache')); if (c && c.cols) apply(c); } catch (e) { /* none yet */ } })();
 
   const uniq = name => Array.from(new Set(ROWS.map(r => val(r, name)).filter(Boolean))).sort();
@@ -156,6 +157,9 @@
       ${selBar()}
       <div class="tbl-wrap"><table class="tk-tbl" data-nocols style="width:${shownCols().reduce((n, h) => n + wOf(h), 0)}px"><colgroup>${shownCols().map(h => `<col data-h="${esc(h)}" style="width:${wOf(h)}px">`).join('')}</colgroup><thead><tr>${shownCols().map(h => `<th draggable="true" data-h="${esc(h)}">${esc(h)}<i class="rz" data-h="${esc(h)}"></i></th>`).join('')}</tr></thead>
       <tbody>${rows.length ? rows.map(r => `<tr data-id="${esc(val(r, 'Task ID'))}" class="${isLate(r) ? 'late ' : ''}${val(r, 'Task ID') === SEL ? 'sel' : ''}">${shownCols().map(h => cell(h, val(r, h), r)).join('')}</tr>`).join('') : `<tr><td colspan="${shownCols().length || 1}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div></section></div>`;
+    { const old = document.getElementById('tkSide'); if (old) old.remove();   // Today focus lives in the empty part of the side menu on computers (PK, 3 Dec 2026)
+      const fa = $('.tk-focus'), nav = document.querySelector('nav.tabs');
+      if (fa && nav && window.innerWidth >= 900) { fa.id = 'tkSide'; fa.classList.add('in-nav'); nav.appendChild(fa); $('.tk-layout').classList.add('nofocus'); } }
     wireCols(); wireSel(); wireHero(rows);
     $$('.tk-card').forEach(b => { b.onclick = () => { F.card = F.card === b.dataset.card ? '' : b.dataset.card; saveF(); render(); }; });
     const bind = (id, key) => { $(id).onchange = e => { F[key] = e.target.value; saveF(); render(); }; };
