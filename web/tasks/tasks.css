@@ -143,3 +143,27 @@ body { background: radial-gradient(1200px 700px at 8% -8%, #0b76a0 0%, transpare
 .pill-more { border-style: dashed; background: transparent; color: #cfe3ff; font: inherit; font-size: 12.5px; border-radius: 999px; border: 1px dashed rgba(255,255,255,.4); cursor: pointer; }
 .dt { width: 8px; height: 8px; border-radius: 50%; background: #61cbf4; display: inline-block; }
 .dt.s-done { background: #7be3a5; } .dt.s-prog { background: #ffb300; } .dt.s-hold { background: #aeb8c6; } .dt.p-high { background: #b388ff; } .dt.p-mid { background: #61cbf4; } .dt.p-low { background: #aeb8c6; }
+
+/* phone: fit the screen, no sideways page scroll (the table scrolls inside its own box) */
+.tk-layout, .tk-body, .tk-focus, .tk-hero, .tk-pills, .tk-sel { min-width: 0; max-width: 100%; }
+.tk-layout { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) { .tk-layout { grid-template-columns: 300px minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  html, body { overflow-x: hidden; }
+  .tk-pills .pg { flex-wrap: wrap; }
+  .tk-pills .pl { min-width: 100%; }
+  .tbl-wrap { max-height: 70vh; }
+  .tk-focus { max-height: 320px; }
+  .tk-body > * { max-width: 100%; }
+}
+
+/* dialog forms (update progress, new task) */
+.tk-dlg label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.tk-dlg input:not([type=range]), .tk-dlg select, .tk-dlg textarea { font: inherit; font-weight: 400; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.14); color: #fff; }
+.tk-dlg select option, .tk-dlg select optgroup { color: #011e41; background: #fff; }
+.tk-dlg ::placeholder { color: #a9c4ea; }
+
+.tk-chip { font: inherit; font-size: 13px; padding: 6px 12px; margin: 3px 5px 3px 0; border-radius: 99px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.12); color: #fff; cursor: pointer; }
+.tk-chip.on { background: #fff; color: #011e41; font-weight: 700; }
+.tk-lb { font-size: 11.5px; font-weight: 700; color: #c3dafa; text-transform: uppercase; letter-spacing: .05em; margin-top: 4px; }
+#nSug input, #nSug select { margin: 3px 5px 3px 0; max-width: 100%; }
