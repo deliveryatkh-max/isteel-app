@@ -15,11 +15,13 @@
     .ctl { padding: 14px 16px; background: #011e41; color: #fff; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
     .ctl label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
     .ctl input, .ctl select { font: inherit; font-size: 16px; padding: 6px 8px; border-radius: 8px; border: 0; width: 90px; }
+    .ctl select#num, .ctl select#fr { width: 64px; }
     .ctl button, .ctl a { font: inherit; font-size: 16px; padding: 8px 14px; border-radius: 10px; border: 0; background: #61cbf4; color: #011e41; font-weight: 700; cursor: pointer; text-decoration: none; }
     .ctl p { flex-basis: 100%; margin: 4px 0 0; font-size: 13px; opacity: .85; }
     .sheet { width: 190mm; margin: 12px auto; background: #fff; display: flex; flex-wrap: wrap; gap: 4mm; padding: 4mm; }
     .stk { border: 0.3mm dashed #bbb; padding: 3mm; display: flex; flex-direction: column; align-items: center; break-inside: avoid; }
-    .stk canvas { display: block; image-rendering: pixelated; }
+    .stk canvas { display: block; }
+    .stk.nd { border: 0; padding: 0; }
     .stk b { font-size: 9mm; line-height: 1; margin-top: 2mm; }
     .stk small { font-size: 2.6mm; color: #555; }
     @media print { .ctl { display: none; } body { background: #fff; } .sheet { margin: 0; padding: 0; width: auto; } }
@@ -30,8 +32,11 @@
     <a href="lab.html">↩</a>
     <label><span id="lFrom">From no.</span><input type="number" id="from" value="1" min="1" max="249"></label>
     <label><span id="lTo">To no.</span><input type="number" id="to" value="24" min="1" max="249"></label>
-    <label><span id="lSize">Size</span><select id="size"><option value="50">5 cm</option><option value="60">6 cm</option><option value="80" selected>8 cm</option><option value="100">10 cm</option></select></label>
+    <label><span id="lSize">Code size</span><select id="size"><option value="50">5 cm</option><option value="60">6 cm</option><option value="80" selected>8 cm</option><option value="100">10 cm</option></select></label>
     <label><span id="lCol">Colour</span><span style="display:flex;gap:4px"><select id="col" style="width:130px"></select><input type="color" id="colPick" value="#000000" style="width:44px;padding:2px"></span></label>
+    <label><span id="lLay">Design</span><select id="lay" style="width:150px"></select></label>
+    <label><span id="lNum">Number size</span><select id="num"><option value="3">S</option><option value="4" selected>M</option><option value="5">L</option></select></label>
+    <label><span id="lFr">Frame</span><select id="fr"><option value="1" selected>✓</option><option value="0">✕</option></select></label>
     <button type="button" id="print">🖨 Print</button>
     <p id="tip"></p>
   </div>
@@ -49,33 +54,58 @@
       ['#e11d48', 'ផ្កាឈូក', 'Pink'], ['#15803d', 'បៃតង', 'Green'], ['#7e22ce', 'ស្វាយ', 'Purple'], ['#c2410c', 'ទឹកក្រូច', 'Orange']];
     let col = '#000000';
     const lum = h => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
-    function marker(id, px) {   // 8x8 cells: coloured border + 6x6 bits (1 = white)
-      const c = document.createElement('canvas'), cell = Math.round(px / 8); c.width = c.height = cell * 8;
-      const x = c.getContext('2d'); x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#fff';
+    // Designs (Kim, 3 Dec 2026): A = big number on top (Kim's picture), B = number on the left, C = number under the code.
+    // The code keeps a white gap of one cell all round, so it still reads on dark steel. Number size and frame can be changed.
+    const LAYS = [['top', 'A · លេខខាងលើ', 'A · Number on top'], ['left', 'B · លេខខាងឆ្វេង', 'B · Number on the left'], ['bottom', 'C · លេខខាងក្រោម', 'C · Number below']];
+    let lay = 'top';
+    function sticker(id) {   // drawn on one canvas: cell = 1/8 of the code width
+      const C = 48, q = 1, ns = +$('#num').value, frame = $('#fr').value === '1', lw = Math.round(C * 0.12), txt = String(id);
+      const c = document.createElement('canvas'), x = c.getContext('2d');
+      const font = h => `800 ${Math.round(h)}px "Noto Sans Khmer", Arial, sans-serif`;
+      let W, H, mx, my, nx, ny, nw, nh;
+      if (lay === 'left') {
+        nh = 10 * C; x.font = font(nh * 0.62); nw = Math.ceil(Math.max(x.measureText(txt).width + C * 1.2, ns * C * 0.9));
+        W = nw + 10 * C; H = 10 * C; nx = 0; ny = 0; mx = nw + q * C; my = q * C;
+      } else {
+        nh = ns * C; W = 10 * C; H = 10 * C + nh; nx = 0; nw = W;
+        if (lay === 'top') { ny = 0; mx = q * C; my = nh + q * C; } else { ny = 10 * C; mx = q * C; my = q * C; }
+      }
+      c.width = W; c.height = H;
+      x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+      x.fillStyle = col; x.fillRect(mx, my, 8 * C, 8 * C); x.fillStyle = '#fff';
       const bits = dict.codeList[id];
-      for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if (bits[i * 6 + j] === '1') x.fillRect((j + 1) * cell, (i + 1) * cell, cell, cell);
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if (bits[i * 6 + j] === '1') x.fillRect(mx + (j + 1) * C, my + (i + 1) * C, C, C);
+      // number: as big as fits its box
+      let fh = (lay === 'left' ? nh * 0.62 : nh * 0.92); x.font = font(fh);
+      while (x.measureText(txt).width > nw - C * 0.8 && fh > 10) { fh -= 4; x.font = font(fh); }
+      x.fillStyle = col; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, nx + nw / 2, ny + nh / 2 + fh * 0.04);
+      if (frame) { x.strokeStyle = col; x.lineWidth = lw; x.strokeRect(lw / 2, lw / 2, W - lw, H - lw);
+        x.beginPath(); if (lay === 'left') { x.moveTo(nw, 0); x.lineTo(nw, H); } else { const yy = lay === 'top' ? nh : 10 * C; x.moveTo(0, yy); x.lineTo(W, yy); } x.stroke(); }
+      c.dataset.cells = JSON.stringify([W / C, H / C]);
       return c;
     }
     function draw() {
       const f = Math.max(1, Math.min(249, +$('#from').value || 1)), t = Math.max(f, Math.min(249, +$('#to').value || f)), mm = +$('#size').value;
       const sheet = $('#sheet'); sheet.innerHTML = '';
       for (let id = f; id <= t; id++) {
-        const d = document.createElement('div'); d.className = 'stk';
-        const c = marker(id, 400); c.style.width = c.style.height = (mm / 10) + 'cm';
-        d.appendChild(c);
-        d.insertAdjacentHTML('beforeend', `<b style="color:${col}">${id}</b><small>ISI STEEL · Stock Count</small>`);
-        sheet.appendChild(d);
+        const d = document.createElement('div'); d.className = 'stk nd';
+        const c = sticker(id), cell = mm / 8, wh = JSON.parse(c.dataset.cells);   // size = width of the code itself
+        c.style.width = (wh[0] * cell) + 'mm'; c.style.height = (wh[1] * cell) + 'mm';
+        d.appendChild(c); sheet.appendChild(d);
       }
     }
     function texts() {
-      $('#lFrom').textContent = T('ពីលេខ', 'From no.'); $('#lTo').textContent = T('ដល់លេខ', 'To no.'); $('#lSize').textContent = T('ទំហំ', 'Size');
+      $('#lFrom').textContent = T('ពីលេខ', 'From no.'); $('#lTo').textContent = T('ដល់លេខ', 'To no.'); $('#lSize').textContent = T('ទំហំកូដ', 'Code size');
       $('#lCol').textContent = T('ពណ៌', 'Colour');
       $('#col').innerHTML = COLS.map(o => `<option value="${o[0]}"${o[0] === col ? ' selected' : ''}>${T(o[1], o[2])}</option>`).join('') + (COLS.some(o => o[0] === col) ? '' : `<option value="${col}" selected>${T('ផ្សេងៗ', 'Other')}</option>`);
       $('#print').textContent = '🖨 ' + T('បោះពុម្ព', 'Print');
+      $('#lLay').textContent = T('ម៉ូដែល', 'Design'); $('#lNum').textContent = T('ទំហំលេខ', 'Number size'); $('#lFr').textContent = T('ស៊ុម', 'Frame');
+      $('#lay').innerHTML = LAYS.map(o => `<option value="${o[0]}"${o[0] === lay ? ' selected' : ''}>${T(o[1], o[2])}</option>`).join('');
       $('#tip').textContent = T('បិទស្ទីគ័រ ១ ក្នុង ១ បាច់ នៅចុងបាច់ ឲ្យរាបស្មើ បែរមុខចេញ។ លេខមិនត្រូវស្ទួនក្នុងទីតាំងតែមួយ។ ទំហំ ៨ សង់ទីម៉ែត្រ សម្រាប់ថតពីចម្ងាយ ៣–៥ ម៉ែត្រ (៦ ស.ម បើគំនរតូច)។ បោះពុម្ពលើក្រដាសស្អិតធន់ទឹក (ប្រសិនបើមាន)។',
         'Stick one per bundle on the bundle end, flat, facing out. No repeated number in the same bin. 8 cm for photos from 3–5 m (6 cm for small stacks). Print on waterproof sticker paper if you can.');
     }
-    ['from', 'to', 'size'].forEach(k => { $('#' + k).oninput = draw; });
+    ['from', 'to', 'size', 'num', 'fr'].forEach(k => { $('#' + k).oninput = draw; $('#' + k).onchange = draw; });
+    $('#lay').onchange = e => { lay = e.target.value; draw(); };
     const setCol = v => { if (lum(v) > 0.5) { alert(T('ពណ៌ស្រាលពេក ម៉ាស៊ីនអានមិនច្បាស់។ សូមជ្រើសពណ៌ចាស់។', 'This colour is too light to read well. Please pick a darker colour.')); return; }
       col = v; $('#colPick').value = v; texts(); draw(); };
     $('#col').onchange = e => setCol(e.target.value);
