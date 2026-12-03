@@ -152,6 +152,7 @@ const ACTIONS = {
   tasksTest: tasksTest_,
   tasksUpdate: tasksUpdate_,
   tasksAdd: tasksAdd_,
+  tasksSendMail: tasksSendMail_,
 };
 
 // ---------- Home menu: which apps each user can open ----------
@@ -5387,4 +5388,18 @@ function tasksAdd_(p, user) {
   try { sh.appendRow(row); } catch (e) { throw new Error('Cannot save. Share the Tasks sheet as Editor with the account that owns this script. / មិនអាចរក្សាទុក។ សូម Share សន្លឹក Tasks ជា Editor។'); }
   CacheService.getScriptCache().remove('tasks_v1');
   return { id: id };
+}
+
+// Send a follow-up email straight from the Tasks page (PK, 3 Dec 2026). Comes from the Master App account, replies go to the signed-in admin.
+function tasksSendMail_(p, user) {
+  tasksAdmin_(user);
+  const to = String(p.to || '').trim();
+  if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) throw new Error('Type one valid email address in To. / សូមវាយអ៊ីមែលតែមួយ។');
+  const subject = String(p.subject || '').trim().slice(0, 200), html = String(p.html || ''), text = String(p.text || '');
+  if (!subject || (!html && !text)) throw new Error('The email is empty.');
+  if (html.length > 90000) throw new Error('The email is too long.');
+  const opt = { to: to, subject: subject, htmlBody: html || undefined, body: text || 'Please open this email in an HTML-capable mail app.', name: 'ISI STEEL Task Follow-up' };
+  if (user.email) opt.replyTo = user.email;
+  MailApp.sendEmail(opt);
+  return { ok: true, to: to };
 }
