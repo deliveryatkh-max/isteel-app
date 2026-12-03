@@ -339,9 +339,11 @@
     // One count date for every shown line -> "On hand (30/11)"; mixed dates -> "On hand (count date)" and each cell shows its own dd/mm.
     const cdSet = new Set(rows.filter(l => l.ohc !== '').map(l => String(l.cd).slice(0, 10)));
     const oneCd = cdSet.size === 1 ? Array.from(cdSet)[0] : '';
-    const ohHead = `<th class="ohc">${oneCd ? T('ស្តុក', 'On hand') + ' (' + dm(oneCd) + ')' : T('ស្តុកថ្ងៃរាប់', 'On hand (count date)')}</th>`;
+    // Kim, 3 Dec: header always shows the Last count date: "On hand (30/11)", or "On hand (26/11–30/11)" when the lines were counted on different days.
+    const cdList = Array.from(cdSet).sort(), cdTxt = !cdList.length ? '' : oneCd ? dm(oneCd) : dm(cdList[0]) + '–' + dm(cdList[cdList.length - 1]);
+    const ohHead = `<th class="ohc">${T('ស្តុក', 'On hand')}${cdTxt ? ' (' + cdTxt + ')' : ''}</th>`;
     const ohCell = (v, cd) => `<td class="num mono ohc">${v == null || v === '' ? '' : fmtQty(v) + (!oneCd && cd ? `<small>${esc(cd)}</small>` : '')}</td>`;
-    const ohHeadCsv = oneCd ? 'On hand (' + dm(oneCd) + ')' : 'On hand (count date)';
+    const ohHeadCsv = 'On hand' + (cdTxt ? ' (' + cdTxt + ')' : '');
     const numCell = v => `<td class="num mono">${v == null || v === '' ? '' : fmtQty(v)}</td>`;
     const diffCell = v => `<td class="num mono ${Number(v) < 0 ? 'out' : Number(v) > 0 ? 'in' : ''}">${v == null || v === '' ? '' : (Number(v) > 0 ? '+' : '') + fmtQty(v)}</td>`;
     const table = byBin
