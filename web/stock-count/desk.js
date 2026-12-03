@@ -568,7 +568,7 @@
     const rows = parseCsv(text.replace(/^﻿/, ''));
     R.error = '';
     if (rows.length < 2) { R.error = T('ឯកសារគ្មានទិន្នន័យ', 'The file has no data rows'); R.rows = []; return sap(); }
-    R.name = name; R.at = now(); R.fdate = fdate || odDate({ file: name, modified: '' });   // Kim, 3 Dec: header "SAP dd/mm" = the file's date R.headers = rows[0].map(h => String(h).trim()); R.rows = rows.slice(1); R.map = {};
+    R.name = name; R.at = now(); R.od = !!fdate; R.fdate = fdate || odDate({ file: name, modified: '' });   // Kim, 3 Dec: header "SAP dd/mm" = the file's date R.headers = rows[0].map(h => String(h).trim()); R.rows = rows.slice(1); R.map = {};
     FIELDS.forEach(f => { const i = R.headers.findIndex((h, k) => f[2].test(h) && !/desc/i.test(h) && Object.values(R.map).indexOf(k) < 0); R.map[f[0]] = i; });
     R.dcol = R.headers.findIndex(h => /desc/i.test(h));
     sap();
@@ -620,13 +620,13 @@
   const OD = { info: null, busy: '', tried: {}, err: '' };
   const OD_L = { mb51: 'MB51', mb52: 'MB52', ewm: 'EWM' };
   const odInfo = () => (DEMO ? Promise.resolve({}) : SC.api('sapFiles', {}).then(r => { OD.info = r || {}; return OD.info; }));
-  function odLoad(kind, use, redraw) {
+  function odLoad(kind, use, redraw, date) {
     if (DEMO || OD.busy) return;
     OD.busy = kind; OD.err = ''; redraw();
-    SC.api('sapFiles', { kind: kind }).then(r => { OD.info = r || {}; const f = OD.info[kind];
+    SC.api('sapFiles', date ? { kind: kind, date: date } : { kind: kind }).then(r => { OD.info = r || {}; const f = OD.info.file || OD.info[kind];
       if (!f || !f.gz) throw new Error(T('មិនទាន់មានឯកសារ ' + OD_L[kind] + ' ពី OneDrive', 'No ' + OD_L[kind] + ' file from OneDrive yet'));
       const bin = Uint8Array.from(atob(f.gz), c => c.charCodeAt(0));
-      return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(t => ({ name: '📂 ' + f.file + ' · OneDrive ' + (f.modified || f.at), text: t.replace(/^\uFEFF/, ''), date: odDate(f) })); })
+      return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(t => ({ name: '📂 ' + f.file + ' · OneDrive ' + (f.modified || f.at), text: t.replace(/^\uFEFF/, ''), date: f.date || odDate(f), kind: kind })); })
       .then(x => { OD.busy = ''; use(x); }, e => { OD.busy = ''; OD.err = errText(e); redraw(); });
   }
   // Stock date of a file (Kim, 3 Dec): the date in its name (YYYY-MM-DD or DD-MM-YYYY), else the day it was saved.
@@ -636,8 +636,12 @@
   function odAuto(id, kinds, use, redraw) {
     if (DEMO || OD.tried[id]) return; OD.tried[id] = 1;
     odInfo().then(i => { const have = kinds.filter(k => i[k]); if (!have.length) return redraw();
-      const k = have.sort((a, b) => String(i[b].modified || i[b].at).localeCompare(String(i[a].modified || i[a].at)))[0]; odLoad(k, use, redraw); }, () => {});
+      const k = have.sort((a, b) => String(i[b].date || i[b].modified || i[b].at).localeCompare(String(i[a].date || i[a].modified || i[a].at)))[0]; odLoad(k, use, redraw); }, () => {});
   }
+  // Compare date (Kim, 3 Dec, mockup A): the stock dates kept for a kind, and the nearest one to a day.
+  const odDays = k => (OD.info && OD.info.days && OD.info.days[k]) || [];
+  const odNear = (k, d) => odDays(k).map(x => x.date).sort((a, b) => Math.abs(new Date(a) - new Date(d)) - Math.abs(new Date(b) - new Date(d)))[0] || '';
+  const dmy = d => (d ? d.slice(8, 10) + '-' + d.slice(5, 7) + '-' + d.slice(0, 4) : '');
   const odBtns = (kinds, cls) => (DEMO ? '' : kinds.filter(k => OD.info && OD.info[k]).map(k => `<button type="button" class="${cls}" data-od="${k}" title="${esc(OD.info[k].file)}">📂 ${OD_L[k]} · OneDrive ${esc(String(OD.info[k].modified || OD.info[k].at).slice(5))}</button>`).join('')
     + (OD.busy ? `<span class="muted">⏳ ${T('កំពុងបើក ' + OD_L[OD.busy] + ' ពី OneDrive…', 'Loading ' + OD_L[OD.busy] + ' from OneDrive…')}</span>` : '') + (OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : ''));
   function sap() {
@@ -647,6 +651,8 @@
     try { const fk = 'fb_open_' + location.pathname.replace(/[^a-z0-9]+/gi, '_') + 'sapf'; if (localStorage.getItem(fk + '_set') === null) { localStorage.setItem(fk + '_set', '1'); if (localStorage.getItem(fk) === null) localStorage.setItem(fk, '0'); } } catch (e) { /* private window */ }
     const ok = R.rows.length && R.map.material >= 0 && R.map.qty >= 0;
     const res = ok ? reconcile() : null;
+    // OneDrive file loaded: one Compare date for both sides; a day with no file compares nothing (Kim, 3 Dec, mockup A).
+    const odK = R.od && odDays(R.kind).length ? R.kind : '', cmpDay = R.asof || dAgo(0), odMiss = !!(odK && R.fdate && R.fdate !== cmpDay);
     // Product filters like the Product menu (Kim, 20 Nov): L1–L4, Size, Grade, Brand, Class + search; the numbers follow the filters.
     if (res) loadProducts();
     const PI = {}, H = PT.head || [];
@@ -712,14 +718,16 @@
         <button type="button" class="mbchip" disabled><b>${list.length ? Math.round((list.length - vars.length) / list.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button>
         <label class="muted sapby">${T('ប្រៀបធៀបតាម', 'Compare by')} <select id="sapBy">${[['all', T('ទាំងអស់', 'All') + ' (' + ['bin', 'material', 'batch', 'sloc'].filter(k => R.map[k] >= 0).map(k => FIELDS.find(f => f[0] === k)[1]).join(' + ') + ')'], ['mat', 'Material'], ['matb', 'Material + Batch'], ['binm', 'Bin + Material']]
           .filter(o => o[0] === 'all' || SBY[o[0]].every(k => R.map[k] >= 0)).map(o => `<option value="${o[0]}"${o[0] === R.by ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>
-        <label class="muted sapby">📅 ${T('ស្តុកកម្មវិធីនៅថ្ងៃ', 'App stock as of')} <input type="date" id="sapAsOf" value="${esc(R.asof || '')}" max="${dAgo(0)}" title="${esc(T('ប្រៀបធៀបជាមួយ MB5B នៃថ្ងៃនោះ', 'Compare with MB5B of that date'))}"></label>${R.asof && stockAt(R.asof, 'sap') === null ? `<span class="muted">${T('កំពុងផ្ទុក…', 'loading…')}</span>` : ''}${R.asof && AS.short && !DEMO ? `<span class="bad">⚠️ ${T('ចលនាចាស់ៗមិនទាន់ផ្ទុក', 'older movements not loaded (re-paste Stock.gs)')}</span>` : ''}${actChips}</div>
+        <label class="muted sapby">📅 ${odK ? T('ថ្ងៃប្រៀបធៀប', 'Compare date') : T('ស្តុកកម្មវិធីនៅថ្ងៃ', 'App stock as of')} <input type="date" id="sapAsOf" value="${esc(R.asof || (odK ? dAgo(0) : ''))}" max="${dAgo(0)}" title="${esc(odK ? T('ស្តុកកម្មវិធី និងឯកសារ SAP នៃថ្ងៃដូចគ្នា', 'App stock and the SAP file of the same day') : T('ប្រៀបធៀបជាមួយ MB5B នៃថ្ងៃនោះ', 'Compare with MB5B of that date'))}"></label>${odK ? `<select id="sapDay" class="mbpast" title="${esc(T('ឯកសារ ' + OD_L[odK] + ' ក្នុង OneDrive', OD_L[odK] + ' files in OneDrive'))}"><option value="">📂 ${OD_L[odK]} ${T('ឯកសារ', 'files')} (${odDays(odK).length})</option>${odDays(odK).map(x => `<option value="${esc(x.date)}"${x.date === R.fdate ? ' selected' : ''}>🟢 ${esc(dmy(x.date))}${x.date === dAgo(0) ? ' · ' + T('ថ្ងៃនេះ', 'today') : ''}</option>`).join('')}</select>` : ''}${R.asof && stockAt(R.asof, 'sap') === null ? `<span class="muted">${T('កំពុងផ្ទុក…', 'loading…')}</span>` : ''}${R.asof && AS.short && !DEMO ? `<span class="bad">⚠️ ${T('ចលនាចាស់ៗមិនទាន់ផ្ទុក', 'older movements not loaded (re-paste Stock.gs)')}</span>` : ''}${actChips}</div>
       ${FB.panel('sapf', (res && res.level.indexOf('bin') >= 0 ? msel('sfBin', T('ទីតាំង', 'Bin'), Array.from(new Set(res.list.map(x => String(x.o.bin || '')).filter(Boolean))).sort().map(v => [v, v]), SBIN)
           : '') + (res ? msel('sfMat', T('សម្ភារៈ', 'Material'), (() => { const m = {}; res.list.forEach(x => { const k = String(x.o.material || ''); if (k && !m[k]) m[k] = x.desc || ''; }); return Object.keys(m).sort().map(k => [k, k + (m[k] ? ' · ' + m[k] : '')]); })(), SMAT) : '')
         + (PT.head ? PF.map((f, k) => FB.field(T(f[1], f[2]), `<select id="sf${k}"><option value="">${T('ទាំងអស់', 'All')}</option>${sopts(f).map(v => `<option value="${esc(v)}"${v === SFV[f[0]] ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`)).join('')
         : `<p class="muted">${PT.err ? T('តម្រងផលិតផល សម្រាប់អ្នកគ្រប់គ្រង និងប្រធានក្រុម', 'Product filters are for admins and supervisors') : T('កំពុងផ្ទុក…', 'Loading…')}</p>`)
         + FB.field(T('មូលហេតុ', 'Reason'), `<select id="sfr"><option value="">${T('ទាំងអស់', 'All')}</option><option value="-"${SR === '-' ? ' selected' : ''}>${T('មិនទាន់មានមូលហេតុ', 'No reason yet')}</option>${RSN.map(r => `<option value="${esc(r[0])}"${r[0] === SR ? ' selected' : ''}>${esc(T(r[1], r[0]))}</option>`).join('')}</select>`)
         + FB.search('sq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), sq))}</div>
-      <section class="screp"><table class="rep"><thead><tr>${res.level.map(k => `<th>${FIELDS.find(f => f[0] === k)[1]}</th>`).join('')}<th>${T('បរិយាយ', 'Description')}</th><th>${T('កាតស្តុក', 'Digital')}</th><th>SAP${R.fdate ? ' ' + R.fdate.slice(8, 10) + '/' + R.fdate.slice(5, 7) : ''}</th><th>${T('ខុសគ្នា', 'Variance')}</th><th class="num">%</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>${T('មូលហេតុ', 'Reason')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th><th>${T('ធ្លាប់ឃើញ', 'Seen before')}</th></tr></thead><tbody>
+      ${odMiss ? `<section class="card odmiss"><b>📂 ${T('គ្មានឯកសារ ' + OD_L[odK] + ' សម្រាប់ថ្ងៃ ', 'There is no ' + OD_L[odK] + ' file for ')}${esc(dmy(cmpDay))} ${T('ក្នុង OneDrive។', 'in OneDrive.')}</b><br><span class="muted">${T('មិនបានប្រៀបធៀបទេ ដើម្បីកុំឲ្យស្តុកកម្មវិធីថ្ងៃមួយ ប្រៀបនឹង SAP ថ្ងៃផ្សេង។', 'Nothing is compared, so app stock of one day is never set against SAP of another day.')}${cmpDay < '2026-11-13' ? ' ' + T('មុនថ្ងៃ 13-11-2026 កម្មវិធីមិនទាន់មានស្តុក។', 'Before 13-11-2026 the app had no stock yet.') : ''}</span>
+        ${odNear(odK, cmpDay) ? `<button type="button" class="btn sm" id="odNear">${T('ប្រើ', 'Use')} ${esc(dmy(odNear(odK, cmpDay)))} (${T('ជិតបំផុត', 'nearest')})</button>` : ''}</section>` : ''}
+      <section class="screp"${odMiss ? ' hidden' : ''}><table class="rep"><thead><tr>${res.level.map(k => `<th>${FIELDS.find(f => f[0] === k)[1]}</th>`).join('')}<th>${T('បរិយាយ', 'Description')}</th><th>${T('កាតស្តុក', 'Digital')}</th><th>SAP${R.fdate ? ' ' + R.fdate.slice(8, 10) + '/' + R.fdate.slice(5, 7) : ''}</th><th>${T('ខុសគ្នា', 'Variance')}</th><th class="num">%</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>${T('មូលហេតុ', 'Reason')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th><th>${T('ធ្លាប់ឃើញ', 'Seen before')}</th></tr></thead><tbody>
         ${shown.map(x => `<tr>${res.level.map(k => `<td>${esc(String(x.o[k] == null ? '' : x.o[k]))}</td>`).join('')}<td>${esc(x.desc)}</td><td class="num">${x.digital == null ? '—' : fmtQty(x.digital)}</td><td class="num">${x.sap == null ? '—' : fmtQty(x.sap)}</td>
           <td class="num ${x.variance < 0 ? 'out' : x.variance > 0 ? 'in' : ''}"><b>${x.variance > 0 ? '+' : ''}${fmtQty(x.variance)}</b></td><td class="num">${pct(x)}</td><td>${esc(x.uom)}</td><td><span class="st st-${x.status}">${T(SL[x.status][0], SL[x.status][1])}</span></td>
           ${x.status === 'match' ? '<td></td><td></td><td></td>' : `<td><select class="cell${rsnOf(x) ? '' : ' need'}" data-rsn="${esc(x.key)}"><option value="">${T('ជ្រើសមូលហេតុ', 'Choose reason')}</option>${RSN.map(r => `<option value="${esc(r[0])}"${r[0] === rsnOf(x) ? ' selected' : ''}>${esc(T(r[1], r[0]))}</option>`).join('')}</select></td>
@@ -734,7 +742,7 @@
           loadSap(f.name + ' · ' + wb.SheetNames[0], X.utils.sheet_to_csv(sh, { blankrows: false })); }, () => toast(T('មិនអាចអាន Excel បានទេ', 'Could not read the Excel file')));
         rd.readAsArrayBuffer(f);
       } else { rd.onload = () => loadSap(f.name, String(rd.result)); rd.readAsText(f); } };
-    const sapUse = x => { R.asof = x.date && x.date < dAgo(0) ? x.date : ''; loadSap(x.name + (x.date ? ' · ' + T('ស្តុកថ្ងៃ', 'stock of') + ' ' + x.date : ''), x.text, x.date); }, sapRedraw = () => { if (S.view === 'sap') sap(); };
+    const sapUse = x => { R.asof = x.date && x.date < dAgo(0) ? x.date : ''; R.kind = x.kind; R.od = true; loadSap(x.name + (x.date ? ' · ' + T('ស្តុកថ្ងៃ', 'stock of') + ' ' + x.date : ''), x.text, x.date); }, sapRedraw = () => { if (S.view === 'sap') sap(); };
     $$('[data-od]').forEach(b => { b.onclick = () => odLoad(b.dataset.od, sapUse, sapRedraw); });
     if (!R.rows.length) odAuto('sap', ['mb52', 'ewm'], sapUse, sapRedraw);
     $$('[data-sample]').forEach(b => { b.onclick = () => loadSap(b.dataset.sample === 'mb52' ? 'MB52_sample.csv' : 'EWM_stock_sample.csv', toCsv(SAMPLE[b.dataset.sample]())); });
@@ -749,7 +757,10 @@
     if (res) setTimeout(fitRep, 0);
     if ($('#sfr')) $('#sfr').onchange = e => { SR = e.target.value; sap(); };
     if ($('#sfBin')) mselWire('sfBin', v => { SBIN = v; sap(); });
-    if ($('#sapAsOf')) $('#sapAsOf').onchange = e => { R.asof = e.target.value > dAgo(0) ? '' : e.target.value; sap(); };
+    if ($('#sapAsOf')) $('#sapAsOf').onchange = e => { R.asof = e.target.value >= dAgo(0) ? '' : e.target.value;
+      const d = R.asof || dAgo(0); if (odK && odDays(odK).some(x => x.date === d)) return odLoad(odK, sapUse, sapRedraw, d); sap(); };
+    if ($('#sapDay')) $('#sapDay').onchange = e => { if (e.target.value) odLoad(odK, sapUse, sapRedraw, e.target.value); };
+    if ($('#odNear')) $('#odNear').onclick = () => odLoad(odK, sapUse, sapRedraw, odNear(odK, cmpDay));
     if ($('#sapBy')) $('#sapBy').onchange = e => { R.by = e.target.value; try { localStorage.setItem('sc_sap_by', R.by); } catch (x) { /* private window */ } SBIN = []; sap(); };
     if ($('#sfMat')) mselWire('sfMat', v => { SMAT = v; sap(); });
     $$('[data-rsn]').forEach(el => { el.onchange = () => { (RS[el.dataset.rsn] = RS[el.dataset.rsn] || {}).reason = el.value; el.classList.toggle('need', !el.value); }; });
