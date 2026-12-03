@@ -240,16 +240,18 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     $$('.tk-tbl tbody tr[data-id]').forEach(tr => { tr.onclick = () => { if (getSelection().toString()) return; SEL = SEL === tr.dataset.id ? '' : tr.dataset.id; render(); }; });
     const r = SEL && rowById(SEL); if (!r) return;
     const keep = () => { const v = $('#sTo').value.trim(); if (v) { let m = {}; try { m = JSON.parse(get('tk_mails')) || {}; } catch (e) { /* none */ } m[val(r, 'Owner')] = v; set('tk_mails', JSON.stringify(m)); } return v; };
-    $('#sOut').onclick = () => {
-      const m = oneMail(r); location.href = 'mailto:' + encodeURIComponent(keep()).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body);   // opens the default mail app (Outlook desktop), no download
-      $('#sNote').textContent = t('កំពុងបើក Outlook ... បើចង់បានតារាង សូមចុច "ចម្លងតារាង" រួចបិទភ្ជាប់។', 'Opening Outlook desktop... for the table, press "Copy with table" and paste.');
+    const note = () => t('បានចម្លងតារាង។ ក្នុង Outlook ចុចក្នុងតួអ៊ីមែល រួច Ctrl+V។', 'Table copied. In Outlook click the email body and press Ctrl+V.');
+    $('#sOut').onclick = () => {   // table copied to the clipboard, Outlook opens empty: Ctrl+V gives the T2 table
+      const m = oneMail(r); copyRich(oneMailHtml(r), m.body);
+      location.href = 'mailto:' + encodeURIComponent(keep()).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(m.subject);
+      $('#sNote').textContent = note();
     };
     $('#sUpd').onclick = () => updateDialog(r);
     $('#sCopy').onclick = async () => { const ok = await copyRich(oneMailHtml(r), oneMail(r).body); $('#sNote').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with the table. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។', 'Could not copy.'); };
-    $('#sWeb').onclick = () => {   // Outlook on the web only takes plain text in a link, so the body is plain text
-      const m = oneMail(r); const url = 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body.replace(/\r\n/g, '\n'));
-      window.open(url, '_blank', 'noopener');
-      $('#sNote').textContent = t('កំពុងបើក Outlook ... បើតារាងមិនបង្ហាញ សូមចុច "ចម្លងតារាង" រួចបិទភ្ជាប់។', 'Opening Outlook... if the table is missing, press "Copy with table" and paste.');
+    $('#sWeb').onclick = () => {
+      const m = oneMail(r); copyRich(oneMailHtml(r), m.body);
+      window.open('https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(keep()) + '&subject=' + encodeURIComponent(m.subject), '_blank', 'noopener');
+      $('#sNote').textContent = note();
     };
     $('#sX').onclick = () => { SEL = ''; render(); };
   }
