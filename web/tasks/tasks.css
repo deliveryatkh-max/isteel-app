@@ -143,3 +143,16 @@ body { background: radial-gradient(1200px 700px at 8% -8%, #0b76a0 0%, transpare
 .pill-more { border-style: dashed; background: transparent; color: #cfe3ff; font: inherit; font-size: 12.5px; border-radius: 999px; border: 1px dashed rgba(255,255,255,.4); cursor: pointer; }
 .dt { width: 8px; height: 8px; border-radius: 50%; background: #61cbf4; display: inline-block; }
 .dt.s-done { background: #7be3a5; } .dt.s-prog { background: #ffb300; } .dt.s-hold { background: #aeb8c6; } .dt.p-high { background: #b388ff; } .dt.p-mid { background: #61cbf4; } .dt.p-low { background: #aeb8c6; }
+
+/* phone: fit the screen, no sideways page scroll (the table scrolls inside its own box) */
+.tk-layout, .tk-body, .tk-focus, .tk-hero, .tk-pills, .tk-sel { min-width: 0; max-width: 100%; }
+.tk-layout { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) { .tk-layout { grid-template-columns: 300px minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  html, body { overflow-x: hidden; }
+  .tk-pills .pg { flex-wrap: wrap; }
+  .tk-pills .pl { min-width: 100%; }
+  .tbl-wrap { max-height: 70vh; }
+  .tk-focus { max-height: 320px; }
+  .tk-body > * { max-width: 100%; }
+}
