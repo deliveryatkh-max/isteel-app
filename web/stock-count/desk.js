@@ -564,11 +564,11 @@
     if (cur !== '' || row.length) { row.push(cur); out.push(row); }
     return out.filter(r => r.some(c => String(c).trim() !== ''));
   }
-  function loadSap(name, text) {
+  function loadSap(name, text, fdate) {
     const rows = parseCsv(text.replace(/^﻿/, ''));
     R.error = '';
     if (rows.length < 2) { R.error = T('ឯកសារគ្មានទិន្នន័យ', 'The file has no data rows'); R.rows = []; return sap(); }
-    R.name = name; R.at = now(); R.headers = rows[0].map(h => String(h).trim()); R.rows = rows.slice(1); R.map = {};
+    R.name = name; R.at = now(); R.fdate = fdate || odDate({ file: name, modified: '' });   // Kim, 3 Dec: header "SAP dd/mm" = the file's date R.headers = rows[0].map(h => String(h).trim()); R.rows = rows.slice(1); R.map = {};
     FIELDS.forEach(f => { const i = R.headers.findIndex((h, k) => f[2].test(h) && !/desc/i.test(h) && Object.values(R.map).indexOf(k) < 0); R.map[f[0]] = i; });
     R.dcol = R.headers.findIndex(h => /desc/i.test(h));
     sap();
@@ -719,7 +719,7 @@
         : `<p class="muted">${PT.err ? T('តម្រងផលិតផល សម្រាប់អ្នកគ្រប់គ្រង និងប្រធានក្រុម', 'Product filters are for admins and supervisors') : T('កំពុងផ្ទុក…', 'Loading…')}</p>`)
         + FB.field(T('មូលហេតុ', 'Reason'), `<select id="sfr"><option value="">${T('ទាំងអស់', 'All')}</option><option value="-"${SR === '-' ? ' selected' : ''}>${T('មិនទាន់មានមូលហេតុ', 'No reason yet')}</option>${RSN.map(r => `<option value="${esc(r[0])}"${r[0] === SR ? ' selected' : ''}>${esc(T(r[1], r[0]))}</option>`).join('')}</select>`)
         + FB.search('sq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), sq))}</div>
-      <section class="screp"><table class="rep"><thead><tr>${res.level.map(k => `<th>${FIELDS.find(f => f[0] === k)[1]}</th>`).join('')}<th>${T('បរិយាយ', 'Description')}</th><th>${T('កាតស្តុក', 'Digital')}</th><th>SAP</th><th>${T('ខុសគ្នា', 'Variance')}</th><th class="num">%</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>${T('មូលហេតុ', 'Reason')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th><th>${T('ធ្លាប់ឃើញ', 'Seen before')}</th></tr></thead><tbody>
+      <section class="screp"><table class="rep"><thead><tr>${res.level.map(k => `<th>${FIELDS.find(f => f[0] === k)[1]}</th>`).join('')}<th>${T('បរិយាយ', 'Description')}</th><th>${T('កាតស្តុក', 'Digital')}</th><th>SAP${R.fdate ? ' ' + R.fdate.slice(8, 10) + '/' + R.fdate.slice(5, 7) : ''}</th><th>${T('ខុសគ្នា', 'Variance')}</th><th class="num">%</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>${T('មូលហេតុ', 'Reason')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th><th>${T('ធ្លាប់ឃើញ', 'Seen before')}</th></tr></thead><tbody>
         ${shown.map(x => `<tr>${res.level.map(k => `<td>${esc(String(x.o[k] == null ? '' : x.o[k]))}</td>`).join('')}<td>${esc(x.desc)}</td><td class="num">${x.digital == null ? '—' : fmtQty(x.digital)}</td><td class="num">${x.sap == null ? '—' : fmtQty(x.sap)}</td>
           <td class="num ${x.variance < 0 ? 'out' : x.variance > 0 ? 'in' : ''}"><b>${x.variance > 0 ? '+' : ''}${fmtQty(x.variance)}</b></td><td class="num">${pct(x)}</td><td>${esc(x.uom)}</td><td><span class="st st-${x.status}">${T(SL[x.status][0], SL[x.status][1])}</span></td>
           ${x.status === 'match' ? '<td></td><td></td><td></td>' : `<td><select class="cell${rsnOf(x) ? '' : ' need'}" data-rsn="${esc(x.key)}"><option value="">${T('ជ្រើសមូលហេតុ', 'Choose reason')}</option>${RSN.map(r => `<option value="${esc(r[0])}"${r[0] === rsnOf(x) ? ' selected' : ''}>${esc(T(r[1], r[0]))}</option>`).join('')}</select></td>
@@ -734,7 +734,7 @@
           loadSap(f.name + ' · ' + wb.SheetNames[0], X.utils.sheet_to_csv(sh, { blankrows: false })); }, () => toast(T('មិនអាចអាន Excel បានទេ', 'Could not read the Excel file')));
         rd.readAsArrayBuffer(f);
       } else { rd.onload = () => loadSap(f.name, String(rd.result)); rd.readAsText(f); } };
-    const sapUse = x => { R.asof = x.date && x.date < dAgo(0) ? x.date : ''; loadSap(x.name + (x.date ? ' · ' + T('ស្តុកថ្ងៃ', 'stock of') + ' ' + x.date : ''), x.text); }, sapRedraw = () => { if (S.view === 'sap') sap(); };
+    const sapUse = x => { R.asof = x.date && x.date < dAgo(0) ? x.date : ''; loadSap(x.name + (x.date ? ' · ' + T('ស្តុកថ្ងៃ', 'stock of') + ' ' + x.date : ''), x.text, x.date); }, sapRedraw = () => { if (S.view === 'sap') sap(); };
     $$('[data-od]').forEach(b => { b.onclick = () => odLoad(b.dataset.od, sapUse, sapRedraw); });
     if (!R.rows.length) odAuto('sap', ['mb52', 'ewm'], sapUse, sapRedraw);
     $$('[data-sample]').forEach(b => { b.onclick = () => loadSap(b.dataset.sample === 'mb52' ? 'MB52_sample.csv' : 'EWM_stock_sample.csv', toCsv(SAMPLE[b.dataset.sample]())); });
