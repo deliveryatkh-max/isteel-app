@@ -449,32 +449,81 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
 
   // ---------------------------------------------------------------- new task / meeting minute
   const STARTER_CATS = ['SAP Master Data', 'SAP Inbound', 'SAP Outbound', 'SAP Policy', 'WH Master', 'WH Racks', 'WH Safety', 'WH Stock Count', 'Delivery Planning', 'Delivery 3PL', 'Fuel Control', 'Billing Process', 'Material Handling', 'Production Support', 'Dev App', 'Dev Reports', 'HR Staffing', 'Budget Cost', 'Safety Incident'];
+  // Option C (PK, 3 Dec 2026): write first, the app suggests category, owner and due date from keywords in the text (no AI service).
+  const STOP = new Set('the and for with from that this have will need please about into over under after before then than also our are was were has had not but can all any who what when where which task update call send check review make get give team'.split(' '));
+  const tokOf = x => (String(x || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter(w => !STOP.has(w));
+  const isoOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  function parseDue(text) {
+    const x = String(text).toLowerCase(), now = new Date(); now.setHours(0, 0, 0, 0);
+    const add = n => { const d = new Date(now); d.setDate(d.getDate() + n); return d; };
+    if (/\btoday\b/.test(x)) return add(0);
+    if (/\btomorrow\b/.test(x)) return add(1);
+    if (/next week/.test(x)) return add(7);
+    if (/end of (the )?month/.test(x)) return new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const days = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const w = x.match(/\b(?:next\s+)?(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/);
+    if (w) { let n = (days.indexOf(w[1]) - now.getDay() + 7) % 7; if (n === 0) n = 7; return add(n); }
+    const m = x.match(/\b(\d{1,2})\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/);
+    if (m) { const d = new Date(now.getFullYear(), MON.map(q => q.toLowerCase()).indexOf(m[2]), Number(m[1])); if (d < now) d.setFullYear(d.getFullYear() + 1); return d; }
+    return null;
+  }
+  function suggestCats(text, cats) {
+    const tt = tokOf(text), words = {};
+    cats.forEach(c => { words[c] = {}; tokOf(c).forEach(w => { words[c][w] = 3; }); });
+    ROWS.forEach(r => { const c = val(r, 'Task Category'); if (!words[c]) return; tokOf(val(r, 'Action Item')).forEach(w => { if (!words[c][w]) words[c][w] = 1; }); });
+    const sc = cats.map(c => [c, tt.reduce((n, w) => n + (words[c][w] || 0), 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    const used = {}; ROWS.forEach(r => { const c = val(r, 'Task Category'); if (c) used[c] = (used[c] || 0) + 1; });
+    const fill = Object.keys(used).sort((a, b) => used[b] - used[a]);
+    return Array.from(new Set(sc.concat(fill))).slice(0, 3);
+  }
+  function suggestOwners(text, cat) {
+    const owners = uniq('Owner'), tt = tokOf(text), hit = owners.filter(o => tokOf(o).some(w => tt.includes(w)));
+    const used = {}; ROWS.forEach(r => { if (val(r, 'Task Category') === cat && val(r, 'Owner')) used[val(r, 'Owner')] = (used[val(r, 'Owner')] || 0) + 1; });
+    return Array.from(new Set(hit.concat(Object.keys(used).sort((a, b) => used[b] - used[a])))).slice(0, 3);
+  }
   function newDialog() {
     const cats = Array.from(new Set(STARTER_CATS.concat(uniq('Task Category')))).sort((a, b) => grpOf(a).localeCompare(grpOf(b)) || a.localeCompare(b));
-    const groups = {}; cats.forEach(c => { (groups[grpOf(c)] = groups[grpOf(c)] || []).push(c); });
-    const owners = uniq('Owner'), pris = Array.from(new Set(['High', 'Medium', 'Low'].concat(uniq('Priority'))));
-    const bg = dlg(`<h3>➕ ${t('កិច្ចការថ្មី / កំណត់ត្រាប្រជុំ', 'New task / meeting minute')}</h3>
-      <label>${t('ប្រភេទ', 'Type')}<select id="nTy"><option value="">${t('កិច្ចការ', 'Task')}</option><option value="m">${t('កំណត់ត្រាប្រជុំ (កាលបរិច្ឆេទប្រជុំ = ថ្ងៃនេះ)', 'Meeting minute (meeting date = today)')}</option></select></label>
-      <label>${t('ក្រុមប្រភេទ', 'Category')}<select id="nCat"><option value="">${t('ជ្រើសរើស...', 'Choose...')}</option>${Object.keys(groups).map(g => `<optgroup label="${esc(g)}">${groups[g].map(c => `<option>${esc(c)}</option>`).join('')}</optgroup>`).join('')}<option value="__new">➕ ${t('ប្រភេទថ្មី...', 'New category...')}</option></select></label>
-      <input id="nCatNew" placeholder="${t('ឈ្មោះប្រភេទថ្មី', 'New category name, e.g. SAP Returns')}" hidden>
-      <label>${t('សរសេរអ្វីដែលត្រូវធ្វើ / បច្ចុប្បន្នភាព', 'Write the task or update')}<textarea id="nItem" rows="4"></textarea></label>
-      <label>${t('ម្ចាស់ (PIC)', 'Owner (PIC)')}<input id="nOwn" list="nOwnL" placeholder="${t('ជ្រើស ឬវាយ', 'Pick or type')}"><datalist id="nOwnL">${owners.map(o => `<option value="${esc(o)}">`).join('')}</datalist></label>
-      <label>${t('កាលបរិច្ឆេទកំណត់', 'Due date')}<input id="nDue" type="date"></label>
-      <label>${t('អាទិភាព', 'Priority')}<select id="nPri">${pris.map(x => `<option${x === 'Medium' ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
-      <label>${t('កំណត់ចំណាំ', 'Remarks')}<input id="nRem"></label>
+    const S = { ty: '', cat: '', owner: '', due: '', pri: 'Medium', catSet: false, ownSet: false, dueSet: false };
+    const chip = (on, k, v, label) => `<button type="button" class="tk-chip${on ? ' on' : ''}" data-k="${k}" data-v="${esc(v)}">${esc(label || v)}</button>`;
+    const bg = dlg(`<h3>✍ ${t('សរសេរវាចុះ', 'Just write it')}</h3>
+      <textarea id="nItem" rows="5" placeholder="${t('ឧ. ហៅ Finance ពិនិត្យគោលនយោបាយ Scrap, Samoul តាមដានមុនថ្ងៃសុក្រ...', 'e.g. Call finance to review scrap policy, Samoul to follow up by Friday...')}"></textarea>
+      <div id="nSug"></div>
       <div class="tk-btns"><span class="sp"></span><button type="button" class="tk-btn" id="nX">${t('បោះបង់', 'Cancel')}</button><button type="button" class="tk-btn pri" id="nOk">${t('បន្ថែម', 'Add')}</button></div>
       <div class="tk-hint" id="nMsg"></div>`);
-    $('#nCat').onchange = e => { $('#nCatNew').hidden = e.target.value !== '__new'; };
+    const lines = () => $('#nItem').value.split('\n').map(x => x.trim()).filter(Boolean);
+    function paint() {
+      const text = $('#nItem').value, d = parseDue(text);
+      if (!S.catSet) S.cat = suggestCats(text, cats)[0] || S.cat;
+      const cs = Array.from(new Set([S.cat].concat(suggestCats(text, cats)))).filter(Boolean).slice(0, 3);
+      if (!S.ownSet) S.owner = suggestOwners(text, S.cat)[0] || '';
+      const os = Array.from(new Set([S.owner].concat(suggestOwners(text, S.cat)))).filter(Boolean).slice(0, 3);
+      if (!S.dueSet) S.due = d ? isoOf(d) : S.due;
+      const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); const nw = new Date(); nw.setDate(nw.getDate() + 7);
+      const dd = [d && [isoOf(d), d.toDateString().slice(0, 10)], [isoOf(tomorrow), t('ថ្ងៃស្អែក', 'Tomorrow')], [isoOf(nw), t('សប្តាហ៍ក្រោយ', 'Next week')]].filter(Boolean);
+      const dupe = new Set(); const dchips = dd.filter(x => !dupe.has(x[0]) && dupe.add(x[0]));
+      $('#nSug').innerHTML = `<div class="tk-lb">${t('ប្រភេទដែលណែនាំ (ចុចដើម្បីប្តូរ)', 'Suggested category (tap to change)')}</div><div>${cs.map(c => chip(S.cat === c, 'cat', c)).join('')}<select id="nCatMore"><option value="">${t('ផ្សេងទៀត...', 'More...')}</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}<option value="__new">➕ ${t('ប្រភេទថ្មី', 'New category')}</option></select></div>
+        <input id="nCatNew" placeholder="${t('ឈ្មោះប្រភេទថ្មី', 'New category name')}" hidden>
+        <div class="tk-lb">${t('ម្ចាស់ (PIC)', 'Owner (PIC)')}</div><div>${os.map(o => chip(S.owner === o, 'owner', o)).join('')}<input id="nOwn" list="nOwnL" placeholder="${t('ឬវាយ', 'or type')}" value="${S.owner && !os.includes(S.owner) ? esc(S.owner) : ''}"><datalist id="nOwnL">${uniq('Owner').map(o => `<option value="${esc(o)}">`).join('')}</datalist></div>
+        <div class="tk-lb">${t('កាលបរិច្ឆេទកំណត់', 'Due')}</div><div>${dchips.map(x => chip(S.due === x[0], 'due', x[0], x[1])).join('')}<input id="nDue" type="date" value="${S.due}"></div>
+        <div class="tk-lb">${t('អាទិភាព', 'Priority')}</div><div>${['High', 'Medium', 'Low'].map(x => chip(S.pri === x, 'pri', x)).join('')}</div>
+        <div class="tk-lb">${t('ប្រភេទ', 'Type')}</div><div>${chip(S.ty === '', 'ty', '', t('កិច្ចការ', 'Task'))}${chip(S.ty === 'm', 'ty', 'm', t('កំណត់ត្រាប្រជុំ', 'Meeting minute'))}${chip(S.ty === 'x', 'ty', 'x', t('កិច្ចការច្រើន (មួយបន្ទាត់ម្តង)', 'Several tasks (one per line)'))}</div>`;
+      $$('#nSug .tk-chip').forEach(b => { b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; S[k] = v; if (k === 'cat') S.catSet = true; if (k === 'owner') S.ownSet = true; if (k === 'due') S.dueSet = true; paint(); }; });
+      $('#nCatMore').onchange = e => { if (e.target.value === '__new') { $('#nCatNew').hidden = false; $('#nCatNew').focus(); S.catSet = true; $('#nCatNew').oninput = () => { S.cat = $('#nCatNew').value.trim(); }; } else if (e.target.value) { S.cat = e.target.value; S.catSet = true; paint(); } };
+      $('#nOwn').oninput = e => { S.owner = e.target.value.trim(); S.ownSet = true; };
+      $('#nDue').onchange = e => { S.due = e.target.value; S.dueSet = true; paint(); };
+    }
+    let tm = 0; $('#nItem').oninput = () => { clearTimeout(tm); tm = setTimeout(paint, 250); };
+    paint(); $('#nItem').focus();
     $('#nX').onclick = () => bg.remove();
     $('#nOk').onclick = async () => {
-      let cat = $('#nCat').value; if (cat === '__new') cat = $('#nCatNew').value.trim();
-      const item = $('#nItem').value.trim();
-      if (!cat) { $('#nMsg').textContent = t('សូមជ្រើសប្រភេទ។', 'Please choose a category.'); return; }
-      if (!item) { $('#nMsg').textContent = t('សូមសរសេរកិច្ចការ។', 'Please write the task.'); return; }
+      const items = S.ty === 'x' ? lines() : [$('#nItem').value.trim()].filter(Boolean);
+      if (!items.length) { $('#nMsg').textContent = t('សូមសរសេរកិច្ចការ។', 'Please write the task.'); return; }
+      if (!S.cat) { $('#nMsg').textContent = t('សូមជ្រើសប្រភេទ។', 'Please choose a category.'); return; }
       const b = $('#nOk'); b.disabled = true; $('#nMsg').textContent = t('កំពុងរក្សាទុក...', 'Saving...');
       try {
-        const d = await api('tasksAdd', { cat, item, owner: $('#nOwn').value.trim(), due: $('#nDue').value, pri: $('#nPri').value, remarks: $('#nRem').value.trim(), meeting: $('#nTy').value === 'm' });
-        bg.remove(); toast(t('បានបន្ថែម ', 'Added ') + d.id); await load(true); SEL = d.id; F.q = ''; render();
+        let last = '';
+        for (const item of items) { const d = await api('tasksAdd', { cat: S.cat, item, owner: S.owner, due: S.due, pri: S.pri, meeting: S.ty === 'm', remarks: '' }); last = d.id; }
+        bg.remove(); toast(t('បានបន្ថែម ', 'Added ') + (items.length > 1 ? items.length + ' tasks' : last)); await load(true); SEL = last; F.q = ''; render();
       } catch (e) { $('#nMsg').textContent = '⚠ ' + e.message; b.disabled = false; }
     };
   }
