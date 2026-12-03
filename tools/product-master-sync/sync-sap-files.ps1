@@ -65,7 +65,7 @@ function SendFile($kind, $file, $date) {
   $body = @{ action = 'sapFilePush'; key = $key; kind = $kind; date = $date; file = $file.Name; modified = $file.LastWriteTime.ToString('yyyy-MM-dd HH:mm'); gz = $b64 } | ConvertTo-Json -Compress
   $res = Invoke-RestMethod -Uri $url -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'text/plain; charset=utf-8'
   if (-not $res.ok) { throw "App said: $($res.error)" }
-  return [long]$ms.Length
+  return $ms.Length
 }
 
 $since = (Get-Date).AddDays(-62).ToString('yyyy-MM-dd')
@@ -88,7 +88,7 @@ foreach ($k in $kinds) {
         if (-not $k.daily) { $stamp = Join-Path $here ('last-' + $k.kind + '.txt') }
         $sig = "$($file.FullName)|$($file.LastWriteTimeUtc.Ticks)"
         if ((Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $sig) -and -not $force) { continue }
-        $n = SendFile $k.kind $file $date
+        $n = @(SendFile $k.kind $file $date)[-1]
         Set-Content $stamp $sig -Encoding UTF8
         Log ("OK  {0} {1}  sent {2} ({3:N0} KB zipped)" -f $k.kind.ToUpper(), $date, $file.Name, ($n / 1KB))
       } catch { Log ("ERROR  {0} {1}  {2}" -f $k.kind.ToUpper(), $date, $_.Exception.Message) }
