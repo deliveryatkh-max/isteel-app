@@ -626,9 +626,12 @@
     SC.api('sapFiles', { kind: kind }).then(r => { OD.info = r || {}; const f = OD.info[kind];
       if (!f || !f.gz) throw new Error(T('មិនទាន់មានឯកសារ ' + OD_L[kind] + ' ពី OneDrive', 'No ' + OD_L[kind] + ' file from OneDrive yet'));
       const bin = Uint8Array.from(atob(f.gz), c => c.charCodeAt(0));
-      return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(t => ({ name: '📂 ' + f.file + ' · OneDrive ' + (f.modified || f.at), text: t.replace(/^\uFEFF/, '') })); })
+      return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(t => ({ name: '📂 ' + f.file + ' · OneDrive ' + (f.modified || f.at), text: t.replace(/^\uFEFF/, ''), date: odDate(f) })); })
       .then(x => { OD.busy = ''; use(x); }, e => { OD.busy = ''; OD.err = errText(e); redraw(); });
   }
+  // Stock date of a file (Kim, 3 Dec): the date in its name (YYYY-MM-DD or DD-MM-YYYY), else the day it was saved.
+  const odDate = f => { const n = String(f.file || ''); let m = n.match(/(20\d\d)[-_.](\d\d)[-_.](\d\d)/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+    m = n.match(/(\d\d)[-_.](\d\d)[-_.](20\d\d)/); if (m) return m[3] + '-' + m[2] + '-' + m[1]; return String(f.modified || f.at || '').slice(0, 10); };
   // Open the screen with nothing loaded: take the newest file by itself (SAP check: EWM when it is newer than MB52).
   function odAuto(id, kinds, use, redraw) {
     if (DEMO || OD.tried[id]) return; OD.tried[id] = 1;
@@ -731,7 +734,7 @@
           loadSap(f.name + ' · ' + wb.SheetNames[0], X.utils.sheet_to_csv(sh, { blankrows: false })); }, () => toast(T('មិនអាចអាន Excel បានទេ', 'Could not read the Excel file')));
         rd.readAsArrayBuffer(f);
       } else { rd.onload = () => loadSap(f.name, String(rd.result)); rd.readAsText(f); } };
-    const sapUse = x => loadSap(x.name, x.text), sapRedraw = () => { if (S.view === 'sap') sap(); };
+    const sapUse = x => { R.asof = x.date && x.date < dAgo(0) ? x.date : ''; loadSap(x.name + (x.date ? ' · ' + T('ស្តុកថ្ងៃ', 'stock of') + ' ' + x.date : ''), x.text); }, sapRedraw = () => { if (S.view === 'sap') sap(); };
     $$('[data-od]').forEach(b => { b.onclick = () => odLoad(b.dataset.od, sapUse, sapRedraw); });
     if (!R.rows.length) odAuto('sap', ['mb52', 'ewm'], sapUse, sapRedraw);
     $$('[data-sample]').forEach(b => { b.onclick = () => loadSap(b.dataset.sample === 'mb52' ? 'MB52_sample.csv' : 'EWM_stock_sample.csv', toCsv(SAMPLE[b.dataset.sample]())); });
