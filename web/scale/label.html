@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="km">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Queue label</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700;800&display=swap" rel="stylesheet">
+  <!-- Loading queue label (Kim, 3 Dec 2026): printed on the label printer at the 1st weigh. ?mm= paper width (default 80). -->
+  <style>
+    @page { margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Noto Sans Khmer", "Noto Sans", Arial, sans-serif; color: #000; background: #fff; }
+    #l { width: var(--w, 80mm); padding: 3mm 4mm; }
+    img.lg { display: block; height: 9mm; margin: 0 auto 1mm; }
+    .t { text-align: center; font-weight: 800; font-size: 11pt; }
+    .big { border: 0.8mm solid #000; border-radius: 2mm; text-align: center; margin: 2mm 0; padding: 0 0 1mm; }
+    .big small { display: block; font-size: 10pt; font-weight: 700; }
+    .big b { font-size: 54pt; line-height: 1; font-weight: 800; }
+    table { width: 100%; border-collapse: collapse; font-size: 10.5pt; } td { padding: 0.4mm 0; vertical-align: top; } td:first-child { width: 40%; color: #333; } td b { font-size: 12pt; }
+    .qr { display: flex; gap: 3mm; align-items: center; margin-top: 2mm; border-top: 0.3mm dashed #000; padding-top: 2mm; font-size: 9pt; line-height: 1.3; }
+    #qr img, #qr canvas { width: 24mm !important; height: 24mm !important; display: block; }
+    .cut { text-align: center; font-size: 7pt; letter-spacing: 1.5px; margin-top: 1.5mm; }
+    #bar { padding: 10px; background: #eef2f7; font: 14px system-ui; }
+    @media print { #bar { display: none; } }
+  </style>
+</head>
+<body>
+  <div id="bar"><button onclick="window.print()">🖨 Print</button></div>
+  <div id="l">
+    <img class="lg" src="../icons/isi-steel-logo.png" alt="ISI STEEL">
+    <div class="t">QUEUE TICKET · សំបុត្រជួរ</div>
+    <div class="big"><small>លេខជួរ · QUEUE NO.</small><b id="no"></b></div>
+    <table>
+      <tr><td>ឡាន · Truck</td><td><b id="plate"></b></td></tr>
+      <tr><td>ក្រុមហ៊ុន · Company</td><td id="co"></td></tr>
+      <tr><td>អ្នកបើក · Driver</td><td id="dr"></td></tr>
+      <tr><td>ឃ្លាំង · Warehouse</td><td><b>តាមការហៅ · when called</b></td></tr>
+      <tr><td>ថ្លឹងចូល · Weighed in</td><td id="tm"></td></tr>
+      <tr><td>ប័ណ្ណថ្លឹង · Weigh ticket</td><td id="tk"></td></tr>
+    </table>
+    <div class="qr"><div id="qr"></div><div><b>ស្កេនមើលជួររបស់អ្នក</b><br>Scan to see your place in line and when to go to the warehouse.</div></div>
+    <div class="cut">- - - - - - - - ✂ - - - - - - - -</div>
+  </div>
+  <script src="../vendor/qrcode.min.js"></script>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search), $ = function (i) { return document.getElementById(i); };
+      var mm = Math.max(40, Math.min(110, Number(q.get('mm')) || 80));
+      document.documentElement.style.setProperty('--w', mm + 'mm');
+      var st = document.createElement('style'); st.textContent = '@page { size: ' + mm + 'mm auto; margin: 0; }'; document.head.appendChild(st);
+      $('no').textContent = String(q.get('no') || '').padStart(3, '0');
+      $('plate').textContent = q.get('plate') || ''; $('co').textContent = q.get('co') || '—'; $('dr').textContent = q.get('dr') || '—';
+      $('tm').textContent = q.get('tm') || ''; $('tk').textContent = q.get('tk') || '';
+      try { var c = qrcode(0, 'M'); c.addData(q.get('url') || ''); c.make(); $('qr').innerHTML = c.createImgTag(4, 0); } catch (e) { /* no QR */ }
+      if (q.get('print') === '1') {
+        $('bar').style.display = 'none';
+        var go = function () { setTimeout(function () { window.print(); }, 250); };
+        (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(go, go);
+      }
+    })();
+  </script>
+</body>
+</html>

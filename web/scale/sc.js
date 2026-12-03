@@ -113,9 +113,32 @@
         const data = await res.json();
         if (data && data.session) set(TOKEN_KEY, data.session);
         if (data && !data.ok && /^(AUTH|BUSY)/.test(String(data.error))) break;   // signed out or sheet busy: tried again later
+        if (data && data.ok && data.data && data.data.q && g.kind === 'in') queueLabel(g, data.data.q);
         set('sc_gateq', JSON.stringify(getJ('sc_gateq', []).filter(x => x.id !== g.id)));
       }
     } catch (e) { /* no internet: tried again at the next weigh or refresh */ } finally { gateBusy = false; }
+  }
+  // Loading queue (Kim, 3 Dec 2026): the Delivery script gives the truck a queue number at Gate In; this PC prints the label
+  // on its label printer (tick in Settings) and keeps it so the ticket page can print it again. Prints once per number.
+  function queueLabel(g, q) {
+    const T = getJ('sc_qinfo', {});
+    const first = !(T[g.ticket] && T[g.ticket].no === q.no && T[g.ticket].date === q.date);
+    T[g.ticket] = { no: q.no, date: q.date, k: q.k, at: q.at, plate: g.plate, driver: g.driver || '', company: g.company || '' };
+    const ks = Object.keys(T); ks.slice(0, Math.max(0, ks.length - 60)).forEach(c => delete T[c]);
+    set('sc_qinfo', JSON.stringify(T));
+    if (first && get('sc_qlabel') === '1') printQueueLabel(g.ticket);
+  }
+  function printQueueLabel(ticket) {
+    const i = getJ('sc_qinfo', {})[ticket];
+    if (!i) { toast(t('មិនទាន់មានលេខជួរ (ត្រូវការអ៊ីនធឺណិត)', 'No queue number yet (needs internet)')); return; }
+    const d = new Date(i.at || Date.now()), p2 = n => ('0' + n).slice(-2);
+    const url = new URL('../delivery/q.html', location.href).href + '?d=' + encodeURIComponent(i.date) + '&n=' + i.no + '&k=' + encodeURIComponent(i.k);
+    const qs = new URLSearchParams({ no: i.no, plate: i.plate, co: i.company, dr: i.driver, tk: ticket, tm: p2(d.getDate()) + '-' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()] + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()),
+      url: url, mm: Number(S().SCALE_LABEL_MM) || 80, print: '1' });
+    let f = document.getElementById('qLabelFrame');
+    if (f && f.parentNode) f.parentNode.removeChild(f);
+    f = document.createElement('iframe'); f.id = 'qLabelFrame'; f.style.cssText = 'position:fixed;left:-9999px;width:400px;height:600px;border:0';
+    f.src = 'label.html?' + qs.toString(); document.body.appendChild(f);
   }
   // Kim (22 Nov 2026): the 2nd weigh of a loading truck is filled with the DNs and actual kg the warehouse typed in
   // Delivery. Until the last warehouse has recorded End Loading, nothing is filled and the weigher types them.
@@ -1236,6 +1259,7 @@
   }
   function bindDone() {
     $$('[data-print]').forEach(b => { b.onclick = () => { const tk = ticketBy(b.dataset.print); if (tk) printTicket(forPrint(tk)); }; });
+    $$('[data-qlabel]').forEach(b => { b.onclick = () => printQueueLabel(b.dataset.qlabel); });
     $$('[data-pdf]').forEach(b => { b.onclick = async () => { const tk = ticketBy(b.dataset.pdf); if (!tk) return; busy(b, true); try { await downloadPdf(forPrint(tk)); } catch (e) { toast(e.message); } busy(b, false); }; });
   }
 
@@ -2399,6 +2423,7 @@
       <div class="head2"><h2 class="mono">${esc(x.no)}</h2>${x.status === 'Void' ? `<span class="badge rejected">${t('បានលុប', 'Cancelled')}</span>` : x.status === 'Open' ? `<span class="badge follow">${t('នៅលើទីតាំង', 'On site')}</span>` : `<span class="badge approved">${t('រួចរាល់', 'Done')}</span>`}</div>
       <div class="btns tbtns">
         ${x.status !== 'Open' || lastAgain(x) ? `<button type="button" class="btn ok" data-print="${esc(x.cid || x.no)}">🖨 ${t('បោះពុម្ព', 'Print')}</button><button type="button" class="btn" data-pdf="${esc(x.cid || x.no)}">📄 PDF</button>` : ''}
+        ${x.type === 'Out' && getJ('sc_qinfo', {})[x.no] ? `<button type="button" class="btn" data-qlabel="${esc(x.no)}">🏷 ${t('សំបុត្រជួរ', 'Queue label')} ${esc(getJ('sc_qinfo', {})[x.no].no)}</button>` : ''}
         ${x.cid && ((canEdit() && x.status === 'Done') || canEdit24(x) || (isAdmin() && x.status === 'Open')) ? `<button type="button" class="btn" id="tEdit">✏️ ${t('កែព័ត៌មាន', 'Edit details')}</button>` : ''}
         ${isAdmin() && (x.status === 'Done' || x.status === 'Open') && x.cid ? `<button type="button" class="btn danger" id="tVoid">🗑 ${t('លុបប័ណ្ណ', 'Cancel ticket')}</button>` : ''}
         ${x.err && x.cid && LOC[x.cid] ? `<button type="button" class="btn" id="tRetry">↻ ${t('ផ្ញើម្តងទៀត', 'Send again')}</button>` : ''}
@@ -3127,8 +3152,10 @@
       <div class="mt"></div><label class="chip mt"><input type="checkbox" id="rMan"${manAll() ? ' checked' : ''}> ✍ ${t('អនុញ្ញាតអ្នកថ្លឹងទាំងអស់ វាយទម្ងន់ (kg) ដោយដៃ (ត្រូវមានមូលហេតុ)', 'Allow every weigher to type the weight (kg) by hand (reason required)')}</label>
       <p class="hint">${t('មិនធីក = មានតែ Admin ទេដែលអាចវាយបាន។ ទម្ងន់វាយដោយដៃ មានសញ្ញា ✍ និងកត់ត្រាមូលហេតុ។', 'Not ticked = only Admins can type a weight. Typed weights are marked ✍ and the reason is logged.')} ${t('ចុច រក្សាទុក ខាងក្រោម។', 'Press Save below.')}</p>
       <div class="mt"></div><label class="chip mt"><input type="checkbox" id="rAuto"${get('sc_autoprint') === '1' ? ' checked' : ''}> ${t('បោះពុម្ពដោយខ្លួនឯង ក្រោយថ្លឹងលើកទី២ (កុំព្យូទ័រនេះ)', 'Print by itself after the 2nd weigh (this PC)')}</label>
+      <div class="mt"></div><label class="chip mt"><input type="checkbox" id="rQLabel"${get('sc_qlabel') === '1' ? ' checked' : ''}> 🏷 ${t('បោះពុម្ពសំបុត្រជួរ ក្រោយថ្លឹងលើកទី១ ឡានដឹក (កុំព្យូទ័រនេះ)', 'Print a queue label after the 1st weigh of a loading truck (this PC)')}</label>
       <div class="btns mt"><button type="button" class="btn ok" id="rSave">💾 ${t('រក្សាទុក', 'Save')}</button></div>`;
     $('#rAuto').onchange = e => set('sc_autoprint', e.target.checked ? '1' : null);
+    $('#rQLabel').onchange = e => set('sc_qlabel', e.target.checked ? '1' : null);
     picker($('#rLoad'), { list: places, addNew: true, onPick: v => { set('sc_load', v || null); if (!F.cid && !F.plate) { F.load = v || ''; keepForm(); } toast(t('បានរក្សាទុក', 'Saved')); } });
     document.querySelectorAll('input[name="rPaper"]').forEach(r => { r.onchange = () => { set('sc_paper', r.value === 'A5' ? 'A5' : null); toast(t('ក្រដាស ', 'Paper ') + r.value); if (tplOn()) tplLoad().catch(() => {}); }; });
     if ($('#rA5')) $('#rA5').onclick = async () => {

@@ -63,6 +63,9 @@ function doPost(e) {
     // Any active iSteel user may send it; the scale operator does not need the ដឹកជញ្ជូន tick.
     if (body.action === 'scaleTrip') { const su = authenticate_(body.token, true); const o = { ok: true, data: scaleTrip_(p) }; if (su.session) o.session = su.session; return json_(o); }
     if (body.action === 'scaleGate') { const su = authenticate_(body.token, true); const o = { ok: true, data: scaleGate_(p, su) }; if (su.session) o.session = su.session; return json_(o); }
+    // Loading queue (Kim, 3 Dec 2026): drivers scan the QR on the queue label, the TV board shows who is next. Signed links, no sign-in.
+    if (body.action === 'qStatus') return json_({ ok: true, data: queueStatus_(p) });
+    if (body.action === 'qBoard') return json_({ ok: true, data: queueBoard_(p) });
     // Home menu badge (Kim, 22 Nov 2026): trucks waiting at the warehouse (Gate In, no Gate Out yet), like the Fuel tile.
     if (body.action === 'homeCount') { const hu = authenticate_(body.token); const o = { ok: true, data: { waiting: hu.roleKey === 'driver' ? 0 : waitingTrucks_() } }; if (hu.session) o.session = hu.session; return json_(o); }
     const user = authenticate_(body.token);
@@ -103,6 +106,8 @@ function route_(action, p, user) {
     case 'gpsReport': return gpsReport_(p, user);
     case 'joinLinks': return joinLinks_(user);
     case 'whReject': return withLock_(() => whReject_(p, user));
+    case 'qList': return queueList_(user);
+    case 'qCall': return withLock_(() => queueCall_(p, user));
     default: fail_('BAD', 'Unknown action');
   }
 }
@@ -806,11 +811,11 @@ function scaleGate_(p, user) {
   const who = c => ({ email: user.email, recorder: String(allowed[c] || '').split('|')[0].trim(), scale: true });
   const kgTxt = n => (Number(n) ? Number(n).toLocaleString('en-US') + ' kg' : '');
   if (kind === 'in') {
-    if (onSite.length) return { tripId: onSite[0], existed: true };
+    if (onSite.length) return { tripId: onSite[0], existed: true, q: queueIssue_(plate, p.driver, ticket, onSite[0]) };
     const isi = master_().plates.some(x => x.plate === plate);
     const r = saveEvent_({ code: 1, plate: plate, driver: String(p.driver || '').slice(0, 80), company: String(p.company || '').slice(0, 80),
       truckType: isi ? 'isi' : 'rented', remark: '⚖️ ' + [ticket, kgTxt(p.kg)].filter(Boolean).join(' · '), confirm: ['OPEN_PREV_TRIP'], ref: ticket ? 'scale_in_' + ticket : '' }, who(1));
-    return r.needConfirm ? { skipped: 'CONFIRM', warnings: r.needConfirm } : { tripId: r.tripId, round: r.round };
+    return r.needConfirm ? { skipped: 'CONFIRM', warnings: r.needConfirm } : { tripId: r.tripId, round: r.round, q: queueIssue_(plate, p.driver, ticket, r.tripId) };
   }
   if (!onSite.length) return { skipped: 'NO_TRIP' };
   const dns = (p.dns || []).map(normDn).filter(Boolean).slice(0, 30);
@@ -1389,4 +1394,103 @@ function rateLinks_(tripId, rows) {
   const out = {};
   rows.forEach(r => { if (r.code === 9 && r.dn) out[r.dn] = rateToken_(r.dn, tripId); });
   return out;
+}
+
+
+// ---------------------------------------------------------------- Loading queue (Kim, 3 Dec 2026)
+/**
+ * Every Load truck gets a queue number at the 1st weigh (printed on a label at the scale). One queue per day, numbers 1, 2, 3...
+ * The warehouse presses "Call" on the next truck and picks the warehouse; the driver's QR page and the TV board show it.
+ * Tab "Loading Queue": Date, No., Truck No., Driver's Name, Ticket, Trip, Issued, Called, Warehouse, Status (blank = waiting, Skipped).
+ */
+const Q_COLS = ['Date', 'No.', 'Truck No.', "Driver's Name", 'Ticket', 'Trip', 'Issued', 'Called', 'Warehouse', 'Status'];
+function queueSheet_() {
+  let sh = ss_().getSheetByName('Loading Queue');
+  if (!sh) {
+    sh = ss_().insertSheet('Loading Queue');
+    sh.getRange(1, 1, 1, Q_COLS.length).setValues([Q_COLS]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 3, 1000, 1).setNumberFormat('@');
+  }
+  return sh;
+}
+function queueToken_(date, no) { return b64url_(Utilities.computeHmacSha256Signature('q|' + date + '|' + no, linkSecret_())).slice(0, 16); }
+function queueBoardKey_() { return b64url_(Utilities.computeHmacSha256Signature('qboard', linkSecret_())).slice(0, 16); }
+/** Number for a truck that just weighed in. The same ticket (or the same truck still waiting) gets its number again. */
+function queueIssue_(plate, driver, ticket, tripId) {
+  try {
+    return withLock_(() => {
+      const sh = queueSheet_(), today = ymd_(now_());
+      const n = sh.getLastRow() - 1;
+      const v = n > 0 ? sh.getRange(2, 1, n, Q_COLS.length).getValues() : [];
+      let max = 0, hit = null;
+      v.forEach((r, i) => {
+        if (text_(r[0]).slice(0, 10) !== today) return;
+        max = Math.max(max, Number(r[1]) || 0);
+        if (normPlate(r[2]) === plate && (ticket ? String(r[4]) === ticket : !r[7] && !r[9])) hit = { row: i + 2, no: Number(r[1]), issued: timeOf_(r[6]) };
+      });
+      if (hit) return { date: today, no: hit.no, plate: plate, k: queueToken_(today, hit.no), at: hit.issued, again: true };
+      const no = max + 1, at = now_();
+      const row = [today, no, plate, String(driver || '').slice(0, 80), ticket, tripId || '', at, '', '', ''];
+      sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+      sh.getRange(sh.getLastRow(), 3).setNumberFormat('@').setValue(plate);
+      sh.getRange(sh.getLastRow(), 1).setNumberFormat('@').setValue(today);
+      return { date: today, no: no, plate: plate, k: queueToken_(today, no), at: at.getTime() };
+    });
+  } catch (e) { console.warn('Queue number failed: ' + (e && e.message || e)); return null; }
+}
+/** Today's and yesterday's rows with their state: waiting / called / done (Gate Out) / skipped. */
+function queueRows_() {
+  const sh = queueSheet_(), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  const idx = tripsSheetIndex_();
+  const from = ymd_(new Date(Date.now() - 86400000));
+  const out = [];
+  sh.getRange(2, 1, n, Q_COLS.length).getValues().forEach((r, i) => {
+    const date = text_(r[0]).slice(0, 10);
+    if (date < from) return;
+    const t = idx[text_(r[5])];
+    const state = r[9] === 'Skipped' ? 'skipped' : t && t.gateOut ? 'done' : r[7] ? 'called' : 'waiting';
+    out.push({ row: i + 2, date: date, no: Number(r[1]), plate: normPlate(r[2]), driver: text_(r[3]), trip: text_(r[5]), issued: timeOf_(r[6]), called: timeOf_(r[7]), wh: text_(r[8]), state: state });
+  });
+  return out;
+}
+const qLive_ = rows => rows.filter(r => r.state === 'waiting' || r.state === 'called');
+const qWaiting_ = rows => rows.filter(r => r.state === 'waiting').sort((a, b) => a.issued - b.issued);
+function queueList_(user) {
+  const rows = queueRows_();
+  return { rows: rows.sort((a, b) => b.issued - a.issued).slice(0, 150), boardKey: queueBoardKey_(), now: Date.now() };
+}
+/** p = { row, wh } call a waiting truck to a warehouse; { row, undo: true } puts it back; { row, skip: true } removes it (left, no show). */
+function queueCall_(p, user) {
+  const sh = queueSheet_(), row = Number(p.row);
+  if (!row || row < 2 || row > sh.getLastRow()) fail_('BAD', 'Truck not found in the queue.');
+  const v = sh.getRange(row, 1, 1, Q_COLS.length).getValues()[0];
+  if (p.skip) { sh.getRange(row, 10).setValue('Skipped'); return { ok: true }; }
+  if (p.undo) { sh.getRange(row, 8, 1, 2).setValues([['', '']]); sh.getRange(row, 10).setValue(''); return { ok: true }; }
+  const wh = String(p.wh || '').slice(0, 40).trim();
+  if (!wh) fail_('BAD', 'Pick the warehouse.', 'សូមជ្រើសរើសឃ្លាំង។');
+  sh.getRange(row, 8, 1, 2).setValues([[new Date(), wh]]);
+  sh.getRange(row, 10).setValue('');
+  return { ok: true, no: Number(v[1]), plate: normPlate(v[2]) };
+}
+/** Driver page (QR on the label): position in line, or the warehouse that called the truck. */
+function queueStatus_(p) {
+  const date = String(p.d || ''), no = Number(p.n);
+  if (!date || !no || String(p.k || '') !== queueToken_(date, no)) fail_('LINK', 'This link is not valid.', 'តំណនេះមិនត្រឹមត្រូវ។');
+  const rows = queueRows_(), me = rows.filter(r => r.date === date && r.no === no)[0];
+  if (!me) fail_('LINK', 'This ticket was not found.', 'រកមិនឃើញសំបុត្រនេះ។');
+  const w = qWaiting_(rows);
+  const pos = me.state === 'waiting' ? w.findIndex(r => r.no === no && r.date === date) + 1 : 0;
+  const called = rows.filter(r => r.state === 'called').sort((a, b) => b.called - a.called).slice(0, 6);
+  return { no: no, plate: me.plate, state: me.state, wh: me.wh, issued: me.issued, called: me.called, pos: pos, waiting: w.length, now: Date.now(),
+    calling: called.map(r => ({ no: r.no, wh: r.wh })) };
+}
+/** TV board: waiting trucks in order and the trucks that were called. */
+function queueBoard_(p) {
+  if (String(p.k || '') !== queueBoardKey_()) fail_('LINK', 'This link is not valid.', 'តំណនេះមិនត្រឹមត្រូវ។');
+  const rows = queueRows_();
+  return { now: Date.now(),
+    waiting: qWaiting_(rows).map(r => ({ no: r.no, plate: r.plate, issued: r.issued })),
+    called: rows.filter(r => r.state === 'called').sort((a, b) => b.called - a.called).slice(0, 12).map(r => ({ no: r.no, plate: r.plate, wh: r.wh, called: r.called })) };
 }

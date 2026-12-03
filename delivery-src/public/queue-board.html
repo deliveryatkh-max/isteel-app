@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="km">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>ISI STEEL · Queue board</title>
+  <link rel="icon" type="image/png" href="../icons/favicon.png">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700;800&display=swap" rel="stylesheet">
+  <!-- Loading queue TV board (Kim, 3 Dec 2026): open full screen on the TV in the DN pickup area. Signed link, no sign-in. -->
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #011e41; color: #fff; font: 22px/1.35 "Noto Sans Khmer", system-ui, sans-serif; }
+    header { display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: #001230; }
+    header b { flex: 1; font-size: 30px; } header span { font: 700 30px monospace; }
+    main { padding: 18px 24px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; }
+    h3 { margin: 0 0 10px; font-size: 20px; letter-spacing: 1px; color: #9ec1ef; }
+    .call { display: flex; align-items: center; background: #067647; border-radius: 14px; padding: 8px 18px; margin-bottom: 10px; font-size: 38px; font-weight: 800; }
+    .call .n { width: 120px; font-size: 52px; } .call .p { flex: 1; font-family: monospace; letter-spacing: 2px; }
+    .call .w { background: #fff; color: #067647; border-radius: 10px; padding: 2px 16px; font-size: 34px; }
+    .call.fresh { box-shadow: 0 0 0 4px #fff, 0 0 26px 8px #34d399; }
+    table { width: 100%; border-collapse: collapse; font-size: 28px; } td { padding: 6px 8px; border-bottom: 1px solid #1f3b66; }
+    td.n { font-weight: 800; width: 90px; } td.p { font-family: monospace; letter-spacing: 1px; } td.t { text-align: right; color: #9ec1ef; }
+    .late { color: #ff8a80 !important; font-weight: 800; }
+    .none { color: #9ec1ef; }
+    @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header><b>⚖️ ISI STEEL · ជួរឡើងទំនិញ · Loading queue</b><span id="clk"></span></header>
+  <main><section><h3>🟢 កំពុងហៅ · NOW CALLING</h3><div id="c"></div></section><section><h3>⏳ កំពុងរង់ចាំ · WAITING</h3><div id="w"></div></section></main>
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search), skew = 0, seen = null;
+      var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+      var el = function (id) { return document.getElementById(id); };
+      var pad = function (n) { return ('0' + n).slice(-2); };
+      var dur = function (ms) { var m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + ' h ' + pad(m % 60) : m + ' min'; };
+      function tick() { var d = new Date(); el('clk').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+      function beep() { try { var a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(); setTimeout(function () { o.stop(); }, 350); } catch (e) { /* needs a tap first */ } }
+      function paint(d) {
+        skew = d.now - Date.now();
+        var ids = d.called.map(function (c) { return c.no + '@' + c.called; });
+        var fresh = {};
+        if (seen) ids.forEach(function (i) { if (seen.indexOf(i) < 0) fresh[i] = 1; });
+        if (seen && Object.keys(fresh).length) beep();
+        seen = ids;
+        el('c').innerHTML = d.called.length ? d.called.map(function (c) { return '<div class="call' + (fresh[c.no + '@' + c.called] ? ' fresh' : '') + '"><span class="n">' + esc(c.no) + '</span><span class="p">' + esc(c.plate) + '</span><span class="w">→ ' + esc(c.wh) + '</span></div>'; }).join('') : '<div class="none">—</div>';
+        el('w').innerHTML = d.waiting.length ? '<table>' + d.waiting.slice(0, 14).map(function (r) { var ms = d.now - r.issued; return '<tr><td class="n">' + esc(r.no) + '</td><td class="p">' + esc(r.plate) + '</td><td class="t' + (ms > 4 * 3600000 ? ' late' : '') + '">' + dur(ms) + '</td></tr>'; }).join('') + '</table>' + (d.waiting.length > 14 ? '<div class="none">+ ' + (d.waiting.length - 14) + '</div>' : '') : '<div class="none">—</div>';
+      }
+      function load() {
+        fetch((window.DELIVERY_CONFIG || {}).API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'qBoard', payload: { k: q.get('k') } }) })
+          .then(function (r) { return r.json(); }).then(function (j) { if (j.ok) paint(j.data); else el('c').textContent = '⚠️ ' + String(j.error || ''); }).catch(function () { /* keep the last picture */ });
+      }
+      tick(); setInterval(tick, 15000); load(); setInterval(load, 10000);
+      document.addEventListener('click', function () { seen = seen || []; }, { once: true });
+    })();
+  </script>
+</body>
+</html>

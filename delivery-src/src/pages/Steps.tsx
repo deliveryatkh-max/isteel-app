@@ -99,6 +99,7 @@ function WarehouseList() {
   const list = openTrips(ops).filter(x => x.gateIn && !x.gateOut).sort((a, b) => (b.gateIn || 0) - (a.gateIn || 0));
   return (
     <>
+      <QueuePanel />
       <h2 className="text-base font-bold m-0">{t('ឡាននៅក្នុងរោងចក្រ', 'Trucks inside')} ({list.length})</h2>
       {!list.length ? <Alert tone="info">{t('គ្មានឡាននៅក្នុងទេ។ ឡានចូលពេលថ្លឹងលើកទី១។', 'No truck inside. A truck comes in at the 1st weigh.')}</Alert> : null}
       {list.map(x => {
@@ -117,6 +118,63 @@ function WarehouseList() {
       })}
       <NotWeighed list={list} />
     </>
+  );
+}
+
+type QRow = { row: number; date: string; no: number; plate: string; driver: string; issued: number; called: number; wh: string; state: 'waiting' | 'called' | 'done' | 'skipped' };
+
+/**
+ * Loading queue (Kim, 3 Dec 2026): trucks get a number on the label printed at the scale. The warehouse calls the next truck
+ * to its warehouse; the driver's QR page and the TV board then show it. "Call next" always takes the oldest waiting truck.
+ */
+function QueuePanel() {
+  const { boot } = useApp();
+  const [d, setD] = useState<{ rows: QRow[]; boardKey: string; now: number } | null>(null);
+  const [err, setErr] = useState('');
+  const [wh, setWh] = useState(() => store.get('q_wh') || '');
+  const [busy, setBusy] = useState(false);
+  const load = () => api<{ rows: QRow[]; boardKey: string; now: number }>('qList', {}).then(x => { setD(x); setErr(''); }).catch(e => setErr(errText(e.message || String(e))));
+  useEffect(() => { load(); const i = setInterval(load, 20000); return () => clearInterval(i); }, []);
+  const act = async (p: Record<string, unknown>) => {
+    setBusy(true);
+    try { await api('qCall', p); await load(); } catch (e: any) { toast(errText(e.message || String(e))); } finally { setBusy(false); }
+  };
+  if (err && !d) return <Alert tone="warn">{t('ជួរឡានត្រូវការ Delivery.gs ថ្មី។', 'The queue needs the new Delivery.gs.')} {err}</Alert>;
+  if (!d) return null;
+  const waiting = d.rows.filter(r => r.state === 'waiting').sort((a, b) => a.issued - b.issued);
+  const called = d.rows.filter(r => r.state === 'called').sort((a, b) => b.called - a.called);
+  const mins = (ms: number) => { const m = Math.max(0, Math.round((d.now - ms) / 60000)); return m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min'; };
+  const cfg = (window as any).DELIVERY_CONFIG || {};
+  const boardUrl = location.origin + location.pathname.replace(/[^/]*$/, '') + 'queue-board.html?k=' + d.boardKey;
+  const callRow = (r: QRow) => { if (!wh) { toast(t('ជ្រើសរើសឃ្លាំងជាមុន', 'Pick the warehouse first')); return; } act({ row: r.row, wh }); };
+  return (
+    <section className="card space-y-2">
+      <div className="flex items-center gap-2">
+        <b className="flex-1">🎫 {t('ជួរឡានឡើងទំនិញ', 'Loading queue')} ({waiting.length})</b>
+        <select className="in !w-auto font-bold" value={wh} onChange={e => { setWh(e.target.value); store.set('q_wh', e.target.value); }}>
+          <option value="">{t('ឃ្លាំងរបស់ខ្ញុំ…', 'My warehouse…')}</option>
+          {boot.warehouses.map(w => <option key={w} value={w}>{w}</option>)}
+        </select>
+      </div>
+      {waiting.length ? <button type="button" className="btn btn-primary w-full font-bold min-h-[48px]" disabled={busy} onClick={() => callRow(waiting[0])}>📣 {t('ហៅបន្ទាប់', 'Call next')} · {waiting[0].no} · {waiting[0].plate}</button> : <small className="muted block">{t('គ្មានឡានរង់ចាំទេ។', 'No truck is waiting.')}</small>}
+      {waiting.map(r => (
+        <div key={r.row} className="flex items-center gap-2 border-t border-line pt-1">
+          <b className="w-10 text-[20px]">{r.no}</b>
+          <span className="flex-1 font-bold tracking-wide">{r.plate}<small className="muted block font-normal">{mins(r.issued)}</small></span>
+          <button type="button" className="btn" disabled={busy} onClick={() => callRow(r)}>📣</button>
+          <button type="button" className="btn" disabled={busy} title={t('លុប', 'Remove')} onClick={() => act({ row: r.row, skip: true })}>✖</button>
+        </div>
+      ))}
+      {called.length ? <b className="block mt-1">🟢 {t('បានហៅ', 'Called')}</b> : null}
+      {called.map(r => (
+        <div key={r.row} className="flex items-center gap-2 border-t border-line pt-1">
+          <b className="w-10 text-[20px]">{r.no}</b>
+          <span className="flex-1 font-bold tracking-wide">{r.plate}<small className="muted block font-normal">→ {r.wh} · {mins(r.called)}</small></span>
+          <button type="button" className="btn" disabled={busy} onClick={() => act({ row: r.row, undo: true })}>↩</button>
+        </div>
+      ))}
+      {cfg.API_URL ? <a className="block text-[13px] muted" href={boardUrl} target="_blank" rel="noreferrer">📺 {t('បើកក្តារ TV', 'Open the TV board')}</a> : null}
+    </section>
   );
 }
 

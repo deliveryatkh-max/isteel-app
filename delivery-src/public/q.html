@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="km">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#011e41">
+  <meta name="robots" content="noindex">
+  <title>ISI STEEL · ជួរឡើងទំនិញ</title>
+  <link rel="icon" type="image/png" href="../icons/favicon.png">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700;800&display=swap" rel="stylesheet">
+  <!-- Loading queue (Kim, 3 Dec 2026): the driver scans the QR on the queue label. No sign-in; the link is signed for one queue number. -->
+  <style>
+    :root { --bg: #eef2f7; --card: #fff; --text: #011e41; --muted: #546274; --ok: #067647; --warn: #b54708; color-scheme: light; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #06111f; --card: #0d1e32; --text: #e6eef7; --muted: #9cb0c6; --ok: #5cc98a; --warn: #f2a900; color-scheme: dark; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.5 "Noto Sans Khmer", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    header { background: #011e41; color: #fff; padding: 14px 16px; padding-top: calc(14px + env(safe-area-inset-top)); font-weight: 800; }
+    main { max-width: 460px; margin: 0 auto; padding: 14px 16px 30px; }
+    .card { background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 1px 6px rgba(0,0,0,.1); text-align: center; margin-bottom: 12px; }
+    .no { font-size: 76px; font-weight: 800; line-height: 1; }
+    .plate { font-size: 22px; font-weight: 800; letter-spacing: 1px; margin-top: 4px; }
+    .go { background: var(--ok); color: #fff; border-radius: 16px; padding: 18px 14px; text-align: center; font-weight: 800; font-size: 22px; margin-bottom: 12px; }
+    .go small { display: block; font-weight: 400; font-size: 15px; margin-top: 4px; }
+    .wait { border: 2px solid #f2a900; background: rgba(242,169,0,.14); border-radius: 16px; padding: 14px; text-align: center; font-weight: 700; font-size: 18px; margin-bottom: 12px; }
+    .wait b { font-size: 40px; display: block; line-height: 1.1; }
+    .muted { color: var(--muted); font-size: 14px; }
+    .now { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .now span { background: rgba(6,118,71,.14); color: var(--ok); border-radius: 10px; padding: 4px 10px; font-weight: 700; }
+    .err { color: #b3261e; }
+  </style>
+</head>
+<body>
+  <header>⚖️ ISI STEEL · ជួរឡើងទំនិញ · Loading queue</header>
+  <main id="m"><div class="card muted">កំពុងផ្ទុក… · Loading…</div></main>
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search), m = document.getElementById('m');
+      var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+      var hm = function (ms) { var d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); };
+      function paint(d) {
+        var h = '<div class="card"><div class="muted">លេខជួររបស់អ្នក · Your queue number</div><div class="no">' + esc(d.no) + '</div><div class="plate">' + esc(d.plate) + '</div></div>';
+        if (d.state === 'called') h += '<div class="go">🟢 ដល់វេនអ្នកហើយ · Your turn<br>សូមទៅឃ្លាំង · Go to warehouse <span style="font-size:30px">' + esc(d.wh) + '</span><small>ហៅម៉ោង · Called at ' + hm(d.called) + '</small></div>';
+        else if (d.state === 'waiting') h += '<div class="wait">កំពុងរង់ចាំ · Waiting<b>' + (d.pos > 1 ? 'មាន ' + (d.pos - 1) + ' ឡានមុនអ្នក' : 'អ្នកជាបន្ទាប់') + '</b>' + (d.pos > 1 ? (d.pos - 1) + ' trucks ahead of you' : 'You are next') + '<br><span class="muted">ចូលជួរម៉ោង · In line since ' + hm(d.issued) + '</span></div>';
+        else if (d.state === 'done') h += '<div class="card">✅ ឡើងទំនិញរួច · Loading finished</div>';
+        else h += '<div class="card">ℹ️ សំបុត្រនេះត្រូវបានលុប · This ticket was removed. សូមសួរឃ្លាំង · Ask the warehouse.</div>';
+        if (d.calling && d.calling.length) h += '<div class="card muted">កំពុងហៅ · Now calling<div class="now">' + d.calling.map(function (c) { return '<span>' + esc(c.no) + ' → ' + esc(c.wh) + '</span>'; }).join('') + '</div></div>';
+        h += '<div class="muted" style="text-align:center">ទំព័រនេះធ្វើបច្ចុប្បន្នភាពដោយខ្លួនឯង · This page updates by itself</div>';
+        m.innerHTML = h;
+      }
+      function load() {
+        fetch((window.DELIVERY_CONFIG || {}).API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'qStatus', payload: { d: q.get('d'), n: q.get('n'), k: q.get('k') } }) })
+          .then(function (r) { return r.json(); })
+          .then(function (j) { if (!j.ok) throw new Error(String(j.error || '').replace(/^[A-Z_]+:\s*/, '').split(' || ').reverse().join(' · ')); paint(j.data); })
+          .catch(function (e) { if (!m.querySelector('.no')) m.innerHTML = '<div class="card err">⚠️ ' + esc(e.message) + '</div>'; });
+      }
+      load(); setInterval(load, 20000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+    })();
+  </script>
+</body>
+</html>

@@ -636,6 +636,26 @@ test('warehouse refuses a truck that was not weighed in; a truck inside is not r
   assert.strictEqual(e.ss.getSheetByName('Loading Rejected').rows.length, 2);
 });
 
+test('loading queue: number at Gate In, same ticket keeps its number, call, status, board', () => {
+  const e = env(); e.run('setup()');
+  const a = ok(e.call('scaleGate', { kind: 'in', plate: 'TEST-0001', ticket: 'T1', kg: 9000 }, GUARD));
+  const b = ok(e.call('scaleGate', { kind: 'in', plate: 'TEST-0002', ticket: 'T2', kg: 9000 }, GUARD));
+  assert.strictEqual(a.q.no, 1); assert.strictEqual(b.q.no, 2);
+  assert.strictEqual(ok(e.call('scaleGate', { kind: 'in', plate: 'TEST-0001', ticket: 'T1' }, GUARD)).q.no, 1);
+  const st = ok(e.call('qStatus', { d: b.q.date, n: 2, k: b.q.k }, null));
+  assert.strictEqual(st.pos, 2); assert.strictEqual(st.state, 'waiting');
+  assert.ok(!e.call('qStatus', { d: b.q.date, n: 2, k: 'wrong' }, null).ok);
+  const l = ok(e.call('qList', {}, WH));
+  const r1 = l.rows.find(x => x.no === 1);
+  ok(e.call('qCall', { row: r1.row, wh: 'PNP1' }, WH));
+  const st2 = ok(e.call('qStatus', { d: b.q.date, n: 2, k: b.q.k }, null));
+  assert.strictEqual(st2.pos, 1); assert.strictEqual(st2.calling[0].wh, 'PNP1');
+  const bd = ok(e.call('qBoard', { k: l.boardKey }, null));
+  assert.strictEqual(bd.waiting.length, 1); assert.strictEqual(bd.called[0].no, 1);
+  ok(e.call('qCall', { row: r1.row, undo: true }, WH));
+  assert.strictEqual(ok(e.call('qBoard', { k: l.boardKey }, null)).waiting.length, 2);
+});
+
 test('Scale Gate In needs a signed-in active user; old trips are untouched', () => {
   const e = env(); e.run('setup()');
   const r = e.call('scaleGate', { kind: 'in', plate: 'TEST-0002' }, 'google:nobody@test.kh');
