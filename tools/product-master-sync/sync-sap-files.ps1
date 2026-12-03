@@ -1,7 +1,7 @@
 # iSteel Stock Count: send the SAP exports from OneDrive to the app (Kim, 3 Dec 2026).
 # The team saves the daily MB51 / MB52 / EWM files in OneDrive ...\00. Data Warehouse\SAP Report Raw Data.
-# MB52 and EWM: one file per stock date (the date in the file name, YYYY-MM-DD or DD-MM-YYYY, else the day it was saved),
-# last 62 days, so the SAP check's Compare date can pick the file of that day. MB51: the newest file only.
+# MB51, MB52 and EWM: one file per date (the date in the file name, YYYY-MM-DD or DD-MM-YYYY, else the day it was saved),
+# last 62 days, so the app can pick the file of that day.
 # A file with "Final" in its name wins over others of the same date. Each file is saved as CSV with Excel, zipped (gzip) and
 # posted to the Stock Count Apps Script (action sapFilePush). Runs every hour from Task Scheduler (install.cmd); a file is sent
 # only when it changed. Same sync-key.txt as the Product Master sync.
@@ -14,7 +14,7 @@ $url = 'https://script.google.com/macros/s/AKfycbyMaGBBMaMfGmb0FWnEMc-RK9mCochRZ
 $log = Join-Path $here 'sap-sync-log.txt'
 function Log($m) { Add-Content -Path $log -Value ("{0:yyyy-MM-dd HH:mm}  {1}" -f (Get-Date), $m) -Encoding UTF8 }
 $kinds = @(
-  @{ kind = 'mb51'; folder = 'Material Movement Data MB51'; filter = '*MB51*'; daily = $false },
+  @{ kind = 'mb51'; folder = 'Material Movement Data MB51'; filter = '*MB51*'; daily = $true },
   @{ kind = 'mb52'; folder = 'Stock Reports MB52'; filter = '*MB52*'; daily = $true },
   @{ kind = 'ewm';  folder = 'EWM Stock Report'; filter = '*'; daily = $true }
 )
