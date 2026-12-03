@@ -95,31 +95,50 @@ function route_(action, p, user) {
 // (tools/sap-file-sync) sends the newest file of each kind here every hour as gzip CSV, with the PM_SYNC_KEY. It is kept
 // in Drive (Stock Count Photos folder) and the app loads it by itself, so nobody has to upload the file.
 const SAP_KINDS = ['mb51', 'mb52', 'ewm'];
+// Kim, 3 Dec (mockup A): MB52 / EWM files are kept per stock date (last 62 days), so the SAP check's Compare date
+// picks the app stock AND the SAP file of the same day. SAP_F_<kind>_<yyyy-MM-dd> = one file; SAP_FILE_<kind> = the newest.
 function sapFilePush_(body) {
   const key = prop_('PM_SYNC_KEY');
   if (!key || String(body.key || '') !== key) fail_('AUTH', 'Wrong sync key.');
   const kind = String(body.kind || '');
   if (SAP_KINDS.indexOf(kind) < 0) fail_('BAD', 'Unknown file kind.');
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? String(body.date) : String(body.modified || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail_('BAD', 'No stock date for the file.');
   const bytes = Utilities.base64Decode(String(body.gz || ''));
   if (bytes.length < 50) fail_('BAD', 'Empty file.');
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('SC_FOLDER_ID')) props.setProperty('SC_FOLDER_ID', DriveApp.createFolder('Stock Count Photos').getId());
   const folder = DriveApp.getFolderById(props.getProperty('SC_FOLDER_ID'));
-  const old = JSON.parse(props.getProperty('SAP_FILE_' + kind) || '{}');
-  const f = folder.createFile(Utilities.newBlob(bytes, 'application/gzip', 'SAP-' + kind + '.csv.gz'));
-  if (old.id) { try { DriveApp.getFileById(old.id).setTrashed(true); } catch (e) { /* already gone */ } }
-  const meta = { id: f.getId(), file: String(body.file || '').slice(0, 200), modified: String(body.modified || ''), at: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), size: bytes.length };
-  props.setProperty('SAP_FILE_' + kind, JSON.stringify(meta));
-  return { kind: kind, file: meta.file, size: meta.size };
+  const trash = id => { if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* already gone */ } } };
+  const pk = 'SAP_F_' + kind + '_' + date;
+  const old = JSON.parse(props.getProperty(pk) || '{}');
+  const f = folder.createFile(Utilities.newBlob(bytes, 'application/gzip', 'SAP-' + kind + '-' + date + '.csv.gz'));
+  trash(old.id);
+  const meta = { id: f.getId(), date: date, file: String(body.file || '').slice(0, 200), modified: String(body.modified || ''), at: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), size: bytes.length };
+  props.setProperty(pk, JSON.stringify(meta));
+  const top = JSON.parse(props.getProperty('SAP_FILE_' + kind) || '{}');
+  if (!top.date || date >= top.date) {
+    if (top.id && !top.date) trash(top.id);   // the first version kept one file without a date
+    props.setProperty('SAP_FILE_' + kind, JSON.stringify(meta));
+  }
+  // Keep the last 62 stock dates of each kind.
+  const all = props.getProperties(), mine = Object.keys(all).filter(k => k.indexOf('SAP_F_' + kind + '_') === 0).sort();
+  mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { const m = JSON.parse(all[k] || '{}'); if (m.id !== meta.id) trash(m.id); props.deleteProperty(k); });
+  return { kind: kind, date: date, file: meta.file, size: meta.size };
 }
-// p.kind empty = info for every kind; p.kind set = that file too (base64 gzip CSV, unzipped in the browser).
+// out[kind] = the newest file's details; out.days[kind] = every kept stock date; p.kind (+ p.date) = out.file with that file's
+// gzip CSV in base64 (unzipped in the browser).
 function sapFiles_(user, p) {
-  const props = PropertiesService.getScriptProperties(), out = {};
-  SAP_KINDS.forEach(k => { const m = JSON.parse(props.getProperty('SAP_FILE_' + k) || 'null'); if (m) out[k] = { file: m.file, modified: m.modified, at: m.at, size: m.size }; });
+  const props = PropertiesService.getScriptProperties(), all = props.getProperties(), out = { days: {} };
+  const pub = m => ({ date: m.date || '', file: m.file, modified: m.modified, at: m.at, size: m.size });
+  SAP_KINDS.forEach(k => {
+    if (all['SAP_FILE_' + k]) out[k] = pub(JSON.parse(all['SAP_FILE_' + k]));
+    out.days[k] = Object.keys(all).filter(x => x.indexOf('SAP_F_' + k + '_') === 0).sort().reverse().map(x => pub(JSON.parse(all[x])));
+  });
   const k = String(p.kind || '');
-  if (k && out[k]) {
-    const m = JSON.parse(props.getProperty('SAP_FILE_' + k));
-    out[k].gz = Utilities.base64Encode(DriveApp.getFileById(m.id).getBlob().getBytes());
+  if (k) {
+    const raw = p.date ? all['SAP_F_' + k + '_' + p.date] : all['SAP_FILE_' + k];
+    if (raw) { const m = JSON.parse(raw); out.file = Object.assign(pub(m), { kind: k, gz: Utilities.base64Encode(DriveApp.getFileById(m.id).getBlob().getBytes()) }); }
   }
   return out;
 }
