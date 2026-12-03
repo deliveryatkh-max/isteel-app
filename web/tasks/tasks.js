@@ -184,7 +184,7 @@
     if (!r) return `<div class="tk-sel off">${t('ចុចលើកិច្ចការមួយ ដើម្បីផ្ញើអ៊ីមែលតាមដាន', 'Click a task to send a follow-up email for it')}</div>`;
     const owner = val(r, 'Owner'); let to = ''; try { to = (JSON.parse(get('tk_mails')) || {})[owner] || ''; } catch (e) { /* none */ }
     return `<div class="tk-sel"><b>${esc(SEL)}</b> · ${esc(owner || '–')} <input id="sTo" type="email" placeholder="${t('អ៊ីមែល PIC', 'PIC email')}" value="${esc(to)}">
-      <button type="button" class="tk-btn pri" id="sWeb" title="Opens a new email in Outlook on the web, with the table">📧 ${t('ផ្ញើអ៊ីមែល (Outlook)', 'Send email (Outlook)')}</button>
+      <button type="button" class="tk-btn pri" id="sSend" title="Sends the email from the app, no Outlook needed">🚀 ${t('ផ្ញើឥឡូវនេះ', 'Send now')}</button><button type="button" class="tk-btn" id="sWeb" title="Opens a new email in Outlook on the web, with the table">📧 ${t('ផ្ញើអ៊ីមែល (Outlook)', 'Send email (Outlook)')}</button>
       <button type="button" class="tk-btn" id="sOut" title="Opens a new email in Outlook desktop (your default mail app)">🖥 ${t('Outlook កុំព្យូទ័រ', 'Outlook desktop')}</button>
       <button type="button" class="tk-btn pri" id="sUpd">✏ ${t('ធ្វើបច្ចុប្បន្នភាព', 'Update progress')}</button>
       <button type="button" class="tk-btn" id="sCopy">📋 ${t('ចម្លងតារាង', 'Copy with table')}</button>
@@ -213,7 +213,7 @@
     const owner = val(r, 'Owner'), first = owner.split(/[ ,]+/)[0] || 'colleague', id = val(r, 'Task ID');
     const due = toDate(val(r, 'Due Date')), t0 = new Date(); t0.setHours(0, 0, 0, 0);
     const days = isLate(r) && due ? Math.round((t0 - due) / 864e5) : 0;
-    const th = 'style="background:#011e41;color:#ffffff;padding:6px 9px;border:1px solid #011e41;text-align:left;font-size:12px;font-family:Calibri,Arial,sans-serif"';
+    const th = 'style="background:#dbe7f5;color:#011e41;font-weight:bold;padding:6px 9px;border:1px solid #9db4d3;text-align:left;font-size:12px;font-family:Calibri,Arial,sans-serif"';
     const td = 'style="padding:6px 9px;border:1px solid #c9d3e0;vertical-align:top;font-size:12px;font-family:Calibri,Arial,sans-serif"';
     const tdRed = td.replace('font-size:12px', 'color:#c62828;font-size:12px');
     const pri = val(r, 'Priority'), hiP = /high|urgent|critical/i.test(pri);
@@ -228,7 +228,7 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
   function oneMailHtmlShort(r) {   // short inline styles so the whole email fits in an Outlook Web link
     const owner = val(r, 'Owner'), first = owner.split(/[ ,]+/)[0] || 'colleague';
     const d = dueDays(r), late = isLate(r) && d !== null ? ` <b style="color:#c62828">(overdue ${-d} d)</b>` : '';
-    const th = 'style="background:#011e41;color:#fff;padding:5px 8px;border:1px solid #011e41;text-align:left"', td = 'style="padding:5px 8px;border:1px solid #c9d3e0;vertical-align:top"';
+    const th = 'style="background:#dbe7f5;color:#011e41;font-weight:bold;padding:5px 8px;border:1px solid #9db4d3;text-align:left"', td = 'style="padding:5px 8px;border:1px solid #c9d3e0;vertical-align:top"';
     const bg = [val(r, 'Remarks').slice(0, 300), val(r, 'Next Follow-up') && 'Next follow-up: ' + val(r, 'Next Follow-up').slice(0, 200)].filter(Boolean).map(esc).join('<br>');
     return `<p>Dear ${esc(first)},</p><p>Your update is needed on this task:</p><table style="border-collapse:collapse;font-size:12px"><tr><th ${th}>Task ID</th><th ${th}>Action item</th><th ${th}>Due</th><th ${th}>Priority</th><th ${th}>Status</th></tr><tr><td ${td}>${esc(val(r, 'Task ID'))}</td><td ${td}>${esc(val(r, 'Action Item'))}</td><td ${td}>${esc(dShow(val(r, 'Due Date')) || '–')}${late}</td><td ${td}><b>${esc(val(r, 'Priority'))}</b></td><td ${td}><b>${esc(val(r, 'Status'))}</b></td></tr></table>${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}<p><b>Please reply with:</b> progress %, any blocker or support needed, and the new completion date.<br>Reply by end of day tomorrow.</p><p>Thank you.</p>`;
   }
@@ -253,6 +253,7 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
       location.href = 'mailto:' + encodeURIComponent(keep()).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(m.subject);
       $('#sNote').textContent = note();
     };
+    $('#sSend').onclick = () => sendNow($('#sSend'), $('#sNote'), () => { const to = keep(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) { $('#sNote').textContent = '⚠ ' + t('សូមវាយអ៊ីមែល PIC។', 'Type the PIC email first.'); return null; } const m = oneMail(r); return { to, subject: m.subject, html: oneMailHtml(r), text: m.body }; });
     $('#sUpd').onclick = () => updateDialog(r);
     $('#sCopy').onclick = async () => { const ok = await copyRich(oneMailHtml(r), oneMail(r).body); $('#sNote').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង Outlook (Ctrl+V)។', 'Copied with the table. Paste into Outlook (Ctrl+V).') : t('មិនអាចចម្លងបាន។', 'Could not copy.'); };
     $('#sWeb').onclick = () => {
@@ -345,7 +346,7 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
     const first = (owner.split(/[ ,]+/)[0]) || owner;
     const intro = `Dear ${first},`;
     const sum = `Please find your follow-up on ${mine.length} task${mine.length === 1 ? '' : 's'}` + (late || high ? ` (${[late && late + ' overdue', high && high + ' high priority'].filter(Boolean).join(', ')})` : '') + '. Kindly update the status and next steps.';
-    const th = 'style="background:#011e41;color:#fff;padding:6px 8px;border:1px solid #c9d3e0;text-align:left;font-size:12px"';
+    const th = 'style="background:#dbe7f5;color:#011e41;font-weight:bold;padding:6px 8px;border:1px solid #9db4d3;text-align:left;font-size:12px"';
     const td = 'style="padding:6px 8px;border:1px solid #c9d3e0;vertical-align:top;font-size:12px"';
     const tr = r => `<tr>${cols.map(c => { let v = val(r, c); if (/date|follow-up/i.test(c)) v = dShow(v); const lateC = c === 'Due Date' && isLate(r) ? ' style="padding:6px 8px;border:1px solid #c9d3e0;vertical-align:top;font-size:12px;color:#c62828;font-weight:bold"' : ' ' + td; return `<td${lateC}>${esc(v)}</td>`; }).join('')}</tr>`;
     const table = `<table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif"><thead><tr>${cols.map(c => `<th ${th}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${mine.map(tr).join('')}</tbody></table>`;
@@ -365,6 +366,18 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
       const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); const ok = document.execCommand('copy'); sel.removeAllRanges(); return ok;
     } catch (e) { return false; }
   }
+
+  // two-click send: first click arms the button, second click within 5 s sends
+  function sendNow(btn, noteEl, getMail) {
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = '1'; btn.dataset.lbl = btn.textContent; btn.textContent = t('ប្រាកដទេ? ចុចម្តងទៀត', 'Sure? Click again to send');
+      setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.lbl; } }, 5000); return;
+    }
+    delete btn.dataset.armed; const m = getMail(); if (!m) { btn.textContent = btn.dataset.lbl; return; }
+    btn.disabled = true; btn.textContent = t('កំពុងផ្ញើ...', 'Sending...'); noteEl.textContent = '';
+    api('tasksSendMail', m).then(() => { noteEl.textContent = '✅ ' + t('បានផ្ញើទៅ ', 'Sent to ') + m.to; toast(t('បានផ្ញើអ៊ីមែល', 'Email sent')); btn.textContent = btn.dataset.lbl; btn.disabled = false; })
+      .catch(e => { noteEl.textContent = '⚠ ' + e.message; btn.textContent = btn.dataset.lbl; btn.disabled = false; });
+  }
   function mailDialog(rows) {
     const owners = Array.from(new Set(rows.map(r => val(r, 'Owner')).filter(Boolean))).sort();
     if (!owners.length) { toast(t('មិនមានម្ចាស់កិច្ចការ', 'No owner (PIC) in the tasks shown.')); return; }
@@ -377,7 +390,7 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
       <label class="chk"><input type="checkbox" id="mDone"> ${t('រួមទាំងកិច្ចការបានបញ្ចប់', 'Include completed tasks')}</label></div>
       <div class="tk-prev" id="mPrev"></div>
       <p class="tk-note" id="mNote"></p>
-      <div class="tk-btns"><button type="button" class="tk-btn pri" id="mOut">📧 ${t('បើក Outlook', 'Open in Outlook')}</button><button type="button" class="tk-btn" id="mCopy">📋 ${t('ចម្លងអ៊ីមែល', 'Copy email body')}</button><span class="sp"></span><button type="button" class="tk-btn" id="mX">${t('បិទ', 'Close')}</button></div>`);
+      <div class="tk-btns"><button type="button" class="tk-btn pri" id="mSend">🚀 ${t('ផ្ញើឥឡូវនេះ', 'Send now')}</button><button type="button" class="tk-btn" id="mOut">📧 ${t('បើក Outlook', 'Open in Outlook')}</button><button type="button" class="tk-btn" id="mCopy">📋 ${t('ចម្លងអ៊ីមែល', 'Copy email body')}</button><span class="sp"></span><button type="button" class="tk-btn" id="mX">${t('បិទ', 'Close')}</button></div>`);
     let cur;
     const paint = () => { owner = $('#mOwn').value; withDone = $('#mDone').checked; cur = mailParts(owner, rows, withDone); $('#mPrev').innerHTML = cur.html; $('#mTo').value = mails[owner] || ''; $('#mNote').textContent = ''; };
     $('#mOwn').onchange = paint; $('#mDone').onchange = paint; paint();
@@ -389,6 +402,7 @@ ${bg ? `<p><b>Background:</b><br>${bg}</p>` : ''}
       location.href = 'mailto:' + encodeURIComponent(to) + '?subject=' + encodeURIComponent(cur.subject) + '&body=' + encodeURIComponent(body);
       $('#mNote').textContent = ok ? t('Outlook កំពុងបើក។ តារាងបានចម្លងរួច៖ បិទភ្ជាប់ (Ctrl+V) ក្នុងអ៊ីមែល។', 'Outlook is opening. The table is copied: paste it (Ctrl+V) into the email.') : t('Outlook កំពុងបើក។ សូមចុច "ចម្លងអ៊ីមែល" រួចបិទភ្ជាប់។', 'Outlook is opening. Press "Copy email body" and paste it into the email.');
     };
+    $('#mSend').onclick = () => sendNow($('#mSend'), $('#mNote'), () => { const to = keepTo(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) { $('#mNote').textContent = '⚠ ' + t('សូមវាយអ៊ីមែលតែមួយ។', 'Type one valid email address in To.'); return null; } return { to, subject: cur.subject, html: cur.html, text: cur.text }; });
     $('#mX').onclick = () => bg.remove();
   }
   let toastT = 0;
