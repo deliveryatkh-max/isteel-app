@@ -635,3 +635,27 @@ label.sapby select { width: auto; min-height: 0; height: 28px; margin: 0; paddin
 .calc-keys.c4 .calc-plus { grid-column: span 4; }
 .calc-keys .calc-op4 { background: #e8f1fb; color: #011e41; }
 .calc-disp .calc-exp { display: block; font-size: 14px; color: var(--muted); font-weight: 400; min-height: 18px; }
+/* Count calendar popover (Kim picked mockup A, 3 Dec 2026) */
+.calbtn { min-width: 150px; text-align: left; }
+.calbtn.on { border-color: var(--blue) !important; font-weight: 700; }
+.calpop { position: absolute; z-index: 60; width: 340px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgba(1,30,65,.28); padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.calhd { display: flex; justify-content: space-between; align-items: center; }
+.calhd button { width: 34px; height: 34px; border: 0; border-radius: 8px; background: var(--line); color: var(--ink); font-size: 18px; cursor: pointer; }
+.calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.calw { color: var(--muted); font-size: 11px; }
+.cald { border: 0; border-radius: 8px; background: #eceff3; color: #6b7280; padding: 5px 0; min-height: 38px; font: inherit; font-weight: 600; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.cald small { font-size: 10px; font-weight: 400; }
+.cald.cnt { background: #16a34a; color: #fff; }
+.cald.out { opacity: .45; }
+.cald.fut { background: transparent; color: #c4c9d1; cursor: default; }
+.cald.tod { box-shadow: inset 0 0 0 2px var(--navy); }
+.cald.sel { outline: 2px solid var(--blue); outline-offset: 1px; }
+:root[data-theme="dark"] .cald:not(.cnt):not(.fut) { background: #26354f; color: #9aa7bb; }
+.callg { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); }
+.callg i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #eceff3; vertical-align: -2px; margin-right: 4px; }
+.callg i.g { background: #16a34a; }
+.calq { display: flex; gap: 6px; flex-wrap: wrap; }
+.calq button { border: 0; border-radius: 99px; background: #e8f1fb; color: #14213d; padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.calq button.on { background: var(--navy); color: #fff; }
+td.ohc, th.ohc { background: rgba(37,99,235,.07); }
+td.ohc small { display: block; font-size: 10px; color: var(--muted); }

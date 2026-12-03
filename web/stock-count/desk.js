@@ -249,11 +249,45 @@
   const QTY_OPT = [['', T('ទាំងអស់', 'All')], ['pos', T('មានស្តុក', 'Has stock')], ['zero', T('ទទេ (0)', 'Empty (0)')]];
   const dateOk = (v, f, isCount) => {
     if (!f) return true;
+    if (/^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/.test(f)) { const x = String(v || '').slice(0, 10), r = f.split('..'); return !!x && x >= r[0] && x <= r[1]; }   // calendar range (Kim, 3 Dec)
     const d = daysAgo(v);
     if (f === 'never') return d == null;
     if (f === 'old') return d == null ? isCount : d > 30;
     return d != null && d <= Number(f);
   };
+  // Count calendar (Kim picked mockup A, 3 Dec 2026): the Count Date filter opens a month calendar. Green = a line was last counted
+  // that day (with the number of bins), grey = no count. Tap a day, or two days for a range; quick chips for the old choices.
+  const CAL = { m: '', a: '' };
+  const ymd = d => `${d.getFullYear()}-${('0' + (d.getMonth() + 1)).slice(-2)}-${('0' + d.getDate()).slice(-2)}`;
+  const dm = v => (v ? String(v).slice(8, 10) + '/' + String(v).slice(5, 7) : '');
+  const cdLabel = f => { if (!f) return T('ទាំងអស់', 'All'); const r = String(f).split('..');
+    if (r.length === 2) return '📅 ' + (r[0] === r[1] ? dm(r[0]) : dm(r[0]) + ' → ' + dm(r[1])); const o = CD_OPT.find(x => x[0] === f); return o ? o[1] : f; };
+  function calPop(btn, counted, onPick) {
+    const old = document.querySelector('.calpop'); if (old) { old.remove(); if (old.dataset.for === btn.id) return; }
+    const pop = document.createElement('div'); pop.className = 'calpop'; pop.dataset.for = btn.id; document.body.appendChild(pop);
+    const r = btn.getBoundingClientRect(); pop.style.top = (r.bottom + window.scrollY + 6) + 'px'; pop.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.innerWidth - 360)) + 'px';
+    if (!CAL.m) CAL.m = dAgo(0).slice(0, 7);
+    const cur = String(F.cd || '').split('..'), lo = cur.length === 2 ? cur[0] : '', hi = cur.length === 2 ? cur[1] : '';
+    const draw = () => {
+      const y = Number(CAL.m.slice(0, 4)), mo = Number(CAL.m.slice(5, 7)) - 1, first = new Date(y, mo, 1), start = new Date(y, mo, 1 - ((first.getDay() + 6) % 7));
+      const cells = []; for (let i = 0; i < 42; i++) { const d = new Date(start); d.setDate(start.getDate() + i); cells.push(d); }
+      const today = dAgo(0), wk = [T('ច', 'Mon'), T('អ', 'Tue'), T('ព', 'Wed'), T('ព្រ', 'Thu'), T('សុ', 'Fri'), T('ស', 'Sat'), T('អា', 'Sun')];
+      pop.innerHTML = `<div class="calhd"><button type="button" data-cm="-1" aria-label="${T('ខែមុន', 'Previous month')}">‹</button><b>${first.toLocaleString(T('km-KH', 'en-GB'), { month: 'long', year: 'numeric' })}</b><button type="button" data-cm="1" aria-label="${T('ខែក្រោយ', 'Next month')}">›</button></div>
+        <div class="calgrid">${wk.map(w => `<span class="calw">${w}</span>`).join('')}${cells.map(d => { const k = ymd(d), n = counted[k] || 0, inM = d.getMonth() === mo, fut = k > today;
+          const cls = ['cald', n ? 'cnt' : '', inM ? '' : 'out', fut ? 'fut' : '', k === today ? 'tod' : '', (CAL.a ? k === CAL.a : lo && k >= lo && k <= hi) ? 'sel' : ''].filter(Boolean).join(' ');
+          return `<button type="button" class="${cls}" data-cd="${k}"${fut ? ' disabled' : ''} title="${n ? n + ' ' + T('ទីតាំង', 'bins') : T('មិនបានរាប់', 'Not counted')}">${d.getDate()}${n ? `<small>${n}</small>` : ''}</button>`; }).join('')}</div>
+        <div class="callg"><span><i class="g"></i>${T('បានរាប់', 'Counted')}</span><span><i></i>${T('មិនបានរាប់', 'Not counted')}</span><span class="muted">${CAL.a ? T('ចុចថ្ងៃទីពីរ សម្រាប់ចន្លោះ', 'Tap a second day for a range') : T('ចុចមួយថ្ងៃ ឬពីរថ្ងៃ', 'Tap one day, or two for a range')}</span></div>
+        <div class="calq">${[['', T('ទាំងអស់', 'All')], ['0', T('ថ្ងៃនេះ', 'Today')]].concat(CD_OPT.slice(1)).map(o => `<button type="button" data-cq="${o[0]}" class="${String(F.cd || '') === o[0] ? 'on' : ''}">${esc(o[1])}</button>`).join('')}</div>`;
+      pop.querySelectorAll('[data-cm]').forEach(b => { b.onclick = e => { e.stopPropagation(); const d = new Date(y, mo + Number(b.dataset.cm), 1); CAL.m = ymd(d).slice(0, 7); draw(); }; });
+      pop.querySelectorAll('[data-cd]').forEach(b => { b.onclick = e => { e.stopPropagation(); const k = b.dataset.cd;
+        if (!CAL.a) { CAL.a = k; draw(); onPick(k + '..' + k, true); return; }
+        const a = CAL.a < k ? CAL.a : k, z = CAL.a < k ? k : CAL.a; CAL.a = ''; pop.remove(); onPick(a + '..' + z); }; });
+      pop.querySelectorAll('[data-cq]').forEach(b => { b.onclick = e => { e.stopPropagation(); CAL.a = ''; pop.remove(); onPick(b.dataset.cq === '0' ? dAgo(0) + '..' + dAgo(0) : b.dataset.cq); }; });
+    };
+    pop.onclick = e => e.stopPropagation();
+    setTimeout(() => { const off = e => { if (!pop.contains(e.target) && e.target !== btn) { pop.remove(); const a = CAL.a; CAL.a = ''; if (a) onPick(a + '..' + a); document.removeEventListener('click', off, true); } }; document.addEventListener('click', off, true); }, 0);
+    draw();
+  }
   function stock() {
     wide(); loadLedger('stock');
     const dt = lineDates();
@@ -261,6 +295,8 @@
     const all = base.map(l => Object.assign({}, l, { wh: whOf(l.bin), zone: zoneOf(l.bin), grp: groupOf(l), size: sizeOf(l), sd: dt.sd[lineKey(l)] || '', cd: l.countDate || dt.cd[lineKey(l)] || '',
       counted: l.counted != null && l.counted !== '' ? l.counted : (dt.cr[lineKey(l)] || {}).counted, diff: l.diff != null && l.diff !== '' ? l.diff : (dt.cr[lineKey(l)] || {}).variance,
       by: l.countedBy || String((dt.cr[lineKey(l)] || {}).by || '').split('@')[0] }));
+    // On hand (dd/mm) (Kim, 3 Dec): the app stock when the line was counted = Counted Qty - Difference (Difference is saved at count time).
+    all.forEach(l => { l.ohc = l.counted != null && l.counted !== '' && l.diff != null && l.diff !== '' ? SC.round3(Number(l.counted) - Number(l.diff)) : ''; });
     if (pvMode('stock')) {
       const data = all.map(l => ({ bin: l.bin, wh: l.wh, zone: l.zone, grp: l.grp, material: l.material, desc: l.desc, batch: l.batch, sloc: l.sloc, uom: l.uom,
         sd: String(l.sd).slice(0, 10), cd: String(l.cd).slice(0, 10), book: Number(l.book) || 0, by: l.by || '',
@@ -293,27 +329,34 @@
     const nCounted = rows.filter(l => l.cd).length;
     // Totals by material (and unit) when no bin is picked.
     const grp = {};
-    if (!byBin) rows.forEach(l => { const k = l.material + '|' + l.uom; const g = grp[k] || (grp[k] = { material: l.material, desc: l.desc, size: l.size, grp: l.grp, uom: l.uom, bins: new Set(), book: 0, counted: null, diff: null, cd: '' });
+    if (!byBin) rows.forEach(l => { const k = l.material + '|' + l.uom; const g = grp[k] || (grp[k] = { material: l.material, desc: l.desc, size: l.size, grp: l.grp, uom: l.uom, bins: new Set(), book: 0, counted: null, diff: null, ohc: null, cd: '' });
       g.bins.add(l.bin); g.book = SC.round3(g.book + (Number(l.book) || 0));
       if (l.counted != null && l.counted !== '') g.counted = SC.round3((g.counted || 0) + Number(l.counted));
       if (l.diff != null && l.diff !== '') g.diff = SC.round3((g.diff || 0) + Number(l.diff));
+      if (l.ohc !== '') { g.ohc = SC.round3((g.ohc || 0) + Number(l.ohc)); g.cds = g.cds || new Set(); g.cds.add(String(l.cd).slice(0, 10)); }
       if (l.cd && l.cd > g.cd) g.cd = l.cd; });
     const mrows = Object.values(grp).sort((x, y) => String(x.grp).localeCompare(String(y.grp)) || x.material.localeCompare(y.material));
+    // One count date for every shown line -> "On hand (30/11)"; mixed dates -> "On hand (count date)" and each cell shows its own dd/mm.
+    const cdSet = new Set(rows.filter(l => l.ohc !== '').map(l => String(l.cd).slice(0, 10)));
+    const oneCd = cdSet.size === 1 ? Array.from(cdSet)[0] : '';
+    const ohHead = `<th class="ohc">${oneCd ? T('ស្តុក', 'On hand') + ' (' + dm(oneCd) + ')' : T('ស្តុកថ្ងៃរាប់', 'On hand (count date)')}</th>`;
+    const ohCell = (v, cd) => `<td class="num mono ohc">${v == null || v === '' ? '' : fmtQty(v) + (!oneCd && cd ? `<small>${esc(cd)}</small>` : '')}</td>`;
+    const ohHeadCsv = oneCd ? 'On hand (' + dm(oneCd) + ')' : 'On hand (count date)';
     const numCell = v => `<td class="num mono">${v == null || v === '' ? '' : fmtQty(v)}</td>`;
     const diffCell = v => `<td class="num mono ${Number(v) < 0 ? 'out' : Number(v) > 0 ? 'in' : ''}">${v == null || v === '' ? '' : (Number(v) > 0 ? '+' : '') + fmtQty(v)}</td>`;
     const table = byBin
-      ? `<table class="rep stocktbl"><thead><tr><th>${T('ទីតាំង', 'Bin')}</th><th>${T('ឃ្លាំង', 'Warehouse')}</th><th>${T('តំបន់', 'Zone')}</th><th>${T('ក្រុមសម្ភារៈ', 'Material Group')}</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ទំហំ', 'Size')}</th><th>Batch</th><th>SLoc</th><th>${T('ស្តុក', 'On hand')}</th><th>UoM</th><th>${T('ថ្ងៃចូលស្តុក', 'Stock Date')}</th><th>${T('ថ្ងៃរាប់', 'Count Date')}</th><th>${T('ចំនួនរាប់បាន', 'Counted Qty')}</th><th>${T('ខុសគ្នា', 'Difference')}</th><th>${T('រាប់ដោយ', 'Counted by')}</th></tr></thead><tbody>
-        ${rows.map(l => `<tr class="go" data-bin="${esc(l.bin)}"><td class="mono">${esc(l.bin)}</td><td>${esc(l.wh)}</td><td>${esc(l.zone)}</td><td>${esc(l.grp)}</td><td class="mono">${esc(l.material)}</td><td>${esc(l.desc)}</td><td>${esc(l.size)}</td><td class="mono">${esc(l.batch)}</td><td>${esc(l.sloc)}</td><td class="num mono">${fmtQty(l.book)}</td><td>${esc(l.uom)}</td><td>${esc(l.sd || '—')}</td><td>${l.cd ? esc(l.cd) : `<span class="pill never">${T('មិនទាន់រាប់', 'Never')}</span>`}</td>${numCell(l.counted)}${diffCell(l.diff)}<td>${esc(l.by || '')}</td></tr>`).join('')
-          || `<tr><td class="muted" colspan="16">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
-        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th>${'<th></th>'.repeat(8)}<th class="num mono">${sumU('book')}</th>${'<th></th>'.repeat(3)}<th class="num mono">${sumU('counted')}</th><th class="num mono">${sumU('diff')}</th><th></th></tr></tfoot></table>`
-      : `<table class="rep stockmat"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ទំហំ', 'Size')}</th><th>${T('ក្រុមសម្ភារៈ', 'Material Group')}</th><th class="num">${T('ទីតាំង', 'Bins')}</th><th>${T('ស្តុក', 'On hand')}</th><th>UoM</th><th>${T('ចំនួនរាប់បាន', 'Counted Qty')}</th><th>${T('ខុសគ្នា', 'Difference')}</th><th>${T('ថ្ងៃរាប់ចុងក្រោយ', 'Last count')}</th></tr></thead><tbody>
-        ${mrows.map((g, i) => `<tr class="go" data-mi="${i}"><td class="mono">${esc(g.material)}</td><td>${esc(g.desc)}</td><td>${esc(g.size)}</td><td>${esc(g.grp)}</td><td class="num"><u>${g.bins.size}</u></td><td class="num mono">${fmtQty(g.book)}</td><td>${esc(g.uom)}</td>${numCell(g.counted)}${diffCell(g.diff)}<td>${esc(g.cd || '')}</td></tr>`).join('')
-          || `<tr><td class="muted" colspan="10">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
-        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th><th></th><th></th><th></th><th class="num">${new Set(rows.map(l => l.bin)).size}</th><th class="num mono">${sumU('book')}</th><th></th><th class="num mono">${sumU('counted')}</th><th class="num mono">${sumU('diff')}</th><th></th></tr></tfoot></table>`;
+      ? `<table class="rep stocktbl"><thead><tr><th>${T('ទីតាំង', 'Bin')}</th><th>${T('ឃ្លាំង', 'Warehouse')}</th><th>${T('តំបន់', 'Zone')}</th><th>${T('ក្រុមសម្ភារៈ', 'Material Group')}</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ទំហំ', 'Size')}</th><th>Batch</th><th>SLoc</th><th>${T('ស្តុក', 'On hand')}</th><th>UoM</th><th>${T('ថ្ងៃចូលស្តុក', 'Stock Date')}</th><th>${T('ថ្ងៃរាប់', 'Count Date')}</th>${ohHead}<th>${T('ចំនួនរាប់បាន', 'Counted Qty')}</th><th>${T('ខុសគ្នា', 'Difference')}</th><th>${T('រាប់ដោយ', 'Counted by')}</th></tr></thead><tbody>
+        ${rows.map(l => `<tr class="go" data-bin="${esc(l.bin)}"><td class="mono">${esc(l.bin)}</td><td>${esc(l.wh)}</td><td>${esc(l.zone)}</td><td>${esc(l.grp)}</td><td class="mono">${esc(l.material)}</td><td>${esc(l.desc)}</td><td>${esc(l.size)}</td><td class="mono">${esc(l.batch)}</td><td>${esc(l.sloc)}</td><td class="num mono">${fmtQty(l.book)}</td><td>${esc(l.uom)}</td><td>${esc(l.sd || '—')}</td><td>${l.cd ? esc(l.cd) : `<span class="pill never">${T('មិនទាន់រាប់', 'Never')}</span>`}</td>${ohCell(l.ohc, dm(l.cd))}${numCell(l.counted)}${diffCell(l.diff)}<td>${esc(l.by || '')}</td></tr>`).join('')
+          || `<tr><td class="muted" colspan="17">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
+        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th>${'<th></th>'.repeat(8)}<th class="num mono">${sumU('book')}</th>${'<th></th>'.repeat(3)}<th class="num mono">${sumU('ohc')}</th><th class="num mono">${sumU('counted')}</th><th class="num mono">${sumU('diff')}</th><th></th></tr></tfoot></table>`
+      : `<table class="rep stockmat"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ទំហំ', 'Size')}</th><th>${T('ក្រុមសម្ភារៈ', 'Material Group')}</th><th class="num">${T('ទីតាំង', 'Bins')}</th><th>${T('ស្តុក', 'On hand')}</th><th>UoM</th>${ohHead}<th>${T('ចំនួនរាប់បាន', 'Counted Qty')}</th><th>${T('ខុសគ្នា', 'Difference')}</th><th>${T('ថ្ងៃរាប់ចុងក្រោយ', 'Last count')}</th></tr></thead><tbody>
+        ${mrows.map((g, i) => `<tr class="go" data-mi="${i}"><td class="mono">${esc(g.material)}</td><td>${esc(g.desc)}</td><td>${esc(g.size)}</td><td>${esc(g.grp)}</td><td class="num"><u>${g.bins.size}</u></td><td class="num mono">${fmtQty(g.book)}</td><td>${esc(g.uom)}</td>${ohCell(g.ohc, g.cds ? Array.from(g.cds).sort().map(dm).join(', ') : '')}${numCell(g.counted)}${diffCell(g.diff)}<td>${esc(g.cd || '')}</td></tr>`).join('')
+          || `<tr><td class="muted" colspan="11">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
+        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th><th></th><th></th><th></th><th class="num">${new Set(rows.map(l => l.bin)).size}</th><th class="num mono">${sumU('book')}</th><th></th><th class="num mono">${sumU('ohc')}</th><th class="num mono">${sumU('counted')}</th><th class="num mono">${sumU('diff')}</th><th></th></tr></tfoot></table>`;
     view(`${catNote()}
       <div class="fb-wrap">${repHead('stock', '📦 ' + T('បញ្ជីស្តុក', 'Stock list'), can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '',
         () => { FILTERS.forEach(f => { F[f[2]] = f[4] ? [] : ''; }); F.q = ''; F.asof = ''; stock(); })}
-      ${FB.panel('stock', asOfField('fasof', F.asof) + FILTERS.map(f => (f[4] ? msel(f[0], f[1], f[3], F[f[2]]) : FB.field(f[1], `<select id="${f[0]}">${f[3].map(o => `<option value="${esc(o[0])}"${o[0] === F[f[2]] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`))).join('')
+      ${FB.panel('stock', asOfField('fasof', F.asof) + FILTERS.map(f => (f[0] === 'fcd' ? `<div class="fb-field">${f[1]}<button type="button" class="msel-btn calbtn${F.cd ? ' on' : ''}" id="fcd">${esc(cdLabel(F.cd))}</button></div>` : f[4] ? msel(f[0], f[1], f[3], F[f[2]]) : FB.field(f[1], `<select id="${f[0]}">${f[3].map(o => `<option value="${esc(o[0])}"${o[0] === F[f[2]] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`))).join('')
         + FB.search('fq', T('ស្វែងរក ទីតាំង សម្ភារៈ ឬ Batch', 'Search bin, material or batch'), F.q))}</div>
       <div class="sumline">${asOfNote(F.asof, F.asof ? stockAt(F.asof, 'stock') : 1)} ${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
         · <span class="muted">${byBin ? T('តាមទីតាំង', 'By bin') : T('សរុបតាមសម្ភារៈ (ជ្រើសទីតាំង ដើម្បីមើលតាមទីតាំង)', 'Totals by material (pick a bin to see each bin)')}</span></div>
@@ -323,14 +366,17 @@
     setTimeout(fitRep, 0);
     keep('#fq', v => { F.q = v; stock(); });
     $('#fasof').onchange = e => { F.asof = e.target.value > dAgo(0) ? '' : e.target.value; stock(); };
-    FILTERS.forEach(f => { if (f[4]) mselWire(f[0], v => { F[f[2]] = v; stock(); }); else $('#' + f[0]).onchange = e => { F[f[2]] = e.target.value; stock(); }; });
+    FILTERS.forEach(f => { if (f[0] === 'fcd') return; if (f[4]) mselWire(f[0], v => { F[f[2]] = v; stock(); }); else $('#' + f[0]).onchange = e => { F[f[2]] = e.target.value; stock(); }; });
+    const cdays = {}; all.forEach(l => { const k = String(l.cd || '').slice(0, 10); if (k) (cdays[k] = cdays[k] || new Set()).add(l.bin); });
+    const ccount = {}; Object.keys(cdays).forEach(k => { ccount[k] = cdays[k].size; });
+    $('#fcd').onclick = e => { e.stopPropagation(); calPop($('#fcd'), ccount, (v, keepOpen) => { F.cd = v; if (keepOpen) { const b = $('#fcd'); b.textContent = cdLabel(v); return; } stock(); }); };
     $$('tr.go[data-bin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.bin); });
     $$('tr.go[data-mi]').forEach(tr => { tr.onclick = () => { const g = mrows[Number(tr.dataset.mi)]; F.mat = [g.material]; F.bin = Array.from(g.bins).sort(); stock(); }; });
     if ($('#exp')) $('#exp').onclick = () => (byBin
-      ? download('stock-on-hand.csv', [['Bin', 'Warehouse', 'Zone', 'Material Group', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'On hand', 'UoM', 'Stock Date', 'Count Date', 'Counted Qty', 'Difference', 'Counted By']]
-        .concat(rows.map(l => [l.bin, l.wh, l.zone, l.grp, l.material, l.desc, l.size, l.batch, l.sloc, l.book, l.uom, l.sd, l.cd, l.counted == null ? '' : l.counted, l.diff == null ? '' : l.diff, l.by])))
-      : download('stock-by-material.csv', [['Material', 'Description', 'Size', 'Material Group', 'Bins', 'On hand', 'UoM', 'Counted Qty', 'Difference', 'Last count']]
-        .concat(mrows.map(g => [g.material, g.desc, g.size, g.grp, g.bins.size, g.book, g.uom, g.counted == null ? '' : g.counted, g.diff == null ? '' : g.diff, g.cd]))));
+      ? download('stock-on-hand.csv', [['Bin', 'Warehouse', 'Zone', 'Material Group', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'On hand', 'UoM', 'Stock Date', 'Count Date', ohHeadCsv, 'Counted Qty', 'Difference', 'Counted By']]
+        .concat(rows.map(l => [l.bin, l.wh, l.zone, l.grp, l.material, l.desc, l.size, l.batch, l.sloc, l.book, l.uom, l.sd, l.cd, l.ohc, l.counted == null ? '' : l.counted, l.diff == null ? '' : l.diff, l.by])))
+      : download('stock-by-material.csv', [['Material', 'Description', 'Size', 'Material Group', 'Bins', 'On hand', 'UoM', ohHeadCsv, 'Counted Qty', 'Difference', 'Last count']]
+        .concat(mrows.map(g => [g.material, g.desc, g.size, g.grp, g.bins.size, g.book, g.uom, g.ohc == null ? '' : g.ohc, g.counted == null ? '' : g.counted, g.diff == null ? '' : g.diff, g.cd]))));
   }
   // Table | Pivot switch on Stock list and Movements (Kim, 20 Nov: drag and drop like an Excel pivot table).
   const pvMode = id => { try { return localStorage.getItem('sc_view_' + id) === 'pivot'; } catch (e) { return false; } };
