@@ -644,7 +644,7 @@
       .then(f => {
       if (!f || !f.gz) throw new Error(T('មិនទាន់មានឯកសារ ' + OD_L[kind] + ' ពី OneDrive', 'No ' + OD_L[kind] + ' file from OneDrive yet'));
       const bin = Uint8Array.from(atob(f.gz), c => c.charCodeAt(0));
-      return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(t => ({ name: '📂 ' + f.file + ' · OneDrive ' + (f.modified || f.at), text: t.replace(/^\uFEFF/, ''), date: f.date || odDate(f), kind: kind })); })
+      return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(t => ({ name: '📂 ' + f.file + ' · Google Drive ' + (f.modified || f.at || f.date || ''), text: t.replace(/^\uFEFF/, ''), date: f.date || odDate(f), kind: kind })); })
       .then(x => { OD.busy = ''; use(x); }).catch(e => { OD.busy = ''; OD.err = errText(e); redraw(); });
   }
   // Stock date of a file (Kim, 3 Dec): the date in its name (YYYY-MM-DD or DD-MM-YYYY), else the day it was saved.
@@ -1669,6 +1669,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
       download('mb51-compare-' + D.date + (bin ? '-bins' : '') + '.csv', out); };
   }
   function mb51View() {
+    if (!DEMO && !OD.mbl) { OD.mbl = 1; odInfo().then(() => { if (S.view === 'moves') moves(); }, () => {}); }
     // Kim, 4 Dec: Movements back to the 2 Dec version (upload MB51 only). Compare / auto-check / OneDrive code is kept but not shown.
     loadLedger('moves'); loadGi('moves'); loadVar('moves');
     const F = MB.F, res = MB.rows ? mbCompare() : null;
@@ -1698,7 +1699,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
         () => { Object.assign(F, { res: [], note: [], gi: [], doc: [], ref: [], user: [], mvt: [], wh: [], grp: [], sloc: [], atype: [], dfrom: '', dto: '', q: '' }); moves(); })}
       <section class="card mbfile"><label class="btn sm file">⬆ ${T('នាំចូល MB51 (Excel ឬ CSV)', 'Upload MB51 (Excel / CSV)')}<input type="file" id="mbFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden></label>
         ${DEMO ? `<button type="button" class="btn ghost sm" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''}
-        ${MB_PAST.length ? `<select id="mbPast" class="mbpast"><option value="">📂 ${T('ឯកសារមុនៗ', 'Past files')}</option>${MB_PAST.map(f => `<option value="${esc(f.name)}">${esc(f.name)} · ${esc(f.at.slice(5))} · ${f.n}</option>`).join('')}</select>` : ''}
+        ${(() => { const L = odDays('mb51'); return `<select id="mbSrc" class="mbpast" title="${esc(T('ឯកសារ MB51 ក្នុង Google Drive (Stock Count Photos)', 'MB51 files in Google Drive (Stock Count Photos)'))}"><option value="">📂 ${T('ជ្រើសឯកសារប្រភព', 'Select Source Files')}${L.length ? ' (' + L.length + ')' : ''}</option>${L.map(x => `<option value="${esc(x.date)}">SAP-mb51-${esc(x.date)} · ${esc(x.file || '')}${x.size ? ' · ' + Math.round(x.size / 1024) + ' KB' : ''}</option>`).join('')}</select>`; })()}${OD.busy === 'mb51' ? `<span class="muted">⏳ ${T('កំពុងបើកពី Google Drive…', 'Opening from Google Drive…')}</span>` : ''}${OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : ''}
         ${MB.err ? `<span class="bad">⚠️ ${esc(MB.err)}</span>` : res ? `<span class="muted">📄 <b>${esc(MB.name)}</b> · ${MB.rows.length} ${T('ជួរ', 'rows')} · ${esc(res.from)} → ${esc(res.to)} · SLoc ${esc(res.slocs.join(', ') || '—')}${res.skipped ? ` · ${res.skipped} ${T('ជួរ SLoc ផ្សេង មិនបានប្រៀបធៀប', 'rows of other SLocs skipped')}` : ''}${res.transit ? ` · ${res.transit} ${T('ជួរគ្មាន SLoc (ក្នុងដំណើរ) មិនបានរាប់', 'rows without SLoc (in transit) left out')}` : ''}</span>${mbInfo(L, giOf)}`
           : `<span class="muted">${T('នាំចេញ MB51 ពី SAP ជា Excel រួចជ្រើសនៅទីនេះ (សន្លឹកទីមួយ)។ ផ្គូផ្គងតាម ឯកសារយោង + សម្ភារៈ + Batch។', 'Export MB51 from SAP to Excel and choose it here (first sheet). Lines are matched on Reference + Material + Batch.')}</span>`}</section>
       ${res ? `${FB.panel('moves', `<label class="fb-field fb-range">📅 ${T('ថ្ងៃ Post', 'Posting date')}<span><input type="date" id="mbdf" value="${esc(F.dfrom)}"><i>–</i><input type="date" id="mbdt" value="${esc(F.dto)}"></span></label>`
@@ -1722,8 +1723,9 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
           loadMb51(f.name, X.utils.sheet_to_json(sh, { header: 1, raw: true, defval: '' })); }, () => toast(T('មិនអាចអាន Excel បានទេ', 'Could not read the Excel file')));
         rd.readAsArrayBuffer(f);
       } else { rd.onload = () => loadMb51(f.name, parseCsv(String(rd.result).replace(/^﻿/, ''))); rd.readAsText(f); } };
-    if ($('#mbPast')) $('#mbPast').onchange = e => { const n = e.target.value; if (!n) return;
-      IDB(st => st.get(n)).then(f => { if (!f) return; MB.name = f.name; MB.rows = f.rows; MB.err = ''; MB.tick = new Set(); moves(); }).catch(() => toast(T('មិនអាចបើកបានទេ', 'Could not open it'))); };
+    // Kim, 4 Dec: "Select Source Files" = the MB51 files kept in Google Drive (Stock Count Photos, SAP-mb51-<date>.csv.gz).
+    if ($('#mbSrc')) $('#mbSrc').onchange = e => { const d = e.target.value; if (!d) return; MB.tick = new Set();
+      odLoad('mb51', x => { MB.err = ''; loadMb51(x.name, parseCsv(x.text)); }, () => { if (S.view === 'moves') moves(); }, d); };
     if ($('#mbSample')) $('#mbSample').onclick = () => {
       const g = [['Material Document', 'Material', 'Batch', 'Posting Date', 'Storage location', 'Movement type', 'Quantity', 'Base Unit of Measure', 'Material Description', 'Reference', 'Purchase order']];
       D.ledger.filter(r => r.type === 'IN' || r.type === 'OUT').forEach((r, i) => { if (i % 7 === 3) return; const q = (Number(r.qtyIn) || 0) - (Number(r.qtyOut) || 0) + (i % 9 === 4 ? -5 : 0);
