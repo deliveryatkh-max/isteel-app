@@ -687,13 +687,17 @@
     const pAt = (r, name) => { const x = PI[String(r.m || '').trim().toUpperCase()], i = PH.indexOf(name); return x && i >= 0 ? x[i] : ''; };
     const pfOk = (r, skip) => PF.every(f => f === skip || !AC.fv[f[0]] || pAt(r, f[0]) === AC.fv[f[0]]);
     const base = rows.filter(r => (AC.showMatch === 'all' || (AC.showMatch ? r.st === 'match' : r.st !== 'match')));
-    const shown = base.filter(r => (!AC.sl || r.s === AC.sl) && pfOk(r) && (!AC.mat.length || AC.mat.indexOf(r.m) >= 0)
-      && (!AC.rsn || (AC.rsn === '-' ? !r.reason : r.reason === AC.rsn)) && (!q || [r.m, r.d, r.s].join(' ').toLowerCase().indexOf(q) >= 0))
+    const fil = r => (!AC.sl || r.s === AC.sl) && pfOk(r) && (!AC.mat.length || AC.mat.indexOf(r.m) >= 0)
+      && (!AC.rsn || (AC.rsn === '-' ? !r.reason : r.reason === AC.rsn)) && (!q || [r.m, r.d, r.s].join(' ').toLowerCase().indexOf(q) >= 0);
+    const shown = base.filter(fil)
       .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
     // Grand total + variance % (Kim, 3 Dec): % = variance ÷ SAP; totals per UoM of the lines shown.
     const acPct = (v, p, a) => (!v ? '' : p ? (Math.round(v / Math.abs(p) * 1000) / 10) + '%' : a ? '+100%' : '');
     const acTot = f => { const u = {}; shown.forEach(r => { const k = String(r.u || '').toUpperCase(); u[k] = round3((u[k] || 0) + (Number(r[f]) || 0)); }); return u; };
     const acSum = f => { const u = acTot(f); return Object.keys(u).sort().map(k => `${f === 'v' && u[k] > 0 ? '+' : ''}${fmtQty(u[k])} ${esc(k)}`).join('<br>') || '0'; };
+    // Variance % per UoM of the filtered materials, matches included (Kim, 4 Dec: replaces the match rate by line).
+    const fAll = rows.filter(fil), totU = f => { const u = {}; fAll.forEach(r => { const k = String(r.u || '').toUpperCase(); u[k] = round3((u[k] || 0) + (Number(r[f]) || 0)); }); return u; };
+    const varChip = () => { const v = totU('v'), p = totU('p'); return Object.keys(p).sort().map(k => `<button type="button" class="mbchip" disabled title="${esc(T('ខុសគ្នាសរុប ÷ SAP សរុប (តាមតម្រង)', 'Total variance ÷ total SAP (follows the filters)'))}"><b class="${v[k] < 0 ? 'out' : v[k] > 0 ? 'in' : ''}">${p[k] ? (v[k] > 0 ? '+' : '') + (Math.round(v[k] / Math.abs(p[k]) * 1000) / 10) + '%' : '–'}</b> ${T('ខុសគ្នា', 'variance')} ${esc(k || '—')}</button>`).join(''); };
     const acSumPct = () => { const v = acTot('v'), p = acTot('p'); return Object.keys(v).sort().map(k => (p[k] ? (Math.round(v[k] / Math.abs(p[k]) * 1000) / 10) + '%' : '–')).join('<br>'); };
     const vars = rows.filter(r => r.st !== 'match'), nNew = vars.filter(r => r.n).length, nMatch = rows.length - vars.length;
     const seen = r => (r.st === 'match' ? '' : r.n || !r.times ? `<span class="st st-sap">${T('ថ្មី', 'New')}</span>` : `<span class="st st-var">${esc(r.times)}× · ${T('ចាប់ពី', 'since')} ${esc(dm2(String(r.first || '').slice(0, 10)))}</span>`);
@@ -714,7 +718,7 @@
           <button type="button" class="mbchip in${AC.showMatch === true ? ' on' : ''}" id="acMatch"><b>${nMatch}</b> ${T('ត្រូវគ្នា', 'match')}</button>
           <button type="button" class="mbchip out${AC.showMatch === false ? ' on' : ''}" id="acVar"><b>${nNew}</b> ${T('ខុសគ្នាថ្មី', 'new variances')}</button>
           <button type="button" class="mbchip warn" id="acOpen"><b>${vars.length - nNew}</b> ${T('នៅបើក', 'still open')}</button>
-          <button type="button" class="mbchip" disabled><b>${rows.length ? Math.round(nMatch / rows.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button></div>` : ''}
+          ${varChip()}</div>` : ''}
         ${adm ? `<div class="acact"><button type="button" class="fb-btn${AC.setup ? ' on' : ''}" id="acSet">⚙ ${T('កំណត់', 'Setup')}</button>${files.length ? `<button type="button" class="fb-btn" id="acRun"${AC.run ? ' disabled' : ''}>${AC.run ? '⏳ ' + T('កំពុងពិនិត្យ…', 'Checking…') : '▶ ' + T('ពិនិត្យឥឡូវ', 'Run now')} (${esc(dm2(day ? day.date : files[0]))})</button>` : ''}</div>` : ''}
       </section>
       ${AC.setup && adm ? `<section class="card acsetup">
