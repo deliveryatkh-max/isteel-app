@@ -1429,7 +1429,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
     const chips = []; for (let i = 1; i <= 7; i++) chips.push(dAgo(i));
     const rows = day ? day.rows || [] : [], q = MA.q.toLowerCase();
     const cnt = r => rows.filter(x => x.r === r).length, bad = rows.filter(x => /^(qty|app|sap)$/.test(x.r));
-    const shown = rows.filter(x => (MA.res ? (MA.res === 'ok' ? x.r === 'ok' || x.r === 'bin' : x.r === MA.res) : /^(qty|app|sap)$/.test(x.r)) && (!q || [x.ref, x.m, x.d, x.b, x.bin].join(' ').toLowerCase().indexOf(q) >= 0))
+    const shown = rows.filter(x => (MA.res === 'all' || (MA.res ? (MA.res === 'ok' ? x.r === 'ok' || x.r === 'bin' : x.r === MA.res) : /^(qty|app|sap)$/.test(x.r))) && (!q || [x.ref, x.m, x.d, x.b, x.bin].join(' ').toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => Math.abs(b.v || 0) - Math.abs(a.v || 0));
     const sq = v => (v == null ? '—' : `<span class="${v < 0 ? 'out' : v > 0 ? 'in' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${fmtQty(Math.abs(v))}</span>`);
     const seen = x => (!/^(qty|app|sap)$/.test(x.r) ? '' : x.n || !x.times ? `<span class="st st-sap">${T('ថ្មី', 'New')}</span>` : `<span class="st st-var">${esc(x.times)}× · ${T('ចាប់ពី', 'since')} ${esc(dm2(String(x.first || '').slice(0, 10)))}</span>`);
@@ -1441,7 +1441,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
         <div class="achead"><b>${day ? `✅ ${T('ពិនិត្យ', 'Auto-check')} ${esc(dmy(day.date))} · ${esc(String(day.at || '').slice(11))}` : T('មិនទាន់មានលទ្ធផល', 'No auto-check yet')}</b>
           <span class="muted">${day ? `${T('ចលនាកម្មវិធីថ្ងៃ', 'App IN / OUT of')} ${esc(dm2(day.date))} ${T('ធៀបនឹង', 'vs')} MB51 ${esc(dm2(day.date))} · SLoc ${esc(day.slocs || T('ទាំងអស់', 'all'))} · ${T('ផ្គូផ្គងតាម ឯកសារយោង + សម្ភារៈ + Batch', 'matched on Reference + Material + Batch')}`
             : files.length ? T('មានឯកសារ MB51 ហើយ។ ការពិនិត្យដំណើរការម៉ោង ', 'MB51 files are in. The check runs at ') + ((d.setup || {}).hour == null ? 8 : d.setup.hour) + ':00.' : T('កំពុងរង់ចាំឯកសារ MB51 ពី OneDrive។', 'Waiting for MB51 files from OneDrive.')}</span></div>
-        ${day ? `<div class="mbchips">${chip('ok', cnt('ok') + cnt('bin'), 'in', T('ត្រូវគ្នា', 'match'))}${chip('app', cnt('app'), 'out', T('មិនមានក្នុង SAP', 'not in SAP'))}${chip('sap', cnt('sap'), 'warn', T('មិនមានក្នុងកម្មវិធី', 'not in app'))}${chip('qty', cnt('qty'), 'warn', T('ចំនួនខុស', 'qty differs'))}
+        ${day ? `<div class="mbchips">${chip('all', rows.length, '', T('ទាំងអស់', 'All'))}${chip('ok', cnt('ok') + cnt('bin'), 'in', T('ត្រូវគ្នា', 'match'))}${chip('app', cnt('app'), 'out', T('មិនមានក្នុង SAP', 'not in SAP'))}${chip('sap', cnt('sap'), 'warn', T('មិនមានក្នុងកម្មវិធី', 'not in app'))}${chip('qty', cnt('qty'), 'warn', T('ចំនួនខុស', 'qty differs'))}
           <button type="button" class="mbchip" disabled><b>${rows.length ? Math.round((rows.length - bad.length) / rows.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button></div>` : ''}
         ${adm && files.length ? `<div class="acact"><button type="button" class="fb-btn" id="maRun"${MA.run ? ' disabled' : ''}>${MA.run ? '⏳ ' + T('កំពុងពិនិត្យ…', 'Checking…') : '▶ ' + T('ពិនិត្យឥឡូវ', 'Run now')} (${esc(dm2(day ? day.date : dAgo(1)))})</button></div>` : ''}
       </section>
