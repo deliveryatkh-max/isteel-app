@@ -670,6 +670,31 @@
     const next = () => { const x = todo.shift(); if (!x) return; SC.api('sapCheck', Object.assign(kind === 'mb51' ? { kind: 'mb51' } : {}, { date: x })).then(r => { if (r && r.day) c[x] = r; }, () => {}).then(next); };
     next();
   }
+  // Any day (Kim picked mockup A, 4 Dec): a date box + ‹ › next to Last 7 days. Opens that day's check from the browser
+  // copy or the server; a day with a file but no check yet is checked first (admins), else it says so.
+  const pickBox = (id, d) => `<span class="acpick"><b>📅 ${T('ថ្ងៃណាមួយ', 'Any day')}</b><button type="button" class="fb-btn" id="${id}Prev" aria-label="${esc(T('ថ្ងៃមុន', 'Day before'))}">‹</button><input type="date" id="${id}Date" value="${esc(d || '')}" max="${dAgo(0)}"><button type="button" class="fb-btn" id="${id}Next" aria-label="${esc(T('ថ្ងៃបន្ទាប់', 'Day after'))}">›</button></span>`;
+  const shiftDay = (d, n) => { const t = new Date((d || dAgo(1)) + 'T12:00:00'); t.setDate(t.getDate() + n); const x = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); return x > dAgo(0) ? dAgo(0) : x; };
+  function ckPick(kind, d) {
+    const st = kind === 'mb51' ? MA : AC, c = ckCache[kind], again = () => (kind === 'mb51' ? (S.view === 'moves' && moves()) : (S.view === 'sap' && sap()));
+    if (!d) return;
+    const pl = Object.assign(kind === 'mb51' ? { kind: 'mb51' } : {}, { date: d });
+    const hit = c[d] || SC.cget('sapCheck', pl);
+    if (hit && hit.day) st.data = hit;
+    st.picking = d; again();
+    SC.api('sapCheck', pl).then(r => {
+      if (st.picking !== d) return;
+      st.picking = '';
+      if (r && r.day) { c[d] = r; st.data = r; return again(); }
+      again();
+      if (r && r.admin) (kind === 'mb51' ? maRun : acRun)(d);
+      else toast(T('ថ្ងៃនេះមិនទាន់បានពិនិត្យ', 'This day is not checked yet.') + ' ' + dmy(d));
+    }, e => { st.picking = ''; toast(errText(e)); again(); });
+  }
+  function pickWire(id, kind, cur) {
+    if ($('#' + id + 'Date')) $('#' + id + 'Date').onchange = e => ckPick(kind, e.target.value);
+    if ($('#' + id + 'Prev')) $('#' + id + 'Prev').onclick = () => ckPick(kind, shiftDay(cur, -1));
+    if ($('#' + id + 'Next')) $('#' + id + 'Next').onclick = () => ckPick(kind, shiftDay(cur, 1));
+  }
   function acLoad(date) {
     const c = ckCache.mb52, hit = date ? c[date] || SC.cget('sapCheck', { date: date }) : !AC.data && SC.cget('sapCheck', {});
     if (hit) { AC.data = hit; AC.err = ''; sap(); }
@@ -752,7 +777,7 @@
         return sm ? `<button type="button" class="mbchip${on ? ' on' : sm.vars ? ' out' : ' in'}" data-acday="${x}">${esc(dm2(x))} · ${sm.vars}</button>`
           : hasF ? `<button type="button" class="mbchip warn" data-acrun="${x}"${adm ? '' : ' disabled'}>${esc(dm2(x))} · ${T('មិនទាន់ពិនិត្យ', 'not checked')}</button>`
           : `<button type="button" class="mbchip" disabled>${esc(dm2(x))} · ${T('គ្មាន MB52', 'no MB52')}</button>`; }).join('')}
-        <span class="muted acfast">${T('បើកលឿន៖ ផ្ទុកតែលទ្ធផល មិនមែនឯកសារ SAP ទេ។', 'Opens fast: only the result is loaded, not the SAP file.')}</span></div>
+        ${pickBox('ac', day ? day.date : '')}${AC.picking ? `<span class="muted">⏳ ${esc(dmy(AC.picking))}…</span>` : ''}</div>
       ${day ? `<div class="fb-wrap sapf">${FB.head('acf', `<span class="muted"><b>${shown.length}</b> ${AC.showMatch === 'all' ? T('ជួរ', 'lines') : AC.showMatch ? T('ត្រូវគ្នា', 'match') : T('ខុសគ្នា', 'variances')}</span>`,
           can('export') ? `<button type="button" class="fb-btn" id="acExp">${FB.xl} Excel</button>` : '', () => { AC.fv = {}; AC.mat = []; AC.rsn = ''; AC.q = ''; AC.sl = ''; sap(); })}
         ${FB.panel('acf', (slocs.length > 1 ? FB.field('SLoc', `<select id="acSl"><option value="">${T('ទាំងអស់', 'All')}</option>${slocs.map(x => `<option${x === AC.sl ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`) : '')
@@ -778,6 +803,7 @@
     on('acRun', () => acRun(day ? day.date : files[0]));
     $$('[data-acday]').forEach(b => { b.onclick = () => acLoad(b.dataset.acday); });
     $$('[data-acrun]').forEach(b => { b.onclick = () => acRun(b.dataset.acrun); });
+    pickWire('ac', 'mb52', day ? day.date : '');
     $$('[data-acsl]').forEach(b => { b.onclick = () => { const k = b.dataset.acsl, i = keep.indexOf(k); if (i >= 0) keep.splice(i, 1); else keep.push(k); AC.pick = keep; sap(); }; });
     if ($('#acAdd')) $('#acAdd').onchange = e => { const v = e.target.value.trim().toUpperCase(); if (/^[A-Z0-9]{1,10}$/.test(v) && keep.indexOf(v) < 0) { keep.push(v); AC.pick = keep; } sap(); };
     if ($('#acHour')) $('#acHour').onchange = e => { AC.hour = Number(e.target.value); };
@@ -1505,7 +1531,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
         return sm ? `<button type="button" class="mbchip${on ? ' on' : sm.vars ? ' out' : ' in'}" data-maday="${x}">${esc(dm2(x))} · ${sm.vars}</button>`
           : hasF ? `<button type="button" class="mbchip warn" data-marun="${x}"${adm ? '' : ' disabled'}>${esc(dm2(x))} · ${T('មិនទាន់ពិនិត្យ', 'not checked')}</button>`
           : `<button type="button" class="mbchip" disabled>${esc(dm2(x))} · ${T('គ្មាន MB51', 'no MB51')}</button>`; }).join('')}
-        <span class="muted acfast">${T('បើកលឿន៖ ផ្ទុកតែលទ្ធផល មិនមែនឯកសារ MB51 ទេ។', 'Opens fast: only the result is loaded, not the MB51 file.')}</span></div>
+        ${pickBox('ma', day ? day.date : '')}${MA.picking ? `<span class="muted">⏳ ${esc(dmy(MA.picking))}…</span>` : ''}</div>
       ${day ? `<div class="fbar acfil"><span class="muted"><b>${shown.length}</b> ${T('ជួរ', 'lines')}${MA.sl || MA.ty || MA.mat.length || MA.rsn || MA.q || Object.keys(MA.fv).some(k => MA.fv[k]) ? ' · ' + T('មានតម្រង', 'filtered') : ''}</span>${can('export') ? ` <button type="button" class="fb-btn" id="maExp">${FB.xl} Excel</button>` : ''}</div>
       <section class="screp"><table class="rep"><thead><tr><th>${T('ឯកសារយោង', 'Reference')}</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>Batch</th><th>SLoc</th><th>${T('ទីតាំង', 'Bin')}</th><th>${T('ប្រភេទ', 'Type')}</th><th class="num">${T('កម្មវិធី', 'App')}</th><th class="num">MB51</th><th class="num">${T('ខុសគ្នា', 'Diff')}</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>${T('ធ្លាប់ឃើញ', 'Seen')}</th><th>${T('មូលហេតុ', 'Reason')}</th></tr></thead><tbody>
         ${shown.map(x => `<tr><td>${esc(x.ref)}</td><td>${esc(x.m)}</td><td>${esc(x.d)}</td><td>${esc(x.b)}</td><td>${esc(x.s)}</td><td>${esc(x.bin)}</td><td>${esc(x.t)}</td><td class="num mono">${sq(x.a)}</td><td class="num mono">${sq(x.p)}</td><td class="num mono"><b>${x.v ? sq(x.v) : ''}</b></td><td>${esc(x.u)}</td>
@@ -1518,6 +1544,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
     $$('[data-mares]').forEach(b => { b.onclick = () => { MA.res = MA.res === b.dataset.mares ? '' : b.dataset.mares; moves(); }; });
     $$('[data-maday]').forEach(b => { b.onclick = () => maLoad(b.dataset.maday); });
     $$('[data-marun]').forEach(b => { b.onclick = () => maRun(b.dataset.marun); });
+    pickWire('ma', 'mb51', day ? day.date : '');
     if ($('#maRun')) $('#maRun').onclick = () => maRun(day ? day.date : dAgo(1));
     if ($('#maQ')) $('#maQ').onchange = e => { MA.q = e.target.value.trim(); moves(); };
     [['maSl', 'sl'], ['maTy', 'ty'], ['maRsn', 'rsn']].forEach(([id, k]) => { if ($('#' + id)) $('#' + id).onchange = e => { MA[k] = e.target.value; moves(); }; });

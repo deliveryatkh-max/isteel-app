@@ -670,6 +670,9 @@ td.ohc small { display: block; font-size: 10px; color: var(--muted); }
 .acsetup p { margin: 4px 0 8px; }
 .acdays { align-items: center; margin: 8px 0; }
 .acdays .acfast { margin-left: auto; }
+.acdays .acpick { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+.acdays .acpick input[type=date] { font: inherit; padding: 6px 8px; border: 1px solid #dde3ea; border-radius: 8px; }
+.acdays .acpick .fb-btn { min-width: 36px; }
 .acfil { gap: 8px; align-items: center; margin: 6px 0; }
 .acfil label { display: inline-flex; gap: 6px; align-items: center; }
 .acfil select, .acsetup select { width: auto; min-height: 0; padding: 4px 8px; font-size: 13px; }
