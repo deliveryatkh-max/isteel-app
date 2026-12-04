@@ -88,6 +88,7 @@ function route_(action, p, user) {
     case 'mailReport': return mailReport_(user, p);
     case 'sapFiles': return sapFiles_(user, p);
     case 'sapCheck': return sapCheck_(user, p);
+    case 'mbCompare': return mbCompare_(user, p);
     case 'sapCheckRun': return sapCheckRunNow_(user, p);
     case 'sapSetup': return withLock_(() => sapSetupSave_(user, p));
     default: fail_('BAD', 'Unknown action');
@@ -485,6 +486,71 @@ function mbCheckRun_(d, by) {
   const allP = props.getProperties(), mine = Object.keys(allP).filter(k => k.indexOf('SAP_MCK_') === 0).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { trash(JSON.parse(allP[k] || '{}').jsonId); props.deleteProperty(k); });
   return sum;
+}
+// ---------------------------------------------------------------- MB51 compare (Kim, 4 Dec 2026, mockup https://claude.ai/artifact/4tdQ3KmHoYEc26tm5AbCRE)
+// Pick a stored MB51 file + a day + Compare by (Product / Product + Bin, switched in the browser). Google reads the file and the
+// ledger and sends back one small line per material (app IN / OUT, MB51 IN / OUT, app bins). Nothing is saved; no auto-check.
+function mbRead_(meta) {
+  const grid = Utilities.parseCsv(Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^﻿/, ''));
+  const hr = grid.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())) && r.some(c => /quantity|qty/i.test(String(c))));
+  if (hr < 0) fail_('BAD', 'The MB51 file has no Material and Quantity columns.');
+  const H = grid[hr].map(h => String(h).trim()), col = function () { for (let i = 0; i < arguments.length; i++) { const j = H.findIndex(h => arguments[i].test(h)); if (j >= 0) return j; } return -1; };
+  const c = { mat: col(/^material$/i), date: col(/^posting date$/i), sloc: col(/^storage location$/i, /^sloc$/i), qty: col(/^quantity$/i, /^qty in unit of entry$/i, /quantity|qty/i),
+    uom: col(/^base unit of measure$/i, /^unit of entry$/i, /uom|unit/i), desc: col(/^material description$/i, /desc/i) };
+  return grid.slice(hr + 1).map(r => {
+    const g = k => (c[k] < 0 || r[c[k]] == null ? '' : String(r[c[k]]).trim());
+    const q = Number(g('qty').replace(/,/g, '').replace(/^(.*)-$/, '-$1'));
+    return { mat: g('mat'), date: ndate_(g('date')), sloc: g('sloc'), qty: isFinite(q) ? q : 0, uom: g('uom').toUpperCase(), desc: g('desc') };
+  }).filter(r => r.mat);
+}
+function mbCompare_(user, p) {
+  counter_(user);
+  const t0 = Date.now(), props = PropertiesService.getScriptProperties(), all = props.getProperties();
+  const keys = Object.keys(all).filter(k => k.indexOf('SAP_F_mb51_') === 0).sort().reverse();
+  const pub = k => { const m = JSON.parse(all[k]); return { date: k.slice(11), file: m.file || '', from: m.from || '', to: m.to || '' }; };
+  const files = keys.map(pub), out = { files: files };
+  if (!keys.length || p.list) return out;
+  const fk = /^\d{4}-\d{2}-\d{2}$/.test(String(p.file || '')) && all['SAP_F_mb51_' + p.file] ? 'SAP_F_mb51_' + p.file : keys[0];
+  const meta = JSON.parse(all[fk]), st = sapSetupGet_(), keep = sapKeep_(st), set = {};
+  keep.forEach(x => { set[String(x).toUpperCase()] = 1; });
+  let d = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? String(p.date) : '';
+  const ck = 'MBC2|' + meta.id + '|' + d + '|' + keep.join(','), cache = CacheService.getScriptCache();
+  const old = d && d < fmt_(new Date(Date.now() - 2 * 864e5), 'yyyy-MM-dd') && !p.fresh ? cache.get(ck) : null;
+  if (old) return Object.assign(JSON.parse(old), { files: files, cached: true });
+  const rows = mbRead_(meta), dset = {};
+  rows.forEach(r => { if (r.date) dset[r.date] = 1; });
+  const days = Object.keys(dset).sort();
+  if (days.length && (meta.from !== days[0] || meta.to !== days[days.length - 1])) {   // remember the days the file covers (for the file list)
+    meta.from = days[0]; meta.to = days[days.length - 1]; props.setProperty(fk, JSON.stringify(meta));
+    files.forEach(f => { if ('SAP_F_mb51_' + f.date === fk) { f.from = meta.from; f.to = meta.to; } });
+  }
+  if (!d || !dset[d]) d = d && days.length ? (days.filter(x => x <= d).pop() || days[0]) : days[days.length - 1] || '';
+  const hasSloc = rows.some(r => r.sloc), keepS = v => !keep.length || !!set[String(v || '').trim().toUpperCase()];
+  const sap = rows.filter(r => r.date === d && !(hasSloc && !r.sloc) && keepS(r.sloc));   // 641 / 643 lines without SLoc = in transit: left out
+  const led = objs_(SH.LED, LED_COLS), revd = {}; led.forEach(r => { if (r.Reverses) revd[r.Reverses] = 1; });
+  const app = led.filter(r => String(r.Date) === d && /^(IN|OUT|TRANSFER OUT|TRANSFER IN)$/.test(r.Type) && !revd[r['Txn ID']] && (!r.SLOC || keepS(r.SLOC)));
+  const G = {}, pm = pm_();
+  const get = (m, desc, u, sl) => { const k = nref_(m); return G[k] || (G[k] = { m: String(m).trim(), d: desc || '', u: u || '', s: sl || '', ai: 0, ao: 0, pi: 0, po: 0, na: 0, np: 0, bins: {}, tr: {} }); };
+  app.forEach(r => {
+    const g = get(r.Material, r.Description, String(r.UoM || '').toUpperCase(), r.SLOC), qi = num_(r.In), qo = num_(r.Out), tr = /^TRANSFER/.test(r.Type);
+    const b = g.bins[r.Bin || '—'] || (g.bins[r.Bin || '—'] = [0, 0, 0]);
+    b[0] = rnd3_(b[0] + qi); b[1] = rnd3_(b[1] - qo); if (tr) b[2] = 1;
+    if (tr) { const k = String(r.SLOC || ''); g.tr[k] = rnd3_((g.tr[k] || 0) + qi - qo); } else { g.ai = rnd3_(g.ai + qi); g.ao = rnd3_(g.ao - qo); }
+    g.na++; if (!g.d) g.d = r.Description; if (!g.u) g.u = String(r.UoM || '').toUpperCase();
+  });
+  // A transfer inside one SLoc is a bin move (no MB51 line); only what leaves or enters a SLoc counts.
+  Object.keys(G).forEach(k => { const g = G[k]; Object.keys(g.tr).forEach(s => { const v = g.tr[s]; if (v > 0) g.ai = rnd3_(g.ai + v); else g.ao = rnd3_(g.ao + v); }); });
+  sap.forEach(r => { const g = get(r.mat, r.desc, r.uom, r.sloc); if (r.qty >= 0) g.pi = rnd3_(g.pi + r.qty); else g.po = rnd3_(g.po + r.qty); g.np++;
+    if (!g.u) g.u = r.uom; if (!g.s) g.s = r.sloc; });
+  out.rows = Object.keys(G).map(k => { const g = G[k], v = rnd3_(g.ai + g.ao - g.pi - g.po), onlyBins = g.na && !g.ai && !g.ao;
+    return { m: g.m, d: g.d || (pm[g.m.toUpperCase()] || {}).desc || '', u: g.u, s: g.s, ai: g.ai, ao: g.ao, pi: g.pi, po: g.po, v: v,
+      r: !g.np && onlyBins ? 'bin' : !v ? 'ok' : !g.np ? 'app' : !g.na ? 'sap' : 'qty',
+      bins: Object.keys(g.bins).sort().map(b => [b].concat(g.bins[b])) }; });
+  Object.assign(out, { file: pub(fk), date: d, days: days, slocs: keep.join(', '), ms: Date.now() - t0 });
+  out.file.from = meta.from || ''; out.file.to = meta.to || '';
+  const js = JSON.stringify(out);
+  if (js.length < 95000) { try { cache.put('MBC2|' + meta.id + '|' + d + '|' + keep.join(','), js, 21600); } catch (e) { /* too big */ } }
+  return out;
 }
 function sapCheckRunNow_(user, p) {
   const who = counter_(user);
