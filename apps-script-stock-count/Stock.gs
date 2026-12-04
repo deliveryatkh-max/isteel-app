@@ -127,8 +127,16 @@ function sapFileStore_(kind, date, bytes, name, modified) {
     if (top.id && !top.date) trash(top.id);   // the first version kept one file without a date
     props.setProperty('SAP_FILE_' + kind, JSON.stringify(meta));
   }
+  // The same file sent before under another date (e.g. a month file first dated by its save day): drop the old entry.
+  const all = props.getProperties();
+  Object.keys(all).filter(k => k.indexOf('SAP_F_' + kind + '_') === 0 && k !== pk).forEach(k => {
+    const m = JSON.parse(all[k] || '{}');
+    if (m.file && m.file === meta.file) { trash(m.id); props.deleteProperty(k); delete all[k]; }
+  });
+  const newest = Object.keys(all).filter(k => k.indexOf('SAP_F_' + kind + '_') === 0).sort().pop();
+  if (newest) props.setProperty('SAP_FILE_' + kind, all[newest] || JSON.stringify(meta));
   // Keep the last 62 stock dates of each kind.
-  const all = props.getProperties(), mine = Object.keys(all).filter(k => k.indexOf('SAP_F_' + kind + '_') === 0).sort();
+  const mine = Object.keys(all).filter(k => k.indexOf('SAP_F_' + kind + '_') === 0).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { const m = JSON.parse(all[k] || '{}'); if (m.id !== meta.id) trash(m.id); props.deleteProperty(k); });
   return { kind: kind, date: date, file: meta.file, size: meta.size };
 }

@@ -24,6 +24,8 @@ $key = (Get-Content (Join-Path $here 'sync-key.txt') -Raw).Trim()
 function StockDate($f) {
   if ($f.BaseName -match '(20\d\d)[-_.](\d\d)[-_.](\d\d)') { return "$($matches[1])-$($matches[2])-$($matches[3])" }
   if ($f.BaseName -match '(\d\d)[-_.](\d\d)[-_.](20\d\d)') { return "$($matches[3])-$($matches[2])-$($matches[1])" }
+  # A month file ("MB51 - ... - 2026-07") = the last day of that month (Kim, 4 Dec).
+  if ($f.BaseName -match '(20\d\d)[-_.](\d\d)(?!\d)') { return (Get-Date -Year ([int]$matches[1]) -Month ([int]$matches[2]) -Day 1).AddMonths(1).AddDays(-1).ToString('yyyy-MM-dd') }
   return $f.LastWriteTime.ToString('yyyy-MM-dd')
 }
 function Pick($list) {
