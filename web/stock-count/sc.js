@@ -91,7 +91,33 @@
     const p = txt.split(' || ');
     return { code: m ? m[1] : '', text: T(p[1] || p[0], p[0]) };
   };
+  // Saved copies of the read calls (Kim, 4 Dec: "check all the data loading in every screen to make it faster"): each
+  // screen opens at once from the last copy kept in this browser (IndexedDB), and the fresh data follows behind.
+  const RC = {}, RC_ACT = /^(ledger|products|varList|giList|sapCheck|sapFiles)$/;
+  let rcDb = null;
+  const rcWho = () => String((S.user && (S.user.email || S.user.id || S.user.name)) || '');
+  const rcKey = (a, p) => rcWho() + '|' + a + ':' + JSON.stringify(p || {});
+  const rcReady = new Promise(ok => {
+    const done = () => ok();
+    setTimeout(done, 400);   // never hold the app longer than this
+    try {
+      const rq = indexedDB.open('sc_cache', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('r');
+      rq.onerror = done;
+      rq.onsuccess = () => {
+        rcDb = rq.result;
+        try { const cur = rcDb.transaction('r').objectStore('r').openCursor(); cur.onsuccess = () => { const c = cur.result; if (c) { RC[c.key] = c.value; c.continue(); } else done(); }; cur.onerror = done; } catch (e) { done(); }
+      };
+    } catch (e) { done(); }
+  });
+  function rcPut(k, v) { RC[k] = v; if (rcDb) { try { rcDb.transaction('r', 'readwrite').objectStore('r').put(v, k); } catch (e) { /* full or blocked: memory only */ } } }
+  const cget = (action, payload) => RC[rcKey(action, payload)] || null;
   async function api(action, payload) {
+    const out = await apiNet(action, payload);
+    if (RC_ACT.test(action) && out && typeof out === 'object' && !(payload && (payload.gz || (action === 'sapFiles' && payload.kind)))) rcPut(rcKey(action, payload), out);
+    return out;
+  }
+  async function apiNet(action, payload) {
     let data;
     // 45 s limit, so a lost request never leaves the screen on the loading bars.
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -223,6 +249,7 @@
     if (DEMO) { S.bins = demoBinList(); S.stock = DEMO_STOCK; S.products = DEMO_PRODUCTS; S.list = S.bins.slice(0, 5); S.user = { name: 'Demo' }; S.dash = demoDash(); return route(); }
     if (!signedIn()) { S.signedOut = true; return route(); }
     const cached = jget(CACHE_KEY, null);
+    await rcReady;
     if (cached && !S.user) { useBoot(cached); route(); }   // fast: last data at once, fresh data follows
     try {
       const b = await api('boot');
@@ -1399,7 +1426,7 @@
   }
 
   // Shared with desk.js (dashboard, stock list, movements, count review, SAP reconciliation).
-  window.SC = { api: api, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin,
+  window.SC = { api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin,
     DEMO: DEMO, dAgo: dAgo, demo: DEMO ? { bins: DEMO_BINS, stock: DEMO_STOCK, ledger: DEMO_LEDGER, counts: DEMO_COUNTS, log: demoLog, binList: demoBinList } : null };
 
   // ------------------------------------------------------------------ start

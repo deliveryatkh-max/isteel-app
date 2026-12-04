@@ -17,9 +17,10 @@
     if (AS.d === d && AS.rows) return AS.rows;
     if (AS.busy && AS.d === d) return null;
     AS.d = d; AS.rows = null; AS.busy = true;
+    const seen = SC.cget('ledger', { from: d }); if (seen) AS.rows = seen.rows || [];   // last copy at once, fresh one follows
     SC.api('ledger', { from: d }).then(r => { AS.rows = r.rows || []; AS.short = !r.from && AS.rows.length >= 1000 && String(AS.rows[0].date) > d; },
-      () => { AS.rows = []; AS.short = true; }).then(() => { AS.busy = false; if (S.view === again) route(); });
-    return null;
+      () => { if (!seen) { AS.rows = []; AS.short = true; } }).then(() => { AS.busy = false; if (S.view === again) route(); });
+    return AS.rows;
   }
   const lineKeyOf = l => [l.bin, l.material, l.batch, l.sloc].map(v => String(v == null ? '' : v).trim().toUpperCase()).join('|');
   function stockAt(d, again) {
@@ -42,6 +43,7 @@
   const asOfField = (id, v) => `<label class="fb-field">📅 ${T('ស្តុកនៅថ្ងៃ (ចុងថ្ងៃ)', 'Stock as of (end of day)')}<input type="date" id="${id}" value="${esc(v || '')}" max="${dAgo(0)}"></label>`;
   function loadLedger(again) {
     if (DEMO || D.busy || Date.now() - D.at < 30000) return;
+    if (!D.at && !D.ledger.length) { const c = SC.cget('ledger', {}); if (c) D.ledger = c.rows || []; }   // last copy at once
     D.busy = true;
     SC.api('ledger', {}).then(r => { D.ledger = r.rows || []; D.old = false; }, e => {
       // Old Code.gs (not re-pasted yet): show the last movements that came with the app start.
@@ -620,7 +622,7 @@
   // Movements > MB51 load it by themselves; the upload button stays as a backup.
   const OD = { info: null, busy: '', tried: {}, err: '' };
   const OD_L = { mb51: 'MB51', mb52: 'MB52', ewm: 'EWM' };
-  const odInfo = () => (DEMO ? Promise.resolve({}) : SC.api('sapFiles', {}).then(r => { OD.info = r || {}; return OD.info; }));
+  const odInfo = () => (DEMO ? Promise.resolve({}) : (OD.info = OD.info || SC.cget('sapFiles', {}), SC.api('sapFiles', {})).then(r => { OD.info = r || {}; return OD.info; }));
   // Kim, 3 Dec ("loading time is too long"): each file is kept in this browser (IndexedDB, last 12), so opening it again is instant.
   const ODB = fn => new Promise((ok, no) => { try { const rq = indexedDB.open('sc_od', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('f', { keyPath: 'k' });
     rq.onsuccess = () => { const tx = rq.result.transaction('f', 'readwrite'); const r = fn(tx.objectStore('f')); tx.oncomplete = () => ok(r && r.result); tx.onerror = () => no(tx.error); }; rq.onerror = () => no(rq.error); } catch (e) { no(e); } });
@@ -669,7 +671,7 @@
     next();
   }
   function acLoad(date) {
-    const c = ckCache.mb52, hit = date && c[date];
+    const c = ckCache.mb52, hit = date ? c[date] || SC.cget('sapCheck', { date: date }) : !AC.data && SC.cget('sapCheck', {});
     if (hit) { AC.data = hit; AC.err = ''; sap(); }
     if (AC.busy) return; AC.busy = !hit; AC.err = '';
     const first = !Object.keys(c).length;
@@ -947,6 +949,7 @@
       PT.rows = (S.products || []).map(p => [p.material, p.desc].concat(g(p), ['A', (String(p.desc).match(/\d+mm/) || [''])[0], (String(p.desc).match(/SD\d+/) || [''])[0], /HOA PHAT/.test(p.desc) ? 'HOA PHAT' : 'ISI', p.uom, String(p.ppb), String(p.kg), 'Demo']));
       PT.at = Date.now(); return;
     }
+    if (!PT.head) { const c = SC.cget('products', {}); if (c) { PT.head = c.head || []; PT.rows = c.rows || []; } }
     PT.busy = true; PT.err = '';
     SC.api('products', {}).then(r => { PT.head = r.head || []; PT.rows = r.rows || []; PT.at = Date.now(); }, e => { PT.err = String(e && e.message || e); })
       .then(() => { PT.busy = false; if (S.view === 'sap') sap(); });
@@ -1019,6 +1022,7 @@
   function loadVar(again, force) {
     if (DEMO) { VR.cases = D.vlog.cases; VR.snaps = D.vlog.snaps; VR.at = Date.now(); return; }
     if (VR.busy || (!force && Date.now() - VR.at < 60000)) return;
+    if (!VR.at && !VR.cases.length) { const c = SC.cget('varList', {}); if (c) { VR.cases = c.cases || []; VR.snaps = c.snaps || []; } }
     VR.busy = true;
     SC.api('varList', {}).then(r => { VR.cases = r.cases || []; VR.snaps = r.snaps || []; VR.err = ''; }, e => { VR.err = String(e && e.message || e); })
       .then(() => { VR.busy = false; VR.at = Date.now(); if (S.view === again) route(); });
@@ -1134,6 +1138,7 @@
   function loadGi(again, force) {
     if (DEMO) { GI.map = D.gi; GI.at = Date.now(); return; }
     if (GI.busy || (!force && Date.now() - GI.at < 60000)) return;
+    if (!GI.at) { const c = SC.cget('giList', {}); if (c) { const m = {}; (c.rows || []).forEach(x => { m[String(x.key).toUpperCase()] = x; }); GI.map = m; } }
     GI.busy = true;
     SC.api('giList', {}).then(r => { const m = {}; (r.rows || []).forEach(x => { m[String(x.key).toUpperCase()] = x; }); GI.map = m; GI.err = ''; }, e => { GI.err = errText(e); })
       .then(() => { GI.busy = false; GI.at = Date.now(); if (S.view === again) route(); });
@@ -1431,7 +1436,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
   // server's 08:00 check of yesterday's app IN / OUT vs MB51 (Stock.gs mbCheckRun_, the same rules as mbCompare). Only the result loads.
   const MA = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', res: '', q: '', run: false };
   function maLoad(date) {
-    const c = ckCache.mb51, hit = date && c[date];
+    const c = ckCache.mb51, hit = date ? c[date] || SC.cget('sapCheck', { kind: 'mb51', date: date }) : !MA.data && SC.cget('sapCheck', { kind: 'mb51' });
     if (hit) { MA.data = hit; MA.err = ''; moves(); }
     if (MA.busy) return; MA.busy = !hit; MA.err = '';
     const first = !Object.keys(c).length;
