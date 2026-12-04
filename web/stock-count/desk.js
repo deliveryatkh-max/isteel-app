@@ -1430,7 +1430,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
     if (!MA.data && !MA.busy && !MA.err) maLoad('');
     const d = MA.data || {}, day = d.day, adm = !!d.admin;
     const sum = (d.days || []).reduce((m, x) => { m[x.date] = x; return m; }, {}), files = d.files || [];
-    const chips = []; for (let i = 1; i <= 7; i++) chips.push(dAgo(i));
+    const chips = []; for (let i = files.indexOf(dAgo(0)) >= 0 ? 0 : 1; i <= 7; i++) chips.push(dAgo(i));
     const rows = day ? day.rows || [] : [], q = MA.q.toLowerCase();
     const cnt = r => rows.filter(x => x.r === r).length, bad = rows.filter(x => /^(qty|app|sap)$/.test(x.r));
     const shown = rows.filter(x => (MA.res === 'all' || (MA.res ? (MA.res === 'ok' ? x.r === 'ok' || x.r === 'bin' : x.r === MA.res) : /^(qty|app|sap)$/.test(x.r))) && (!q || [x.ref, x.m, x.d, x.b, x.bin].join(' ').toLowerCase().indexOf(q) >= 0))
