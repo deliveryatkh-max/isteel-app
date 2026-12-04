@@ -686,7 +686,7 @@
     if (PT.head) { const mi = PH.indexOf('Material'); PT.rows.forEach(x => { PI[String(x[mi]).toUpperCase()] = x; }); }
     const pAt = (r, name) => { const x = PI[String(r.m || '').trim().toUpperCase()], i = PH.indexOf(name); return x && i >= 0 ? x[i] : ''; };
     const pfOk = (r, skip) => PF.every(f => f === skip || !AC.fv[f[0]] || pAt(r, f[0]) === AC.fv[f[0]]);
-    const base = rows.filter(r => (AC.showMatch ? r.st === 'match' : r.st !== 'match'));
+    const base = rows.filter(r => (AC.showMatch === 'all' || (AC.showMatch ? r.st === 'match' : r.st !== 'match')));
     const shown = base.filter(r => (!AC.sl || r.s === AC.sl) && pfOk(r) && (!AC.mat.length || AC.mat.indexOf(r.m) >= 0)
       && (!AC.rsn || (AC.rsn === '-' ? !r.reason : r.reason === AC.rsn)) && (!q || [r.m, r.d, r.s].join(' ').toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
@@ -710,8 +710,9 @@
           <span class="muted">${day ? `${T('ស្តុកកម្មវិធីចុងថ្ងៃ', 'App stock end of')} ${esc(dm2(day.date))} ${T('ធៀបនឹង', 'vs')} MB52 ${esc(dm2(day.date))} · SLoc ${esc(day.slocs || T('ទាំងអស់', 'all'))} · ${day.cmp === 'mat' ? T('តាមសម្ភារៈ', 'by Material') : T('តាម Material + SLoc', 'by Material + SLoc')} · ${rows.length} ${T('ជួរ', 'lines')} · ${esc(day.by || '')}`
             : files.length ? T('មានឯកសារ MB52 ហើយ។ ការពិនិត្យដំណើរការម៉ោង ', 'MB52 files are in. The check runs at ') + st.hour + ':00.' : T('កំពុងរង់ចាំឯកសារ MB52 ពី OneDrive។', 'Waiting for MB52 files from OneDrive.')}</span></div>
         ${day ? `<div class="mbchips">
-          <button type="button" class="mbchip in${AC.showMatch ? ' on' : ''}" id="acMatch"><b>${nMatch}</b> ${T('ត្រូវគ្នា', 'match')}</button>
-          <button type="button" class="mbchip out${!AC.showMatch ? ' on' : ''}" id="acVar"><b>${nNew}</b> ${T('ខុសគ្នាថ្មី', 'new variances')}</button>
+          <button type="button" class="mbchip${AC.showMatch === 'all' ? ' on' : ''}" id="acAll"><b>${rows.length}</b> ${T('ទាំងអស់', 'All')}</button>
+          <button type="button" class="mbchip in${AC.showMatch === true ? ' on' : ''}" id="acMatch"><b>${nMatch}</b> ${T('ត្រូវគ្នា', 'match')}</button>
+          <button type="button" class="mbchip out${AC.showMatch === false ? ' on' : ''}" id="acVar"><b>${nNew}</b> ${T('ខុសគ្នាថ្មី', 'new variances')}</button>
           <button type="button" class="mbchip warn" id="acOpen"><b>${vars.length - nNew}</b> ${T('នៅបើក', 'still open')}</button>
           <button type="button" class="mbchip" disabled><b>${rows.length ? Math.round(nMatch / rows.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button></div>` : ''}
         ${adm ? `<div class="acact"><button type="button" class="fb-btn${AC.setup ? ' on' : ''}" id="acSet">⚙ ${T('កំណត់', 'Setup')}</button>${files.length ? `<button type="button" class="fb-btn" id="acRun"${AC.run ? ' disabled' : ''}>${AC.run ? '⏳ ' + T('កំពុងពិនិត្យ…', 'Checking…') : '▶ ' + T('ពិនិត្យឥឡូវ', 'Run now')} (${esc(dm2(day ? day.date : files[0]))})</button>` : ''}</div>` : ''}
@@ -731,13 +732,13 @@
           : hasF ? `<button type="button" class="mbchip warn" data-acrun="${x}"${adm ? '' : ' disabled'}>${esc(dm2(x))} · ${T('មិនទាន់ពិនិត្យ', 'not checked')}</button>`
           : `<button type="button" class="mbchip" disabled>${esc(dm2(x))} · ${T('គ្មាន MB52', 'no MB52')}</button>`; }).join('')}
         <span class="muted acfast">${T('បើកលឿន៖ ផ្ទុកតែលទ្ធផល មិនមែនឯកសារ SAP ទេ។', 'Opens fast: only the result is loaded, not the SAP file.')}</span></div>
-      ${day ? `<div class="fb-wrap sapf">${FB.head('acf', `<span class="muted"><b>${shown.length}</b> ${AC.showMatch ? T('ត្រូវគ្នា', 'match') : T('ខុសគ្នា', 'variances')}</span>`,
+      ${day ? `<div class="fb-wrap sapf">${FB.head('acf', `<span class="muted"><b>${shown.length}</b> ${AC.showMatch === 'all' ? T('ជួរ', 'lines') : AC.showMatch ? T('ត្រូវគ្នា', 'match') : T('ខុសគ្នា', 'variances')}</span>`,
           can('export') ? `<button type="button" class="fb-btn" id="acExp">${FB.xl} Excel</button>` : '', () => { AC.fv = {}; AC.mat = []; AC.rsn = ''; AC.q = ''; AC.sl = ''; sap(); })}
         ${FB.panel('acf', (slocs.length > 1 ? FB.field('SLoc', `<select id="acSl"><option value="">${T('ទាំងអស់', 'All')}</option>${slocs.map(x => `<option${x === AC.sl ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`) : '')
           + msel('acMat', T('សម្ភារៈ', 'Material'), (() => { const m = {}; base.forEach(r => { if (r.m && !m[r.m]) m[r.m] = r.d || ''; }); return Object.keys(m).sort().map(k => [k, k + (m[k] ? ' · ' + m[k] : '')]); })(), AC.mat)
           + (PT.head ? PF.map((f, k) => FB.field(T(f[1], f[2]), `<select id="acf${k}"><option value="">${T('ទាំងអស់', 'All')}</option>${Array.from(new Set(base.filter(r => pfOk(r, f)).map(r => pAt(r, f[0])).filter(Boolean))).sort().map(v => `<option value="${esc(v)}"${v === AC.fv[f[0]] ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`)).join('')
             : `<p class="muted">${PT.err ? T('តម្រងផលិតផល សម្រាប់អ្នកគ្រប់គ្រង និងប្រធានក្រុម', 'Product filters are for admins and supervisors') : T('កំពុងផ្ទុក…', 'Loading…')}</p>`)
-          + (AC.showMatch ? '' : FB.field(T('មូលហេតុ', 'Reason'), `<select id="acRsn"><option value="">${T('ទាំងអស់', 'All')}</option><option value="-"${AC.rsn === '-' ? ' selected' : ''}>${T('មិនទាន់មានមូលហេតុ', 'No reason yet')}</option>${RSN.map(x => `<option value="${esc(x[0])}"${x[0] === AC.rsn ? ' selected' : ''}>${esc(T(x[1], x[0]))}</option>`).join('')}</select>`))
+          + (AC.showMatch === true ? '' : FB.field(T('មូលហេតុ', 'Reason'), `<select id="acRsn"><option value="">${T('ទាំងអស់', 'All')}</option><option value="-"${AC.rsn === '-' ? ' selected' : ''}>${T('មិនទាន់មានមូលហេតុ', 'No reason yet')}</option>${RSN.map(x => `<option value="${esc(x[0])}"${x[0] === AC.rsn ? ' selected' : ''}>${esc(T(x[1], x[0]))}</option>`).join('')}</select>`))
           + FB.search('acQ', T('ស្វែងរក សម្ភារៈ', 'Search material'), AC.q))}</div>
       <section class="screp"><table class="rep"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>SLoc</th><th class="num">${T('កម្មវិធី', 'App')} ${esc(dm2(day.date))}</th><th class="num">SAP ${esc(dm2(day.date))}</th><th class="num">${T('ខុសគ្នា', 'Variance')}</th><th class="num">%</th><th>UoM</th><th>${T('ធ្លាប់ឃើញ', 'Seen')}</th><th>${T('មូលហេតុ', 'Reason')}</th></tr></thead><tbody>
         ${shown.map(r => `<tr><td>${esc(r.m)}</td><td>${esc(r.d)}</td><td>${esc(r.s)}</td><td class="num">${r.a == null ? '—' : fmtQty(r.a)}</td><td class="num">${r.p == null ? '—' : fmtQty(r.p)}</td>
@@ -748,6 +749,7 @@
       <p class="muted">${T('ខុសគ្នា = កម្មវិធី − SAP។ ជួរខុសគ្នាត្រូវបានរក្សាទុកក្នុង ប្រវត្តិខុសគ្នា ដោយស្វ័យប្រវត្តិ។', 'Variance = App − SAP. Variances are saved to Variance history by themselves.')}</p>` : ''}` : ''}`);
     sapTabsBind();
     const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
+    on('acAll', () => { AC.showMatch = 'all'; sap(); });
     on('acMatch', () => { AC.showMatch = true; sap(); });
     on('acVar', () => { AC.showMatch = false; sap(); });
     on('acOpen', () => { AC.showMatch = false; sap(); });
