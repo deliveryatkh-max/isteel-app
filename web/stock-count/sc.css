@@ -676,3 +676,15 @@ td.ohc small { display: block; font-size: 10px; color: var(--muted); }
 .acfil { gap: 8px; align-items: center; margin: 6px 0; }
 .acfil label { display: inline-flex; gap: 6px; align-items: center; }
 .acfil select, .acsetup select { width: auto; min-height: 0; padding: 4px 8px; font-size: 13px; }
+
+/* MB51 compare (4 Dec) */
+.mcbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; background: #e8f1fb; }
+.mcbar .mcf { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.mcbar select, .mcbar input[type=date] { font: inherit; font-weight: 400; color: var(--ink); height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.mcbar #mcFile { min-width: 280px; }
+.mcbar .mcday { display: inline-flex; gap: 6px; }
+.mcbar .fb-btn { height: 38px; min-width: 38px; }
+tr.mcgrp { cursor: pointer; background: #eef3f9; font-weight: 600; }
+tr.mcbin td { font-size: 0.92em; }
+:root[data-theme="dark"] .mcbar, :root[data-theme="dark"] tr.mcgrp { background: #14263f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mcbar, :root:not([data-theme="light"]) tr.mcgrp { background: #14263f; } }

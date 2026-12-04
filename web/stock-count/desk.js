@@ -1460,7 +1460,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
   }
   // MB51 daily auto-check (Kim, 3 Dec 2026, mockup https://claude.ai/artifact/HxLrZFzitJRxSPmMeD8VCw): Movements › ⇄ MB51 opens on the
   // server's 08:00 check of yesterday's app IN / OUT vs MB51 (Stock.gs mbCheckRun_, the same rules as mbCompare). Only the result loads.
-  const MA = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', res: '', q: '', run: false, fv: {}, mat: [], sl: '', ty: '', rsn: '', setup: false, cmp: null };
+  const MA = { mode: DEMO ? 'file' : 'cmp', data: null, busy: false, err: '', res: '', q: '', run: false, fv: {}, mat: [], sl: '', ty: '', rsn: '', setup: false, cmp: null };
   function maLoad(date) {
     const c = ckCache.mb51, hit = date ? c[date] || SC.cget('sapCheck', { kind: 'mb51', date: date }) : !MA.data && SC.cget('sapCheck', { kind: 'mb51' });
     if (hit) { MA.data = hit; MA.err = ''; moves(); }
@@ -1476,7 +1476,8 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
     if (MA.run) return; MA.run = true; moves();
     SC.api('sapCheckRun', { kind: 'mb51', date: date }).then(r => { MA.data = r || {}; if (MA.data.date) ckCache.mb51[MA.data.date] = MA.data; toast(T('បានពិនិត្យរួច', 'Check done')); }, e => toast(errText(e))).then(() => { MA.run = false; if (S.view === 'moves') moves(); });
   }
-  const mbTabs = () => (DEMO ? '' : `<div class="mbchips sapmode"><button type="button" class="mbchip${MA.mode === 'auto' ? ' on' : ''}" data-mbmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${MA.mode === 'file' ? ' on' : ''}" data-mbmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
+  // Kim (4 Dec): "I don't need auto check yet" - the MB51 screen opens on Compare; the upload screen stays as a backup.
+  const mbTabs = () => (DEMO ? '' : `<div class="mbchips sapmode"><button type="button" class="mbchip${MA.mode === 'cmp' ? ' on' : ''}" data-mbmode="cmp">⇄ ${T('ប្រៀបធៀបជាមួយ MB51', 'Compare with MB51')}</button><button type="button" class="mbchip${MA.mode === 'file' ? ' on' : ''}" data-mbmode="file">📄 ${T('នាំចូលឯកសារ', 'Upload a file')}</button></div>`);
   const mbTabsBind = () => { $$('[data-mbmode]').forEach(b => { b.onclick = () => { MA.mode = b.dataset.mbmode; moves(); }; }); };
   const MAR = { ok: ['ត្រូវគ្នា', 'Match', 'st-match'], bin: ['ផ្លាស់ទីតាំង (OK)', 'Bin move (OK)', 'st-match'], qty: ['ចំនួនខុស', 'Qty differs', 'st-var'], app: ['មិនមានក្នុង SAP', 'Not in SAP', 'st-sap'], sap: ['មិនមានក្នុងកម្មវិធី', 'Not in app', 'st-digital'] };
   function mbAuto() {
@@ -1559,7 +1560,111 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
     if ($('#maExp')) $('#maExp').onclick = () => download('mb51-auto-check-' + day.date + '.csv', [['Reference', 'Material', 'Description', 'Batch', 'SLoc', 'Bin', 'Type', 'App', 'MB51', 'Diff', 'UoM', 'Result', 'Seen', 'Reason']]
       .concat(shown.map(x => [x.ref, x.m, x.d, x.b, x.s, x.bin, x.t, x.a == null ? '' : x.a, x.p == null ? '' : x.p, x.v || '', x.u, MAR[x.r][1], /^(qty|app|sap)$/.test(x.r) ? (x.n ? 'New' : (x.times || '') + 'x') : '', x.reason || ''])));
   }
+  // ---------------------------------------------------------------- MB51 compare (Kim, 4 Dec, mockup https://claude.ai/artifact/4tdQ3KmHoYEc26tm5AbCRE)
+  // 1 Raw data (a stored MB51 file) · 2 Day · 3 Compare by (Product / Product + Bin) → Compare. Google works it out (action
+  // mbCompare) and sends one small line per material, so the screen never downloads the MB51 file. Compare by is switched here
+  // without a new call. The last answer per file + day is kept in the browser (SC.cget), so it opens again at once.
+  const MC = (() => { let l = {}; try { l = JSON.parse(localStorage.getItem('sc_mbc') || '{}') || {}; } catch (e) { /* private */ } return { file: l.file || '', date: l.date || '', cmp: l.cmp === 'bin' ? 'bin' : 'mat', data: null, files: null, busy: false, err: '', res: '', q: '', sl: '', mat: [], fv: {}, open: {}, all: false }; })();
+  const mcSave = () => { try { localStorage.setItem('sc_mbc', JSON.stringify({ file: MC.file, date: MC.date, cmp: MC.cmp })); } catch (e) { /* private */ } };
+  const mcPay = () => ({ file: MC.file, date: MC.date });
+  function mcList() {
+    if (MC.files || MC.lb) return; MC.lb = true;
+    const c = SC.cget('mbCompare', { list: 1 }); if (c && c.files) MC.files = c.files;
+    SC.api('mbCompare', { list: 1 }).then(r => { MC.files = (r && r.files) || []; if (!MC.file && MC.files[0]) MC.file = MC.files[0].date; }, e => { if (!MC.files) MC.err = errText(e); })
+      .then(() => { MC.lb = false; if (S.view === 'moves') moves(); });
+  }
+  function mcRun(fresh) {
+    if (MC.busy) return; const pay = mcPay(), hit = !fresh && SC.cget('mbCompare', pay);
+    if (hit && hit.rows) { MC.data = hit; MC.err = ''; }
+    MC.busy = true; MC.err = ''; moves();
+    const t0 = Date.now();
+    SC.api('mbCompare', Object.assign({}, pay, fresh ? { fresh: 1 } : {})).then(r => {
+      if (pay.file !== MC.file || pay.date !== MC.date) return;
+      MC.data = r || {}; MC.data.took = Date.now() - t0; if (r.files) MC.files = r.files;
+      if (r.file) MC.file = r.file.date; if (r.date) MC.date = r.date; mcSave();
+    }, e => { MC.err = errText(e); }).then(() => { MC.busy = false; if (S.view === 'moves') moves(); });
+  }
+  function mbCmp() {
+    mcList();
+    if (!MC.data && MC.file && MC.date) { const c = SC.cget('mbCompare', mcPay()); if (c && c.rows) MC.data = c; }
+    const D = MC.data || {}, rows = D.rows || [], files = MC.files || [], fsel = files.find(f => f.date === MC.file) || files[0] || null;
+    const same = D.file && fsel && D.file.date === fsel.date, days = same ? D.days || [] : [];
+    const q = MC.q.toLowerCase(), bin = MC.cmp === 'bin';
+    if (rows.length) loadProducts();
+    const PI = {}, PH = PT.head || [];
+    if (PT.head) { const mi = PH.indexOf('Material'); PT.rows.forEach(x => { PI[String(x[mi]).toUpperCase()] = x; }); }
+    const pAt = (r, name) => { const x = PI[String(r.m || '').trim().toUpperCase()], i = PH.indexOf(name); return x && i >= 0 ? x[i] : ''; };
+    const pfOk = (r, skip) => PF.every(f => f === skip || !MC.fv[f[0]] || pAt(r, f[0]) === MC.fv[f[0]]);
+    const fil = x => (!MC.sl || x.s === MC.sl) && pfOk(x) && (!MC.mat.length || MC.mat.indexOf(x.m) >= 0)
+      && (!q || [x.m, x.d, x.s].concat(x.bins.map(b => b[0])).join(' ').toLowerCase().indexOf(q) >= 0);
+    const ok = x => x.r === 'ok' || x.r === 'bin', fAll = rows.filter(fil);
+    const shown = fAll.filter(x => (!MC.res ? true : MC.res === 'ok' ? ok(x) : MC.res === 'one' ? x.r === 'app' || x.r === 'sap' : x.r === MC.res))
+      .sort((a, b) => Math.abs(b.v || 0) - Math.abs(a.v || 0) || String(a.m).localeCompare(String(b.m)));
+    const cnt = f => fAll.filter(f).length;
+    const sq = v => (v == null ? '—' : !v ? '0' : `<span class="${v < 0 ? 'out' : 'in'}">${v > 0 ? '+' : '−'}${fmtQty(Math.abs(v))}</span>`);
+    const nq = v => (!v ? '—' : fmtQty(v));
+    const totOf = (L, f) => { const u = {}; L.forEach(x => { const k = String(x.u || '').toUpperCase(); u[k] = round3((u[k] || 0) + (typeof f === 'function' ? f(x) : Number(x[f]) || 0)); }); return u; };
+    const gSum = (L, f, sign) => { const u = totOf(L, f); return Object.keys(u).sort().map(k => `${sign && u[k] > 0 ? '+' : ''}${fmtQty(u[k])} ${esc(k)}`).join('<br>') || '0'; };
+    const base = x => Math.abs(x.pi) + Math.abs(x.po);
+    const pct = (v, b) => (b ? (v > 0 ? '+' : '') + (Math.round(v / b * 1000) / 10) + '%' : '–');
+    const gPct = L => { const v = totOf(L, 'v'), b = totOf(L, base); return Object.keys(Object.assign({}, v, b)).sort().map(k => [k, pct(v[k] || 0, b[k] || 0), v[k] || 0]); };
+    const uniq = f => Array.from(new Set(rows.map(f).filter(Boolean))).sort();
+    const panel = FB.panel('moves', FB.field('SLoc', `<select id="mcSl"><option value="">${T('ទាំងអស់', 'All')}</option>${uniq(x => x.s).map(x => `<option${x === MC.sl ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`)
+      + msel('mcMat', T('សម្ភារៈ', 'Material'), (() => { const m = {}; rows.forEach(r => { if (r.m && !m[r.m]) m[r.m] = r.d || ''; }); return Object.keys(m).sort().map(k => [k, k + (m[k] ? ' · ' + m[k] : '')]); })(), MC.mat)
+      + (PT.head ? PF.map((f, k) => FB.field(T(f[1], f[2]), `<select id="mcf${k}"><option value="">${T('ទាំងអស់', 'All')}</option>${Array.from(new Set(rows.filter(r => pfOk(r, f)).map(r => pAt(r, f[0])).filter(Boolean))).sort().map(v => `<option value="${esc(v)}"${v === MC.fv[f[0]] ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`)).join('') : '')
+      + FB.search('mcQ', T('ស្វែងរក សម្ភារៈ ទីតាំង', 'Search material, bin'), MC.q));
+    const cover = f => (f.from ? (f.from === f.to ? dm2(f.from) : dm2(f.from) + ' – ' + dm2(f.to)) : '');
+    const chip = (k, n, cls, lbl) => `<button type="button" class="mbchip ${cls}${MC.res === k ? ' on' : ''}" data-mcres="${k}"><b>${n}</b> ${lbl}</button>`;
+    const RL = { ok: ['ត្រូវគ្នា', 'Match', 'st-match'], bin: ['ផ្លាស់ទីតាំង (OK)', 'Bin move (OK)', 'st-match'], qty: ['ចំនួនខុស', 'Qty differs', 'st-var'], app: ['មានតែក្នុងកម្មវិធី', 'Only in app', 'st-sap'], sap: ['មានតែក្នុង SAP', 'Only in SAP', 'st-digital'] };
+    const res = x => `<span class="st ${RL[x.r][2]}">${T(RL[x.r][0], RL[x.r][1])}</span>`;
+    const head = `<tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th>${bin ? `<th>${T('ទីតាំង (កម្មវិធី)', 'Bin (app)')}</th>` : ''}<th>SLoc</th><th>UoM</th><th class="num">${T('កម្មវិធី ចូល', 'App IN')}</th><th class="num">${T('កម្មវិធី ចេញ', 'App OUT')}</th><th class="num">MB51 ${T('ចូល', 'IN')}</th><th class="num">MB51 ${T('ចេញ', 'OUT')}</th><th class="num">${T('ខុសគ្នា', 'Variance')}</th><th class="num">%</th><th>${T('លទ្ធផល', 'Result')}</th></tr>`;
+    const line = x => { const op = MC.all || MC.open[x.m];
+      const main = `<tr class="${bin ? 'mcgrp' : ''}"${bin ? ` data-mcopen="${esc(x.m)}"` : ''}><td>${bin ? (op ? '▾ ' : '▸ ') : ''}${esc(x.m)}</td><td>${esc(x.d)}</td>${bin ? `<td class="muted">${x.bins.length} ${T('ទីតាំង', x.bins.length === 1 ? 'bin' : 'bins')}</td>` : ''}<td>${esc(x.s)}</td><td>${esc(x.u)}</td>`
+        + `<td class="num mono">${nq(x.ai)}</td><td class="num mono">${x.ao ? sq(x.ao) : '—'}</td><td class="num mono">${nq(x.pi)}</td><td class="num mono">${x.po ? sq(x.po) : '—'}</td><td class="num mono"><b>${sq(x.v)}</b></td><td class="num mono">${pct(x.v, base(x))}</td><td>${res(x)}</td></tr>`;
+      return main + (bin && op ? x.bins.map(b => `<tr class="mcbin"><td></td><td class="muted">${b[3] ? '⇄ ' + T('ផ្ទេរ', 'transfer') : ''}</td><td>${esc(b[0])}</td><td></td><td>${esc(x.u)}</td><td class="num mono">${nq(b[1])}</td><td class="num mono">${b[2] ? sq(b[2]) : '—'}</td><td colspan="5"></td></tr>`).join('') : ''); };
+    const busyNote = MC.busy ? `<span class="muted">⏳ ${T('Google កំពុងប្រៀបធៀប…', 'Google is comparing…')}</span>` : '';
+    view(`<div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), '', () => { MC.fv = {}; MC.mat = []; MC.sl = ''; MC.q = ''; MC.res = ''; moves(); }, true)}${rows.length ? panel : ''}</div>` + mbTabs() + `
+      <section class="card mcbar">
+        <label class="mcf"><span>1 · ${T('ទិន្នន័យដើម (ឯកសារ MB51)', 'Raw data (MB51 file)')}</span><select id="mcFile">${files.length ? files.map(f => `<option value="${esc(f.date)}"${fsel && f.date === fsel.date ? ' selected' : ''}>SAP-mb51-${esc(f.date)}${cover(f) ? ' · ' + esc(cover(f)) : ''}</option>`).join('') : `<option value="">${MC.files ? T('មិនទាន់មានឯកសារ', 'No MB51 file yet') : '⏳ ' + T('កំពុងផ្ទុក…', 'Loading…')}</option>`}</select></label>
+        <label class="mcf"><span>2 · ${T('ថ្ងៃ', 'Day')}</span><span class="mcday"><button type="button" class="fb-btn" id="mcPrev" aria-label="${esc(T('ថ្ងៃមុន', 'Day before'))}">‹</button><input type="date" id="mcDate" value="${esc(MC.date)}"${fsel && fsel.from ? ` min="${esc(fsel.from)}" max="${esc(fsel.to)}"` : ''}><button type="button" class="fb-btn" id="mcNext" aria-label="${esc(T('ថ្ងៃបន្ទាប់', 'Day after'))}">›</button></span></label>
+        <label class="mcf"><span>3 · ${T('ប្រៀបធៀបតាម', 'Compare by')}</span><select id="mcCmp"><option value="mat"${bin ? '' : ' selected'}>${T('ផលិតផល', 'Product')}</option><option value="bin"${bin ? ' selected' : ''}>${T('ផលិតផល + ទីតាំង', 'Product + Bin')}</option></select></label>
+        <button type="button" class="fb-btn pri" id="mcGo"${MC.busy || !files.length ? ' disabled' : ''}>⇄ ${T('ប្រៀបធៀប', 'Compare')}</button>${busyNote}
+      </section>
+      ${MC.err ? `<section class="card"><p class="bad">⚠️ ${esc(MC.err)}</p><p class="muted">${T('បើទើបតែដាក់កូដថ្មី សូម paste Stock.gs ហើយ Deploy New version។', 'If this is new, re-paste Stock.gs and deploy a New version.')}</p></section>` : ''}
+      ${D.rows ? `<section class="card acsum"><div class="achead"><b>MB51 ${T('ធៀបនឹង កម្មវិធី', 'vs App')} · ${esc(dmy(D.date))} · ${bin ? T('ផលិតផល + ទីតាំង', 'by Product + Bin') : T('តាមផលិតផល', 'by Product')}</b>
+          <span class="muted">${T('ឯកសារ', 'File')} SAP-mb51-${esc(D.file ? D.file.date : '')}${D.file && cover(D.file) ? ' (' + esc(cover(D.file)) + ')' : ''} · SLoc ${esc(D.slocs || T('ទាំងអស់', 'all'))}${D.took ? ' · ' + T('រួចក្នុង', 'ready in') + ' ' + (Math.round(D.took / 100) / 10) + ' s' : ''}</span></div>
+        <div class="mbchips">${chip('', fAll.length, '', T('ទាំងអស់', 'All'))}${chip('ok', cnt(ok), 'in', T('ត្រូវគ្នា', 'match'))}${chip('qty', cnt(x => x.r === 'qty'), 'warn', T('ចំនួនខុស', 'qty differs'))}${chip('one', cnt(x => x.r === 'app' || x.r === 'sap'), 'out', T('មានតែម្ខាង', 'only one side'))}
+          ${gPct(fAll).map(([k, pc, v]) => `<button type="button" class="mbchip" disabled title="${esc(T('ខុសគ្នាសរុប ÷ ចលនា MB51 (តាមតម្រង)', 'Total difference ÷ MB51 movement (follows the filters)'))}"><b class="${v < 0 ? 'out' : v > 0 ? 'in' : ''}">${pc}</b> ${T('ខុសគ្នា', 'variance')} ${esc(k || '—')}</button>`).join('')}</div></section>
+      <div class="fbar acfil"><span class="muted"><b>${shown.length}</b> ${T('សម្ភារៈ', 'materials')}</span>${bin ? ` <button type="button" class="fb-btn" id="mcAll">${MC.all ? '▴ ' + T('បិទទាំងអស់', 'Close all') : '▾ ' + T('បើកទាំងអស់', 'Open all')}</button>` : ''}${can('export') ? ` <button type="button" class="fb-btn" id="mcExp">${FB.xl} Excel</button>` : ''}</div>
+      <section class="screp"><table class="rep"${bin ? ' data-nosort' : ''}><thead>${head}</thead><tbody>
+        ${shown.map(line).join('') || `<tr><td class="muted" colspan="12">${rows.length ? '—' : T('គ្មានចលនានៅថ្ងៃនេះ', 'No movements on this day')}</td></tr>`}</tbody>
+        <tfoot><tr class="gtot"><th colspan="${bin ? 5 : 4}">${T('សរុប', 'Grand total')} (${shown.length})</th><th class="num mono">${gSum(shown, 'ai')}</th><th class="num mono">${gSum(shown, 'ao')}</th><th class="num mono">${gSum(shown, 'pi')}</th><th class="num mono">${gSum(shown, 'po')}</th><th class="num mono">${gSum(shown, 'v', 1)}</th><th class="num mono">${gPct(shown).map(x => x[1]).join('<br>')}</th><th></th></tr></tfoot></table></section>
+      <p class="muted">${bin ? T('MB51 គ្មានទីតាំង (Bin) ទេ៖ SAP ពិនិត្យបានតែតាមផលិតផល។ ជួរទីតាំងបង្ហាញកន្លែងដែលកម្មវិធីថាស្តុកបានផ្លាស់ទី ដើម្បីរកទីតាំងដែលបណ្តាលឲ្យខុស។', 'MB51 has no Bin column, so SAP is checked per product. The bin lines show where the app says the stock moved, to find the bin that caused a difference.') : T('ចលនាសរុបនៃសម្ភារៈនីមួយៗក្នុងថ្ងៃ។ ការផ្ទេរក្នុង SLoc តែមួយ (ផ្លាស់ទីតាំង) មិនគិតទេ។', 'Each material\'s movements of the day added up. A transfer inside one SLoc (bin move) is not counted.')}</p>`
+        : !MC.err ? `<section class="card"><p class="muted">${MC.busy ? '⏳ ' + T('Google កំពុងប្រៀបធៀប…', 'Google is comparing…') : T('ជ្រើសឯកសារ ថ្ងៃ និងរបៀបប្រៀបធៀប រួចចុច ប្រៀបធៀប។', 'Pick the file, the day and Compare by, then press Compare.')}</p></section>` : ''}`);
+    pvWire('moves', moves); mbTabsBind();
+    $('#mcFile').onchange = e => { MC.file = e.target.value; const f = files.find(x => x.date === MC.file); if (f && f.from && (MC.date < f.from || MC.date > f.to)) MC.date = f.to; mcSave(); moves(); };
+    $('#mcDate').onchange = e => { MC.date = e.target.value; mcSave(); };
+    const step = n => { let d = MC.date || (fsel && fsel.to) || dAgo(1);
+      if (days.length) { const i = days.indexOf(d); d = i < 0 ? (n > 0 ? days.find(x => x > d) : days.filter(x => x < d).pop()) || d : days[Math.max(0, Math.min(days.length - 1, i + n))]; }
+      else { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); d = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }
+      MC.date = d; mcSave(); mcRun(); };
+    $('#mcPrev').onclick = () => step(-1); $('#mcNext').onclick = () => step(1);
+    $('#mcCmp').onchange = e => { MC.cmp = e.target.value; mcSave(); moves(); };
+    $('#mcGo').onclick = () => { if (!MC.file && fsel) MC.file = fsel.date; mcRun(D.rows && D.date === MC.date && same); };
+    $$('[data-mcres]').forEach(b => { b.onclick = () => { MC.res = MC.res === b.dataset.mcres ? '' : b.dataset.mcres; moves(); }; });
+    $$('[data-mcopen]').forEach(tr => { tr.onclick = () => { const m = tr.dataset.mcopen; MC.open[m] = !(MC.all || MC.open[m]); if (MC.all && !MC.open[m]) { MC.all = false; rows.forEach(x => { if (x.m !== m) MC.open[x.m] = true; }); } moves(); }; });
+    if ($('#mcAll')) $('#mcAll').onclick = () => { MC.all = !MC.all; MC.open = {}; moves(); };
+    if ($('#mcQ')) $('#mcQ').onchange = e => { MC.q = e.target.value.trim(); moves(); };
+    if ($('#mcSl')) $('#mcSl').onchange = e => { MC.sl = e.target.value; moves(); };
+    PF.forEach((f, k) => { if ($('#mcf' + k)) $('#mcf' + k).onchange = e => { MC.fv[f[0]] = e.target.value; moves(); }; });
+    if ($('#mcMat')) mselWire('mcMat', v => { MC.mat = v; moves(); });
+    if ($('#mcExp')) $('#mcExp').onclick = () => { const H = ['Material', 'Description'].concat(bin ? ['Bin'] : []).concat(['SLoc', 'UoM', 'App IN', 'App OUT', 'MB51 IN', 'MB51 OUT', 'Variance', 'Var %', 'Result']), out = [H];
+      shown.forEach(x => { out.push([x.m, x.d].concat(bin ? [''] : []).concat([x.s, x.u, x.ai, x.ao, x.pi, x.po, x.v, pct(x.v, base(x)), RL[x.r][1]]));
+        if (bin) x.bins.forEach(b => out.push([x.m, x.d, b[0], x.s, x.u, b[1], b[2], '', '', '', '', b[3] ? 'transfer' : ''])); });
+      download('mb51-compare-' + D.date + (bin ? '-bins' : '') + '.csv', out); };
+  }
   function mb51View() {
+    if (MA.mode === 'cmp') return mbCmp();
     if (MA.mode === 'auto') return mbAuto();
     loadLedger('moves'); loadGi('moves'); loadVar('moves');
     const F = MB.F, res = MB.rows ? mbCompare() : null;

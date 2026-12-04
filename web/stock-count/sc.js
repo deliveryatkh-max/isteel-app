@@ -93,7 +93,7 @@
   };
   // Saved copies of the read calls (Kim, 4 Dec: "check all the data loading in every screen to make it faster"): each
   // screen opens at once from the last copy kept in this browser (IndexedDB), and the fresh data follows behind.
-  const RC = {}, RC_ACT = /^(ledger|products|varList|giList|sapCheck|sapFiles)$/;
+  const RC = {}, RC_ACT = /^(ledger|products|varList|giList|sapCheck|sapFiles|mbCompare)$/;
   let rcDb = null;
   const rcWho = () => String((S.user && (S.user.email || S.user.id || S.user.name)) || '');
   const rcKey = (a, p) => rcWho() + '|' + a + ':' + JSON.stringify(p || {});
