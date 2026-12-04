@@ -660,13 +660,28 @@
   // yesterday vs yesterday's MB52, by Material + SLoc, only the SLocs kept). Only the result is loaded, never the SAP file, so it is fast.
   // "Check another file" is the old screen. Setup (admin): SLocs kept (the PC also sends only those) and the check hour.
   const AC = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', sl: '', q: '', showMatch: false, setup: false, run: false, pick: null, hour: null, cmp: null, fv: {}, mat: [], rsn: '' };
+  // Speed (Kim, 4 Dec: "selecting each date, the data appear slow"): every day's result is kept in the browser, so a tap
+  // shows it at once; it is refreshed quietly behind. After the first load the other days are fetched one by one.
+  const ckCache = { mb52: {}, mb51: {} };
+  function ckPrefetch(kind, d) {
+    const c = ckCache[kind], todo = (d.days || []).map(x => x.date).filter(x => !c[x]).slice(0, 7);
+    const next = () => { const x = todo.shift(); if (!x) return; SC.api('sapCheck', Object.assign(kind === 'mb51' ? { kind: 'mb51' } : {}, { date: x })).then(r => { if (r && r.day) c[x] = r; }, () => {}).then(next); };
+    next();
+  }
   function acLoad(date) {
-    if (AC.busy) return; AC.busy = true; AC.err = '';
-    SC.api('sapCheck', date ? { date: date } : {}).then(r => { AC.data = r || {}; }, e => { AC.err = errText(e); }).then(() => { AC.busy = false; if (S.view === 'sap') sap(); });
+    const c = ckCache.mb52, hit = date && c[date];
+    if (hit) { AC.data = hit; AC.err = ''; sap(); }
+    if (AC.busy) return; AC.busy = !hit; AC.err = '';
+    const first = !Object.keys(c).length;
+    SC.api('sapCheck', date ? { date: date } : {}).then(r => {
+      r = r || {}; if (r.date) c[r.date] = r;
+      if (!date || !AC.data || !AC.data.day || AC.data.day.date === r.date || AC.data === hit) AC.data = r;
+      if (first) ckPrefetch('mb52', r);
+    }, e => { if (!hit) AC.err = errText(e); }).then(() => { AC.busy = false; if (S.view === 'sap') sap(); });
   }
   function acRun(date) {
     if (AC.run) return; AC.run = true; sap();
-    SC.api('sapCheckRun', date ? { date: date } : {}).then(r => { AC.data = r || {}; toast(T('បានពិនិត្យរួច', 'Check done')); }, e => toast(errText(e))).then(() => { AC.run = false; if (S.view === 'sap') sap(); });
+    SC.api('sapCheckRun', date ? { date: date } : {}).then(r => { AC.data = r || {}; if (AC.data.date) ckCache.mb52[AC.data.date] = AC.data; toast(T('បានពិនិត្យរួច', 'Check done')); }, e => toast(errText(e))).then(() => { AC.run = false; if (S.view === 'sap') sap(); });
   }
   const sapTabs = () => (DEMO ? '' : `<div class="mbchips sapmode"><button type="button" class="mbchip${AC.mode === 'auto' ? ' on' : ''}" data-sapmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${AC.mode === 'file' ? ' on' : ''}" data-sapmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
   const sapTabsBind = () => { $$('[data-sapmode]').forEach(b => { b.onclick = () => { AC.mode = b.dataset.sapmode; sap(); }; }); };
@@ -1416,12 +1431,19 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
   // server's 08:00 check of yesterday's app IN / OUT vs MB51 (Stock.gs mbCheckRun_, the same rules as mbCompare). Only the result loads.
   const MA = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', res: '', q: '', run: false };
   function maLoad(date) {
-    if (MA.busy) return; MA.busy = true; MA.err = '';
-    SC.api('sapCheck', Object.assign({ kind: 'mb51' }, date ? { date: date } : {})).then(r => { MA.data = r || {}; }, e => { MA.err = errText(e); }).then(() => { MA.busy = false; if (S.view === 'moves') moves(); });
+    const c = ckCache.mb51, hit = date && c[date];
+    if (hit) { MA.data = hit; MA.err = ''; moves(); }
+    if (MA.busy) return; MA.busy = !hit; MA.err = '';
+    const first = !Object.keys(c).length;
+    SC.api('sapCheck', Object.assign({ kind: 'mb51' }, date ? { date: date } : {})).then(r => {
+      r = r || {}; if (r.date) c[r.date] = r;
+      if (!date || !MA.data || !MA.data.day || MA.data.day.date === r.date || MA.data === hit) MA.data = r;
+      if (first) ckPrefetch('mb51', r);
+    }, e => { if (!hit) MA.err = errText(e); }).then(() => { MA.busy = false; if (S.view === 'moves') moves(); });
   }
   function maRun(date) {
     if (MA.run) return; MA.run = true; moves();
-    SC.api('sapCheckRun', { kind: 'mb51', date: date }).then(r => { MA.data = r || {}; toast(T('បានពិនិត្យរួច', 'Check done')); }, e => toast(errText(e))).then(() => { MA.run = false; if (S.view === 'moves') moves(); });
+    SC.api('sapCheckRun', { kind: 'mb51', date: date }).then(r => { MA.data = r || {}; if (MA.data.date) ckCache.mb51[MA.data.date] = MA.data; toast(T('បានពិនិត្យរួច', 'Check done')); }, e => toast(errText(e))).then(() => { MA.run = false; if (S.view === 'moves') moves(); });
   }
   const mbTabs = () => (DEMO ? '' : `<div class="mbchips sapmode"><button type="button" class="mbchip${MA.mode === 'auto' ? ' on' : ''}" data-mbmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${MA.mode === 'file' ? ' on' : ''}" data-mbmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
   const mbTabsBind = () => { $$('[data-mbmode]').forEach(b => { b.onclick = () => { MA.mode = b.dataset.mbmode; moves(); }; }); };
