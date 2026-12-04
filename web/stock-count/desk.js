@@ -1193,7 +1193,7 @@
     return s.slice(0, 10);
   };
   function loadMb51(name, grid) {
-    MB.err = ''; MB.rows = null; MB.name = name;
+    MB.err = ''; MB.rows = null; MB.name = name; MB.lim = 300;
     let hr = grid.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())) && r.some(c => /quantity|qty/i.test(String(c))));
     if (hr < 0) { MB.err = T('រកមិនឃើញជួរឈរ Material និង Quantity', 'Columns Material and Quantity not found. Is this an MB51 export?'); return moves(); }
     const H = grid[hr].map(h => String(h).trim()), col = (...res) => { for (const re of res) { const i = H.findIndex(h => re.test(h)); if (i >= 0) return i; } return -1; };
@@ -1672,7 +1672,9 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
     if (!DEMO && !OD.mbl) { OD.mbl = 1; odInfo().then(() => { if (S.view === 'moves') moves(); }, () => {}); }
     // Kim, 4 Dec: Movements back to the 2 Dec version (upload MB51 only). Compare / auto-check / OneDrive code is kept but not shown.
     loadLedger('moves'); loadGi('moves'); loadVar('moves');
-    const F = MB.F, res = MB.rows ? mbCompare() : null;
+    // Speed (Kim, 4 Dec "super slow" with the July MB51, 41k lines): the compare is worked out once per file + ledger, and the table
+    // draws 300 lines at a time ("Show more"); totals and chips still count every line.
+    const F = MB.F, ck = MB.ck || {}, res = !MB.rows ? null : ck.rows === MB.rows && ck.led === D.ledger && ck.stock === D.stock ? ck.res : (MB.ck = { rows: MB.rows, led: D.ledger, stock: D.stock, res: mbCompare() }).res;
     const L = res ? res.list : [];
     const corOf = x => { const g = GI.map[String(x.key).toUpperCase()]; return !!(g && String(g.file || '').indexOf(COR) === 0); };
     L.forEach(x => { if (x.res === 'cor' || corOf(x)) x.res = 'cor'; });
@@ -1709,14 +1711,16 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
         ['sap', T('មានតែក្នុង SAP', 'Only in SAP'), cnt('sap'), cnt('sap') ? 'out' : ''], ['app', T('មានតែក្នុងកម្មវិធី', 'Only in app'), cnt('app'), cnt('app') ? 'out' : ''], ['', T('ត្រូវគ្នា', 'match'), (L.length ? Math.round(cnt('ok') / L.length * 100) : 0) + '%', ''],
         ['gi', T('បាន GI', 'GI confirmed'), L.filter(giOf).length, 'in']].map(c => `<button type="button" class="mbchip ${c[3]}${c[0] && (c[0] === 'gi' ? F.gi.length === 1 && F.gi[0] === 'gi' : F.res.length === 1 && F.res[0] === c[0]) ? ' on' : ''}"${c[0] ? ` data-chip="${c[0]}"` : ' disabled'}><b>${c[2]}</b> ${c[1]}</button>`).join('')}</div>
       <section class="screp"><table class="rep mbtbl"><thead><tr><th class="tk"><input type="checkbox" id="mbAll" aria-label="${T('ធីកទាំងអស់', 'Tick all')}"${rows.some(x => !giOf(x)) && rows.filter(x => !giOf(x)).every(x => MB.tick.has(x.key)) ? ' checked' : ''}></th><th>${T('ថ្ងៃក្នុងកម្មវិធី', 'Date app')}</th><th>${T('ថ្ងៃ Post', 'Posting date')}</th><th>${T('ប្រភេទក្នុងកម្មវិធី', 'App type')}</th><th>${T('ឯកសារយោង', 'Reference')}</th><th>Mat. doc</th><th>Mvt</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>Batch</th><th>${T('ទីតាំង', 'Bin')}</th><th>SLoc</th><th class="num">${T('ចំនួនកម្មវិធី', 'App qty')}</th><th class="num">${T('ចំនួន MB51', 'MB51 qty')}</th><th class="num">${T('ខុសគ្នា', 'Diff')}</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>GI Status</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th></tr></thead><tbody>
-        ${rows.map((x, i) => `<tr class="go" data-mbi="${i}"><td class="tk">${x.res === 'cor' ? '<span class="muted">✎</span>' : giOf(x) ? '<span class="muted">✓</span>' : `<input type="checkbox" data-tk="${i}"${MB.tick.has(x.key) ? ' checked' : ''}>`}</td><td>${esc(String(x.when).slice(5, 16))}</td><td>${esc(x.post)}</td><td>${atPill(x)}</td><td class="mono">${esc(x.ref)}</td><td class="mono">${esc(x.doc)}</td><td>${esc(x.mvt)}</td><td class="mono">${esc(x.material)}</td><td>${esc(x.desc)}</td><td class="mono">${esc(x.batch)}</td><td class="mono">${esc(x.bin)}</td><td>${esc(x.sloc)}</td>
+        ${rows.slice(0, MB.lim || 300).map((x, i) => `<tr class="go" data-mbi="${i}"><td class="tk">${x.res === 'cor' ? '<span class="muted">✎</span>' : giOf(x) ? '<span class="muted">✓</span>' : `<input type="checkbox" data-tk="${i}"${MB.tick.has(x.key) ? ' checked' : ''}>`}</td><td>${esc(String(x.when).slice(5, 16))}</td><td>${esc(x.post)}</td><td>${atPill(x)}</td><td class="mono">${esc(x.ref)}</td><td class="mono">${esc(x.doc)}</td><td>${esc(x.mvt)}</td><td class="mono">${esc(x.material)}</td><td>${esc(x.desc)}</td><td class="mono">${esc(x.batch)}</td><td class="mono">${esc(x.bin)}</td><td>${esc(x.sloc)}</td>
           <td class="num mono">${sq(x.appQty)}</td><td class="num mono">${sq(x.sapQty)}</td><td class="num mono"><b>${x.diff ? sq(x.diff) : ''}</b></td><td>${esc(x.uom)}</td><td><span class="st ${MBR[x.res][2]}">${T(MBR[x.res][0], MBR[x.res][1])}</span></td><td>${giOf(x) ? `<span class="st st-match" title="${esc(giOf(x).at + ' · ' + giOf(x).by)}">GI ✓ ${esc(String(giOf(x).at).slice(5, 10))}</span>` : ''}</td><td>${(c => (c && c.Reason ? `<span class="st st-sap" title="${esc(c.Remark || '')}">${esc(lbl(RSN, c.Reason))}</span> ` : ''))(openCase('mb51', x.key))}${x.note ? `<span class="st st-var" title="MB51: ${esc(x.sbatch)}">${T('Batch ខុស', 'Batch different')}</span> <span class="muted mono">MB51 ${esc(x.sbatch)}</span>` : ''}</td></tr>`).join('')
-          || `<tr><td class="muted" colspan="19">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
+          || `<tr><td class="muted" colspan="19">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}${rows.length > (MB.lim || 300) ? `<tr><td colspan="19"><button type="button" class="fb-btn" id="mbMore">▾ ${T('បង្ហាញបន្ថែម', 'Show more')} (${rows.length - (MB.lim || 300)} ${T('ជួរទៀត', 'more lines')})</button> <button type="button" class="fb-btn" id="mbAllRows">${T('បង្ហាញទាំងអស់', 'Show all')}</button></td></tr>` : ''}</tbody>
         <tfoot><tr class="gtot"><th></th><th>${T('សរុប', 'Subtotal')} (${rows.length})${MB.tick.size ? ` · ☑ ${MB.tick.size}` : ''}</th>${'<th></th>'.repeat(10)}<th class="num mono">${sumU('appQty')}</th><th class="num mono">${sumU('sapQty')}</th><th class="num mono">${sumU('diff')}</th><th></th><th></th><th></th><th></th></tr></tfoot></table></section>
       <p class="muted">${T('ផ្គូផ្គង ឯកសារយោងក្នុងកម្មវិធី (DN / PO / GR) ជាមួយ Reference, Material Document, Purchase order ឬ Order ក្នុង MB51 + សម្ភារៈ + Batch។ ចេញ = ចំនួនអវិជ្ជមាន។ ការផ្ទេររវាងទីតាំង និងការកែតម្រូវ មិនបានប្រៀបធៀបទេ។',
         'App Reference (DN / PO / GR) is matched with MB51 Reference, Material Document, Purchase order or Order, plus Material + Batch. Out = negative qty. Transfers: a bin move with no MB51 line needs no SAP posting (green). Adjustments are not compared.')}</p>` : ''}`);
     pvWire('moves', moves);
     if (res) setTimeout(fitRep, 0);
+    if ($('#mbMore')) $('#mbMore').onclick = () => { MB.lim = (MB.lim || 300) + 1000; moves(); };
+    if ($('#mbAllRows')) $('#mbAllRows').onclick = () => { MB.lim = 1e9; moves(); };
     $('#mbFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
       if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) {
         rd.onload = () => xlsxLib().then(X => { const wb = X.read(new Uint8Array(rd.result), { type: 'array', cellDates: true }); const sh = wb.Sheets[wb.SheetNames[0]];
