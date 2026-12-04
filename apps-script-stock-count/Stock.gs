@@ -154,6 +154,8 @@ function sapInboxKind_(name) { const n = name.toUpperCase(); return /MB51/.test(
 function sapInboxDate_(name, up) {
   let m = name.match(/(20\d\d)[-_.](\d\d)[-_.](\d\d)/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
   m = name.match(/(\d\d)[-_.](\d\d)[-_.](20\d\d)/); if (m) return m[3] + '-' + m[2] + '-' + m[1];
+  m = name.match(/(20\d\d)[-_.](\d\d)(?!\d)/);   // a month file (MB51 - ... - 2026-07) = last day of that month
+  if (m) return fmt_(new Date(Number(m[1]), Number(m[2]), 0, 12), 'yyyy-MM-dd');
   return fmt_(up, 'yyyy-MM-dd');
 }
 // The file as a grid of text: CSV as is; Excel is turned into a Google Sheet for a moment (Drive API copy) and read.
