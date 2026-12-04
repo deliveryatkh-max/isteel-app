@@ -676,7 +676,7 @@
     if (!AC.data && !AC.busy && !AC.err) acLoad('');
     const d = AC.data || {}, day = d.day, adm = !!d.admin, st = d.setup || { slocs: [], appSlocs: [], hour: 8, trigger: true };
     const sum = (d.days || []).reduce((m, x) => { m[x.date] = x; return m; }, {}), files = d.files || [];
-    const chips = []; for (let i = 1; i <= 7; i++) chips.push(dAgo(i));
+    const chips = []; for (let i = files.indexOf(dAgo(0)) >= 0 ? 0 : 1; i <= 7; i++) chips.push(dAgo(i));   // today too once today's MB52 is in
     const rows = day ? day.rows || [] : [];
     const slocs = Array.from(new Set(rows.map(r => r.s))).sort();
     const q = AC.q.toLowerCase();

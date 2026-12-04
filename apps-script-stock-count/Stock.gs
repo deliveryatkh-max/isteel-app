@@ -301,7 +301,9 @@ function sapCheckRun_(d, by) {
   const fname = String(meta.file || '').replace(/(20\d\d)[-_.]\d\d[-_.]\d\d|\d\d[-_.]\d\d[-_.](20\d\d)/g, ''), fm = fname.match(/\b(\d{4})\b/);
   const fileSloc = cS >= 0 ? '' : fm ? fm[1] : keep.length === 1 ? String(keep[0]) : '';
   if (cQ == null) fail_('BAD', 'The MB52 file needs an Unrestricted or Closing Stock column.');
-  if (cS < 0 && !fileSloc) fail_('BAD', 'The MB52 file has no Storage Location column and no SLoc in its name.');
+  // Compare by Material only (Kim, 4 Dec): a file without any SLoc is still fine, every line counts.
+  if (cS < 0 && !fileSloc && st.cmp !== 'mat') fail_('BAD', 'The MB52 file has no Storage Location column and no SLoc in its name. Put the SLoc in the file name (e.g. MB52 1021 ...) or set Compare by = Material only.');
+  const noS = cS < 0 && !fileSloc;   // the SAP lines have no SLoc: take them all, the app side still keeps the Setup SLocs
   if (fileSloc) keep = [fileSloc];   // one-SLoc file: compare only that SLoc
   keep.forEach(x => { set[String(x).toUpperCase()] = 1; });
   const all = {};
@@ -320,7 +322,7 @@ function sapCheckRun_(d, by) {
   rows.slice(hr + 1).forEach(r => {
     const m = String(r[cM] == null ? '' : r[cM]).trim(), q = String(r[cQ] == null ? '' : r[cQ]).replace(/,/g, '').trim();
     const sl = cS >= 0 ? String(r[cS] == null ? '' : r[cS]).trim() : fileSloc;
-    if (!m || q === '' || !isFinite(Number(q)) || !inS(sl)) return;
+    if (!m || q === '' || !isFinite(Number(q)) || !(noS || inS(sl))) return;
     const x = slot(m, sl); x.sap = rnd3_((x.sap || 0) + Number(q));
     if (!x.uom && cU >= 0) x.uom = String(r[cU]).trim();
     if (!x.desc && cD >= 0) x.desc = String(r[cD]).trim();
