@@ -224,6 +224,7 @@ function sapInboxTick() {
     } catch (e) { log.push('ERROR ' + name + ': ' + e.message); PropertiesService.getScriptProperties().setProperty('SAP_INBOX_ERR', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + ' ' + name + ': ' + e.message); }
   }
   if (log.length) console.log(log.join('\n'));
+  try { sapCatchUp_(Math.max(0, 300000 - (Date.now() - t0))); } catch (e) { console.log('catch-up: ' + e.message); }
   return log;
 }
 // out[kind] = the newest file's details; out.days[kind] = every kept stock date; p.kind (+ p.date) = out.file with that file's
@@ -256,7 +257,8 @@ function sapSetupGet_() {
   const saved = prop_('SAP_SLOCS').split(',').map(x => x.trim()).filter(Boolean), hp = prop_('SAP_CHECK_HOUR'), h = Number(hp);
   let trig = false; try { trig = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'sapAutoTick'); } catch (e) { /* run authorize once */ }
   // Compare by (Kim, 3 Dec: "blank is not always 1021, let me decide"): 'matsloc' = Material + SLoc, 'mat' = Material only.
-  return { slocs: saved, appSlocs: sapAppSlocs_(), hour: hp !== '' && h >= 0 && h <= 23 ? h : 8, trigger: trig, cmp: prop_('SAP_CMP_BY') === 'mat' ? 'mat' : 'matsloc' };
+  // MB51 compare (Kim, 4 Dec): 'ref' = Reference + Material + Batch, 'mat' = Product (each material's day total).
+  return { slocs: saved, appSlocs: sapAppSlocs_(), hour: hp !== '' && h >= 0 && h <= 23 ? h : 8, trigger: trig, cmp: prop_('SAP_CMP_BY') === 'mat' ? 'mat' : 'matsloc', mbcmp: prop_('SAP_MB_CMP') === 'mat' ? 'mat' : 'ref' };
 }
 const sapKeep_ = st => (st.slocs.length ? st.slocs : st.appSlocs);
 function sapSlocsKey_(body) {
@@ -277,6 +279,7 @@ function sapSetupSave_(user, p) {
   const props = PropertiesService.getScriptProperties();
   if (Array.isArray(p.slocs)) props.setProperty('SAP_SLOCS', p.slocs.map(x => String(x).trim().toUpperCase()).filter(x => /^[A-Z0-9]{1,10}$/.test(x)).slice(0, 40).join(','));
   if (p.cmp === 'mat' || p.cmp === 'matsloc') props.setProperty('SAP_CMP_BY', p.cmp);
+  if (p.mbcmp === 'mat' || p.mbcmp === 'ref') props.setProperty('SAP_MB_CMP', p.mbcmp);
   if (p.hour != null && Number(p.hour) >= 0 && Number(p.hour) <= 23) props.setProperty('SAP_CHECK_HOUR', String(Math.floor(Number(p.hour))));
   try { sapTrigger_(); } catch (e) { /* the triggers permission comes with running authorize once */ }
   return sapSetupGet_();
@@ -291,6 +294,25 @@ function sapAutoTick() {
   // MB51 (Kim, 3 Dec, mockup https://claude.ai/artifact/HxLrZFzitJRxSPmMeD8VCw): yesterday's app IN / OUT vs MB51.
   const m = mbFileFor_(d);
   if (m && JSON.parse(prop_('SAP_MCK_' + d) || '{}').fileId !== m.id) { try { withLock_(() => mbCheckRun_(d, 'Auto-check')); } catch (e) { console.log('MB51 check ' + d + ': ' + e.message); } }
+  sapCatchUp_(200000);
+}
+// Background catch-up (Kim, 4 Dec: "check at the background without user click, for all dates"): every day of the last 8
+// that has a file but no check yet, or whose file or Setup changed since its check, is checked here. Runs from the
+// 10-minute SAP Inbox trigger and the hourly trigger, and stops after `ms` so a run never times out.
+function sapCatchUp_(ms) {
+  const t0 = Date.now(), st = sapSetupGet_(), sig = sapKeep_(st).join(','), props = PropertiesService.getScriptProperties();
+  for (let i = 0; i <= 7 && Date.now() - t0 < ms; i++) {
+    const d = fmt_(new Date(Date.now() - i * 864e5), 'yyyy-MM-dd');
+    const f = prop_('SAP_F_mb52_' + d);
+    if (f) { const c = JSON.parse(prop_('SAP_CHK_' + d) || '{}'), id = JSON.parse(f).id;
+      if ((c.fileId !== id || (c.cmp || 'matsloc') !== st.cmp || (c.sig || '') !== sig) && prop_('SAP_CHK_SKIP_' + d) !== id + st.cmp + sig) {
+        try { withLock_(() => sapCheckRun_(d, 'Auto-check')); } catch (e) { props.setProperty('SAP_CHK_SKIP_' + d, id + st.cmp + sig); console.log('MB52 check ' + d + ': ' + e.message); } } }
+    if (Date.now() - t0 >= ms) break;
+    const m = mbFileFor_(d);
+    if (m) { const c = JSON.parse(prop_('SAP_MCK_' + d) || '{}');
+      if ((c.fileId !== m.id || (c.cmp || 'ref') !== st.mbcmp || (c.sig || '') !== sig) && prop_('SAP_MCK_SKIP_' + d) !== m.id + st.mbcmp + sig) {
+        try { withLock_(() => mbCheckRun_(d, 'Auto-check')); } catch (e) { props.setProperty('SAP_MCK_SKIP_' + d, m.id + st.mbcmp + sig); console.log('MB51 check ' + d + ': ' + e.message); } } }
+  }
 }
 function sapCheckRun_(d, by) {
   const raw = prop_('SAP_F_mb52_' + d);
@@ -355,7 +377,7 @@ function sapCheckRun_(d, by) {
   const trash = id => { if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* gone */ } } };
   trash(old.jsonId);
   const sum = { date: d, at: fmt_(new Date(), 'yyyy-MM-dd HH:mm'), by: by, fileId: meta.id, file: meta.file, jsonId: jf.getId(), lines: list.length, match: list.length - vars.length,
-    vars: vars.length, newV: vars.filter(x => x.isNew).length, open: vars.filter(x => !x.isNew).length, slocs: keep.join(','), cmp: st.cmp };
+    vars: vars.length, newV: vars.filter(x => x.isNew).length, open: vars.filter(x => !x.isNew).length, slocs: keep.join(','), cmp: st.cmp, sig: sapKeep_(st).join(',') };
   props.setProperty('SAP_CHK_' + d, JSON.stringify(sum));
   const allP = props.getProperties(), mine = Object.keys(allP).filter(k => k.indexOf('SAP_CHK_') === 0).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { trash(JSON.parse(allP[k] || '{}').jsonId); props.deleteProperty(k); });
@@ -399,8 +421,23 @@ function mbCheckRun_(d, by) {
   const fileSloc = {}; rows.forEach(r => { if (r.sloc) fileSloc[r.sloc] = 1; });
   const hasSloc = Object.keys(fileSloc).length > 0, keepS = v => !keep.length || !!set[String(v || '').trim().toUpperCase()];
   const sap = rows.filter(r => r.date === d && !(hasSloc && !r.sloc) && keepS(r.sloc));   // a 641 / 643 line without SLoc = stock in transit: left out
+  if (!sap.length && !rows.some(r => r.date >= d)) fail_('BAD', 'The MB51 file (' + meta.file + ') has no movements on or after ' + d + '.', 'ឯកសារ MB51 គ្មានចលនាថ្ងៃ ' + d + ' ទេ។');
   const led = objs_(SH.LED, LED_COLS), revd = {}; led.forEach(r => { if (r.Reverses) revd[r.Reverses] = 1; });
   const app = led.filter(r => String(r.Date) === d && /^(IN|OUT|TRANSFER OUT|TRANSFER IN)$/.test(r.Type) && !revd[r['Txn ID']] && (!r.SLOC || keepS(r.SLOC)));
+  const out = [];
+  if (st.mbcmp === 'mat') {
+    // Product: each material's net quantity of the day, app IN − OUT vs the sum of its MB51 lines (no reference needed).
+    const A = {}, P = {};
+    app.forEach(r => { const m = String(r.Material).trim(), k = 'M|' + nref_(m);
+      const g = A[k] || (A[k] = { m: m, d: r.Description, u: String(r.UoM || '').toUpperCase(), s: r.SLOC, bins: {}, types: {}, q: 0 });
+      g.q = rnd3_(g.q + num_(r.In) - num_(r.Out)); if (r.Bin) g.bins[r.Bin] = 1; g.types[/^TRANSFER/.test(r.Type) ? 'TRANSFER' : r.Type] = 1; });
+    sap.forEach(r => { const k = 'M|' + nref_(r.mat), g = P[k] || (P[k] = { m: r.mat, d: r.desc, u: r.uom, s: r.sloc, q: 0 }); g.q = rnd3_(g.q + r.qty); });
+    const pmM = pm_();
+    Object.keys(Object.assign({}, A, P)).forEach(k => { const a = A[k], p = P[k], v = rnd3_((a ? a.q : 0) - (p ? p.q : 0));
+      out.push({ k: k, ref: '', m: (a || p).m, b: '', d: (a && a.d) || (p && p.d) || (pmM[String((a || p).m).toUpperCase()] || {}).desc || '', u: (a && a.u) || (p && p.u) || '', s: (a && a.s) || (p && p.s) || '',
+        bin: a ? Object.keys(a.bins).join(', ') : '', t: a ? Object.keys(a.types).join(', ') : (p.q >= 0 ? 'IN' : 'OUT'), a: a ? a.q : null, p: p ? p.q : null, v: v,
+        r: !v ? (a && p ? 'ok' : a ? 'bin' : 'ok') : !a ? 'sap' : !p ? 'app' : 'qty' }); });
+  } else {
   const ag = {};
   app.forEach(r => { const tr = /^TRANSFER/.test(r.Type), tin = r.Type === 'TRANSFER IN';
     const k = tr ? (tin ? 'TRI|' : 'TR|') + [nref_(r['Transfer ID'] || r['Txn ID']), nref_(r.Material), nref_(r.Batch)].join('|') : [nref_(r.Reference), nref_(r.Material), nref_(r.Batch)].join('|');
@@ -409,7 +446,7 @@ function mbCheckRun_(d, by) {
   const ix = {}, ixm = {}, add = (o, k, i) => { (o[k] = o[k] || []).push(i); };
   sap.forEach((r, i) => { const vs = {}; [r.ref, r.doc, r.po, r.ord].map(nref_).filter(Boolean).forEach(v => { vs[v] = 1; });
     Object.keys(vs).forEach(v => { add(ix, [v, nref_(r.mat), nref_(r.batch)].join('|'), i); add(ixm, v + '|' + nref_(r.mat), i); }); });
-  const used = {}, out = [];
+  const used = {};
   const sapQ = ids => rnd3_(ids.reduce((a, i) => a + sap[i].qty, 0));
   Object.keys(ag).forEach(k => {
     const g = ag[k], r0 = nref_(g.ref), m0 = nref_(g.material);
@@ -427,6 +464,7 @@ function mbCheckRun_(d, by) {
   Object.keys(rest).forEach(k => { const L = rest[k].map(i => sap[i]), q = sapQ(rest[k]);
     out.push({ k: k, ref: L[0].ref || L[0].doc, m: L[0].mat, b: L[0].batch, d: L[0].desc || (pm[String(L[0].mat).toUpperCase()] || {}).desc || '', u: L[0].uom, s: L[0].sloc, bin: '',
       t: /^3[0-2]\d$/.test(String(L[0].mvt)) ? 'TRANSFER' : q >= 0 ? 'IN' : 'OUT', a: null, p: q, v: rnd3_(-q), r: 'sap' }); });
+  }
   const open = {}; objs_(SH.VAR, VAR_COLS).forEach(x => { if (!isResolved_(x.Status)) open[x.Key] = String(x['First Seen'] || '-'); });
   const bad = out.filter(x => x.r === 'qty' || x.r === 'app' || x.r === 'sap');
   bad.forEach(x => { const f = open['mb51:' + String(x.k).toUpperCase()]; x.n = !f || f === d ? 1 : 0; });
@@ -440,7 +478,7 @@ function mbCheckRun_(d, by) {
   trash(old.jsonId);
   const cnt = r => out.filter(x => x.r === r).length;
   const sum = { date: d, at: fmt_(new Date(), 'yyyy-MM-dd HH:mm'), by: by, fileId: meta.id, file: meta.file, jsonId: jf.getId(), lines: out.length, match: cnt('ok') + cnt('bin'),
-    vars: bad.length, newV: bad.filter(x => x.n).length, open: bad.filter(x => !x.n).length, app: cnt('app'), sap: cnt('sap'), qty: cnt('qty'), slocs: keep.join(',') };
+    vars: bad.length, newV: bad.filter(x => x.n).length, open: bad.filter(x => !x.n).length, app: cnt('app'), sap: cnt('sap'), qty: cnt('qty'), slocs: keep.join(','), cmp: st.mbcmp, sig: sapKeep_(st).join(',') };
   props.setProperty('SAP_MCK_' + d, JSON.stringify(sum));
   const allP = props.getProperties(), mine = Object.keys(allP).filter(k => k.indexOf('SAP_MCK_') === 0).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { trash(JSON.parse(allP[k] || '{}').jsonId); props.deleteProperty(k); });
