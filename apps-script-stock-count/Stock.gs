@@ -173,7 +173,7 @@ function sapInboxGrid_(file) {
   const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + file.getId() + '/copy', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-    payload: JSON.stringify({ name: 'tmp ' + name, mimeType: 'application/vnd.google-apps.spreadsheet' })
+    payload: JSON.stringify({ name: 'SC temp copy', parents: ['root'], mimeType: 'application/vnd.google-apps.spreadsheet' })   // outside the Inbox, so it is never read as a new file
   });
   if (res.getResponseCode() !== 200) throw new Error('Google could not open the Excel file (' + res.getResponseCode() + ').');
   const tid = JSON.parse(res.getContentText()).id;
@@ -210,7 +210,9 @@ function sapInboxTick() {
   const t0 = Date.now(), folder = sapInboxFolder_(), it = folder.getFiles(), log = [];
   while (it.hasNext() && Date.now() - t0 < 240000) {
     const f = it.next(), name = f.getName(), kind = sapInboxKind_(name);
-    if (!kind || !/\.(xlsx|xlsm|xls|csv)$/i.test(name)) continue;   // not an SAP export: left alone
+    // Old temp copies (before 4 Dec fix) landed in the Inbox and were read again ("tmp tmp ..."): trash them.
+    if (/^tmp /i.test(name) && f.getMimeType() === MimeType.GOOGLE_SHEETS) { try { f.setTrashed(true); } catch (e) { /* not ours */ } continue; }
+    if (!kind || !/\.(xlsx|xlsm|xls|csv)$/i.test(name) || f.getMimeType() === MimeType.GOOGLE_SHEETS) continue;   // not an SAP export: left alone
     try {
       const date = sapInboxDate_(name, f.getLastUpdated());
       const old = JSON.parse(prop_('SAP_F_' + kind + '_' + date) || '{}');
