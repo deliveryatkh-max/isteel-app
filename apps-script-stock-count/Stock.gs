@@ -104,12 +104,14 @@ const SAP_KINDS = ['mb51', 'mb52', 'ewm'];
 function sapFilePush_(body) {
   const key = prop_('PM_SYNC_KEY');
   if (!key || String(body.key || '') !== key) fail_('AUTH', 'Wrong sync key.');
-  const kind = String(body.kind || '');
+  return sapFileStore_(String(body.kind || ''), String(body.date || ''), Utilities.base64Decode(String(body.gz || '')), String(body.file || ''), String(body.modified || ''));
+}
+function sapFileStore_(kind, date, bytes, name, modified) {
   if (SAP_KINDS.indexOf(kind) < 0) fail_('BAD', 'Unknown file kind.');
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? String(body.date) : String(body.modified || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = String(modified || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail_('BAD', 'No stock date for the file.');
-  const bytes = Utilities.base64Decode(String(body.gz || ''));
   if (bytes.length < 50) fail_('BAD', 'Empty file.');
+  const body = { file: name, modified: modified };
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('SC_FOLDER_ID')) props.setProperty('SC_FOLDER_ID', DriveApp.createFolder('Stock Count Photos').getId());
   const folder = DriveApp.getFolderById(props.getProperty('SC_FOLDER_ID'));
@@ -129,6 +131,90 @@ function sapFilePush_(body) {
   const all = props.getProperties(), mine = Object.keys(all).filter(k => k.indexOf('SAP_F_' + kind + '_') === 0).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { const m = JSON.parse(all[k] || '{}'); if (m.id !== meta.id) trash(m.id); props.deleteProperty(k); });
   return { kind: kind, date: date, file: meta.file, size: meta.size };
+}
+// ---------------------------------------------------------------- SAP Inbox in Google Drive (Kim, 4 Dec 2026)
+// Anyone can drop the SAP exports (MB51 / MB52 / EWM, .xlsx .xls or .csv) in the Drive folder "SAP Inbox" (inside Stock Count
+// Photos). Every 10 minutes Google reads each file, keeps only the columns and SLocs the app uses, stores it like the PC sync
+// (small .csv.gz, one per date) and moves the original to the bin, so no PC is needed. Kind = MB51 / MB52 / EWM in the file
+// name; date = YYYY-MM-DD or DD-MM-YYYY in the name, else the day it was uploaded. A "Final" file wins over others of its date.
+const SAP_INBOX_KEEP = {
+  mb51: /^(material|batch|reference|material document|purchase order|order|movement type|mvt.*|posting date|storage location|sloc|quantity|qty in unit of entry|base unit of measure|unit of entry|material description|time of entry|user name|movement type text|name 1|plant)$/i,
+  mb52: /^(material|material description|plant|storage location|batch|unrestricted|base unit of measure|storage bin|material group.*|closing stock|opening stock|total receipt.*|total issue.*|from date|to date|special stock)$/i
+};
+function sapInboxFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('SAP_INBOX_ID');
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* made again below */ } }
+  const parent = DriveApp.getFolderById(props.getProperty('SC_FOLDER_ID'));
+  const it = parent.getFoldersByName('SAP Inbox'), f = it.hasNext() ? it.next() : parent.createFolder('SAP Inbox');
+  props.setProperty('SAP_INBOX_ID', f.getId());
+  return f;
+}
+function sapInboxKind_(name) { const n = name.toUpperCase(); return /MB51/.test(n) ? 'mb51' : /MB52/.test(n) ? 'mb52' : /EWM/.test(n) ? 'ewm' : ''; }
+function sapInboxDate_(name, up) {
+  let m = name.match(/(20\d\d)[-_.](\d\d)[-_.](\d\d)/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = name.match(/(\d\d)[-_.](\d\d)[-_.](20\d\d)/); if (m) return m[3] + '-' + m[2] + '-' + m[1];
+  return fmt_(up, 'yyyy-MM-dd');
+}
+// The file as a grid of text: CSV as is; Excel is turned into a Google Sheet for a moment (Drive API copy) and read.
+function sapInboxGrid_(file) {
+  const name = file.getName();
+  if (/\.csv$/i.test(name)) return Utilities.parseCsv(file.getBlob().getDataAsString('UTF-8').replace(/^﻿/, ''));
+  const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + file.getId() + '/copy', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: JSON.stringify({ name: 'tmp ' + name, mimeType: 'application/vnd.google-apps.spreadsheet' })
+  });
+  if (res.getResponseCode() !== 200) throw new Error('Google could not open the Excel file (' + res.getResponseCode() + ').');
+  const tid = JSON.parse(res.getContentText()).id;
+  try {
+    const ss = SpreadsheetApp.openById(tid), tz = ss.getSpreadsheetTimeZone();
+    const sh = ss.getSheets().reduce((a, b) => (b.getLastRow() > a.getLastRow() ? b : a));
+    const vals = sh.getDataRange().getValues();
+    const hi = vals.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())));
+    const head = hi < 0 ? [] : vals[hi].map(c => String(c).trim());
+    return vals.map((r, i) => r.map((v, c) => {
+      if (!(v instanceof Date)) return v === null ? '' : String(v);
+      if (i > hi && /^time/i.test(head[c] || '')) return Utilities.formatDate(v, tz, 'HH:mm:ss');
+      return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+    }));
+  } finally { try { DriveApp.getFileById(tid).setTrashed(true); } catch (e) { /* gone */ } }
+}
+// Same trim as the PC sync: only the columns the app reads, only the kept SLocs.
+function sapInboxCsv_(kind, grid) {
+  let hi = grid.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())));
+  if (hi < 0) throw new Error('No "Material" column found.');
+  const head = grid[hi].map(c => String(c).trim()), re = SAP_INBOX_KEEP[kind];
+  let cols = head.map((h, i) => i);
+  if (re) cols = cols.filter(i => re.test(head[i]));
+  let rows = grid.slice(hi + 1).filter(r => r.some(c => String(c).trim() !== ''));
+  if (kind !== 'ewm') {
+    const si = head.findIndex(h => /^(storage location|sloc|s\.?loc)$/i.test(h)), keep = sapKeep_(sapSetupGet_());
+    if (si >= 0 && keep.length) { const set = {}; keep.forEach(k => { set[String(k).toUpperCase()] = 1; }); rows = rows.filter(r => set[String(r[si]).trim().toUpperCase()]); }
+  }
+  const q = v => { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return [cols.map(i => q(head[i])).join(',')].concat(rows.map(r => cols.map(i => q(r[i])).join(','))).join('\r\n');
+}
+// Runs every 10 minutes (trigger made by authorize / Setup save). Stops after ~4 minutes; the rest wait for the next run.
+function sapInboxTick() {
+  const t0 = Date.now(), folder = sapInboxFolder_(), it = folder.getFiles(), log = [];
+  while (it.hasNext() && Date.now() - t0 < 240000) {
+    const f = it.next(), name = f.getName(), kind = sapInboxKind_(name);
+    if (!kind || !/\.(xlsx|xlsm|xls|csv)$/i.test(name)) continue;   // not an SAP export: left alone
+    try {
+      const date = sapInboxDate_(name, f.getLastUpdated());
+      const old = JSON.parse(prop_('SAP_F_' + kind + '_' + date) || '{}');
+      if (!(/final/i.test(old.file || '') && !/final/i.test(name))) {
+        const csv = sapInboxCsv_(kind, sapInboxGrid_(f));
+        const gz = Utilities.gzip(Utilities.newBlob('﻿' + csv, 'text/csv', 'x.csv')).getBytes();
+        withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(f.getLastUpdated(), 'yyyy-MM-dd HH:mm')));
+      }
+      f.setTrashed(true);
+      log.push('OK ' + name);
+    } catch (e) { log.push('ERROR ' + name + ': ' + e.message); PropertiesService.getScriptProperties().setProperty('SAP_INBOX_ERR', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + ' ' + name + ': ' + e.message); }
+  }
+  if (log.length) console.log(log.join('\n'));
+  return log;
 }
 // out[kind] = the newest file's details; out.days[kind] = every kept stock date; p.kind (+ p.date) = out.file with that file's
 // gzip CSV in base64 (unzipped in the browser).
@@ -171,6 +257,9 @@ function sapSlocsKey_(body) {
 function sapTrigger_() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'sapAutoTick').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('sapAutoTick').timeBased().everyHours(1).create();
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'sapInboxTick').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('sapInboxTick').timeBased().everyMinutes(10).create();
+  sapInboxFolder_();
 }
 function sapSetupSave_(user, p) {
   const who = counter_(user);
