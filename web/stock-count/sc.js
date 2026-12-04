@@ -110,7 +110,16 @@
       };
     } catch (e) { done(); }
   });
-  function rcPut(k, v) { RC[k] = v; if (rcDb) { try { rcDb.transaction('r', 'readwrite').objectStore('r').put(v, k); } catch (e) { /* full or blocked: memory only */ } } }
+  function rcPut(k, v) {
+    RC[k] = v;
+    if (!rcDb) return;
+    try {
+      const st = rcDb.transaction('r', 'readwrite').objectStore('r');
+      st.put(v, k);
+      // Keep the store small: only the newest "stock as of" ledger per user (one per date would pile up).
+      if (k.indexOf('|ledger:{"from"') > 0) Object.keys(RC).forEach(o => { if (o !== k && o.split('|')[0] === k.split('|')[0] && o.indexOf('|ledger:{"from"') > 0) { delete RC[o]; st.delete(o); } });
+    } catch (e) { /* full or blocked: memory only */ }
+  }
   const cget = (action, payload) => RC[rcKey(action, payload)] || null;
   async function api(action, payload) {
     const out = await apiNet(action, payload);
