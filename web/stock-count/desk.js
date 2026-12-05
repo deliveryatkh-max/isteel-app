@@ -1215,7 +1215,7 @@
     moves();
   }
   // MB51 by date range (Kim, 5 Dec 2026, mockup https://claude.ai/artifact/JygaAJg6ye7b17GKELbc8j): pick From – To and the app
-  // takes by itself every MB51 file kept in Google Drive (Stock Count Photos) that covers those days and joins them. Each day comes
+  // takes by itself every MB51 file kept in Google Drive (Report Source Data) that covers those days and joins them. Each day comes
   // from the newest file that has it, so overlapping files never count a line twice. Files stay in this browser (fast next time),
   // and the days each file covers are remembered, so only the files needed are opened.
   const MBSPAN = (() => { try { return JSON.parse(localStorage.getItem('sc_mbspan') || '{}'); } catch (e) { return {}; } })();
@@ -1237,7 +1237,7 @@
       const files = odDays('mb51').slice().sort(newest), span = m => MBSPAN[odKey('mb51', m)];
       // A file whose days are known is used when they overlap the range; a new one when its date is in the range (or up to a week after).
       const pick = files.filter(m => { const sp = span(m); return sp ? sp[0] <= to && sp[1] >= from : m.date >= from && m.date <= dayList(to, '9999').slice(0, 8).pop(); });
-      if (!pick.length) throw new Error(T('គ្មានឯកសារ MB51 សម្រាប់ថ្ងៃទាំងនេះក្នុង Stock Count Photos', 'No MB51 file in Stock Count Photos for these days.'));
+      if (!pick.length) throw new Error(T('គ្មានឯកសារ MB51 សម្រាប់ថ្ងៃទាំងនេះក្នុង Report Source Data', 'No MB51 file in Report Source Data for these days.'));
       const got = [];
       let n = 0;
       const next = () => { const m = pick[n]; if (!m) return Promise.resolve();
@@ -1811,8 +1811,8 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
           <td class="num mono">${sq(x.appQty)}</td><td class="num mono">${sq(x.sapQty)}</td><td class="num mono"><b>${x.diff ? sq(x.diff) : ''}</b></td><td>${esc(x.uom)}</td><td><span class="st ${MBR[x.res][2]}">${T(MBR[x.res][0], MBR[x.res][1])}</span></td><td>${giOf(x) ? `<span class="st st-match" title="${esc(giOf(x).at + ' · ' + giOf(x).by)}">GI ✓ ${esc(String(giOf(x).at).slice(5, 10))}</span>` : ''}</td><td>${(c => (c && c.Reason ? `<span class="st st-sap" title="${esc(c.Remark || '')}">${esc(lbl(RSN, c.Reason))}</span> ` : ''))(openCase('mb51', x.key))}${x.note ? `<span class="st st-var" title="MB51: ${esc(x.sbatch)}">${T('Batch ខុស', 'Batch different')}</span> <span class="muted mono">MB51 ${esc(x.sbatch)}</span>` : ''}</td></tr>${subRows(x)}`).join('')
           || `<tr><td class="muted" colspan="19">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}${rows.length > (MB.lim || 300) ? `<tr><td colspan="19"><button type="button" class="fb-btn" id="mbMore">▾ ${T('បង្ហាញបន្ថែម', 'Show more')} (${rows.length - (MB.lim || 300)} ${T('ជួរទៀត', 'more lines')})</button> <button type="button" class="fb-btn" id="mbAllRows">${T('បង្ហាញទាំងអស់', 'Show all')}</button></td></tr>` : ''}</tbody>
         <tfoot><tr class="gtot"><th></th><th>${T('សរុប', 'Subtotal')} (${rows.length})${MB.tick.size ? ` · ☑ ${MB.tick.size}` : ''}</th>${'<th></th>'.repeat(10)}<th class="num mono">${sumU('appQty')}</th><th class="num mono">${sumU('sapQty')}</th><th class="num mono">${sumU('diff')}</th><th></th><th></th><th></th><th></th></tr></tfoot></table></section>
-      <p class="muted">${T('ជ្រើសថ្ងៃចាប់ពី និងដល់ (ឬប៊ូតុងរហ័ស) រួចចុច ប្រៀបធៀប។ កម្មវិធីរកឯកសារ MB51 ទាំងអស់ក្នុង Stock Count Photos ដែលមានថ្ងៃទាំងនោះ ហើយភ្ជាប់ជាមួយគ្នាដោយខ្លួនឯង។ ផលិតផល = បូក IN / OUT របស់សម្ភារៈនីមួយៗ; ផលិតផល + ទីតាំង = ដូចគ្នា បើកតាមទីតាំងក្នុងកម្មវិធី (MB51 គ្មានទីតាំង)។',
-        'Pick From and To (or a Quick button), then press Compare. The app finds every MB51 file in Stock Count Photos that covers those days and joins them by itself. Line = App Reference matched with MB51 Reference / Material Document / PO / Order + Material + Batch. Product = each material added up for the range; Product + Bin = the same, opened by the app\'s bins (MB51 has no Bin, so SAP is checked per product). Different % = total difference ÷ total MB51.')}</p>` : MB.busy ? '' : `<p class="muted">${T('ជ្រើសថ្ងៃ រួចចុច ប្រៀបធៀប។', 'Pick the days, then press Compare.')}</p>`}`);
+      <p class="muted">${T('ជ្រើសថ្ងៃចាប់ពី និងដល់ (ឬប៊ូតុងរហ័ស) រួចចុច ប្រៀបធៀប។ កម្មវិធីរកឯកសារ MB51 ទាំងអស់ក្នុង Report Source Data ដែលមានថ្ងៃទាំងនោះ ហើយភ្ជាប់ជាមួយគ្នាដោយខ្លួនឯង។ ផលិតផល = បូក IN / OUT របស់សម្ភារៈនីមួយៗ; ផលិតផល + ទីតាំង = ដូចគ្នា បើកតាមទីតាំងក្នុងកម្មវិធី (MB51 គ្មានទីតាំង)។',
+        'Pick From and To (or a Quick button), then press Compare. The app finds every MB51 file in Report Source Data that covers those days and joins them by itself. Line = App Reference matched with MB51 Reference / Material Document / PO / Order + Material + Batch. Product = each material added up for the range; Product + Bin = the same, opened by the app\'s bins (MB51 has no Bin, so SAP is checked per product). Different % = total difference ÷ total MB51.')}</p>` : MB.busy ? '' : `<p class="muted">${T('ជ្រើសថ្ងៃ រួចចុច ប្រៀបធៀប។', 'Pick the days, then press Compare.')}</p>`}`);
     pvWire('moves', moves);
     if (res) setTimeout(fitRep, 0);
     if ($('#mbMore')) $('#mbMore').onclick = () => { MB.lim = (MB.lim || 300) + 1000; moves(); };
