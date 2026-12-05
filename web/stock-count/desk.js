@@ -1468,7 +1468,7 @@ ${rptFoot('Physical Stock Count › SAP Check · ' + src, nowS)}`;
       .concat(['', `Without a reason yet: ${noR.length}`, '', 'Best regards,', me]).join('\n');
     const logo = new URL('../icons/isi-steel-logo.png', location.href).href;
     fetch(logo).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(logo); fr.readAsDataURL(b); }), () => logo)
-      .then(src2 => rptWrite(w, { title: title, css: RPT_CSS, report: report.replace('__LOGO__', src2), subj: subj, body: bodyTxt, bar: 'Stock Count Report · ' + dd(day) }));
+      .then(src2 => rptWrite(w, { title: title, css: RPT_CSS, report: report.replace('__LOGO__', src2), subj: subj, body: bodyTxt, bar: 'Stock Count Report · ' + dd(day), foot: ['Physical Stock Count › SAP Check · ' + src, T('បោះពុម្ព', 'Printed') + ': ' + nowS] }));
   }
   // Shared by the A4 reports (Movements › MB51 and SAP check, Kim 5 Dec mockups): header, signatures, footer and the print page with ⬇ PDF + ✉ Send email.
   const RPT_CSS = `@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans Khmer",Arial,sans-serif;color:#14213d;font-size:10.5px}
@@ -1481,6 +1481,10 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
   const rptHead = (title, sub, logo) => `<table class="hd"><tr><td><h1>${title}</h1><div>${sub}</div></td><td style="text-align:right;width:1%"><img src="${logo}" alt="ISI STEEL" style="margin:0"></td></tr></table>`;
   const rptSign = r => `<td><div class="ln"></div><b>${r}</b><div class="mu">${T('ឈ្មោះ', 'Name')}:<br>${T('ថ្ងៃ', 'Date')}:</div></td>`;
   const rptFoot = (src, printed) => `<table class="ft"><tr><td>${esc(src)}</td><td style="text-align:right"><b>${T('បោះពុម្ព', 'Printed')}:</b> <span class="pr">${esc(printed)}</span></td></tr></table>`;
+  // Kim, 5 Dec: the browser's own print line ("about:blank", empty date) is replaced by the report's footer on every page:
+  // source bottom-left, Printed + page n/N bottom-right (CSS page margin boxes, Chrome / Edge).
+  const cssStr = v => '"' + String(v || '').replace(/["\\]/g, '').replace(/[\r\n]+/g, ' ') + '"';
+  const pageFoot = o => (o.foot ? `@page{@top-left{content:""}@top-center{content:""}@top-right{content:""}@bottom-left{content:${cssStr(o.foot[0])};font:9px Arial,sans-serif;color:#6b7280}@bottom-center{content:""}@bottom-right{content:${cssStr(o.foot[1] + '   ')} counter(page) "/" counter(pages);font:9px Arial,sans-serif;color:#14213d}}` : '');
   function rptWrite(w, o) {
     let last = {}; try { last = JSON.parse(localStorage.getItem('sc_dsmr_mail') || '{}'); } catch (e) { last = {}; }
     window.SC_DSMR = {
@@ -1503,7 +1507,8 @@ body{background:#e9edf2}.page{background:#fff;max-width:1123px;margin:14px auto;
 .fld input{border:0;outline:0;font:inherit;flex:1;min-width:160px;padding:3px}.chip{background:#e8f1fb;color:#011e41;border-radius:99px;padding:3px 10px;cursor:pointer}
 .bx input.t,.bx textarea{width:100%;font:inherit;border:1px solid #dde3ea;border-radius:8px;padding:8px 10px}.bx textarea{min-height:240px;line-height:1.5}
 .att2{border:1px dashed #b6c2d1;border-radius:8px;padding:8px 10px}.act{display:flex;justify-content:flex-end;gap:8px}.go{background:#16a34a!important;color:#fff!important}.er{color:#dc2626}
-@media print{.bar,.md{display:none!important}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}}</style></head><body>
+${pageFoot(o)}
+@media print{.ft{display:none!important}.bar,.md{display:none!important}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}}</style></head><body>
 <div class="bar"><b>📄 ${esc(o.bar)}</b><span style="display:flex;gap:8px"><button type="button" id="pdf">⬇ PDF / 🖨</button><button type="button" class="pri" id="mail">✉ ${T('ផ្ញើអ៊ីមែល', 'Send email')}</button></span></div>
 <div class="page">${o.report}</div>
 <div class="md" id="md"><div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">✉ ${T('ផ្ញើរបាយការណ៍តាមអ៊ីមែល', 'Send report by email')}</b><button type="button" id="x">✕</button></div>
@@ -1608,7 +1613,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const bodyTxt = ['Dear team,', '', `Please find attached the Daily Stock Movement Report for ${day} (SLoc ${res.slocs.join(', ') || '—'}).`, '', 'Summary',
         `- Stock IN: ${uq('inq', 1)}`, `- Stock OUT: ${uq('out')}`, `- Closing: ${uq('close')}`, `- MB51 match: ${okN} of ${rows.length} (${rows.length ? Math.round(okN / rows.length * 100) : 0}%)`, '',
         'Needs attention'].concat(attTxt.length ? attTxt : ['- Nothing: everything matches MB51']).concat(['', 'Best regards,', me]).join('\n');
-      rptWrite(w, { title: title, css: css, report: report, subj: subj, body: bodyTxt, bar: 'Daily Stock Movement Report · ' + day });
+      rptWrite(w, { title: title, css: css, report: report, subj: subj, body: bodyTxt, bar: 'Daily Stock Movement Report · ' + day, foot: [T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy(to), T('បោះពុម្ព', 'Printed') + ': ' + nowS] });
     };
     // Logo as a data URL so it is there before the print dialog opens.
     const logo = new URL('../icons/isi-steel-logo.png', location.href).href;
