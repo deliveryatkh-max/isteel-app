@@ -696,3 +696,6 @@ th small.thd { display: block; font-size: 11px; font-weight: 400; opacity: .8; }
 .mbmiss { flex-basis: 100%; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; border-radius: 8px; padding: 6px 10px; font-size: 12.5px; }
 .mbfl { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .mbtbl tr.mbsub td { background: var(--bg2, #f7f9fc); font-size: 12px; padding-top: 3px; padding-bottom: 3px; }
+/* SAP check day picker (Kim, 5 Dec 2026) */
+.sappick { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: var(--card, #fff); border: 1px solid var(--line, #dde3ea); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
+.sappick .mbmiss { flex-basis: 100%; }

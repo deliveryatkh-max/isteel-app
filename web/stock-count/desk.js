@@ -667,7 +667,7 @@
   // Mockup https://claude.ai/artifact/JhSX5qgVn4WwB9RuVfiTAX. The SAP check opens on the server's daily check (app stock at the end of
   // yesterday vs yesterday's MB52, by Material + SLoc, only the SLocs kept). Only the result is loaded, never the SAP file, so it is fast.
   // "Check another file" is the old screen. Setup (admin): SLocs kept (the PC also sends only those) and the check hour.
-  const AC = { mode: DEMO ? 'file' : 'auto', data: null, busy: false, err: '', sl: '', q: '', showMatch: false, setup: false, run: false, pick: null, hour: null, cmp: null, fv: {}, mat: [], rsn: '' };
+  const AC = { mode: 'file', data: null, busy: false, err: '', sl: '', q: '', showMatch: false, setup: false, run: false, pick: null, hour: null, cmp: null, fv: {}, mat: [], rsn: '' };
   // Speed (Kim, 4 Dec: "selecting each date, the data appear slow"): every day's result is kept in the browser, so a tap
   // shows it at once; it is refreshed quietly behind. After the first load the other days are fetched one by one.
   const ckCache = { mb52: {}, mb51: {} };
@@ -716,7 +716,7 @@
     if (AC.run) return; AC.run = true; sap();
     SC.api('sapCheckRun', date ? { date: date } : {}).then(r => { AC.data = r || {}; if (AC.data.date) ckCache.mb52[AC.data.date] = AC.data; toast(T('បានពិនិត្យរួច', 'Check done')); }, e => toast(errText(e))).then(() => { AC.run = false; if (S.view === 'sap') sap(); });
   }
-  const sapTabs = () => (DEMO ? '' : `<div class="mbchips sapmode"><button type="button" class="mbchip${AC.mode === 'auto' ? ' on' : ''}" data-sapmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${AC.mode === 'file' ? ' on' : ''}" data-sapmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
+  const sapTabs = () => (1 ? '' : `<div class="mbchips sapmode"><button type="button" class="mbchip${AC.mode === 'auto' ? ' on' : ''}" data-sapmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${AC.mode === 'file' ? ' on' : ''}" data-sapmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
   const sapTabsBind = () => { $$('[data-sapmode]').forEach(b => { b.onclick = () => { AC.mode = b.dataset.sapmode; sap(); }; }); };
   const dm2 = d => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '');
   function sapAuto() {
@@ -874,7 +874,7 @@
       <section class="card">
         <div class="fbar"><label class="btn sm file">⬆ ${T('ជ្រើសឯកសារ Excel ឬ CSV ពី SAP', 'Choose SAP Excel or CSV file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>
           ${DEMO ? `<button type="button" class="btn ghost sm" data-sample="mb52">${T('គំរូ MB52', 'Sample MB52')}</button>
-          <button type="button" class="btn ghost sm" data-sample="ewm">${T('គំរូ EWM (មានទីតាំង)', 'Sample EWM (with bins)')}</button>` : ''}${odBtns(['mb52', 'ewm'], 'btn ghost sm')}</div>
+          <button type="button" class="btn ghost sm" data-sample="ewm">${T('គំរូ EWM (មានទីតាំង)', 'Sample EWM (with bins)')}</button>` : ''}</div>${sapPick()}
         <details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
           <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details>
         ${R.error ? `<p class="bad">⚠️ ${esc(R.error)}</p>` : ''}
@@ -884,12 +884,13 @@
       </section>
 ` : `
       <div class="fb-wrap sapf">${FB.head('sapf', `<span class="sapbar"><label class="fb-btn fb-pri file">⬆ ${T('ជ្រើសឯកសារ SAP', 'Choose SAP file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>
-          ${DEMO ? `<button type="button" class="fb-btn" data-sample="mb52">MB52</button><button type="button" class="fb-btn" data-sample="ewm">EWM</button>` : ''}${odBtns(['mb52', 'ewm'], 'fb-btn')}
-          <span class="muted sapinfo">📄 <b>${esc(R.name)}</b> · ${R.rows.length} ${T('ជួរ', 'rows')} · ${esc(R.at)}${res.bad ? ` · <span class="bad">${res.bad} ${T('ជួរមិនអាចអាន', 'rows skipped')}</span>` : ''}</span>
+          ${DEMO ? `<button type="button" class="fb-btn" data-sample="mb52">MB52</button><button type="button" class="fb-btn" data-sample="ewm">EWM</button>` : ''}
+          <span class="muted sapinfo">${R.od ? T('ឯកសារ ' + OD_L[R.kind || 'mb52'] + ' ដែលបានប្រើ', OD_L[R.kind || 'mb52'] + ' file used') + ':' : '📄'} <b>${esc(R.od ? 'SAP-' + (R.kind || 'mb52') + '-' + R.fdate : R.name)}</b> · ${R.rows.length} ${T('ជួរ', 'rows')} · ${esc(R.at)}${res.bad ? ` · <span class="bad">${res.bad} ${T('ជួរមិនអាចអាន', 'rows skipped')}</span>` : ''}</span>
           <button type="button" class="fb-btn sapmapbtn${R.showMap ? ' on' : ''}" id="mapTog" title="${T('ផ្គូផ្គងជួរឈរ', 'Column mapping')}: ${mapTxt}">⚙ ${FIELDS.filter(f => R.map[f[0]] >= 0).length} ${T('ជួរឈររកឃើញ', 'columns found')} ✓</button></span>`,
         `<button type="button" class="fb-btn fb-pri" id="varSave">💾 ${T('រក្សាទុកខុសគ្នា', 'Save variance')}</button><label class="chk"><input type="checkbox" id="onlyVar"${F.onlyVar ? ' checked' : ''}> ${T('បង្ហាញតែជួរខុសគ្នា', 'Variances only')}</label>`
-        + (can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + `<button type="button" class="fb-btn" data-tcopen>⚙️ ${T('ជួរឈរ', 'Columns')}</button>`,
+        + (can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + `<button type="button" class="fb-btn" id="sapPdf">📄 ${T('របាយការណ៍ប្រចាំថ្ងៃ PDF', 'Daily report PDF')}</button><button type="button" class="fb-btn" data-tcopen>⚙️ ${T('ជួរឈរ', 'Columns')}</button>`,
         () => { PF.forEach(f => { SFV[f[0]] = ''; }); sq = ''; SR = ''; SBIN = []; SMAT = []; sap(); })}
+      ${sapPick()}
       ${R.showMap || R.error ? `<section class="card sapmap">${R.error ? `<p class="bad">⚠️ ${esc(R.error)}</p>` : ''}${mapGrid()}
         <details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
           <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details></section>` : ''}
@@ -899,9 +900,11 @@
         <button type="button" class="mbchip out${F.onlyVar ? ' on' : ''}" data-sc="var"><b>${vars.length}</b> ${T('ខុសគ្នា', 'variances')}</button>
         <button type="button" class="mbchip warn${SR === '-' ? ' on' : ''}" data-sc="rsn"><b>${vars.filter(x => rsnOf(x)).length} / ${vars.length}</b> ${T('មានមូលហេតុ', 'reason')}</button>
         <button type="button" class="mbchip" disabled><b>${list.length ? Math.round((list.length - vars.length) / list.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button>
+        ${(() => { const q = list.reduce((a, x) => a + Math.abs(Number(x.sap) || 0), 0), v = list.reduce((a, x) => a + (Number(x.variance) || 0), 0), d = q ? Math.round(v / q * 1000) / 10 : 0;
+          return `<button type="button" class="mbchip${d ? ' out' : ''}" disabled title="${esc(T('ខុសគ្នាសរុប ÷ SAP សរុប', 'Total variance ÷ total SAP'))}"><b>${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d)}%</b> ${T('ខុសគ្នា %', 'Different %')}</button>`; })()}
         <label class="muted sapby">${T('ប្រៀបធៀបតាម', 'Compare by')} <select id="sapBy">${[['all', T('ទាំងអស់', 'All') + ' (' + ['bin', 'material', 'batch', 'sloc'].filter(k => R.map[k] >= 0).map(k => FIELDS.find(f => f[0] === k)[1]).join(' + ') + ')'], ['mat', 'Material'], ['matb', 'Material + Batch'], ['binm', 'Bin + Material']]
           .filter(o => o[0] === 'all' || SBY[o[0]].every(k => R.map[k] >= 0)).map(o => `<option value="${o[0]}"${o[0] === R.by ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>
-        <label class="muted sapby">📅 ${odK ? T('ថ្ងៃប្រៀបធៀប', 'Compare date') : T('ស្តុកកម្មវិធីនៅថ្ងៃ', 'App stock as of')} ${odK
+        <label class="muted sapby"${odK ? ' hidden' : ''}>📅 ${odK ? T('ថ្ងៃប្រៀបធៀប', 'Compare date') : T('ស្តុកកម្មវិធីនៅថ្ងៃ', 'App stock as of')} ${odK
           // Kim, 3 Dec ("why two dates?"): with OneDrive files there is ONE box, the list of MB52 / EWM dates; it sets both sides.
           ? `<select id="sapDay" class="mbpast" title="${esc(T('ស្តុកកម្មវិធី និងឯកសារ SAP នៃថ្ងៃដូចគ្នា', 'App stock and the SAP file of the same day'))}">${odDays(odK).map(x => `<option value="${esc(x.date)}"${x.date === R.fdate ? ' selected' : ''}>${esc(dmy(x.date))}${x.date === dAgo(0) ? ' · ' + T('ថ្ងៃនេះ', 'today') : ''}</option>`).join('')}</select>`
           : `<input type="date" id="sapAsOf" value="${esc(R.asof || '')}" max="${dAgo(0)}" title="${esc(T('ប្រៀបធៀបជាមួយ MB5B នៃថ្ងៃនោះ', 'Compare with MB5B of that date'))}">`}</label>${R.asof && stockAt(R.asof, 'sap') === null ? `<span class="muted">${T('កំពុងផ្ទុក…', 'loading…')}</span>` : ''}${R.asof && AS.short && !DEMO ? `<span class="bad">⚠️ ${T('ចលនាចាស់ៗមិនទាន់ផ្ទុក', 'older movements not loaded (re-paste Stock.gs)')}</span>` : ''}${actChips}</div>
@@ -931,7 +934,17 @@
       } else { rd.onload = () => loadSap(f.name, String(rd.result)); rd.readAsText(f); } };
     const sapUse = x => { R.asof = x.date && x.date < dAgo(0) ? x.date : ''; R.kind = x.kind; R.od = true; loadSap(x.name + (x.date ? ' · ' + T('ស្តុកថ្ងៃ', 'stock of') + ' ' + x.date : ''), x.text, x.date); }, sapRedraw = () => { if (S.view === 'sap') sap(); };
     $$('[data-od]').forEach(b => { b.onclick = () => odLoad(b.dataset.od, sapUse, sapRedraw); });
-    if (!R.rows.length) odAuto('sap', ['mb52', 'ewm'], sapUse, sapRedraw);
+    if (!R.rows.length && !R.want) odAuto('sap', ['mb52', 'ewm'], sapUse, sapRedraw);
+    // Stock date (Kim, 5 Dec mockup): pick a day or a Quick button, Compare takes that day's MB52 / EWM from Report Source Data.
+    const sapGoTo = d => { if (!d || DEMO) return; R.want = d; R.miss = '';
+      (OD.info ? Promise.resolve(OD.info) : odInfo()).then(() => { const k = ['mb52', 'ewm'].find(x => odDays(x).some(f => f.date === d));
+        if (k) return odLoad(k, sapUse, sapRedraw, d);
+        R.miss = d; sapRedraw(); }, e => { OD.err = errText(e); sapRedraw(); }); };
+    if ($('#sapGo')) $('#sapGo').onclick = () => sapGoTo($('#sapD').value);
+    if ($('#sapD')) $('#sapD').onchange = e => { R.want = e.target.value; };
+    $$('[data-sapq]').forEach(b => { b.onclick = () => { const q = b.dataset.sapq, cur = $('#sapD').value || dAgo(1); sapGoTo(q === 'today' ? dAgo(0) : q === 'yest' ? dAgo(1) : shiftDay(cur, q === 'prev' ? -1 : 1)); }; });
+    if ($('#sapNear')) $('#sapNear').onclick = () => sapGoTo($('#sapNear').dataset.d);
+    if ($('#sapPdf')) $('#sapPdf').onclick = () => sapPdf(res, shown, { lv: lv, rsnOf: rsnOf, rmkOf: rmkOf, lvName: lvName });
     $$('[data-sample]').forEach(b => { b.onclick = () => loadSap(b.dataset.sample === 'mb52' ? 'MB52_sample.csv' : 'EWM_stock_sample.csv', toCsv(SAMPLE[b.dataset.sample]())); });
     if ($('#mapTog')) $('#mapTog').onclick = () => { R.showMap = !R.showMap; sap(); };
     $$('[data-sc]').forEach(b => { b.onclick = () => { if (b.dataset.sc === 'var') F.onlyVar = !F.onlyVar; else SR = SR === '-' ? '' : '-'; sap(); }; });
@@ -1404,6 +1417,122 @@
     } catch (e) { toast(errText(e)); }
     moves();
   }
+  // SAP check day picker (Kim, 5 Dec mockup https://claude.ai/artifact/JygaAJg6ye7b17GKELbc8j, "the same as Movement").
+  function sapPick() {
+    if (DEMO) return '';
+    const d = R.want || R.fdate || dAgo(1), near = R.miss ? ['mb52', 'ewm'].map(k => odNear(k, R.miss)).filter(Boolean).sort((a, b) => Math.abs(new Date(a) - new Date(R.miss)) - Math.abs(new Date(b) - new Date(R.miss)))[0] : '';
+    const q = [['today', T('ថ្ងៃនេះ', 'Today'), d === dAgo(0)], ['yest', T('ម្សិលមិញ', 'Yesterday'), d === dAgo(1)], ['prev', '‹ ' + T('ថ្ងៃមុន', 'Day before'), false], ['next', T('ថ្ងៃបន្ទាប់', 'Next day') + ' ›', false]];
+    return `<div class="sappick"><label class="fb-field">📅 ${T('ថ្ងៃស្តុក', 'Stock date')}<input type="date" id="sapD" value="${esc(d)}" max="${dAgo(0)}"></label>
+      <div class="fb-field">${T('រហ័ស', 'Quick')}<div class="fb-seg">${q.map(o => `<button type="button" data-sapq="${o[0]}" class="${o[2] ? 'on' : ''}">${o[1]}</button>`).join('')}</div></div>
+      <button type="button" class="fb-show" id="sapGo"${OD.busy ? ' disabled' : ''}>⇄ ${T('ប្រៀបធៀប', 'Compare')}</button>
+      ${OD.busy ? `<span class="muted">⏳ ${T('កំពុងបើកឯកសារ ' + OD_L[OD.busy], 'Opening the ' + OD_L[OD.busy] + ' file')}…</span>` : ''}${OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : ''}
+      ${R.miss ? `<div class="mbmiss">⚠️ ${T('គ្មានឯកសារ MB52 សម្រាប់ថ្ងៃ ', 'No MB52 file for ')}${esc(dmy(R.miss))} ${T('ក្នុង Report Source Data។', 'in Report Source Data.')}${near ? ` <button type="button" class="fb-btn" id="sapNear" data-d="${esc(near)}">${T('ប្រើ', 'Use')} ${esc(dmy(near))} (${T('ជិតបំផុត', 'nearest')})</button>` : ''}</div>` : ''}</div>`;
+  }
+  // SAP check Daily Report PDF (Kim, 5 Dec mockup "STOCK COUNT REPORT"): the lines shown (filters + Variances only), grouped by
+  // Material Group L3 with a subtotal per UoM, Needs attention, signatures. Same print page as the Movement report (⬇ PDF, ✉ email).
+  function sapPdf(res, shown, o) {
+    const w = window.open('', '_blank');
+    if (!w) { toast(T('សូមអនុញ្ញាត pop-up', 'Please allow pop-ups')); return; }
+    const U = v => String(v == null ? '' : v).trim().toUpperCase();
+    const grpOf = x => { const p = (S.products || []).find(q => U(q.material) === U(x.o.material)); return (p && (p.group3 || p.group2 || p.group)) || groupOf({ material: x.o.material, desc: x.desc }) || T('ផ្សេងៗ', 'Other'); };
+    const n = v => (v == null ? '—' : (v < 0 ? '−' : '') + fmtQty(Math.abs(round3(v)))), sg = v => (v > 0 ? '+' : '') + n(v);
+    const pc = (v, q) => (q ? (Math.round(v / Math.abs(q) * 1000) / 10) + '%' : v ? (v > 0 ? '+100%' : '−100%') : '');
+    const extra = res.level.filter(k => k !== 'material'), lab = k => (FIELDS.find(f => f[0] === k) || [k, k])[1];
+    const day = R.fdate || R.asof || dAgo(0), dd = x => { const t = new Date(x + 'T12:00:00'); return `${('0' + t.getDate()).slice(-2)}-${t.toLocaleString('en-US', { month: 'short' })}-${t.getFullYear()}`; };
+    const nowS = (t => `${('0' + t.getDate()).slice(-2)}-${t.toLocaleString('en-US', { month: 'short' })}-${t.getFullYear()} ${('0' + t.getHours()).slice(-2)}:${('0' + t.getMinutes()).slice(-2)}`)(new Date());
+    const slocs = Array.from(new Set(shown.map(x => x.o.sloc).filter(Boolean))).sort().join(', ') || '—';
+    const rows = shown.map(x => Object.assign({ g: grpOf(x) }, x)).sort((a, b) => a.g.localeCompare(b.g) || String(a.uom).localeCompare(String(b.uom)) || String(a.o.material).localeCompare(String(b.o.material)));
+    const ncol = 10 + extra.length, SLc = { match: 'ok', var: 'bad', sap: 'bad', digital: 'bad' };
+    const sum = L => { const t = {}; L.forEach(x => { const u = U(x.uom), z = t[u] || (t[u] = { a: 0, s: 0, v: 0, ok: 0, bad: 0, n: 0 }); z.a += Number(x.digital) || 0; z.s += Number(x.sap) || 0; z.v += Number(x.variance) || 0; z.n++; if (x.status === 'match') z.ok++; else z.bad++; }); return t; };
+    const tot = (t, lbl, cls) => Object.keys(t).sort().map(u => { const z = t[u]; return `<tr class="${cls}"><td colspan="${2 + extra.length}">${lbl} ${esc(u)} (${z.n})</td><td>${esc(u)}</td><td class="r">${n(z.a)}</td><td class="r">${n(z.s)}</td><td class="r">${sg(round3(z.v))}</td><td class="r">${pc(z.v, z.s)}</td><td>${z.bad ? `<span class="bad">⚠ ${z.bad}</span> · ` : ''}<span class="ok">✓ ${z.ok}</span></td><td></td><td></td></tr>`; }).join('');
+    const th = `<tr>${extra.map(k => `<th>${esc(lab(k))}</th>`).join('')}<th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>UoM</th><th class="r">${T('ស្តុកជាក់ស្តែង', 'Phy. Stock')}</th><th class="r">SAP ${esc(day.slice(8, 10) + '/' + day.slice(5, 7))}</th><th class="r">${T('ខុសគ្នា', 'Variance')}</th><th class="r">%</th><th>${T('លទ្ធផល', 'Result')}</th><th>${T('មូលហេតុ', 'Reason')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th></tr>`;
+    const line = x => `<tr>${extra.map(k => `<td class="m">${esc(x.o[k] == null ? '' : x.o[k])}</td>`).join('')}<td class="m">${esc(x.o.material)}</td><td>${esc(x.desc)}</td><td>${esc(x.uom)}</td><td class="r">${n(x.digital)}</td><td class="r">${n(x.sap)}</td><td class="r b ${x.variance < 0 ? 'out' : x.variance > 0 ? 'in' : ''}">${sg(x.variance)}</td><td class="r">${x.status === 'match' ? '' : pc(x.variance, x.sap)}</td><td class="${SLc[x.status]}">${esc(T(SL[x.status][0], SL[x.status][1]))}</td><td>${esc(o.rsnOf(x) ? lbl(RSN, o.rsnOf(x)) : '')}</td><td>${esc(o.rmkOf(x))}</td></tr>`;
+    const gs = Array.from(new Set(rows.map(x => x.g)));
+    const body = gs.map(g => { const L = rows.filter(x => x.g === g); return `<tr class="gh"><td colspan="${ncol}">${esc(g)}</td></tr>` + L.map(line).join('') + tot(sum(L), T('សរុប', 'Subtotal') + ' ' + esc(g), 'st'); }).join('') || `<tr><td colspan="${ncol}" class="mu">${T('គ្មានទិន្នន័យ', 'No data')}</td></tr>`;
+    const vars = rows.filter(x => x.status !== 'match'), noR = vars.filter(x => !o.rsnOf(x)), often = vars.filter(x => { const c = openCase(o.lv, x.key); return c && Number(c.Times) >= 3; });
+    const big = vars.slice().sort((a, b) => Math.abs(b.variance) - Math.abs(a.variance))[0];
+    const att = [vars.length ? `<li><b>${vars.length}</b> ${T('ជួរខុសគ្នា', 'lines with a variance')}, <b>${noR.length}</b> ${T('មិនទាន់មានមូលហេតុ', 'without a reason yet')}</li>` : '',
+      often.length ? `<li><b>${often.length}</b> ${T('ឃើញ ៣ ដង ឬច្រើនជាងនេះ', 'seen 3 times or more')}</li>` : '',
+      big ? `<li>${T('ធំបំផុត', 'Biggest')}: ${esc(big.o.material)} ${esc(big.desc)} (${sg(big.variance)} ${esc(big.uom)})</li>` : ''].join('');
+    const src = R.od ? 'SAP-' + (R.kind || 'mb52') + '-' + R.fdate : R.name;
+    const title = 'Stock Count Report ' + day;
+    const report = rptHead('STOCK COUNT REPORT', `<b>${T('ថ្ងៃស្តុក', 'Stock Date')}:</b> ${esc(dd(day))} | <b>SLoc:</b> ${esc(slocs)} · ${T('តាម', 'By')} ${esc(o.lvName)}`, '__LOGO__')
+      + `<table class="rp"><thead>${th}</thead><tbody>${body}${tot(sum(rows), T('សរុបរួម', 'Grand total'), 'gt')}</tbody></table>
+<h2>⚠ ${T('ត្រូវពិនិត្យ', 'Needs attention')}</h2>${att ? `<ul class="att">${att}</ul>` : `<p class="ok">✓ ${T('គ្មានបញ្ហា — ទាំងអស់ត្រូវគ្នានឹង SAP', 'Nothing to check: everything matches SAP')}</p>`}
+<table class="sg"><tr>${rptSign(T('រៀបចំដោយ', 'Prepared by'))}${rptSign(T('ពិនិត្យដោយ', 'Checked by'))}${rptSign(T('អនុម័តដោយ', 'Approved by'))}</tr></table>
+${rptFoot('Physical Stock Count › SAP Check · ' + src, nowS)}`;
+    const t = sum(rows), me = (S.user && S.user.name) || '';
+    const subj = `Stock Count Report · ${dd(day)} · SLoc ${slocs}`;
+    const bodyTxt = ['Dear team,', '', `Please find attached the Stock Count Report for ${dd(day)} (SLoc ${slocs}, by ${o.lvName}).`, '', 'Summary',
+      `- Lines: ${rows.length} (${rows.length - vars.length} match, ${vars.length} variance)`].concat(Object.keys(t).sort().map(u => `- ${u}: app ${n(t[u].a)} vs SAP ${n(t[u].s)}, variance ${sg(round3(t[u].v))} (${pc(t[u].v, t[u].s)})`))
+      .concat(['', `Without a reason yet: ${noR.length}`, '', 'Best regards,', me]).join('\n');
+    const logo = new URL('../icons/isi-steel-logo.png', location.href).href;
+    fetch(logo).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(logo); fr.readAsDataURL(b); }), () => logo)
+      .then(src2 => rptWrite(w, { title: title, css: RPT_CSS, report: report.replace('__LOGO__', src2), subj: subj, body: bodyTxt, bar: 'Stock Count Report · ' + dd(day) }));
+  }
+  // Shared by the A4 reports (Movements › MB51 and SAP check, Kim 5 Dec mockups): header, signatures, footer and the print page with ⬇ PDF + ✉ Send email.
+  const RPT_CSS = `@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans Khmer",Arial,sans-serif;color:#14213d;font-size:10.5px}
+.hd{border-bottom:3px solid #011e41;margin-bottom:10px}.hd td{border:0;padding:0 0 8px;vertical-align:middle}.hd img{height:42px;margin-right:12px}.hd h1{font-size:18px;margin:0}.hd .i{text-align:right;line-height:1.5}
+table{width:100%;border-collapse:collapse}th{background:#011e41;color:#fff;text-align:left;padding:5px 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:4px 6px;border-bottom:1px solid #e5e9ef}
+.rp tbody tr:nth-child(even){background:#f7f9fc}.r{text-align:right;white-space:nowrap}.m{font-family:monospace}.b{font-weight:700}.in{color:#15803d}.out{color:#dc2626}.ok{color:#15803d;font-weight:700}.bad{color:#c2410c;font-weight:700}.mu{color:#6b7280}
+tr.gh td{background:#dbe4ef;font-weight:800;color:#011e41;font-size:11.5px;padding-top:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.st td{background:#f1f5f9;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.gt td{background:#e8f1fb;font-weight:800;border-top:2px solid #011e41;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}
+h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;background:#fff7ed;border-radius:6px;padding:6px 10px 6px 24px;margin:0;line-height:1.7;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sg{margin-top:40px;page-break-inside:avoid}.sg td{border:0;width:33%;padding:0 20px;vertical-align:top}.ln{border-top:1px solid #14213d;margin-bottom:4px}.sg .mu{line-height:1.7}.ft td{border:0;font-size:9px;color:#6b7280;padding:10px 0 0}.ft b,.ft .pr{color:#14213d;font-size:10.5px}`;
+  const rptHead = (title, sub, logo) => `<table class="hd"><tr><td><h1>${title}</h1><div>${sub}</div></td><td style="text-align:right;width:1%"><img src="${logo}" alt="ISI STEEL" style="margin:0"></td></tr></table>`;
+  const rptSign = r => `<td><div class="ln"></div><b>${r}</b><div class="mu">${T('ឈ្មោះ', 'Name')}:<br>${T('ថ្ងៃ', 'Date')}:</div></td>`;
+  const rptFoot = (src, printed) => `<table class="ft"><tr><td>${esc(src)}</td><td style="text-align:right"><b>${T('បោះពុម្ព', 'Printed')}:</b> <span class="pr">${esc(printed)}</span></td></tr></table>`;
+  function rptWrite(w, o) {
+    let last = {}; try { last = JSON.parse(localStorage.getItem('sc_dsmr_mail') || '{}'); } catch (e) { last = {}; }
+    window.SC_DSMR = {
+      people: () => (DEMO ? Promise.resolve([{ name: 'Demo Manager', email: 'manager@example.com' }, { name: 'Inventory', email: 'inventory@example.com' }]) : SC.api('mailPeople', {})),
+      send: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
+        return DEMO ? new Promise(ok => setTimeout(() => ok({ sent: p.to.length + p.cc.length, demo: true }), 600))
+          : SC.api('mailReport', Object.assign({}, p, { filename: o.title, html: `<html><head><meta charset="utf-8"><style>${o.css}</style></head><body>${o.report}</body></html>` })); } };
+    const K = { to: T('ទៅកាន់', 'To'), cc: 'CC', subj: T('ប្រធានបទ', 'Subject'), msg: T('សារ (កែបាន)', 'Message (you can edit)'), send: T('ផ្ញើ', 'Send'), cancel: T('បោះបង់', 'Cancel'),
+      add: T('វាយឈ្មោះ ឬអ៊ីមែល រួចចុច Enter', 'Type a name or email, then Enter'), need: T('សូមបញ្ចូលអ៊ីមែលយ៉ាងហោចណាស់មួយ', 'Add at least one email in To'), sending: T('កំពុងផ្ញើ…', 'Sending…'),
+      sent: T('បានផ្ញើរួច', 'Sent'), bad: T('មិនស្គាល់', 'Not found') };
+    w.document.open();
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(o.title)}</title>
+<style>${o.css}
+body{background:#e9edf2}.page{background:#fff;max-width:1123px;margin:14px auto;padding:24px 28px;box-shadow:0 6px 24px rgba(0,0,0,.15)}
+.bar{position:sticky;top:0;z-index:5;background:#011e41;color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 16px}.bar b{font-size:14px}
+.bar button,.md button{font:inherit;font-size:14px;font-weight:700;padding:9px 14px;border:0;border-radius:10px;cursor:pointer;background:#e5e9ef;color:#011e41}.bar .pri{background:#61cbf4}
+.md{position:fixed;inset:0;background:rgba(1,30,65,.45);display:none;align-items:flex-start;justify-content:center;padding:30px 12px;z-index:9;overflow:auto}.md.on{display:flex}
+.bx{background:#fff;border-radius:16px;width:100%;max-width:620px;padding:18px;display:flex;flex-direction:column;gap:10px;font-size:13px;box-shadow:0 16px 40px rgba(0,0,0,.3)}
+.bx label{color:#6b7280;display:block;margin-bottom:3px}.fld{border:1px solid #dde3ea;border-radius:8px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.fld input{border:0;outline:0;font:inherit;flex:1;min-width:160px;padding:3px}.chip{background:#e8f1fb;color:#011e41;border-radius:99px;padding:3px 10px;cursor:pointer}
+.bx input.t,.bx textarea{width:100%;font:inherit;border:1px solid #dde3ea;border-radius:8px;padding:8px 10px}.bx textarea{min-height:240px;line-height:1.5}
+.att2{border:1px dashed #b6c2d1;border-radius:8px;padding:8px 10px}.act{display:flex;justify-content:flex-end;gap:8px}.go{background:#16a34a!important;color:#fff!important}.er{color:#dc2626}
+@media print{.bar,.md{display:none!important}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}}</style></head><body>
+<div class="bar"><b>📄 ${esc(o.bar)}</b><span style="display:flex;gap:8px"><button type="button" id="pdf">⬇ PDF / 🖨</button><button type="button" class="pri" id="mail">✉ ${T('ផ្ញើអ៊ីមែល', 'Send email')}</button></span></div>
+<div class="page">${o.report}</div>
+<div class="md" id="md"><div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">✉ ${T('ផ្ញើរបាយការណ៍តាមអ៊ីមែល', 'Send report by email')}</b><button type="button" id="x">✕</button></div>
+<div><label>${K.to} <span class="er">*</span></label><div class="fld" id="fTo"><input list="ppl" placeholder="${esc(K.add)}"></div></div>
+<div><label>${K.cc}</label><div class="fld" id="fCc"><input list="ppl" placeholder="${esc(K.add)}"></div></div>
+<datalist id="ppl"></datalist>
+<div><label>${K.subj}</label><input class="t" id="subj" value="${esc(o.subj)}"></div>
+<div><label>${K.msg}</label><textarea id="msg">${esc(o.body)}</textarea></div>
+<div class="att2">📎 <b>${esc(o.title)}.pdf</b></div>
+<div class="er" id="err"></div>
+<div class="act"><button type="button" id="cn">${K.cancel}</button><button type="button" class="go" id="sd">📤 ${K.send}</button></div></div></div>
+<script>(function(){var O=window.opener&&window.opener.SC_DSMR,K=${JSON.stringify(K)},L=${JSON.stringify({ to: last.to || [], cc: last.cc || [] })},P=[],$=function(s){return document.querySelector(s)};
+function em(v){v=String(v).trim();var m=v.match(/<([^>]+)>/);if(m)return m[1].toLowerCase();if(v.indexOf('@')>0)return v.toLowerCase();var f=P.filter(function(p){return p.name&&p.name.toLowerCase()===v.toLowerCase()})[0]||P.filter(function(p){return p.name&&p.name.toLowerCase().indexOf(v.toLowerCase())>=0})[0];return f?f.email:''}
+function nm(e){var f=P.filter(function(p){return p.email===e})[0];return f&&f.name?f.name:e}
+function box(id,list){var f=$(id),inp=f.querySelector('input'),v=list.slice();function draw(){Array.prototype.slice.call(f.querySelectorAll('.chip')).forEach(function(c){c.remove()});v.forEach(function(e,i){var c=document.createElement('span');c.className='chip';c.title=e;c.textContent=nm(e)+' ✕';c.onclick=function(){v.splice(i,1);draw()};f.insertBefore(c,inp)})}
+function add(){var s=inp.value.split(/[,;]/);inp.value='';s.forEach(function(x){if(!x.trim())return;var e=em(x);if(!e){$('#err').textContent=K.bad+': '+x;return}if(v.indexOf(e)<0)v.push(e)});draw()}
+inp.onkeydown=function(e){if(e.key==='Enter'||e.key===','||e.key===';'){e.preventDefault();add()}};inp.onchange=add;inp.onblur=add;f.onclick=function(){inp.focus()};draw();return{get:function(){add();return v},draw:draw}}
+var to=box('#fTo',L.to),cc=box('#fCc',L.cc);
+$('#pdf').onclick=function(){print()};
+$('#mail').onclick=function(){if(!O){alert('Please open the report again from the app.');return}$('#md').classList.add('on');$('#err').textContent='';
+ if(!P.length)O.people().then(function(r){P=r||[];$('#ppl').innerHTML=P.map(function(p){return '<option value="'+(p.name?p.name.replace(/"/g,'')+' <'+p.email+'>':p.email)+'">'}).join('');to.draw();cc.draw()},function(){})};
+$('#x').onclick=$('#cn').onclick=function(){$('#md').classList.remove('on')};
+$('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').textContent=K.need;return}var b=$('#sd');b.disabled=true;b.textContent=K.sending;$('#err').textContent='';
+ O.send({to:t,cc:c,subject:$('#subj').value,body:$('#msg').value}).then(function(r){b.textContent='✓ '+K.sent+(r&&r.sent?' ('+r.sent+')':'');setTimeout(function(){$('#md').classList.remove('on');b.disabled=false;b.textContent='📤 ${K.send}'},1500)},
+ function(e){b.disabled=false;b.textContent='📤 ${K.send}';$('#err').textContent='⚠️ '+String(e&&e.message||e)})};
+})();<\/script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700&display=swap" rel="stylesheet"></body></html>`);
+    w.document.close();
+  }
   // Daily Stock Movement Report PDF (Kim, 2 Dec 2026, mockup B): stock card per material (Opening, IN, OUT, Transfer, Closing,
   // bundles, MB51 check) with grand totals per UoM, then "Needs attention" from the MB51 compare. Opens a print page (Save as PDF) with ✉ Send email.
   function dsmrPdf(res, rows, giOf) {
@@ -1441,7 +1570,7 @@
       const chk = g => { const r = g.res, bad = [['qty', T('ចំនួនខុស', 'Qty diff')], ['app', T('តែកម្មវិធី', 'Only app')], ['sap', T('តែ SAP', 'Only SAP')]].filter(o => r[o[0]]);
         if (!Object.keys(r).length) return '<span class="mu">–</span>';
         return bad.length ? `<span class="bad">⚠ ${bad.map(o => `${o[1]} ${r[o[0]]}`).join(', ')}${g.diff ? ` (${sg(g.diff)})` : ''}</span>` : `<span class="ok">✓ ${T('ត្រូវគ្នា', 'Matched')}</span>`; };
-      const hasAdj = list.some(g => g.adj);
+      const hasAdj = list.some(g => g.adj), hasTr = list.some(g => round3(g.tr));   // Kim, 5 Dec: no Transfer column (shown only when a material really moved between SLocs)
       const cnt = k => rows.filter(x => x.res === k), refs = L => L.slice(0, 5).map(x => esc(x.ref || x.doc)).join(', ') + (L.length > 5 ? ' …' : '');
       const noGi = rows.filter(x => /OUT/.test(x.atype) && x.res !== 'cor' && x.res !== 'bin' && !giOf(x));
       const att = [[cnt('app'), T('ចលនាក្នុងកម្មវិធី មិនទាន់មានក្នុង MB51', 'app movements not yet in MB51')], [cnt('qty'), T('ចលនា ចំនួនខុសពី MB51', 'movements with qty different from MB51')],
@@ -1450,31 +1579,25 @@
       const nowS = (d => `${('0' + d.getDate()).slice(-2)}-${d.toLocaleString('en-US', { month: 'short' })}-${d.getFullYear()} ${('0' + d.getHours()).slice(-2)}:${('0' + d.getMinutes()).slice(-2)}`)(new Date());
       const dd = s => { const d = new Date(s + 'T12:00:00'); return `${('0' + d.getDate()).slice(-2)}-${d.toLocaleString('en-US', { month: 'short' })}-${d.getFullYear()}`; };
       const day = from === to ? dd(from) : dd(from) + ' → ' + dd(to);
-      const th = `<tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>UoM</th><th class="r">${T('ដើមគ្រា', 'Opening')}</th><th class="r">${T('ចូល', 'IN')}</th><th class="r">${T('ចេញ', 'OUT')}</th><th class="r">${T('ផ្ទេរ', 'Transfer')}</th>${hasAdj ? `<th class="r">${T('កែតម្រូវ', 'Adjust')}</th>` : ''}<th class="r">${T('ចុងគ្រា', 'Closing')}</th><th class="r">${T('បាច់', 'Bundles')}</th><th>MB51</th></tr>`;
+      const th = `<tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>UoM</th><th class="r">${T('ដើមគ្រា', 'Opening')}</th><th class="r">${T('ចូល', 'IN')}</th><th class="r">${T('ចេញ', 'OUT')}</th>${hasTr ? `<th class="r">${T('ផ្ទេរ', 'Transfer')}</th>` : ''}${hasAdj ? `<th class="r">${T('កែតម្រូវ', 'Adjust')}</th>` : ''}<th class="r">${T('ចុងគ្រា', 'Closing')}</th><th class="r">${T('បាច់', 'Bundles')}</th><th>vs. MB51</th></tr>`;
       const sumOf = L => { const o = {}; L.forEach(g => { const t = o[g.uom] || (o[g.uom] = { open: 0, inq: 0, out: 0, tr: 0, adj: 0, close: 0, bd: 0, ok: 0, bad: 0, n: 0 }); ['open', 'inq', 'out', 'tr', 'adj', 'close'].forEach(f => { t[f] += g[f]; });
         const b = bd(g); if (b) t.bd += b.b; const r = g.res; t.n++; t.bad += (r.qty || 0) + (r.app || 0) + (r.sap || 0); t.ok += (r.ok || 0) + (r.bin || 0) + (r.cor || 0); }); return o; };
-      const totRows = (o, lbl, cls) => Object.keys(o).sort().map(u => { const t = o[u]; return `<tr class="${cls}"><td colspan="2">${lbl} ${esc(u)} (${t.n})</td><td>${esc(u)}</td><td class="r">${n(t.open)}</td><td class="r">${sg(t.inq)}</td><td class="r">${n(t.out)}</td><td class="r">${sg(t.tr)}</td>${hasAdj ? `<td class="r">${sg(t.adj)}</td>` : ''}<td class="r">${n(t.close)}</td><td class="r">${t.bd ? fmtQty(t.bd) + ' bd' : ''}</td><td>${t.bad ? `<span class="bad">⚠ ${t.bad}</span> · ` : ''}<span class="ok">✓ ${t.ok}</span></td></tr>`; }).join('');
-      const g2s = Array.from(new Set(list.map(g => g.g2))), ncol = hasAdj ? 11 : 10;
-      const lineRow = g => { const b = bd(g); return `<tr><td class="m">${esc(g.mat)}</td><td>${esc(g.desc)}</td><td>${esc(g.uom)}</td><td class="r">${n(g.open)}</td><td class="r in">${g.inq ? sg(g.inq) : ''}</td><td class="r out">${g.out ? n(g.out) : ''}</td><td class="r">${g.tr ? sg(g.tr) : ''}</td>${hasAdj ? `<td class="r">${g.adj ? sg(g.adj) : ''}</td>` : ''}<td class="r b">${n(g.close)}</td><td class="r">${b ? `${fmtQty(b.b)} bd${b.r ? ' + ' + fmtQty(b.r) : ''}` : ''}</td><td>${chk(g)}</td></tr>`; };
+      const totRows = (o, lbl, cls) => Object.keys(o).sort().map(u => { const t = o[u]; return `<tr class="${cls}"><td colspan="2">${lbl} ${esc(u)} (${t.n})</td><td>${esc(u)}</td><td class="r">${n(t.open)}</td><td class="r">${sg(t.inq)}</td><td class="r">${n(t.out)}</td>${hasTr ? `<td class="r">${sg(t.tr)}</td>` : ''}${hasAdj ? `<td class="r">${sg(t.adj)}</td>` : ''}<td class="r">${n(t.close)}</td><td class="r">${t.bd ? fmtQty(t.bd) + ' bd' : ''}</td><td>${t.bad ? `<span class="bad">⚠ ${t.bad}</span> · ` : ''}<span class="ok">✓ ${t.ok}</span></td></tr>`; }).join('');
+      const g2s = Array.from(new Set(list.map(g => g.g2))), ncol = 8 + (hasTr ? 1 : 0) + (hasAdj ? 1 : 0);
+      const lineRow = g => { const b = bd(g); return `<tr><td class="m">${esc(g.mat)}</td><td>${esc(g.desc)}</td><td>${esc(g.uom)}</td><td class="r">${n(g.open)}</td><td class="r in">${g.inq ? sg(g.inq) : ''}</td><td class="r out">${g.out ? n(g.out) : ''}</td>${hasTr ? `<td class="r">${g.tr ? sg(g.tr) : ''}</td>` : ''}${hasAdj ? `<td class="r">${g.adj ? sg(g.adj) : ''}</td>` : ''}<td class="r b">${n(g.close)}</td><td class="r">${b ? `${fmtQty(b.b)} bd${b.r ? ' + ' + fmtQty(b.r) : ''}` : ''}</td><td>${chk(g)}</td></tr>`; };
       const tr = g2s.map(k => { const L = list.filter(g => g.g2 === k); return `<tr class="gh"><td colspan="${ncol + 1}">${esc(k)}</td></tr>` + L.map(lineRow).join('') + totRows(sumOf(L), T('សរុប', 'Subtotal') + ' ' + esc(k), 'st'); }).join('')
         || `<tr><td colspan="11" class="mu">${T('គ្មានទិន្នន័យ', 'No data')}</td></tr>`;
       const tf = totRows(sumOf(list), T('សរុបរួម', 'Grand total'), 'gt');
-      const sign = r => `<td><div class="ln"></div><b>${r}</b><div class="mu">${T('ឈ្មោះ / ថ្ងៃ', 'Name / Date')}</div></td>`;
+      const sign = rptSign;
       const title = 'Daily Stock Movement Report ' + (from === to ? from : from + '_' + to);
       // Tables (not flex) for header and signatures, so the PDF made on the server for the email looks the same.
-      const css = `@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans Khmer",Arial,sans-serif;color:#14213d;font-size:10.5px}
-.hd{border-bottom:3px solid #011e41;margin-bottom:10px}.hd td{border:0;padding:0 0 8px;vertical-align:middle}.hd img{height:42px;margin-right:12px}.hd h1{font-size:18px;margin:0}.hd .i{text-align:right;line-height:1.5}
-table{width:100%;border-collapse:collapse}th{background:#011e41;color:#fff;text-align:left;padding:5px 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:4px 6px;border-bottom:1px solid #e5e9ef}
-.rp tbody tr:nth-child(even){background:#f7f9fc}.r{text-align:right;white-space:nowrap}.m{font-family:monospace}.b{font-weight:700}.in{color:#15803d}.out{color:#dc2626}.ok{color:#15803d;font-weight:700}.bad{color:#c2410c;font-weight:700}.mu{color:#6b7280}
-tr.gh td{background:#dbe4ef;font-weight:800;color:#011e41;font-size:11.5px;padding-top:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.st td{background:#f1f5f9;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.gt td{background:#e8f1fb;font-weight:800;border-top:2px solid #011e41;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}
-h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;background:#fff7ed;border-radius:6px;padding:6px 10px 6px 24px;margin:0;line-height:1.7;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.sg{margin-top:40px;page-break-inside:avoid}.sg td{border:0;width:33%;text-align:center;padding:0 20px}.ln{border-top:1px solid #14213d;margin-bottom:4px}.ft td{border:0;font-size:9px;color:#6b7280;padding:10px 0 0}`;
-      const report = `<table class="hd"><tr><td><table><tr><td style="border:0;padding:0;width:1%"><img src="${logoSrc}" alt="ISI STEEL"></td><td style="border:0;padding:0"><h1>Daily Stock Movement Report</h1><div class="mu">${T('កាតស្តុកតាមសម្ភារៈ · ដើមគ្រា ចលនា និងចុងគ្រា', 'Stock card · opening, movements and closing per material')}</div></td></tr></table></td>
-<td class="i"><div><b>${T('ថ្ងៃ Post', 'Posting date')}:</b> ${esc(day)}</div><div><b>SLoc:</b> ${esc(res.slocs.join(', ') || '—')}${whs.length ? ' · ' + esc(whs.join(', ')) : ''}</div><div><b>${T('បោះពុម្ព', 'Printed')}:</b> ${esc(nowS)}</div></td></tr></table>
+      const css = RPT_CSS;
+      // Header (Kim, 5 Dec mockup): title + "Posting date | SLoc" on the left, logo on the right; Printed goes to the footer.
+      const report = rptHead('STOCK MOVEMENT REPORT', `<b>${T('ថ្ងៃ Post', 'Posting date')}:</b> ${esc(day)} | <b>SLoc:</b> ${esc(res.slocs.join(', ') || '—')}${whs.length ? ' · ' + esc(whs.join(', ')) : ''}`, logoSrc) + `
 <table class="rp"><thead>${th}</thead><tbody>${tr}${tf}</tbody></table>
 <h2>⚠ ${T('ត្រូវពិនិត្យ', 'Needs attention')}</h2>${att ? `<ul class="att">${att}</ul>` : `<p class="ok">✓ ${T('គ្មានបញ្ហា — ទាំងអស់ត្រូវគ្នានឹង MB51', 'Nothing to check: everything matches MB51')}</p>`}
 <table class="sg"><tr>${sign(T('រៀបចំដោយ', 'Prepared by'))}${sign(T('ពិនិត្យដោយ', 'Checked by'))}${sign(T('អនុម័តដោយ', 'Approved by'))}</tr></table>
-<table class="ft"><tr><td>iSteel · Stock Count › ${T('ចលនាស្តុក', 'Movements')} › MB51 · ${esc(MB.name || '')}</td><td style="text-align:right">${T('ដើមគ្រា/ចុងគ្រា = ស្តុកក្នុងកម្មវិធី', 'Opening / Closing = app stock')}</td></tr></table>`;
+${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy(to), nowS)}`;
       // Email (Kim, 2 Dec, mockup row 2): summary message in English, the person can edit it before sending.
       const all = sumOf(list), uq = (f, sgn) => Object.keys(all).sort().map(u => (sgn ? sg(all[u][f]) : n(all[u][f])) + ' ' + u).join(' / ') || '0';
       const okN = rows.filter(x => x.res === 'ok' || x.res === 'bin' || x.res === 'cor').length;
@@ -1485,56 +1608,7 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
       const bodyTxt = ['Dear team,', '', `Please find attached the Daily Stock Movement Report for ${day} (SLoc ${res.slocs.join(', ') || '—'}).`, '', 'Summary',
         `- Stock IN: ${uq('inq', 1)}`, `- Stock OUT: ${uq('out')}`, `- Closing: ${uq('close')}`, `- MB51 match: ${okN} of ${rows.length} (${rows.length ? Math.round(okN / rows.length * 100) : 0}%)`, '',
         'Needs attention'].concat(attTxt.length ? attTxt : ['- Nothing: everything matches MB51']).concat(['', 'Best regards,', me]).join('\n');
-      let last = {}; try { last = JSON.parse(localStorage.getItem('sc_dsmr_mail') || '{}'); } catch (e) { last = {}; }
-      window.SC_DSMR = {
-        people: () => (DEMO ? Promise.resolve([{ name: 'Demo Manager', email: 'manager@example.com' }, { name: 'Inventory', email: 'inventory@example.com' }]) : SC.api('mailPeople', {})),
-        send: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
-          return DEMO ? new Promise(ok => setTimeout(() => ok({ sent: p.to.length + p.cc.length, demo: true }), 600))
-            : SC.api('mailReport', Object.assign({}, p, { filename: title, html: `<html><head><meta charset="utf-8"><style>${css}</style></head><body>${report}</body></html>` })); } };
-      const K = { to: T('ទៅកាន់', 'To'), cc: 'CC', subj: T('ប្រធានបទ', 'Subject'), msg: T('សារ (កែបាន)', 'Message (you can edit)'), send: T('ផ្ញើ', 'Send'), cancel: T('បោះបង់', 'Cancel'),
-        add: T('វាយឈ្មោះ ឬអ៊ីមែល រួចចុច Enter', 'Type a name or email, then Enter'), need: T('សូមបញ្ចូលអ៊ីមែលយ៉ាងហោចណាស់មួយ', 'Add at least one email in To'), sending: T('កំពុងផ្ញើ…', 'Sending…'),
-        sent: T('បានផ្ញើរួច', 'Sent'), bad: T('មិនស្គាល់', 'Not found') };
-      w.document.open();
-      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>
-<style>${css}
-body{background:#e9edf2}.page{background:#fff;max-width:1123px;margin:14px auto;padding:24px 28px;box-shadow:0 6px 24px rgba(0,0,0,.15)}
-.bar{position:sticky;top:0;z-index:5;background:#011e41;color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 16px}.bar b{font-size:14px}
-.bar button,.md button{font:inherit;font-size:14px;font-weight:700;padding:9px 14px;border:0;border-radius:10px;cursor:pointer;background:#e5e9ef;color:#011e41}.bar .pri{background:#61cbf4}
-.md{position:fixed;inset:0;background:rgba(1,30,65,.45);display:none;align-items:flex-start;justify-content:center;padding:30px 12px;z-index:9;overflow:auto}.md.on{display:flex}
-.bx{background:#fff;border-radius:16px;width:100%;max-width:620px;padding:18px;display:flex;flex-direction:column;gap:10px;font-size:13px;box-shadow:0 16px 40px rgba(0,0,0,.3)}
-.bx label{color:#6b7280;display:block;margin-bottom:3px}.fld{border:1px solid #dde3ea;border-radius:8px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.fld input{border:0;outline:0;font:inherit;flex:1;min-width:160px;padding:3px}.chip{background:#e8f1fb;color:#011e41;border-radius:99px;padding:3px 10px;cursor:pointer}
-.bx input.t,.bx textarea{width:100%;font:inherit;border:1px solid #dde3ea;border-radius:8px;padding:8px 10px}.bx textarea{min-height:240px;line-height:1.5}
-.att2{border:1px dashed #b6c2d1;border-radius:8px;padding:8px 10px}.act{display:flex;justify-content:flex-end;gap:8px}.go{background:#16a34a!important;color:#fff!important}.er{color:#dc2626}
-@media print{.bar,.md{display:none!important}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}}</style></head><body>
-<div class="bar"><b>📄 Daily Stock Movement Report · ${esc(day)}</b><span style="display:flex;gap:8px"><button type="button" id="pdf">⬇ PDF / 🖨</button><button type="button" class="pri" id="mail">✉ ${T('ផ្ញើអ៊ីមែល', 'Send email')}</button></span></div>
-<div class="page">${report}</div>
-<div class="md" id="md"><div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">✉ ${T('ផ្ញើរបាយការណ៍តាមអ៊ីមែល', 'Send report by email')}</b><button type="button" id="x">✕</button></div>
-<div><label>${K.to} <span class="er">*</span></label><div class="fld" id="fTo"><input list="ppl" placeholder="${esc(K.add)}"></div></div>
-<div><label>${K.cc}</label><div class="fld" id="fCc"><input list="ppl" placeholder="${esc(K.add)}"></div></div>
-<datalist id="ppl"></datalist>
-<div><label>${K.subj}</label><input class="t" id="subj" value="${esc(subj)}"></div>
-<div><label>${K.msg}</label><textarea id="msg">${esc(bodyTxt)}</textarea></div>
-<div class="att2">📎 <b>${esc(title)}.pdf</b></div>
-<div class="er" id="err"></div>
-<div class="act"><button type="button" id="cn">${K.cancel}</button><button type="button" class="go" id="sd">📤 ${K.send}</button></div></div></div>
-<script>(function(){var O=window.opener&&window.opener.SC_DSMR,K=${JSON.stringify(K)},L=${JSON.stringify({ to: last.to || [], cc: last.cc || [] })},P=[],$=function(s){return document.querySelector(s)};
-function em(v){v=String(v).trim();var m=v.match(/<([^>]+)>/);if(m)return m[1].toLowerCase();if(v.indexOf('@')>0)return v.toLowerCase();var f=P.filter(function(p){return p.name&&p.name.toLowerCase()===v.toLowerCase()})[0]||P.filter(function(p){return p.name&&p.name.toLowerCase().indexOf(v.toLowerCase())>=0})[0];return f?f.email:''}
-function nm(e){var f=P.filter(function(p){return p.email===e})[0];return f&&f.name?f.name:e}
-function box(id,list){var f=$(id),inp=f.querySelector('input'),v=list.slice();function draw(){Array.prototype.slice.call(f.querySelectorAll('.chip')).forEach(function(c){c.remove()});v.forEach(function(e,i){var c=document.createElement('span');c.className='chip';c.title=e;c.textContent=nm(e)+' ✕';c.onclick=function(){v.splice(i,1);draw()};f.insertBefore(c,inp)})}
-function add(){var s=inp.value.split(/[,;]/);inp.value='';s.forEach(function(x){if(!x.trim())return;var e=em(x);if(!e){$('#err').textContent=K.bad+': '+x;return}if(v.indexOf(e)<0)v.push(e)});draw()}
-inp.onkeydown=function(e){if(e.key==='Enter'||e.key===','||e.key===';'){e.preventDefault();add()}};inp.onchange=add;inp.onblur=add;f.onclick=function(){inp.focus()};draw();return{get:function(){add();return v},draw:draw}}
-var to=box('#fTo',L.to),cc=box('#fCc',L.cc);
-$('#pdf').onclick=function(){print()};
-$('#mail').onclick=function(){if(!O){alert('Please open the report again from the app.');return}$('#md').classList.add('on');$('#err').textContent='';
- if(!P.length)O.people().then(function(r){P=r||[];$('#ppl').innerHTML=P.map(function(p){return '<option value="'+(p.name?p.name.replace(/"/g,'')+' <'+p.email+'>':p.email)+'">'}).join('');to.draw();cc.draw()},function(){})};
-$('#x').onclick=$('#cn').onclick=function(){$('#md').classList.remove('on')};
-$('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').textContent=K.need;return}var b=$('#sd');b.disabled=true;b.textContent=K.sending;$('#err').textContent='';
- O.send({to:t,cc:c,subject:$('#subj').value,body:$('#msg').value}).then(function(r){b.textContent='✓ '+K.sent+(r&&r.sent?' ('+r.sent+')':'');setTimeout(function(){$('#md').classList.remove('on');b.disabled=false;b.textContent='📤 ${K.send}'},1500)},
- function(e){b.disabled=false;b.textContent='📤 ${K.send}';$('#err').textContent='⚠️ '+String(e&&e.message||e)})};
-})();<\/script>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700&display=swap" rel="stylesheet"></body></html>`);
-      w.document.close();
+      rptWrite(w, { title: title, css: css, report: report, subj: subj, body: bodyTxt, bar: 'Daily Stock Movement Report · ' + day });
     };
     // Logo as a data URL so it is there before the print dialog opens.
     const logo = new URL('../icons/isi-steel-logo.png', location.href).href;
