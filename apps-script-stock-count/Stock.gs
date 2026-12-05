@@ -382,7 +382,7 @@ function sapCheckRun_(d, by) {
   const sum = { date: d, at: fmt_(new Date(), 'yyyy-MM-dd HH:mm'), by: by, fileId: meta.id, file: meta.file, jsonId: jf.getId(), lines: list.length, match: list.length - vars.length,
     vars: vars.length, newV: vars.filter(x => x.isNew).length, open: vars.filter(x => !x.isNew).length, slocs: keep.join(','), cmp: st.cmp, sig: sapKeep_(st).join(',') };
   props.setProperty('SAP_CHK_' + d, JSON.stringify(sum));
-  const allP = props.getProperties(), mine = Object.keys(allP).filter(k => k.indexOf('SAP_CHK_') === 0).sort();
+  const allP = props.getProperties(), mine = Object.keys(allP).filter(k => isDayKey_(k, 'SAP_CHK_')).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { trash(JSON.parse(allP[k] || '{}').jsonId); props.deleteProperty(k); });
   return sum;
 }
@@ -483,7 +483,7 @@ function mbCheckRun_(d, by) {
   const sum = { date: d, at: fmt_(new Date(), 'yyyy-MM-dd HH:mm'), by: by, fileId: meta.id, file: meta.file, jsonId: jf.getId(), lines: out.length, match: cnt('ok') + cnt('bin'),
     vars: bad.length, newV: bad.filter(x => x.n).length, open: bad.filter(x => !x.n).length, app: cnt('app'), sap: cnt('sap'), qty: cnt('qty'), slocs: keep.join(','), cmp: st.mbcmp, sig: sapKeep_(st).join(',') };
   props.setProperty('SAP_MCK_' + d, JSON.stringify(sum));
-  const allP = props.getProperties(), mine = Object.keys(allP).filter(k => k.indexOf('SAP_MCK_') === 0).sort();
+  const allP = props.getProperties(), mine = Object.keys(allP).filter(k => isDayKey_(k, 'SAP_MCK_')).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { trash(JSON.parse(allP[k] || '{}').jsonId); props.deleteProperty(k); });
   return sum;
 }
@@ -560,11 +560,13 @@ function sapCheckRunNow_(user, p) {
   return sapCheck_(user, { date: d, kind: p.kind });
 }
 // The SAP check screen: the last 14 checks, the MB52 dates in, and the lines of one day with the case's reason / times seen.
+// Only SAP_CHK_<yyyy-mm-dd> keys: SAP_CHK_SKIP_<date> (plain text, not JSON) broke the screen (Kim, 5 Dec).
+const isDayKey_ = (k, pre) => k.indexOf(pre) === 0 && /^\d{4}-\d{2}-\d{2}$/.test(k.slice(pre.length));
 function sapCheck_(user, p) {
   const who = counter_(user), see = seeFn_(who), all = PropertiesService.getScriptProperties().getProperties();
   const mb = p.kind === 'mb51', pre = mb ? 'SAP_MCK_' : 'SAP_CHK_'; let lv = mb ? 'mb51' : SAP_LV;
   const pub = s => { const o = Object.assign({}, s); delete o.fileId; delete o.jsonId; return o; };
-  const days = Object.keys(all).filter(k => k.indexOf(pre) === 0).sort().reverse().slice(0, 14).map(k => JSON.parse(all[k]));
+  const days = Object.keys(all).filter(k => isDayKey_(k, pre)).sort().reverse().slice(0, 14).map(k => JSON.parse(all[k]));
   const files = Object.keys(all).filter(k => k.indexOf(mb ? 'SAP_F_mb51_' : 'SAP_F_mb52_') === 0).map(k => k.slice(11)).sort().reverse().slice(0, 14);
   const d = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? String(p.date) : (days[0] ? days[0].date : '');
   const out = { days: days.map(pub), files: files, setup: sapSetupGet_(), admin: !!who.admin, date: d };
