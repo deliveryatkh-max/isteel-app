@@ -237,6 +237,7 @@
     const d = String(l.desc || '').toUpperCase();   // demo, or no group in the Product Master yet
     return /DEBAR|DEFORMED/.test(d) ? 'Deformed Bar' : /PIPE/.test(d) ? 'Pipe' : /PURLIN/.test(d) ? 'Purlin' : /COIL/.test(d) ? 'Coil' : /ROOF/.test(d) ? 'Roofing' : '';
   };
+  const grp2Of = m => { const p = (S.products || []).find(x => String(x.material).toUpperCase() === String(m).toUpperCase()); return (p && p.group2) || ''; };
   const lineKey = l => [l.bin, l.material, l.batch, l.sloc].join('|').toUpperCase();
   function lineDates() {
     const sd = {}, cd = {};
@@ -1162,7 +1163,7 @@
   // ------------------------------------------------------------------ MB51 compare (Kim picked the mockup, 27 Nov 2026)
   // Movements › ⇄ MB51: upload the SAP MB51 export; app IN/OUT lines are matched on Reference (= MB51 Reference, Material Document,
   // Purchase order or Order) + Material + Batch. Only the MB51 date range and the SLocs the app knows are compared. Browser only.
-  const MB = { name: '', rows: null, err: '', tick: new Set(), F: { res: [], note: [], gi: [], doc: [], ref: [], user: [], mvt: [], wh: [], grp: [], sloc: [], atype: [], dfrom: '', dto: '', q: '' } };
+  const MB = { name: '', rows: null, err: '', tick: new Set(), R: null, used: [], miss: [], busy: '', by: (() => { try { return localStorage.getItem('sc_mbby') || 'line'; } catch (e) { return 'line'; } })(), F: { grp2: [], res: [], note: [], gi: [], doc: [], ref: [], user: [], mvt: [], wh: [], grp: [], sloc: [], atype: [], dfrom: '', dto: '', q: '' } };
   // Confirm GI (Kim, 27 Nov, points 12-13): ticked lines saved to GI Reconciliation; GI Status read back by key.
   const GI = { map: {}, at: 0, busy: false, err: '' };
   if (DEMO) D.gi = D.gi || {};
@@ -1192,22 +1193,100 @@
       const dd = us ? m[3] : m[1], mm = us ? m[1] : m[3]; return `${y}-${('0' + mm).slice(-2)}-${('0' + dd).slice(-2)}`; }   // SAP dd.mm.yyyy; Excel m/d/yyyy
     return s.slice(0, 10);
   };
-  function loadMb51(name, grid) {
-    MB.err = ''; MB.rows = null; MB.name = name; MB.lim = 300;
+  function mbParse(grid) {
     let hr = grid.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())) && r.some(c => /quantity|qty/i.test(String(c))));
-    if (hr < 0) { MB.err = T('រកមិនឃើញជួរឈរ Material និង Quantity', 'Columns Material and Quantity not found. Is this an MB51 export?'); return moves(); }
+    if (hr < 0) return null;
     const H = grid[hr].map(h => String(h).trim()), col = (...res) => { for (const re of res) { const i = H.findIndex(h => re.test(h)); if (i >= 0) return i; } return -1; };
     const c = { mat: col(/^material$/i), batch: col(/^batch$/i), ref: col(/^reference$/i), doc: col(/^material document$/i), po: col(/^purchase order$/i), ord: col(/^order$/i),
       mvt: col(/^movement type$/i, /^mvt/i), date: col(/^posting date$/i), sloc: col(/^storage location$/i, /^sloc$/i), qty: col(/^quantity$/i, /^qty in unit of entry$/i, /quantity|qty/i),
       uom: col(/^base unit of measure$/i, /^unit of entry$/i, /uom|unit/i), desc: col(/^material description$/i, /desc/i), time: col(/^time of entry$/i), user: col(/^user name$/i), text: col(/^movement type text$/i), cust: col(/^name 1$/i), plant: col(/^plant$/i) };
-    MB.rows = grid.slice(hr + 1).map((r, i) => {
+    return grid.slice(hr + 1).map((r, i) => {
       const g = k => (c[k] < 0 || r[c[k]] == null ? '' : r[c[k]] instanceof Date ? (k === 'date' ? ndate(r[c[k]]) : r[c[k]].toTimeString().slice(0, 8)) : String(r[c[k]]).trim());
       const q = Number(g('qty').replace(/,/g, '').replace(/^(.*)-$/, '-$1'));   // SAP shows 120- for negative
       return { i: i, mat: g('mat'), batch: g('batch'), ref: g('ref'), doc: g('doc'), po: g('po'), ord: g('ord'), mvt: g('mvt'), date: ndate(g('date')), sloc: g('sloc'), qty: isFinite(q) ? q : 0, uom: g('uom').toUpperCase(), desc: g('desc'), time: g('time'), user: g('user'), text: g('text'), cust: g('cust'), plant: g('plant') };
     }).filter(r => r.mat);
-    MB.tick = new Set();
+  }
+  function loadMb51(name, grid) {
+    Object.assign(MB, { err: '', rows: null, name: name, lim: 300, R: null, used: [], miss: [], pf: '', pt: '' });
+    const rows = mbParse(grid);
+    if (!rows) { MB.err = T('រកមិនឃើញជួរឈរ Material និង Quantity', 'Columns Material and Quantity not found. Is this an MB51 export?'); return moves(); }
+    MB.rows = rows; MB.tick = new Set();
     mbPastSave();
     moves();
+  }
+  // MB51 by date range (Kim, 5 Dec 2026, mockup https://claude.ai/artifact/JygaAJg6ye7b17GKELbc8j): pick From – To and the app
+  // takes by itself every MB51 file kept in Google Drive (Stock Count Photos) that covers those days and joins them. Each day comes
+  // from the newest file that has it, so overlapping files never count a line twice. Files stay in this browser (fast next time),
+  // and the days each file covers are remembered, so only the files needed are opened.
+  const MBSPAN = (() => { try { return JSON.parse(localStorage.getItem('sc_mbspan') || '{}'); } catch (e) { return {}; } })();
+  const odText = m => ODB(st => st.get(odKey('mb51', m))).catch(() => null)
+    .then(hit => (hit ? hit.gz : SC.api('sapFiles', { kind: 'mb51', date: m.date }).then(r => { const f = r && r.file;
+      if (!f || !f.gz) throw new Error(T('មិនអាចបើក ', 'Could not open ') + m.file);
+      ODB(st => { st.put({ k: odKey('mb51', m), gz: f.gz, at: Date.now() }); }).then(() => ODB(st => st.getAll())).then(all => (all && all.length > 12 ? ODB(st => { all.sort((a, b) => a.at - b.at).slice(0, all.length - 12).forEach(x => st.delete(x.k)); }) : null)).catch(() => {});
+      return f.gz; })))
+    .then(gz => new Response(new Blob([Uint8Array.from(atob(gz), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text()).then(t => t.replace(/^\uFEFF/, ''));
+  const dayList = (a, b) => { const out = []; let d = a; while (d && d <= b && out.length < 400) { out.push(d); const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + 1); d = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); } return out; };
+  function mbRange(from, to) {
+    if (!from || !to || MB.busy) return;
+    if (from > to) { const x = from; from = to; to = x; }
+    MB.pf = from; MB.pt = to;
+    if (DEMO) { MB.F.dfrom = from; MB.F.dto = to; return moves(); }   // demo: the sample file is filtered instead
+    Object.assign(MB, { busy: '…', err: '' }); moves();
+    odInfo().then(() => {
+      const newest = (a, b) => String(b.modified || b.at || b.date).localeCompare(String(a.modified || a.at || a.date));
+      const files = odDays('mb51').slice().sort(newest), span = m => MBSPAN[odKey('mb51', m)];
+      // A file whose days are known is used when they overlap the range; a new one when its date is in the range (or up to a week after).
+      const pick = files.filter(m => { const sp = span(m); return sp ? sp[0] <= to && sp[1] >= from : m.date >= from && m.date <= dayList(to, '9999').slice(0, 8).pop(); });
+      if (!pick.length) throw new Error(T('គ្មានឯកសារ MB51 សម្រាប់ថ្ងៃទាំងនេះក្នុង Stock Count Photos', 'No MB51 file in Stock Count Photos for these days.'));
+      const got = [];
+      let n = 0;
+      const next = () => { const m = pick[n]; if (!m) return Promise.resolve();
+        MB.busy = (n + 1) + '/' + pick.length; if (S.view === 'moves') moves();
+        return odText(m).then(t => { const rows = mbParse(parseCsv(t)) || [], ds = rows.map(r => r.date).filter(Boolean).sort();
+          if (ds.length) { MBSPAN[odKey('mb51', m)] = [ds[0], ds[ds.length - 1]]; try { localStorage.setItem('sc_mbspan', JSON.stringify(MBSPAN)); } catch (e) { /* full */ } }
+          got.push({ m: m, rows: rows, span: ds.length ? [ds[0], ds[ds.length - 1]] : null }); n++; return next(); }); };
+      return next().then(() => {
+        const owner = {}, used = [];
+        got.forEach(g => { const days = {}; g.rows.forEach(r => { if (r.date >= from && r.date <= to && !(r.date in owner)) days[r.date] = 1; });
+          Object.keys(days).forEach(d => { owner[d] = g; }); if (Object.keys(days).length) used.push(g); });
+        const rows = [];
+        used.forEach(g => g.rows.forEach(r => { if (owner[r.date] === g) rows.push(r); }));
+        rows.forEach((r, i) => { r.i = i; });
+        const covered = d => got.some(g => g.span && g.span[0] <= d && g.span[1] >= d);
+        Object.assign(MB, { busy: '', err: '', rows: rows, name: 'MB51 ' + dmy(from) + ' – ' + dmy(to), lim: 300, R: { from: from, to: to }, tick: new Set(),
+          used: used.map(g => g.m.file), miss: dayList(from, to).filter(d => d <= dAgo(0) && !covered(d)) });
+        if (S.view === 'moves') moves();
+      });
+    }).catch(e => { MB.busy = ''; MB.err = errText(e); if (S.view === 'moves') moves(); });
+  }
+  // Compare by (Kim, 4 Dec: "user can select to compare by product or by product and bin"): lines are added up per material;
+  // Product + Bin also lists the app's bins under each material (MB51 has no Bin, so SAP is checked per product).
+  function mbGroup(L) {
+    const G = {}, out = [], add = (set, v) => String(v || '').split(', ').forEach(x => { if (x) set.add(x); });
+    L.forEach(x => {
+      const k = nref(x.material) + '|' + x.uom;
+      let g = G[k];
+      if (!g) { g = G[k] = { key: 'P|' + k, agg: 1, lines: [], material: x.material, desc: x.desc, uom: x.uom, batch: '', ref: '', appQty: null, sapQty: null, diff: 0, bins: {}, ar: [], sl: [], grp: x.grp, grp2: x.grp2,
+        S: { post: new Set(), doc: new Set(), mvt: new Set(), sloc: new Set(), wh: new Set(), users: new Set(), atype: new Set(), batch: new Set() }, when: '', day: '' }; out.push(g); }
+      g.lines.push(x); if (!g.desc) g.desc = x.desc;
+      x.ar.forEach(r => { g.ar.push(r); const b = r.bin || '—'; g.bins[b] = round3((g.bins[b] || 0) + (Number(r.qtyIn) || 0) - (Number(r.qtyOut) || 0)); });
+      x.sl.forEach(r => g.sl.push(r));
+      if (x.res !== 'cor') {
+        if (x.appQty != null && x.res !== 'bin') g.appQty = round3((g.appQty || 0) + x.appQty);
+        if (x.sapQty != null) g.sapQty = round3((g.sapQty || 0) + x.sapQty);
+        g.diff = round3(g.diff + (Number(x.diff) || 0));
+      }
+      ['post', 'doc', 'mvt', 'sloc', 'wh', 'users', 'atype', 'batch'].forEach(f => add(g.S[f], x[f]));
+      if (x.when && (!g.when || x.when < g.when)) g.when = x.when;
+      if (x.day && (!g.day || x.day < g.day)) g.day = x.day;
+    });
+    out.forEach(g => { ['post', 'doc', 'mvt', 'sloc', 'wh', 'users', 'atype'].forEach(f => { g[f] = Array.from(g.S[f]).sort().join(', '); });
+      g.batch = g.S.batch.size > 1 ? g.S.batch.size + ' batches' : Array.from(g.S.batch).join('');
+      g.bin = Object.keys(g.bins).filter(b => b !== '—').sort().join(', ');
+      g.atSap = !g.ar.length;
+      g.res = g.lines.every(x => x.res === 'cor') ? 'cor' : g.appQty == null && g.sapQty == null ? 'bin' : !g.diff ? 'ok' : g.sapQty == null ? 'app' : g.appQty == null ? 'sap' : 'qty'; });
+    const ord = { qty: 0, sap: 1, app: 2, ok: 3, bin: 4, cor: 5 };
+    return out.sort((a, b) => ord[a.res] - ord[b.res] || Math.abs(b.diff || 0) - Math.abs(a.diff || 0));
   }
   function mbCompare() {
     const known = new Set(D.stock.map(l => String(l.sloc)).concat(D.ledger.map(r => String(r.sloc))).filter(Boolean));
@@ -1217,7 +1296,7 @@
     // receiving plant). Summed with the - line it gave 0, so lines without SLoc are left out when the file has SLocs.
     const transit = r => fileSloc.size > 0 && !String(r.sloc || '').trim();
     const sap = MB.rows.filter(r => !transit(r) && keepSloc(r.sloc) && catOk(r.mat));
-    const dates = sap.map(r => r.date).filter(Boolean).sort(), from = dates[0] || '', to = dates[dates.length - 1] || '';
+    const dates = sap.map(r => r.date).filter(Boolean).sort(), from = MB.R ? MB.R.from : dates[0] || '', to = MB.R ? MB.R.to : dates[dates.length - 1] || '';
     const revd = new Set(D.ledger.map(r => r.reverses).filter(Boolean));   // a reversed movement (question 2) is not compared
     // Transfers compared too (Kim, 30 Nov, option A): the OUT side of each transfer; a bin move with no MB51 line is fine (green).
     const app = D.ledger.filter(r => (r.type === 'IN' || r.type === 'OUT' || r.type === 'TRANSFER OUT' || r.type === 'TRANSFER IN') && !revd.has(r.id) && (!from || String(r.date) >= from) && (!to || String(r.date) <= to) && (!fileSloc.size || !r.sloc || fileSloc.has(String(r.sloc))));
@@ -1256,7 +1335,7 @@
     const sapType = r => (/^3[0-2]\d$/.test(String(r.mvt)) ? 'TRANSFER' : r.qty >= 0 ? 'IN' : 'OUT');
     out.forEach(x => { x.atype = x.ar.length ? Array.from(new Set(x.ar.map(r => (/^TRANSFER/.test(r.type) ? 'TRANSFER' : r.type)))).join(', ') : Array.from(new Set(x.sl.map(sapType))).join(', ');
       x.atSap = !x.ar.length; x.day = String(x.post || '').split(', ')[0] || String(x.when || '').slice(0, 10);
-      x.wh = x.bin ? whOf(x.bin.split(', ')[0]) : ''; x.grp = groupOf({ material: x.material, desc: x.desc });
+      x.wh = x.bin ? whOf(x.bin.split(', ')[0]) : ''; x.grp = groupOf({ material: x.material, desc: x.desc }); x.grp2 = grp2Of(x.material);
       x.users = Array.from(new Set(x.ar.map(r => String(r.user || '').split('@')[0]).concat(x.sl.map(r => r.user)).filter(Boolean))).join(', '); });
     const ord = { qty: 0, sap: 1, app: 2, ok: 3, bin: 4 };
     out.sort((a, b) => ord[a.res] - ord[b.res] || Math.abs(b.diff || 0) - Math.abs(a.diff || 0));
@@ -1669,54 +1748,71 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
       download('mb51-compare-' + D.date + (bin ? '-bins' : '') + '.csv', out); };
   }
   function mb51View() {
-    if (!DEMO && !OD.mbl) { OD.mbl = 1; odInfo().then(() => { if (S.view === 'moves') moves(); }, () => {}); }
+    // Kim, 5 Dec: opens on the last 7 days, joined from the MB51 files in Google Drive by themselves.
+    if (!DEMO && !OD.mbl) { OD.mbl = 1; if (!MB.rows) setTimeout(() => mbRange(dAgo(6), dAgo(0)), 0); }
     // Kim, 4 Dec: Movements back to the 2 Dec version (upload MB51 only). Compare / auto-check / OneDrive code is kept but not shown.
     loadLedger('moves'); loadGi('moves'); loadVar('moves');
     // Speed (Kim, 4 Dec "super slow" with the July MB51, 41k lines): the compare is worked out once per file + ledger, and the table
     // draws 300 lines at a time ("Show more"); totals and chips still count every line.
     const F = MB.F, ck = MB.ck || {}, res = !MB.rows ? null : ck.rows === MB.rows && ck.led === D.ledger && ck.stock === D.stock ? ck.res : (MB.ck = { rows: MB.rows, led: D.ledger, stock: D.stock, res: mbCompare() }).res;
-    const L = res ? res.list : [];
+    const LL = res ? res.list : [];
     const corOf = x => { const g = GI.map[String(x.key).toUpperCase()]; return !!(g && String(g.file || '').indexOf(COR) === 0); };
-    L.forEach(x => { if (x.res === 'cor' || corOf(x)) x.res = 'cor'; });
-    const giOf = x => (corOf(x) ? null : GI.map[String(x.key).toUpperCase()] || null);
+    LL.forEach(x => { if (x.res === 'cor' || corOf(x)) x.res = 'cor'; });
+    const giLine = x => (corOf(x) ? null : GI.map[String(x.key).toUpperCase()] || null);
+    const byP = MB.by === 'mat' || MB.by === 'matbin', L = byP ? mbGroup(LL) : LL;
+    // A product row is GI confirmed when all its lines are; ticking it ticks its lines.
+    const giOf = x => (x.agg ? (x.lines.length && x.lines.every(giLine) ? giLine(x.lines[0]) : null) : giLine(x));
+    const keysOf = x => (x.agg ? x.lines.filter(l => !giLine(l) && l.res !== 'cor').map(l => l.key) : [x.key]);
+    const ticked = x => { const k = keysOf(x); return k.length > 0 && k.every(v => MB.tick.has(v)); };
     const split = (v, sel) => !sel.length || String(v || '').split(', ').some(m => sel.indexOf(m) >= 0);
     const XP = { res: x => inSel(F.res, x.res), note: x => inSel(F.note, x.note || '-'), gi: x => inSel(F.gi, giOf(x) ? 'gi' : '-'), doc: x => split(x.doc, F.doc), ref: x => inSel(F.ref, x.ref),
-      user: x => split(x.users, F.user), mvt: x => split(x.mvt, F.mvt), wh: x => inSel(F.wh, x.wh), grp: x => inSel(F.grp, x.grp), sloc: x => inSel(F.sloc, x.sloc || '-'), atype: x => split(x.atype, F.atype), day: x => (!F.dfrom || x.day >= F.dfrom) && (!F.dto || (x.day && x.day <= F.dto)),
+      user: x => split(x.users, F.user), mvt: x => split(x.mvt, F.mvt), wh: x => inSel(F.wh, x.wh), grp: x => inSel(F.grp, x.grp), grp2: x => inSel(F.grp2, x.grp2 || '-'), sloc: x => inSel(F.sloc, x.sloc || '-'), atype: x => split(x.atype, F.atype), day: x => (!F.dfrom || x.day >= F.dfrom) && (!F.dto || (x.day && x.day <= F.dto)),
       q: x => hit(F.q, [x.ref, x.doc, x.material, x.desc, x.batch, x.bin]) };
     const xopt = linked(L, XP), fkey = { users: 'user' };
     const uq = f => withSel(xopt(fkey[f] || f, x => x[f]), F[fkey[f] || f]);
     const st = (key, val, opts) => { const set = xopt(key, val); return opts.filter(o => set.has(o[0]) || asArr(F[key]).indexOf(o[0]) >= 0); };
-    const rows = L.filter(x => inSel(F.res, x.res) && inSel(F.note, x.note || '-') && inSel(F.gi, giOf(x) ? 'gi' : '-') && split(x.doc, F.doc) && inSel(F.ref, x.ref) && split(x.users, F.user) && (!F.mvt.length || String(x.mvt).split(', ').some(m => F.mvt.indexOf(m) >= 0)) && inSel(F.wh, x.wh) && inSel(F.grp, x.grp) && inSel(F.sloc, x.sloc || '-') && split(x.atype, F.atype) && (!F.dfrom || x.day >= F.dfrom) && (!F.dto || (x.day && x.day <= F.dto))
+    const rows = L.filter(x => inSel(F.res, x.res) && inSel(F.note, x.note || '-') && inSel(F.gi, giOf(x) ? 'gi' : '-') && split(x.doc, F.doc) && inSel(F.ref, x.ref) && split(x.users, F.user) && (!F.mvt.length || String(x.mvt).split(', ').some(m => F.mvt.indexOf(m) >= 0)) && inSel(F.wh, x.wh) && inSel(F.grp, x.grp) && inSel(F.grp2, x.grp2 || '-') && inSel(F.sloc, x.sloc || '-') && split(x.atype, F.atype) && (!F.dfrom || x.day >= F.dfrom) && (!F.dto || (x.day && x.day <= F.dto))
       && hit(F.q, [x.ref, x.doc, x.material, x.desc, x.batch, x.bin]));
     const cnt = k => L.filter(x => x.res === k).length;
     const sumU = f => { const u = {}; rows.forEach(x => { if (x[f] == null) return; u[x.uom] = (u[x.uom] || 0) + Number(x[f]); }); return Object.keys(u).sort().map(k => `${fmtQty(round3(u[k]))} ${esc(k)}`).join('<br>') || '0'; };
     const sq = v => (v == null ? '—' : `<span class="${v < 0 ? 'out' : v > 0 ? 'in' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${fmtQty(Math.abs(v))}</span>`);
     const ATL = { IN: typeLabel('IN'), OUT: typeLabel('OUT'), TRANSFER: typeLabel('TRANSFER') };
     const atPill = x => String(x.atype || '').split(', ').filter(Boolean).map(a => `<span class="atp at-${a.toLowerCase()}${x.atSap ? ' sap' : ''}" title="${x.atSap ? esc(T('ពី Movement type ក្នុង SAP', 'From the SAP movement type')) : ''}">${a === 'IN' ? '⬇' : a === 'OUT' ? '⬆' : '⇄'} ${esc(ATL[a] || a)}</span>`).join(' ');
-    const FL = [['mbatype', T('ប្រភេទក្នុងកម្មវិធី', 'App type'), 'atype', st('atype', x => x.atype, ['IN', 'OUT', 'TRANSFER'].map(a => [a, ATL[a]]))], ['mbres', T('លទ្ធផល', 'Result'), 'res', st('res', x => x.res, Object.keys(MBR).map(k => [k, T(MBR[k][0], MBR[k][1])]))], ['mbgi', 'GI Status', 'gi', st('gi', x => (giOf(x) ? 'gi' : '-'), [['gi', T('បាន GI', 'GI confirmed')], ['-', T('មិនទាន់ GI', 'Not yet GI')]])],
-      ['mbdoc', 'Mat. doc', 'doc', uq('doc').map(v => [v, v])], ['mbref', T('ឯកសារយោង', 'Reference'), 'ref', uq('ref').map(v => [v, v])], ['mbuser', T('អ្នកប្រើ', 'User'), 'user', uq('users').map(v => [v, v])], ['mbmvt', T('ប្រភេទចលនា', 'Movement type'), 'mvt', uq('mvt').map(v => [v, v])],
-      ['mbnote', T('កំណត់សម្គាល់', 'Remark'), 'note', st('note', x => x.note || '-', [['batch', T('Batch ខុស', 'Batch different')], ['-', T('គ្មាន', 'None')]])], ['mbwh', T('ឃ្លាំង', 'Warehouse'), 'wh', uq('wh').map(v => [v, v])], ['mbgrp', T('ក្រុមសម្ភារៈ', 'Material Group'), 'grp', uq('grp').map(v => [v, v])], ['mbsloc', 'SLoc', 'sloc', (() => { const set = xopt('sloc', x => x.sloc || '-'); return withSel(set, F.sloc).map(v => [v, v === '-' ? T('គ្មាន SLoc (កម្មវិធី)', 'No SLoc (app)') : v]); })()]];
+    const FL = [['mbwh', T('ឃ្លាំង', 'Warehouse'), 'wh', uq('wh').map(v => [v, v])], ['mbuser', T('អ្នកប្រើ', 'User'), 'user', uq('users').map(v => [v, v])], ['mbgrp', T('ក្រុមសម្ភារៈ', 'Material Group'), 'grp', uq('grp').map(v => [v, v])],
+      ['mbgrp2', T('ក្រុមសម្ភារៈ L2', 'Material Group L2'), 'grp2', withSel(xopt('grp2', x => x.grp2 || '-'), F.grp2).map(v => [v, v === '-' ? '—' : v])],
+      ['mbatype', T('ប្រភេទក្នុងកម្មវិធី', 'App type'), 'atype', st('atype', x => x.atype, ['IN', 'OUT', 'TRANSFER'].map(a => [a, ATL[a]]))], ['mbres', T('លទ្ធផល', 'Result'), 'res', st('res', x => x.res, Object.keys(MBR).map(k => [k, T(MBR[k][0], MBR[k][1])]))],
+      ['mbgi', 'GI Status', 'gi', st('gi', x => (giOf(x) ? 'gi' : '-'), [['gi', T('បាន GI', 'GI confirmed')], ['-', T('មិនទាន់ GI', 'Not yet GI')]])], ['mbdoc', 'Mat. doc', 'doc', uq('doc').map(v => [v, v])]];
+    // Different % (Kim, 5 Dec) = total difference ÷ total MB51, follows the filters.
+    const sapAbs = rows.reduce((a, x) => a + Math.abs(Number(x.sapQty) || 0), 0), difSum = rows.reduce((a, x) => a + (x.res === 'cor' || x.res === 'bin' ? 0 : Number(x.diff) || 0), 0);
+    const difPct = sapAbs ? Math.round(difSum / sapAbs * 1000) / 10 : 0;
+    const pf = MB.pf || (MB.R ? MB.R.from : res ? res.from : dAgo(6)), pt = MB.pt || (MB.R ? MB.R.to : res ? res.to : dAgo(0));
+    const QK = [['today', T('ថ្ងៃនេះ', 'Today'), dAgo(0), dAgo(0)], ['yest', T('ម្សិលមិញ', 'Yesterday'), dAgo(1), dAgo(1)], ['7', T('៧ ថ្ងៃចុងក្រោយ', 'Last 7 days'), dAgo(6), dAgo(0)], ['month', T('ខែនេះ', 'This month'), dAgo(0).slice(0, 8) + '01', dAgo(0)]];
+    const subRows = x => (MB.by === 'matbin' && x.agg ? Object.keys(x.bins).sort().map(b => `<tr class="mbsub"><td class="tk"></td>${'<td></td>'.repeat(9)}<td class="mono">↳ ${esc(b)}</td><td></td><td class="num mono">${sq(x.bins[b])}</td>${'<td></td>'.repeat(6)}</tr>`).join('') : '');
     view(`
-      <div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), (res ? `<button type="button" class="fb-btn pri" id="giBtn"${MB.tick.size ? '' : ' disabled'}>✔ Confirm GI (${MB.tick.size})</button><button type="button" class="fb-btn" id="corBtn"${MB.tick.size ? '' : ' disabled'} title="${esc(T('ចលនាក្នុងកម្មវិធីសម្រាប់កែការបញ្ចូលខុស (មិនមានក្នុង SAP)', 'App movements made only to fix a wrong input (not in SAP)'))}">✎ ${T('កែការបញ្ចូលខុស', 'Mark as correction')}</button>` : '') + (res && can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + (res ? `<button type="button" class="fb-btn" id="dsmr">📄 ${T('របាយការណ៍ PDF', 'Daily report PDF')}</button>` : ''),
-        () => { Object.assign(F, { res: [], note: [], gi: [], doc: [], ref: [], user: [], mvt: [], wh: [], grp: [], sloc: [], atype: [], dfrom: '', dto: '', q: '' }); moves(); })}
-      <section class="card mbfile"><label class="btn sm file">⬆ ${T('នាំចូល MB51 (Excel ឬ CSV)', 'Upload MB51 (Excel / CSV)')}<input type="file" id="mbFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden></label>
-        ${DEMO ? `<button type="button" class="btn ghost sm" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''}
-        ${(() => { const L = odDays('mb51'); return `<select id="mbSrc" class="mbpast" title="${esc(T('ឯកសារ MB51 ក្នុង Google Drive (Stock Count Photos)', 'MB51 files in Google Drive (Stock Count Photos)'))}"><option value="">📂 ${T('ជ្រើសឯកសារប្រភព', 'Select Source Files')}${L.length ? ' (' + L.length + ')' : ''}</option>${L.map(x => `<option value="${esc(x.date)}">SAP-mb51-${esc(x.date)}</option>`).join('')}</select>`; })()}${OD.busy === 'mb51' ? `<span class="muted">⏳ ${T('កំពុងបើកពី Google Drive…', 'Opening from Google Drive…')}</span>` : ''}${OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : ''}
-        ${MB.err ? `<span class="bad">⚠️ ${esc(MB.err)}</span>` : res ? `<span class="muted">📄 <b>${esc(MB.name)}</b> · ${MB.rows.length} ${T('ជួរ', 'rows')} · ${esc(res.from)} → ${esc(res.to)} · SLoc ${esc(res.slocs.join(', ') || '—')}${res.skipped ? ` · ${res.skipped} ${T('ជួរ SLoc ផ្សេង មិនបានប្រៀបធៀប', 'rows of other SLocs skipped')}` : ''}${res.transit ? ` · ${res.transit} ${T('ជួរគ្មាន SLoc (ក្នុងដំណើរ) មិនបានរាប់', 'rows without SLoc (in transit) left out')}` : ''}</span>${mbInfo(L, giOf)}`
-          : `<span class="muted">${T('នាំចេញ MB51 ពី SAP ជា Excel រួចជ្រើសនៅទីនេះ (សន្លឹកទីមួយ)។ ផ្គូផ្គងតាម ឯកសារយោង + សម្ភារៈ + Batch។', 'Export MB51 from SAP to Excel and choose it here (first sheet). Lines are matched on Reference + Material + Batch.')}</span>`}</section>
-      ${res ? `${FB.panel('moves', `<label class="fb-field fb-range">📅 ${T('ថ្ងៃ Post', 'Posting date')}<span><input type="date" id="mbdf" value="${esc(F.dfrom)}"><i>–</i><input type="date" id="mbdt" value="${esc(F.dto)}"></span></label>`
-        + `<div class="fb-field">${T('រហ័ស', 'Quick')}<div class="fb-seg">${[['today', T('ថ្ងៃនេះ', 'Today')], ['yest', T('ម្សិលមិញ', 'Yesterday')], ['7', T('៧ ថ្ងៃចុងក្រោយ', 'Last 7 days')], ['all', T('ឯកសារទាំងមូល', 'Whole file')]].map(o => { const on = o[0] === 'all' ? !F.dfrom && !F.dto : o[0] === 'today' ? F.dfrom === dAgo(0) && F.dto === dAgo(0) : o[0] === 'yest' ? F.dfrom === dAgo(1) && F.dto === dAgo(1) : F.dfrom === dAgo(6) && F.dto === dAgo(0); return `<button type="button" data-mbd="${o[0]}" class="${on ? 'on' : ''}">${o[1]}</button>`; }).join('')}</div></div>`
-        + FL.map(f => msel(f[0], f[1], f[3], F[f[2]])).join('') + FB.search('mbq', T('ស្វែងរក ឯកសារយោង សម្ភារៈ Batch', 'Search reference, material, batch'), F.q))}
-      <div class="mbchips">${[['', T('កម្មវិធី', 'App'), res.nApp, ''], ['', 'MB51', res.nSap, ''], ['ok', T('ត្រូវគ្នា', 'Matched'), cnt('ok'), 'in'], ['qty', T('ចំនួនខុស', 'Qty different'), cnt('qty'), 'warn'],
+      <div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), (res && can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + (res ? `<button type="button" class="fb-btn" id="dsmr">📄 ${T('របាយការណ៍ប្រចាំថ្ងៃ PDF', 'Daily report PDF')}</button>` : '')
+        + `<label class="fb-btn file" title="${esc(T('បម្រុង: នាំចូលឯកសារដោយដៃ', 'Backup: choose a file by hand'))}">⬆ ${T('នាំចូល MB51', 'Upload MB51')}<input type="file" id="mbFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden></label>` + (DEMO ? `<button type="button" class="fb-btn" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''),
+        () => { Object.assign(F, { res: [], note: [], gi: [], doc: [], ref: [], user: [], mvt: [], wh: [], grp: [], grp2: [], sloc: [], atype: [], dfrom: '', dto: '', q: '' }); moves(); }, true)}
+      ${FB.panel('moves', `<label class="fb-field fb-range">📅 ${T('ថ្ងៃ Post', 'Posting date')}<span><input type="date" id="mbdf" value="${esc(pf)}" max="${dAgo(0)}"><i>–</i><input type="date" id="mbdt" value="${esc(pt)}" max="${dAgo(0)}"></span></label>`
+        + `<div class="fb-field">${T('រហ័ស', 'Quick')}<div class="fb-seg">${QK.map(o => `<button type="button" data-mbd="${o[0]}" class="${pf === o[2] && pt === o[3] ? 'on' : ''}">${o[1]}</button>`).join('')}</div></div>`
+        + FB.field(T('ប្រៀបធៀបតាម', 'Compare by'), `<select id="mbBy">${[['line', T('ជួរ (ឯកសារយោង)', 'Line (reference)')], ['mat', T('ផលិតផល', 'Product')], ['matbin', T('ផលិតផល + ទីតាំង', 'Product + Bin')]].map(o => `<option value="${o[0]}"${MB.by === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`)
+        + `<button type="button" class="fb-show" id="mbGo"${MB.busy ? ' disabled' : ''}>⇄ ${T('ប្រៀបធៀប', 'Compare')}</button>`
+        + (res ? FB.search('mbq', T('ស្វែងរក ឯកសារយោង សម្ភារៈ Batch', 'Search reference, material, batch'), F.q) : '')
+        + `<span class="mbused muted">${MB.busy ? `⏳ ${T('កំពុងបើកឯកសារ MB51', 'Opening MB51 files')} ${esc(MB.busy)}` : MB.R && MB.used.length ? `${T('ឯកសារ MB51 ដែលបានប្រើ', 'MB51 files used')}: ${esc(dmy(MB.R.from).slice(0, 5).replace('-', '/'))} – ${esc(dmy(MB.R.to).slice(0, 5).replace('-', '/'))} (${MB.used.length} ${T('ឯកសារ', MB.used.length > 1 ? 'files' : 'file')})` : res && !MB.R ? `📄 ${esc(MB.name)}` : ''}</span>`
+        + (MB.err ? `<span class="bad">⚠️ ${esc(MB.err)}</span>` : '') + (OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : '')
+        + (MB.R && MB.miss.length && !MB.busy ? `<div class="mbmiss">⚠️ ${T('គ្មានឯកសារ MB51 សម្រាប់ថ្ងៃ', 'No MB51 file for')} ${MB.miss.map(d => esc(dmy(d).slice(0, 5).replace('-', '/'))).join(', ')}</div>` : '')
+        + (res ? `<div class="mbfl">${FL.map(f => msel(f[0], f[1], f[3], F[f[2]])).join('')}</div>` : ''))}</div>
+      ${res ? `<div class="mbchips">${[['', T('កម្មវិធី', 'App'), res.nApp, ''], ['', 'MB51', res.nSap, ''], ['ok', T('ត្រូវគ្នា', 'Matched'), cnt('ok'), 'in'], ['qty', T('ចំនួនខុស', 'Qty different'), cnt('qty'), 'warn'],
         ['sap', T('មានតែក្នុង SAP', 'Only in SAP'), cnt('sap'), cnt('sap') ? 'out' : ''], ['app', T('មានតែក្នុងកម្មវិធី', 'Only in app'), cnt('app'), cnt('app') ? 'out' : ''], ['', T('ត្រូវគ្នា', 'match'), (L.length ? Math.round(cnt('ok') / L.length * 100) : 0) + '%', ''],
-        ['gi', T('បាន GI', 'GI confirmed'), L.filter(giOf).length, 'in']].map(c => `<button type="button" class="mbchip ${c[3]}${c[0] && (c[0] === 'gi' ? F.gi.length === 1 && F.gi[0] === 'gi' : F.res.length === 1 && F.res[0] === c[0]) ? ' on' : ''}"${c[0] ? ` data-chip="${c[0]}"` : ' disabled'}><b>${c[2]}</b> ${c[1]}</button>`).join('')}</div>
-      <section class="screp"><table class="rep mbtbl"><thead><tr><th class="tk"><input type="checkbox" id="mbAll" aria-label="${T('ធីកទាំងអស់', 'Tick all')}"${rows.some(x => !giOf(x)) && rows.filter(x => !giOf(x)).every(x => MB.tick.has(x.key)) ? ' checked' : ''}></th><th>${T('ថ្ងៃក្នុងកម្មវិធី', 'Date app')}</th><th>${T('ថ្ងៃ Post', 'Posting date')}</th><th>${T('ប្រភេទក្នុងកម្មវិធី', 'App type')}</th><th>${T('ឯកសារយោង', 'Reference')}</th><th>Mat. doc</th><th>Mvt</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>Batch</th><th>${T('ទីតាំង', 'Bin')}</th><th>SLoc</th><th class="num">${T('ចំនួនកម្មវិធី', 'App qty')}</th><th class="num">${T('ចំនួន MB51', 'MB51 qty')}</th><th class="num">${T('ខុសគ្នា', 'Diff')}</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>GI Status</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th></tr></thead><tbody>
-        ${rows.slice(0, MB.lim || 300).map((x, i) => `<tr class="go" data-mbi="${i}"><td class="tk">${x.res === 'cor' ? '<span class="muted">✎</span>' : giOf(x) ? '<span class="muted">✓</span>' : `<input type="checkbox" data-tk="${i}"${MB.tick.has(x.key) ? ' checked' : ''}>`}</td><td>${esc(String(x.when).slice(5, 16))}</td><td>${esc(x.post)}</td><td>${atPill(x)}</td><td class="mono">${esc(x.ref)}</td><td class="mono">${esc(x.doc)}</td><td>${esc(x.mvt)}</td><td class="mono">${esc(x.material)}</td><td>${esc(x.desc)}</td><td class="mono">${esc(x.batch)}</td><td class="mono">${esc(x.bin)}</td><td>${esc(x.sloc)}</td>
-          <td class="num mono">${sq(x.appQty)}</td><td class="num mono">${sq(x.sapQty)}</td><td class="num mono"><b>${x.diff ? sq(x.diff) : ''}</b></td><td>${esc(x.uom)}</td><td><span class="st ${MBR[x.res][2]}">${T(MBR[x.res][0], MBR[x.res][1])}</span></td><td>${giOf(x) ? `<span class="st st-match" title="${esc(giOf(x).at + ' · ' + giOf(x).by)}">GI ✓ ${esc(String(giOf(x).at).slice(5, 10))}</span>` : ''}</td><td>${(c => (c && c.Reason ? `<span class="st st-sap" title="${esc(c.Remark || '')}">${esc(lbl(RSN, c.Reason))}</span> ` : ''))(openCase('mb51', x.key))}${x.note ? `<span class="st st-var" title="MB51: ${esc(x.sbatch)}">${T('Batch ខុស', 'Batch different')}</span> <span class="muted mono">MB51 ${esc(x.sbatch)}</span>` : ''}</td></tr>`).join('')
+        ['', T('ខុសគ្នា %', 'Different %'), (difPct > 0 ? '+' : difPct < 0 ? '−' : '') + Math.abs(difPct) + '%', difPct ? 'out' : ''],
+        ['gi', T('បាន GI', 'GI confirmed'), L.filter(giOf).length, 'in']].map(c => `<button type="button" class="mbchip ${c[3]}${c[0] && (c[0] === 'gi' ? F.gi.length === 1 && F.gi[0] === 'gi' : F.res.length === 1 && F.res[0] === c[0]) ? ' on' : ''}"${c[0] ? ` data-chip="${c[0]}"` : ' disabled'}><b>${c[2]}</b> ${c[1]}</button>`).join('')}
+        <span class="mbacts"><button type="button" class="fb-btn pri" id="giBtn"${MB.tick.size ? '' : ' disabled'}>✔ Confirm GI (${MB.tick.size})</button><button type="button" class="fb-btn" id="corBtn"${MB.tick.size ? '' : ' disabled'} title="${esc(T('ចលនាក្នុងកម្មវិធីសម្រាប់កែការបញ្ចូលខុស (មិនមានក្នុង SAP)', 'App movements made only to fix a wrong input (not in SAP)'))}">✎ ${T('កែការបញ្ចូលខុស', 'Mark as correction')}</button><button type="button" class="fb-btn" data-tcopen>⚙️ ${T('ជួរឈរ', 'Columns')}</button></span></div>
+      <section class="screp"><table class="rep mbtbl"><thead><tr><th class="tk"><input type="checkbox" id="mbAll" aria-label="${T('ធីកទាំងអស់', 'Tick all')}"${rows.some(x => keysOf(x).length) && rows.filter(x => keysOf(x).length).every(ticked) ? ' checked' : ''}></th><th>${T('ថ្ងៃក្នុងកម្មវិធី', 'Date app')}</th><th>${T('ថ្ងៃ Post', 'Posting date')}</th><th>${T('ប្រភេទក្នុងកម្មវិធី', 'App type')}</th><th>${T('ឯកសារយោង', 'Reference')}</th><th>Mat. doc</th><th>Mvt</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>Batch</th><th>${T('ទីតាំង', 'Bin')}</th><th>SLoc</th><th class="num">${T('ចំនួនកម្មវិធី', 'App qty')}</th><th class="num">${T('ចំនួន MB51', 'MB51 qty')}</th><th class="num">${T('ខុសគ្នា', 'Diff')}</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>GI Status</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th></tr></thead><tbody>
+        ${rows.slice(0, MB.lim || 300).map((x, i) => `<tr class="go" data-mbi="${i}"><td class="tk">${x.res === 'cor' ? '<span class="muted">✎</span>' : giOf(x) ? '<span class="muted">✓</span>' : keysOf(x).length ? `<input type="checkbox" data-tk="${i}"${ticked(x) ? ' checked' : ''}>` : ''}</td><td>${esc(String(x.when).slice(5, 16))}</td><td>${esc(x.agg && x.post.split(', ').length > 2 ? x.post.split(', ')[0] + ' … ' + x.post.split(', ').pop() : x.post)}</td><td>${atPill(x)}</td><td class="mono">${esc(x.agg ? x.lines.length + ' ' + T('ជួរ', 'lines') : x.ref)}</td><td class="mono">${esc(x.agg ? (x.doc ? x.doc.split(', ').length + ' docs' : '') : x.doc)}</td><td>${esc(x.mvt)}</td><td class="mono">${esc(x.material)}</td><td>${esc(x.desc)}</td><td class="mono">${esc(x.batch)}</td><td class="mono">${esc(x.bin)}</td><td>${esc(x.sloc)}</td>
+          <td class="num mono">${sq(x.appQty)}</td><td class="num mono">${sq(x.sapQty)}</td><td class="num mono"><b>${x.diff ? sq(x.diff) : ''}</b></td><td>${esc(x.uom)}</td><td><span class="st ${MBR[x.res][2]}">${T(MBR[x.res][0], MBR[x.res][1])}</span></td><td>${giOf(x) ? `<span class="st st-match" title="${esc(giOf(x).at + ' · ' + giOf(x).by)}">GI ✓ ${esc(String(giOf(x).at).slice(5, 10))}</span>` : ''}</td><td>${(c => (c && c.Reason ? `<span class="st st-sap" title="${esc(c.Remark || '')}">${esc(lbl(RSN, c.Reason))}</span> ` : ''))(openCase('mb51', x.key))}${x.note ? `<span class="st st-var" title="MB51: ${esc(x.sbatch)}">${T('Batch ខុស', 'Batch different')}</span> <span class="muted mono">MB51 ${esc(x.sbatch)}</span>` : ''}</td></tr>${subRows(x)}`).join('')
           || `<tr><td class="muted" colspan="19">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}${rows.length > (MB.lim || 300) ? `<tr><td colspan="19"><button type="button" class="fb-btn" id="mbMore">▾ ${T('បង្ហាញបន្ថែម', 'Show more')} (${rows.length - (MB.lim || 300)} ${T('ជួរទៀត', 'more lines')})</button> <button type="button" class="fb-btn" id="mbAllRows">${T('បង្ហាញទាំងអស់', 'Show all')}</button></td></tr>` : ''}</tbody>
         <tfoot><tr class="gtot"><th></th><th>${T('សរុប', 'Subtotal')} (${rows.length})${MB.tick.size ? ` · ☑ ${MB.tick.size}` : ''}</th>${'<th></th>'.repeat(10)}<th class="num mono">${sumU('appQty')}</th><th class="num mono">${sumU('sapQty')}</th><th class="num mono">${sumU('diff')}</th><th></th><th></th><th></th><th></th></tr></tfoot></table></section>
-      <p class="muted">${T('ផ្គូផ្គង ឯកសារយោងក្នុងកម្មវិធី (DN / PO / GR) ជាមួយ Reference, Material Document, Purchase order ឬ Order ក្នុង MB51 + សម្ភារៈ + Batch។ ចេញ = ចំនួនអវិជ្ជមាន។ ការផ្ទេររវាងទីតាំង និងការកែតម្រូវ មិនបានប្រៀបធៀបទេ។',
-        'App Reference (DN / PO / GR) is matched with MB51 Reference, Material Document, Purchase order or Order, plus Material + Batch. Out = negative qty. Transfers: a bin move with no MB51 line needs no SAP posting (green). Adjustments are not compared.')}</p>` : ''}`);
+      <p class="muted">${T('ជ្រើសថ្ងៃចាប់ពី និងដល់ (ឬប៊ូតុងរហ័ស) រួចចុច ប្រៀបធៀប។ កម្មវិធីរកឯកសារ MB51 ទាំងអស់ក្នុង Stock Count Photos ដែលមានថ្ងៃទាំងនោះ ហើយភ្ជាប់ជាមួយគ្នាដោយខ្លួនឯង។ ផលិតផល = បូក IN / OUT របស់សម្ភារៈនីមួយៗ; ផលិតផល + ទីតាំង = ដូចគ្នា បើកតាមទីតាំងក្នុងកម្មវិធី (MB51 គ្មានទីតាំង)។',
+        'Pick From and To (or a Quick button), then press Compare. The app finds every MB51 file in Stock Count Photos that covers those days and joins them by itself. Line = App Reference matched with MB51 Reference / Material Document / PO / Order + Material + Batch. Product = each material added up for the range; Product + Bin = the same, opened by the app\'s bins (MB51 has no Bin, so SAP is checked per product). Different % = total difference ÷ total MB51.')}</p>` : MB.busy ? '' : `<p class="muted">${T('ជ្រើសថ្ងៃ រួចចុច ប្រៀបធៀប។', 'Pick the days, then press Compare.')}</p>`}`);
     pvWire('moves', moves);
     if (res) setTimeout(fitRep, 0);
     if ($('#mbMore')) $('#mbMore').onclick = () => { MB.lim = (MB.lim || 300) + 1000; moves(); };
@@ -1727,9 +1823,12 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
           loadMb51(f.name, X.utils.sheet_to_json(sh, { header: 1, raw: true, defval: '' })); }, () => toast(T('មិនអាចអាន Excel បានទេ', 'Could not read the Excel file')));
         rd.readAsArrayBuffer(f);
       } else { rd.onload = () => loadMb51(f.name, parseCsv(String(rd.result).replace(/^﻿/, ''))); rd.readAsText(f); } };
-    // Kim, 4 Dec: "Select Source Files" = the MB51 files kept in Google Drive (Stock Count Photos, SAP-mb51-<date>.csv.gz).
-    if ($('#mbSrc')) $('#mbSrc').onchange = e => { const d = e.target.value; if (!d) return; MB.tick = new Set();
-      odLoad('mb51', x => { MB.err = ''; loadMb51(x.name, parseCsv(x.text)); }, () => { if (S.view === 'moves') moves(); }, d); };
+    // Posting date range (Kim, 5 Dec): Compare joins the MB51 files for those days; a Quick button runs at once.
+    $('#mbdf').onchange = e => { MB.pf = e.target.value; };
+    $('#mbdt').onchange = e => { MB.pt = e.target.value; };
+    $('#mbGo').onclick = () => mbRange($('#mbdf').value, $('#mbdt').value);
+    $$('[data-mbd]').forEach(b => { b.onclick = () => { const o = QK.find(q => q[0] === b.dataset.mbd); mbRange(o[2], o[3]); }; });
+    $('#mbBy').onchange = e => { MB.by = e.target.value; MB.lim = 300; try { localStorage.setItem('sc_mbby', MB.by); } catch (er) { /* private */ } moves(); };
     if ($('#mbSample')) $('#mbSample').onclick = () => {
       const g = [['Material Document', 'Material', 'Batch', 'Posting Date', 'Storage location', 'Movement type', 'Quantity', 'Base Unit of Measure', 'Material Description', 'Reference', 'Purchase order']];
       D.ledger.filter(r => r.type === 'IN' || r.type === 'OUT').forEach((r, i) => { if (i % 7 === 3) return; const q = (Number(r.qtyIn) || 0) - (Number(r.qtyOut) || 0) + (i % 9 === 4 ? -5 : 0);
@@ -1737,20 +1836,16 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
       const l0 = D.ledger[0] || {}; g.push(['4900899999', l0.material || 'PIPE-25X25', l0.batch || '', l0.date || dAgo(1), l0.sloc || '2010', '601', '-12', l0.uom || 'PC', l0.desc || '', '81039999', '']);
       loadMb51('MB51_sample.xlsx', g); };
     if (!res) return;
-    $('#dsmr').onclick = () => dsmrPdf(res, rows, giOf);
+    $('#dsmr').onclick = () => (byP ? dsmrPdf(res, [].concat.apply([], rows.map(x => x.lines)), giLine) : dsmrPdf(res, rows, giOf));
     keep('#mbq', v => { F.q = v; moves(); });
     $$('tr[data-mbi]').forEach(tr => { tr.onclick = e => { if (e.target.closest('.tk')) return; mbDetail(rows[Number(tr.dataset.mbi)]); }; });
-    $$('[data-tk]').forEach(cb => { cb.onchange = () => { const x = rows[Number(cb.dataset.tk)]; if (cb.checked) MB.tick.add(x.key); else MB.tick.delete(x.key); moves(); }; });
-    $('#mbAll').onchange = e => { rows.forEach(x => { if (giOf(x)) return; if (e.target.checked) MB.tick.add(x.key); else MB.tick.delete(x.key); }); moves(); };
-    $('#giBtn').onclick = () => giConfirm(L.filter(x => MB.tick.has(x.key) && !giOf(x) && x.res !== 'cor'));
-    if ($('#corBtn')) $('#corBtn').onclick = () => giConfirm(L.filter(x => MB.tick.has(x.key) && !giOf(x) && x.res !== 'cor'), true);
+    $$('[data-tk]').forEach(cb => { cb.onchange = () => { keysOf(rows[Number(cb.dataset.tk)]).forEach(k => (cb.checked ? MB.tick.add(k) : MB.tick.delete(k))); moves(); }; });
+    $('#mbAll').onchange = e => { rows.forEach(x => keysOf(x).forEach(k => (e.target.checked ? MB.tick.add(k) : MB.tick.delete(k)))); moves(); };
+    $('#giBtn').onclick = () => giConfirm(LL.filter(x => MB.tick.has(x.key) && !giLine(x) && x.res !== 'cor'));
+    if ($('#corBtn')) $('#corBtn').onclick = () => giConfirm(LL.filter(x => MB.tick.has(x.key) && !giLine(x) && x.res !== 'cor'), true);
     $$('[data-chip]').forEach(b => { b.onclick = () => { const c = b.dataset.chip, on = b.classList.contains('on');
       if (c === 'gi') F.gi = on ? [] : ['gi']; else F.res = on ? [] : [c]; moves(); }; });
     FL.forEach(f => mselWire(f[0], v => { F[f[2]] = v; moves(); }));
-    // Posting date range + quick days (Kim, 30 Nov, option A)
-    $('#mbdf').onchange = e => { F.dfrom = e.target.value; moves(); };
-    $('#mbdt').onchange = e => { F.dto = e.target.value; moves(); };
-    $$('[data-mbd]').forEach(b => { b.onclick = () => { const k = b.dataset.mbd; F.dfrom = k === 'all' ? '' : k === 'yest' ? dAgo(1) : k === '7' ? dAgo(6) : dAgo(0); F.dto = k === 'all' ? '' : k === 'yest' ? dAgo(1) : dAgo(0); moves(); }; });
     if ($('#exp')) $('#exp').onclick = () => download('mb51-compare.csv', [['Date app', 'Posting date', 'App type', 'Reference', 'Material Document', 'Movement type', 'Material', 'Description', 'Batch', 'Bin', 'SLoc', 'App qty', 'MB51 qty', 'Diff', 'UoM', 'Result', 'GI Status', 'GI confirmed at', 'Remark', 'MB51 batch', 'MB51 file']]
       .concat(rows.map(x => [x.when, x.post, x.atype, x.ref, x.doc, x.mvt, x.material, x.desc, x.batch, x.bin, x.sloc, x.appQty == null ? '' : x.appQty, x.sapQty == null ? '' : x.sapQty, x.diff, x.uom, MBR[x.res][1], giOf(x) ? 'GI' : '', giOf(x) ? giOf(x).at + ' ' + giOf(x).by : '', x.note ? 'Batch different' : '', x.sbatch || '', MB.name])));
   }
