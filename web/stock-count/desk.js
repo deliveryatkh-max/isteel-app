@@ -1457,7 +1457,7 @@
     const src = R.od ? 'SAP-' + (R.kind || 'mb52') + '-' + R.fdate : R.name;
     const title = 'Stock Count Report ' + day;
     const report = rptHead('STOCK COUNT REPORT', `<b>${T('ថ្ងៃស្តុក', 'Stock Date')}:</b> ${esc(dd(day))} | <b>SLoc:</b> ${esc(slocs)} · ${T('តាម', 'By')} ${esc(o.lvName)}`, '__LOGO__')
-      + `<table class="rp"><thead>${th}</thead><tbody>${body}${tot(sum(rows), T('សរុបរួម', 'Grand total'), 'gt')}</tbody></table>
+      + `<table class="rp"><thead>${th}</thead><tfoot class="sgsp"><tr><td colspan="20"></td></tr></tfoot><tbody>${body}${tot(sum(rows), T('សរុបរួម', 'Grand total'), 'gt')}</tbody></table>
 <h2>⚠ ${T('ត្រូវពិនិត្យ', 'Needs attention')}</h2>${att ? `<ul class="att">${att}</ul>` : `<p class="ok">✓ ${T('គ្មានបញ្ហា — ទាំងអស់ត្រូវគ្នានឹង SAP', 'Nothing to check: everything matches SAP')}</p>`}
 <table class="sg"><tr>${rptSign(T('រៀបចំដោយ', 'Prepared by'))}${rptSign(T('ពិនិត្យដោយ', 'Checked by'))}${rptSign(T('អនុម័តដោយ', 'Approved by'))}</tr></table>
 ${rptFoot('Physical Stock Count › SAP Check · ' + src, nowS)}`;
@@ -1477,9 +1477,9 @@ table{width:100%;border-collapse:collapse}th{background:#011e41;color:#fff;text-
 .rp tbody tr:nth-child(even){background:#f7f9fc}.r{text-align:right;white-space:nowrap}.m{font-family:monospace}.b{font-weight:700}.in{color:#15803d}.out{color:#dc2626}.ok{color:#15803d;font-weight:700}.bad{color:#c2410c;font-weight:700}.mu{color:#6b7280}
 tr.gh td{background:#dbe4ef;font-weight:800;color:#011e41;font-size:11.5px;padding-top:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.st td{background:#f1f5f9;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.gt td{background:#e8f1fb;font-weight:800;border-top:2px solid #011e41;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}
 h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;background:#fff7ed;border-radius:6px;padding:6px 10px 6px 24px;margin:0;line-height:1.7;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.sg{margin-top:40px;page-break-inside:avoid}.sg td{border:0;width:33%;padding:0 20px;vertical-align:top}.ln{border-top:1px solid #14213d;margin-bottom:4px}.sg .mu{line-height:1.7}.ft td{border:0;font-size:9px;color:#6b7280;padding:10px 0 0}.ft b,.ft .pr{color:#14213d;font-size:10.5px}`;
+.sg{margin-top:40px;page-break-inside:avoid}.sg td{border:0;width:33%;padding:0 20px;vertical-align:top}.ln{border-top:1px solid #14213d;margin-bottom:4px}.sg .mu{line-height:1.7}.sgsp{display:none}.ft td{border:0;font-size:9px;color:#6b7280;padding:10px 0 0}.ft b,.ft .pr{color:#14213d;font-size:10.5px}`;
   const rptHead = (title, sub, logo) => `<table class="hd"><tr><td><h1>${title}</h1><div>${sub}</div></td><td style="text-align:right;width:1%"><img src="${logo}" alt="ISI STEEL" style="margin:0"></td></tr></table>`;
-  const rptSign = r => `<td><div class="ln"></div><b>${r}</b><div class="mu">${T('ឈ្មោះ', 'Name')}:<br>${T('ថ្ងៃ', 'Date')}:</div></td>`;
+  const rptSign = r => `<td><b>${r}</b><div class="mu">${T('ឈ្មោះ', 'Name')}:<br>${T('ថ្ងៃ', 'Date')}:</div></td>`;
   const rptFoot = (src, printed) => `<table class="ft"><tr><td>${esc(src)}</td><td style="text-align:right"><b>${T('បោះពុម្ព', 'Printed')}:</b> <span class="pr">${esc(printed)}</span></td></tr></table>`;
   // Kim, 5 Dec: the browser's own print line ("about:blank", empty date) is replaced by the report's footer on every page:
   // source bottom-left, Printed + page n/N bottom-right (CSS page margin boxes, Chrome / Edge).
@@ -1508,7 +1508,7 @@ body{background:#e9edf2}.page{background:#fff;max-width:1123px;margin:14px auto;
 .bx input.t,.bx textarea{width:100%;font:inherit;border:1px solid #dde3ea;border-radius:8px;padding:8px 10px}.bx textarea{min-height:240px;line-height:1.5}
 .att2{border:1px dashed #b6c2d1;border-radius:8px;padding:8px 10px}.act{display:flex;justify-content:flex-end;gap:8px}.go{background:#16a34a!important;color:#fff!important}.er{color:#dc2626}
 ${pageFoot(o)}
-@media print{.ft{display:none!important}.bar,.md{display:none!important}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}}</style></head><body>
+@media print{.sg{position:fixed;left:0;right:0;bottom:0;margin:0;background:#fff}.sgsp{display:table-footer-group}.sgsp td{height:56px;border:0;padding:0}.ft{display:none!important}.bar,.md{display:none!important}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}}</style></head><body>
 <div class="bar"><b>📄 ${esc(o.bar)}</b><span style="display:flex;gap:8px"><button type="button" id="pdf">⬇ PDF / 🖨</button><button type="button" class="pri" id="mail">✉ ${T('ផ្ញើអ៊ីមែល', 'Send email')}</button></span></div>
 <div class="page">${o.report}</div>
 <div class="md" id="md"><div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">✉ ${T('ផ្ញើរបាយការណ៍តាមអ៊ីមែល', 'Send report by email')}</b><button type="button" id="x">✕</button></div>
@@ -1599,7 +1599,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
       const css = RPT_CSS;
       // Header (Kim, 5 Dec mockup): title + "Posting date | SLoc" on the left, logo on the right; Printed goes to the footer.
       const report = rptHead('STOCK MOVEMENT REPORT', `<b>${T('ថ្ងៃ Post', 'Posting date')}:</b> ${esc(day)} | <b>SLoc:</b> ${esc(res.slocs.join(', ') || '—')}${whs.length ? ' · ' + esc(whs.join(', ')) : ''}`, logoSrc) + `
-<table class="rp"><thead>${th}</thead><tbody>${tr}${tf}</tbody></table>
+<table class="rp"><thead>${th}</thead><tfoot class="sgsp"><tr><td colspan="20"></td></tr></tfoot><tbody>${tr}${tf}</tbody></table>
 <h2>⚠ ${T('ត្រូវពិនិត្យ', 'Needs attention')}</h2>${att ? `<ul class="att">${att}</ul>` : `<p class="ok">✓ ${T('គ្មានបញ្ហា — ទាំងអស់ត្រូវគ្នានឹង MB51', 'Nothing to check: everything matches MB51')}</p>`}
 <table class="sg"><tr>${sign(T('រៀបចំដោយ', 'Prepared by'))}${sign(T('ពិនិត្យដោយ', 'Checked by'))}${sign(T('អនុម័តដោយ', 'Approved by'))}</tr></table>
 ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy(to), nowS)}`;
