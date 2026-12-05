@@ -1484,7 +1484,7 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
   // Kim, 5 Dec: the browser's own print line ("about:blank", empty date) is replaced by the report's footer on every page:
   // source bottom-left, Printed + page n/N bottom-right (CSS page margin boxes, Chrome / Edge).
   const cssStr = v => '"' + String(v || '').replace(/["\\]/g, '').replace(/[\r\n]+/g, ' ') + '"';
-  const pageFoot = o => (o.foot ? `@page{@top-left{content:""}@top-center{content:""}@top-right{content:""}@bottom-left{content:${cssStr(o.foot[0])};font:9px Arial,sans-serif;color:#6b7280}@bottom-center{content:""}@bottom-right{content:${cssStr(o.foot[1] + '   ')} counter(page) "/" counter(pages);font:9px Arial,sans-serif;color:#14213d}}` : '');
+  const pageFoot = o => (o.foot ? `@page{@top-left{content:""}@top-center{content:""}@top-right{content:${cssStr(o.title)};font:9px Arial,sans-serif;color:#6b7280}@bottom-left{content:${cssStr(o.foot[0])};font:9px Arial,sans-serif;color:#6b7280}@bottom-center{content:""}@bottom-right{content:${cssStr(o.foot[1] + '   ')} counter(page) "/" counter(pages);font:9px Arial,sans-serif;color:#14213d}}` : '');
   function rptWrite(w, o) {
     let last = {}; try { last = JSON.parse(localStorage.getItem('sc_dsmr_mail') || '{}'); } catch (e) { last = {}; }
     window.SC_DSMR = {
