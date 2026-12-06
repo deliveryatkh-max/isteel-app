@@ -354,7 +354,11 @@ const INBOUND_SHEET_DEFAULT = '1dpT1fKej2LAqu8TCjDGjnutbK0AKc49j0NLig6JGXBM';   
 function inboundWarehouses_() {
   const sh = mdTab_('Warehouse') || SpreadsheetApp.openById(prop_('INBOUND_SHEET_ID') || INBOUND_SHEET_DEFAULT).getSheetByName('Warehouse List');
   if (!sh) throw new Error('SSK-INBOUND-DATA has no "Warehouse List" tab.');
-  const t = tableOf_(sh);
+  let t = tableOf_(sh);
+  // Kim added a group-label row above the headers (6 Dec): the header row is the first one that has "WH Group".
+  const all = sh.getLastRow() < 1 ? [] : sh.getRange(1, 1, Math.min(sh.getLastRow(), 3000), Math.max(1, sh.getLastColumn())).getValues();
+  const hr = all.findIndex(r => r.some(c => /^(warehouse\s*code|wh\s*group)$/i.test(String(c).trim())));
+  if (hr > 0) t = { head: all[hr].map(h => String(h).trim()), rows: all.slice(hr + 1) };
   const find = re => t.head.findIndex(h => re.test(h));
   const iW = find(/^(warehouse\s*code|wh\s*group)$/i), iE = find(/^entr/i), iD = find(/description/i);
   if (iW < 0) throw new Error('"Warehouse" needs a "WH Group" (or "Warehouse Code") header.');
