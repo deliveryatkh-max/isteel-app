@@ -311,7 +311,7 @@ function allowed_() {
 
 function master_() {
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('master_v3');
+  const hit = cache.get('master_v4');
   if (hit) return JSON.parse(hit);
   const ft = fuelTrucks_();
   let isiPlates, drivers;
@@ -329,18 +329,18 @@ function master_() {
   const customers = cu.rows.filter(r => r[cId]).map(r => ({ id: text_(r[cId]), name: text_(r[cName]) }));
   // Kim (23 Nov 2026): one warehouse list, the "Warehouse List" tab of SSK-INBOUND-DATA (Warehouse Code | Entrace Code |
   // Warehouse Description). The loading area is the entrance code (A1, I1 …), or the warehouse code when it has none.
-  let warehouses = [], whNames = {};
+  let warehouses = [], whNames = {}, whEntr = [];
   try {
     const ib = inboundWarehouses_();
-    warehouses = ib.codes; whNames = ib.names;
+    warehouses = ib.codes; whNames = ib.names; whEntr = ib.entr;
   } catch (e) { console.warn('Inbound Warehouse List not read: ' + e); }
   if (!warehouses.length) {
     const wh = table_(SH.WH);   // fallback: WH_CODE only; the PASSWORD column is never read out
     const whc = col_(wh.head, 'WH_CODE');
     warehouses = Array.from(new Set(wh.rows.map(r => text_(r[whc])).filter(Boolean)));
   }
-  const m = { plates: isiPlates, drivers: drivers, customers: customers, warehouses: warehouses, whNames: whNames };
-  try { cache.put('master_v3', JSON.stringify(m), 600); } catch (e) { /* over 100 KB: just not cached */ }
+  const m = { plates: isiPlates, drivers: drivers, customers: customers, warehouses: warehouses, whNames: whNames, whEntr: whEntr };
+  try { cache.put('master_v4', JSON.stringify(m), 600); } catch (e) { /* over 100 KB: just not cached */ }
   return m;
 }
 
@@ -358,14 +358,15 @@ function inboundWarehouses_() {
   const find = re => t.head.findIndex(h => re.test(h));
   const iW = find(/^(warehouse\s*code|wh\s*group)$/i), iE = find(/^entr/i), iD = find(/description/i);
   if (iW < 0) throw new Error('"Warehouse" needs a "WH Group" (or "Warehouse Code") header.');
-  const codes = [], names = {};
+  const codes = [], names = {}, entr = [];
   t.rows.forEach(r => {
     const w = text_(r[iW]), e = iE < 0 ? '' : text_(r[iE]), code = e || w;
     if (!code || names[code] != null) return;
     codes.push(code);
+    if (e) entr.push(e);   // column B only (Kim 6 Dec): the loading-queue dropdown
     names[code] = [e ? w : '', iD < 0 ? '' : text_(r[iD])].filter(Boolean).join(' · ');
   });
-  return { codes: codes, names: names };
+  return { codes: codes, names: names, entr: entr };
 }
 
 const FUEL_TRUCKS_TAB = 'Driver & Truck';
@@ -435,7 +436,7 @@ function boot_(user) {
     flow: FLOW,
     canCorrect: user.roleKey === 'admin' || user.roleKey === 'supervisor',
     isAdmin: user.roleKey === 'admin',
-    plates: m.plates, drivers: m.drivers, customers: m.customers, warehouses: m.warehouses, whNames: m.whNames || {}, plan: planList,
+    plates: m.plates, drivers: m.drivers, customers: m.customers, warehouses: m.warehouses, whNames: m.whNames || {}, whEntr: m.whEntr || [], plan: planList,
     stages: STAGES, dnStatuses: DN_STATUS, legs: LEG, today: today, serverNow: Date.now(),
     settings: { warnMin: set.INSIDE_WARN_MIN, lateMin: set.INSIDE_LATE_MIN, farKm: set.FAR_KM },
     companies: companyNames_(co), plateCo: plateCo, trucks: trucks_(), complaintTypes: COMPLAINT_TYPES,

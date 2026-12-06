@@ -153,7 +153,7 @@ function QueuePanel() {
         <b className="flex-1">🎫 {t('ជួរឡានឡើងទំនិញ', 'Loading queue')} ({waiting.length})</b>
         <select className="in !w-auto font-bold" value={wh} onChange={e => { setWh(e.target.value); store.set('q_wh', e.target.value); }}>
           <option value="">{t('ឃ្លាំងរបស់ខ្ញុំ…', 'My warehouse…')}</option>
-          {boot.warehouses.map(w => <option key={w} value={w}>{w}</option>)}
+          {(boot.whEntr && boot.whEntr.length ? boot.whEntr : boot.warehouses).map(w => <option key={w} value={w}>{w}</option>)}
         </select>
       </div>
       {waiting.length ? <button type="button" className="btn btn-primary w-full font-bold min-h-[48px]" disabled={busy} onClick={() => callRow(waiting[0])}>📣 {t('ហៅបន្ទាប់', 'Call next')} · {waiting[0].no} · {waiting[0].plate}</button> : <small className="muted block">{t('គ្មានឡានរង់ចាំទេ។', 'No truck is waiting.')}</small>}
