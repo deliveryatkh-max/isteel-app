@@ -799,7 +799,15 @@ function seeFn_(who) {
   const cats = lo(who.cats), l2 = lo(who.l2), l3 = lo(who.l3), wh = lo(who.wh);
   const anyP = Object.keys(cats).length + Object.keys(l2).length + Object.keys(l3).length > 0, anyW = Object.keys(wh).length > 0;
   if (!anyP && !anyW) return null;
-  const pm = anyP ? pm_() : {}, map = anyW ? whMap_() : null;
+  const map = anyW ? whMap_() : null;
+  // Kim, 6 Dec 2026: the Warehouse tab ticks which Material Group L2 each WH Group keeps. A person with a WH Group and no
+  // L2 / L3 of their own sees, in each warehouse, only the L2 ticked for it (a WH Group with nothing ticked = all products).
+  const byWh = anyW && !anyP;
+  const pm = anyP || byWh ? pm_() : {};
+  const whL2 = g => (map && map.l2[String(g || '').toLowerCase()]) || null;
+  const myL2 = {}; let anyMy = false;
+  if (byWh) Object.keys(wh).forEach(g => { const t = whL2(g); if (!t) { anyMy = null; return; } if (anyMy !== null) { anyMy = true; Object.assign(myL2, t); } });
+  const l2Of = mat => String((pm[String(mat || '').trim().toUpperCase()] || {}).group2 || '').trim().toLowerCase();
   const prodOk = mat => {
     if (!anyP) return true;
     const m = pm[String(mat || '').trim().toUpperCase()] || {}, g1 = String(m.group1 || '').trim(), g2 = String(m.group2 || '').trim().toLowerCase(), g3 = String(m.group3 || '').trim().toLowerCase();
@@ -809,8 +817,12 @@ function seeFn_(who) {
   const binOk = bin => !anyW || !!wh[String(map.bin[String(bin || '').trim().toUpperCase()] || '').toLowerCase()];
   const f = (mat, bin, sloc) => {
     if (!prodOk(mat)) return false;
-    if (!anyW || (bin === undefined && sloc === undefined)) return true;
-    return !!wh[whOf(bin, sloc).toLowerCase()];
+    if (!anyW) return true;
+    if (bin === undefined && sloc === undefined) return !byWh || anyMy !== true || !!myL2[l2Of(mat)];
+    const g = whOf(bin, sloc).toLowerCase();
+    if (!wh[g]) return false;
+    const t = byWh ? whL2(g) : null;
+    return !t || !!t[l2Of(mat)];
   };
   f.bin = binOk;
   return f;
@@ -819,7 +831,7 @@ function seeFn_(who) {
 let WH_MAP_ = null;
 function whMap_() {
   if (WH_MAP_) return WH_MAP_;
-  const out = { bin: {}, sloc: {} };
+  const out = { bin: {}, sloc: {}, l2: {} };   // l2: WH Group (lower case) → { l2 name (lower case): 1 } ticked in the Warehouse tab
   const d = binRows_(), cb = binHead_(d.head).code, cg = d.head.indexOf('WH Group');
   if (cb >= 0 && cg >= 0) d.rows.forEach(r => { const b = String(r[cb]).trim().toUpperCase(), g = String(r[cg]).trim(); if (b && g) out.bin[b] = g; });
   const sh = mdTab_('Warehouse');
@@ -827,6 +839,10 @@ function whMap_() {
     const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues(), h = v[0].map(x => String(x).trim().toLowerCase());
     const cs = h.indexOf('sloc'), cw = h.indexOf('wh group') >= 0 ? h.indexOf('wh group') : h.indexOf('warehouse code');
     if (cs >= 0 && cw >= 0) v.slice(1).forEach(r => { const sl = String(r[cs]).trim(), g = String(r[cw]).trim(); if (sl && g && !out.sloc[sl]) out.sloc[sl] = g; });
+    // tick-box columns (TRUE/FALSE) = Material Group L2 names kept by that row's WH Group
+    const ticks = h.map((x, k) => (k !== cw && k !== cs && x && v.slice(1).some(r => /^(true|false)$/i.test(String(r[k]).trim())) ? k : -1)).filter(k => k >= 0);
+    if (cw >= 0) v.slice(1).forEach(r => { const g = String(r[cw]).trim().toLowerCase(); if (!g) return;
+      ticks.forEach(k => { if (/^true$/i.test(String(r[k]).trim())) (out.l2[g] = out.l2[g] || {})[h[k]] = 1; }); });
   }
   return (WH_MAP_ = out);
 }
