@@ -624,9 +624,9 @@ function umPassword_(p, user) {
 const DEPT_SHEET = 'Department';
 const EMP_ID_MIN = 100000, EMP_ID_MAX = 190000;   // Kim, 10 Oct 2026
 const MASTER_ACCESS = ['Email', 'Role', 'Active'].concat(HOME_APPS.map(a => a.col),
-  ['TEAM', 'Off Note', 'Off At', 'App Name', 'Card Photo', 'Requested At', 'Claimed ID', 'Inbound Warehouse', 'Hidden Menus', 'Stock Categories', 'WH Group', 'Region', 'Material Group L2', 'Material Group L3']);
+  ['TEAM', 'Off Note', 'Off At', 'App Name', 'Card Photo', 'Requested At', 'Claimed ID', 'Inbound Warehouse', 'Hidden Menus', 'WH Group', 'Region']);   // Stock Categories / Material Group L2 / L3 removed (Kim, 6 Dec 2026): products come from the Warehouse tab ticks
 const COPY_HEAD = ['Email', 'Name', 'Role', 'Active'].concat(HOME_APPS.map(a => a.col),
-  ['Employee ID', 'Department', 'Function', 'TEAM', 'Off Note', 'Off At', 'Inbound Warehouse', 'Hidden Menus', 'Phone', 'Stock Categories', 'Material Group L2', 'Material Group L3']);   // Phone: driver's number on the customer tracking page (22 Nov 2026)
+  ['Employee ID', 'Department', 'Function', 'TEAM', 'Off Note', 'Off At', 'Inbound Warehouse', 'Hidden Menus', 'Phone']);   // Phone: driver's number on the customer tracking page (22 Nov 2026)
 // Inbound app warehouses (Kim, 2 Nov 2026). A person's ticks are kept in "Inbound Warehouse", comma-separated; "All" = every warehouse.
 const IB_WAREHOUSES = ['WH IB', 'WH OB', 'WH GVM', 'WH BDM', 'WH METAL'];
 const ibWhList_ = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -819,7 +819,7 @@ function syncUsers_(force) {
     seen[email] = 1;
     if (e.active && /admin/i.test(e.role)) admins++;
     rows.push([email, displayName_(e), e.role || 'user', e.active ? 'Yes' : 'No'].concat(HOME_APPS.map(a => !!e.apps[a.key]),
-      [e.id, e.dept, e.fn, e.team, e.offNote, e.offAt ? new Date(e.offAt) : '', e.ibWh.join(', '), e.menusOff.join(', '), e.phone, e.stockCats.join(', '), e.l2.join(', '), e.l3.join(', ')]));
+      [e.id, e.dept, e.fn, e.team, e.offNote, e.offAt ? new Date(e.offAt) : '', e.ibWh.join(', '), e.menusOff.join(', '), e.phone]));
   }));
   if (!admins) return 'Skipped: no active admin in Employee & Approver.';
   const props = PropertiesService.getScriptProperties();
@@ -3515,38 +3515,18 @@ function umList_(p, user) {
 // Older entries saved as L4 names still work in Stock Count (it matches L2 or L4) and show here as their L2.
 // A group is one L1 + L2 pair (the same L2 name, e.g. Roofing, sits under several L1): saved as "L1 > L2", shown as L2 under its L1.
 function stockGroups_() {
-  // Stock access by warehouse + product (Kim, 6 Dec 2026): one list of ticks in three sections, saved in three master columns:
-  // "WH:<group>" → WH Group, "L2:<name>" → Material Group L2, "L3:<name>" → Material Group L3 (names from the Product tab).
-  const cache = CacheService.getScriptCache(), hit = cache.get('stock_groups4');
+  // Stock access (Kim, 6 Dec 2026): a person gets WH Groups only ("WH:<group>" → WH Group column); the products of each
+  // WH Group are ticked in the master Warehouse tab (read by Stock Count).
+  const cache = CacheService.getScriptCache(), hit = cache.get('stock_groups5');
   if (hit) return JSON.parse(hit);
   const out = IB_WAREHOUSES.concat(['All']).map(w => ({ n: 'WH:' + w, p: 'WH Group', l: w }));
-  const sh = mdTab_('Product');
-  if (sh && sh.getLastRow() > 1) {
-    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
-    const c2 = head.indexOf('materialgroupl2'), c3 = head.indexOf('materialgroupl3');
-    const v = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getDisplayValues();
-    [[c2, 'L2', 'Material Group L2'], [c3, 'L3', 'Material Group L3']].forEach(x => {
-      if (x[0] < 0) return;
-      Array.from(new Set(v.map(r => String(r[x[0]]).trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b))
-        .forEach(n => out.push({ n: x[1] + ':' + n, p: x[2], l: n }));
-    });
-  }
-  cache.put('stock_groups4', JSON.stringify(out), 600);
+  cache.put('stock_groups5', JSON.stringify(out), 600);
   return out;
 }
-/** A person's ticks on the 📦 Stock access screen; older "Stock Categories" (L1 > L2, L2 or L4 names) show as their L2. */
+/** A person's ticks on the 📦 Stock access screen. */
 function stockTokens_(e) {
-  const out = (e.ibWh || []).map(w => 'WH:' + w).concat((e.l2 || []).map(x => 'L2:' + x), (e.l3 || []).map(x => 'L3:' + x));
-  if (e.stockCats && e.stockCats.length) {
-    const l2s = {}, map = stockL4toL2_();
-    stockGroups_().forEach(g => { if (g.p === 'Material Group L2') l2s[g.l.toLowerCase()] = g.l; });
-    e.stockCats.forEach(x => {
-      const k = String(x).trim(), lo = k.toLowerCase();
-      const list = k.indexOf(' > ') >= 0 ? [k.split(' > ').pop()] : l2s[lo] ? [l2s[lo]] : (map[lo] || []).map(t => t.split(' > ').pop());
-      list.forEach(n => out.push('L2:' + n));
-    });
-  }
-  return out.filter((x, k, a) => a.indexOf(x) === k);
+  // Since 6 Dec 2026 a person only has a WH Group; which products each WH Group sees is ticked in the master Warehouse tab.
+  return (e.ibWh || []).map(w => 'WH:' + w);
 }
 /** L4 name (lower case) → the "L1 > L2" groups it sits in, so a person saved with L4 names shows the right ticks. */
 function stockL4toL2_() {
@@ -3610,7 +3590,7 @@ function umCheck_(p, isNew) {
   if (p.tokens !== undefined) {   // 📦 Stock access ticks → WH Group, Material Group L2, Material Group L3; the old Stock Categories is emptied
     const tk = (Array.isArray(p.tokens) ? p.tokens : []).map(x => String(x).trim()).filter(Boolean);
     const part = pre => catList_(tk.filter(x => x.indexOf(pre) === 0).map(x => x.slice(pre.length).replace(/,/g, ' ').slice(0, 60)).join(',')).slice(0, 100);
-    out.ibWh = part('WH:').slice(0, 20); out.l2 = part('L2:'); out.l3 = part('L3:'); out.stockCats = [];
+    out.ibWh = part('WH:').slice(0, 20);
   }
   if (p.ibWh !== undefined) out.ibWh = (Array.isArray(p.ibWh) ? p.ibWh : ibWhList_(p.ibWh)).map(x => String(x).trim().slice(0, 30)).filter(Boolean).slice(0, 20);
   if (p.removeEmail) out.removeEmail = true;
@@ -3854,7 +3834,7 @@ function umStock_(p, user) {
   needAdmin_(user);
   const list = (p.changes || []).slice(0, 300).map(c => ({ email: String(c.email || '').trim().toLowerCase(),
     v: umCheck_(c.tokens !== undefined ? { tokens: c.tokens } : { stockCats: c.stockCats || [] }, false) }))
-    .filter(c => c.email && c.v.stockCats);
+    .filter(c => c.email && (c.v.ibWh || c.v.stockCats));
   if (!list.length) throw new Error('Nothing to save.');
   return umRun_(m => {
     const users = [], log = [];
