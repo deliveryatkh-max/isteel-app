@@ -805,9 +805,11 @@ function seeFn_(who) {
   // level that has a tick the product must match one. A WH Group with nothing ticked = all products.
   const byWh = anyW && !anyP;
   const pm = anyP || byWh ? pm_() : {};
+  // Each ticked box is a rule like { '2': 'structural', '3': 'fg-pipe' } (banner row above the headers = its L2). A product
+  // passes when it matches every level of at least one ticked rule of that WH Group.
   const tk = g => (map && map.tk[String(g || '').toLowerCase()]) || null;
-  const keep = (t, mat) => { if (!t) return true; const m = pm[String(mat || '').trim().toUpperCase()] || {};
-    return ['1', '2', '3'].every(n => !t[n] || !!t[n][String(m['group' + n] || '').trim().toLowerCase()]); };
+  const keep = (t, mat) => { if (!t || !t.length) return true; const m = pm[String(mat || '').trim().toUpperCase()] || {};
+    return t.some(rule => Object.keys(rule).every(n => String(m['group' + n] || '').trim().toLowerCase() === rule[n])); };
   const mine = byWh ? Object.keys(wh).map(tk) : [];
   const prodOk = mat => {
     if (!anyP) return true;
@@ -831,19 +833,29 @@ function seeFn_(who) {
 let WH_MAP_ = null;
 function whMap_() {
   if (WH_MAP_) return WH_MAP_;
-  const out = { bin: {}, sloc: {}, tk: {} };   // tk: WH Group (lower case) → { '1'|'2'|'3': { group name (lower case): 1 } } ticked in the Warehouse tab
+  const out = { bin: {}, sloc: {}, tk: {} };   // tk: WH Group (lower case) → [ { '1'|'2'|'3': group name (lower case) } ] ticked in the Warehouse tab
   const d = binRows_(), cb = binHead_(d.head).code, cg = d.head.indexOf('WH Group');
   if (cb >= 0 && cg >= 0) d.rows.forEach(r => { const b = String(r[cb]).trim().toUpperCase(), g = String(r[cg]).trim(); if (b && g) out.bin[b] = g; });
   const sh = mdTab_('Warehouse');
   if (sh && sh.getLastRow() > 1) {
-    const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues(), h = v[0].map(x => String(x).trim().toLowerCase());
+    const all = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues();
+    // header row = the first row (of the top 5) holding "WH Group" or "Sloc"; a row above it may hold a banner of
+    // group names (e.g. L2 over the L3 tick columns, merged cells → carried to the right) (Kim, 6 Dec 2026)
+    const low = r => r.map(x => String(x).trim().toLowerCase());
+    let hr = all.slice(0, 5).findIndex(r => { const l = low(r); return l.indexOf('wh group') >= 0 || l.indexOf('sloc') >= 0; });
+    if (hr < 0) hr = 0;
+    const h = low(all[hr]), v = all.slice(hr);
+    let last = ''; const ban = hr > 0 ? low(all[hr - 1]).map(x => (last = x || last)) : [];
     const cs = h.indexOf('sloc'), cw = h.indexOf('wh group') >= 0 ? h.indexOf('wh group') : h.indexOf('warehouse code');
     if (cs >= 0 && cw >= 0) v.slice(1).forEach(r => { const sl = String(r[cs]).trim(), g = String(r[cw]).trim(); if (sl && g && !out.sloc[sl]) out.sloc[sl] = g; });
-    // tick-box columns (TRUE/FALSE) = Material Group names (L1, L2 or L3, found in the Product tab) kept by that row's WH Group
+    // tick-box columns (TRUE/FALSE): header and banner = Material Group names (L1, L2 or L3, found in the Product tab)
     const lvl = {}; Object.keys(pm_()).forEach(mt => { const m = pm_()[mt]; ['3', '2', '1'].forEach(n => { const x = String(m['group' + n] || '').trim().toLowerCase(); if (x && !lvl[x]) lvl[x] = n; }); });
-    const ticks = h.map((x, k) => (k !== cw && k !== cs && x && lvl[x] && v.slice(1).some(r => /^(true|false)$/i.test(String(r[k]).trim())) ? k : -1)).filter(k => k >= 0);
+    const ruleOf = k => { const r = {}; if (h[k] && !lvl[h[k]]) return r;   // a header no product uses = no rule
+      if (ban[k] && lvl[ban[k]]) r[lvl[ban[k]]] = ban[k]; if (h[k] && lvl[h[k]]) r[lvl[h[k]]] = h[k]; return r; };
+    const ticks = h.map((x, k) => (k !== cw && k !== cs && Object.keys(ruleOf(k)).length && v.slice(1).some(r => /^(true|false)$/i.test(String(r[k]).trim())) ? k : -1)).filter(k => k >= 0);
     if (cw >= 0) v.slice(1).forEach(r => { const g = String(r[cw]).trim().toLowerCase(); if (!g) return;
-      ticks.forEach(k => { if (!/^true$/i.test(String(r[k]).trim())) return; const t = out.tk[g] = out.tk[g] || {}; (t[lvl[h[k]]] = t[lvl[h[k]]] || {})[h[k]] = 1; }); });
+      ticks.forEach(k => { if (!/^true$/i.test(String(r[k]).trim())) return; const t = out.tk[g] = out.tk[g] || [], rule = ruleOf(k), key = JSON.stringify(rule);
+        if (!t.some(x => JSON.stringify(x) === key)) t.push(rule); }); });
   }
   return (WH_MAP_ = out);
 }
