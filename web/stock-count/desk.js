@@ -110,7 +110,7 @@
   let catSet = null, catSrc = null;
   const catOk = (mat, sloc) => {
     if (myWh().length && sloc != null && String(sloc).trim() && S.user.slocs && S.user.slocs.indexOf(String(sloc).trim()) < 0) return false;
-    if (!myCats().length) return true; if (catSrc !== S.products) { catSrc = S.products; catSet = new Set((S.products || []).map(p => String(p.material).trim().toUpperCase())); }
+    if (!myCats().length && !myWh().length) return true; if (catSrc !== S.products) { catSrc = S.products; catSet = new Set((S.products || []).map(p => String(p.material).trim().toUpperCase())); }
     return catSet.has(String(mat || '').trim().toUpperCase()); };
   const catNote = () => (myCats().length || myWh().length ? `<p class="catnote">🔒 ${T('អ្នកឃើញតែ', 'You see only')}: ${esc([myWh().length ? '🏭 ' + myWh().join(', ') : '', myCats().length ? '📦 ' + myCats().join(', ') : ''].filter(Boolean).join(' · '))}</p>` : '');
   const tLabel = t => (t === 'ADJUST' ? T('កែតម្រូវ', 'Adjustment') : typeLabel(t));
