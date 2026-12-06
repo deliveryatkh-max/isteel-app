@@ -624,7 +624,7 @@ function umPassword_(p, user) {
 const DEPT_SHEET = 'Department';
 const EMP_ID_MIN = 100000, EMP_ID_MAX = 190000;   // Kim, 10 Oct 2026
 const MASTER_ACCESS = ['Email', 'Role', 'Active'].concat(HOME_APPS.map(a => a.col),
-  ['TEAM', 'Off Note', 'Off At', 'App Name', 'Card Photo', 'Requested At', 'Claimed ID', 'Inbound Warehouse', 'Hidden Menus', 'WH Group', 'Region']);   // Stock Categories / Material Group L2 / L3 removed (Kim, 6 Dec 2026): products come from the Warehouse tab ticks
+  ['TEAM', 'Off Note', 'Off At', 'App Name', 'Card Photo', 'Requested At', 'Claimed ID', 'Hidden Menus', 'WH Group']);   // Inbound Warehouse + Region columns deleted (Kim, 6 Dec 2026): WH Group replaces them   // Stock Categories / Material Group L2 / L3 removed (Kim, 6 Dec 2026): products come from the Warehouse tab ticks
 const COPY_HEAD = ['Email', 'Name', 'Role', 'Active'].concat(HOME_APPS.map(a => a.col),
   ['Employee ID', 'Department', 'Function', 'TEAM', 'Off Note', 'Off At', 'Inbound Warehouse', 'Hidden Menus', 'Phone']);   // Phone: driver's number on the customer tracking page (22 Nov 2026)
 // Inbound app warehouses (Kim, 2 Nov 2026). A person's ticks are kept in "Inbound Warehouse", comma-separated; "All" = every warehouse.
