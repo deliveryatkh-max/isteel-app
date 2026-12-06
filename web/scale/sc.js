@@ -1104,7 +1104,7 @@
     keepPhoto(tk.cid, 1, tk.plate + ' · 1st ' + kg(tk.w1) + ' kg');   // webcam photo (Kim, 10 Nov 2026)
     putTicket(tk);
     if (tk.type === 'In') { const v = (VESSELS || []).find(x => x.vessel === F.vessel);
-      sendArrive({ no: tk.no, plate: tk.plate, company: tk.company, vessel: F.vessel === NO_VES ? '' : F.vessel, pos: v ? v.pos.map(o => o.po) : [], kg: tk.w1, time: new Date().toTimeString().slice(0, 5) }); }
+      sendArrive({ no: tk.no, type: 'In', plate: tk.plate, company: tk.company, vessel: F.vessel === NO_VES ? '' : F.vessel, pos: v ? v.pos.map(o => o.po) : [], kg: tk.w1, time: new Date().toTimeString().slice(0, 5) }); }
     if (tk.type === 'Out') sendGate({ id: tk.no + '_in', kind: 'in', plate: tk.plate, driver: tk.driver || '', company: tk.company || '', ticket: tk.no, kg: tk.w1 });
     MANUAL = null; LASTDONE = '';
     if (ms) {   // straight to the 2nd weigh of this ticket: the truck is still on the scale
@@ -1223,6 +1223,7 @@
     PENDING = null; MANUAL = null;
     keepPhoto(tk.cid, 2, tk.plate + ' · 2nd ' + kg(tk.w2) + ' kg · Net ' + kg(tk.net) + ' kg');
     putTicket(tk);
+    if (sel.type === 'In' && tk.type !== 'In') sendArrive({ no: tk.no, cancel: true });   // it was ticked Unload at the 1st weigh but loaded: off the Inbound list (Kim, 6 Dec 2026)
     if (tk.type === 'Out') sendGate({ id: tk.no + '_out', kind: 'out', plate: tk.plate, ticket: tk.no, kg: tk.w2, net: tk.net, dns: (tk.dns || []).slice() });
     LASTDONE = tk.cid;
     F = EMPTY_F(); keepForm();

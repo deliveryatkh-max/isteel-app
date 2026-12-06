@@ -904,6 +904,9 @@ function vessels_() {
   return Object.keys(by).map(k => by[k]).filter(v => v.kg > 0).sort((a, b) => String(a.eta).localeCompare(String(b.eta)) || a.vessel.localeCompare(b.vessel));
 }
 function scaleArrive_(p, user) {
+  // Kim, 6 Dec 2026: a truck that turns out to be a LOAD truck leaves the Inbound list (the scale sends cancel when the ticket is changed to Load)
+  if (p.cancel) { arrivalDone_(clip_(p.no, 30), 'LOAD'); return { no: clip_(p.no, 30), cancelled: true }; }
+  if (p.type && p.type !== 'In') return { no: clip_(p.no, 30), skipped: true };
   const no = clip_(p.no, 30), truck = clip_(p.plate, 20).toUpperCase().replace(/\s+/g, '');
   if (!no || !truck) fail_('BAD', 'Ticket number and truck are needed.', 'ត្រូវការលេខប័ណ្ណ និងលេខឡាន។');
   const sh = sheet_(ARR_SH, ARR_COLS), n = sh.getLastRow();
