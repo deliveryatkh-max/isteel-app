@@ -334,6 +334,11 @@ ok(/not a Google Drive link/.test(set.rows.find(x => x && x[0] === 'PDF_TEMPLATE
   const r = must(call('sok@x.com', 'start', { receipt: Object.assign({}, ARR, { po: '', pos: ['5100088888'], dn3pl: 'DN-V1', truck: '3E-7777', scaleNo: 'WB-1', vessel: 'MV HAI PHONG 08', company: 'SRONG SAL', items: [{ po: '5100088888', material: '1300000002', arrQty: 20000 }] }) }));
   eq([r.scaleNo, r.vessel, r.company], ['WB-1', 'MV HAI PHONG 08', 'SRONG SAL'], 'receipt keeps ticket, vessel and company');
   eq(must(call('sok@x.com', 'boot', {})).arrivals, [], 'received truck leaves the list');
+  must(call('nobody@x.com', 'scaleArrive', { no: 'WB-LD', plate: '3E8888', type: 'In', pos: ['5100088888'], kg: 30000 }));
+  ok(must(call('sok@x.com', 'boot', {})).arrivals.some(x => x.no === 'WB-LD'), 'unload truck is listed');
+  must(call('nobody@x.com', 'scaleArrive', { no: 'WB-LD', cancel: true }));
+  ok(!must(call('sok@x.com', 'boot', {})).arrivals.some(x => x.no === 'WB-LD'), 'truck changed to Load leaves the list');
+  ok(must(call('nobody@x.com', 'scaleArrive', { no: 'WB-L2', plate: '3E9999', type: 'Out', kg: 1 })).skipped, 'a Load ticket is never listed');
   plan.rows.push([6, 1300000003, 'COIL W', 'KMH1', 1020, 15000, 15, 1, '', 1, 5100088888, 'IN 8', 'V-1', eta, 'Vessel Co', '', '', 'MV HAI PHONG 08']);
   const ed = [{ po: '5100088888', material: '1300000003', arrQty: 5000 }];
   eq(must(call('sok@x.com', 'save', { receipt: { id: r.id, itemsEdit: true, items: ed } })).items.map(i => i.material), ['1300000002'], 'user cannot add/delete rows');
