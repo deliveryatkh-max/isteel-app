@@ -753,11 +753,32 @@ const rowById_ = (m, id) => (id ? m.values.findIndex(r => idText_(r[m.c.id]) ===
 function mPut_(m, i, h, v) {
   const k = typeof h === 'number' ? h : m.col(h);
   if (k < 0) return;
+  if (m.batch) {   // bulk change: cells with the same value are written together at the end (mFlush_)
+    const g = k + '|' + (v instanceof Date ? 'd' + v.getTime() : typeof v + ':' + v);
+    (m.batch[g] = m.batch[g] || { k, v, h, a1: [] }).a1.push(colA1_(k + 1) + (i + 2));
+    m.values[i][k] = v;
+    return;
+  }
   const cell = m.sh.getRange(i + 2, k + 1);
   if (typeof v === 'boolean') cell.insertCheckboxes();
   else if (h === 'Email' || k === m.c.id || h === 'Claimed ID') cell.setNumberFormat('@');
   cell.setValue(v);
   m.values[i][k] = v;
+}
+function colA1_(n) { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = (n - 1 - r) / 26; } return s; }
+/** Writes what mPut_ kept while m.batch was on: one call per column + value instead of one per cell (Kim, 6 Dec 2026: tick-all on 191 people never finished). */
+function mFlush_(m) {
+  const b = m.batch; m.batch = null;
+  if (!b) return;
+  Object.keys(b).forEach(g => {
+    const x = b[g];
+    for (let j = 0; j < x.a1.length; j += 400) {
+      const rl = m.sh.getRangeList(x.a1.slice(j, j + 400));
+      if (typeof x.v === 'boolean') rl.insertCheckboxes();
+      else if (x.h === 'Email' || x.k === m.c.id || x.h === 'Claimed ID') rl.setNumberFormat('@');
+      rl.setValue(x.v);
+    }
+  });
 }
 function mEmails_(m, i, list) { mPut_(m, i, 'Email', list.join(', ')); }
 
@@ -3769,14 +3790,19 @@ function umBulk_(p, user) {
   const v = umCheck_(p.patch || {}, false);
   delete v.empId; delete v.removeEmail;
   return umRun_(m => {
-    const users = [], log = [];
-    emails.forEach(email => {
-      if (email === user.email && ((v.role && v.role !== 'admin') || v.active === false)) return;   // never yourself
-      const o = umWrite_(m, email, JSON.parse(JSON.stringify(v)), user.email, false);
-      Array.prototype.push.apply(users, umUsersOfRow_(o.e));
-      Array.prototype.push.apply(log, umLog_(user.name || user.email, email, displayName_(o.e), o.log));
-    });
-    return { users, log };
+    const users = [], log = [], skipped = [];
+    m.batch = {};
+    try {
+      emails.forEach(email => {
+        if (email === user.email && ((v.role && v.role !== 'admin') || v.active === false)) return;   // never yourself
+        try {   // one bad row (e.g. not in the list any more) no longer stops everyone else
+          const o = umWrite_(m, email, JSON.parse(JSON.stringify(v)), user.email, false);
+          Array.prototype.push.apply(users, umUsersOfRow_(o.e));
+          Array.prototype.push.apply(log, umLog_(user.name || user.email, email, displayName_(o.e), o.log));
+        } catch (e) { skipped.push(email); }
+      });
+    } finally { mFlush_(m); }
+    return { users, log, skipped };
   });
 }
 
