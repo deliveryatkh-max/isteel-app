@@ -849,7 +849,7 @@ function whMap_() {
     const cs = h.indexOf('sloc'), cw = h.indexOf('wh group') >= 0 ? h.indexOf('wh group') : h.indexOf('warehouse code');
     if (cs >= 0 && cw >= 0) v.slice(1).forEach(r => { const sl = String(r[cs]).trim(), g = String(r[cw]).trim(); if (sl && g && !out.sloc[sl]) out.sloc[sl] = g; });
     // tick-box columns (TRUE/FALSE): header and banner = Material Group names (L1, L2 or L3, found in the Product tab)
-    const lvl = {}; Object.keys(pm_()).forEach(mt => { const m = pm_()[mt]; ['3', '2', '1'].forEach(n => { const x = String(m['group' + n] || '').trim().toLowerCase(); if (x && !lvl[x]) lvl[x] = n; }); });
+    const P = pm_(), lvl = {}; Object.keys(P).forEach(mt => { const m = P[mt]; ['3', '2', '1'].forEach(n => { const x = String(m['group' + n] || '').trim().toLowerCase(); if (x && !lvl[x]) lvl[x] = n; }); });
     const ruleOf = k => { const r = {}; if (h[k] && !lvl[h[k]]) return r;   // a header no product uses = no rule
       if (ban[k] && lvl[ban[k]]) r[lvl[ban[k]]] = ban[k]; if (h[k] && lvl[h[k]]) r[lvl[h[k]]] = h[k]; return r; };
     const ticks = h.map((x, k) => (k !== cw && k !== cs && Object.keys(ruleOf(k)).length && v.slice(1).some(r => /^(true|false)$/i.test(String(r[k]).trim())) ? k : -1)).filter(k => k >= 0);
