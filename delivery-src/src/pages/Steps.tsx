@@ -96,7 +96,7 @@ export function StepsPage(p: { tripId?: string; dn?: string }) {
 function WarehouseList() {
   const { ops } = useApp();
   if (!ops) return <Spinner />;
-  const list = openTrips(ops).filter(x => x.gateIn && !x.gateOut).sort((a, b) => (b.gateIn || 0) - (a.gateIn || 0));
+  const list = openTrips(ops).filter(x => x.gateIn && !x.gateOut && Date.now() - x.gateIn < 24 * 3600 * 1000).sort((a, b) => (b.gateIn || 0) - (a.gateIn || 0));
   return (
     <>
       <QueuePanel />
