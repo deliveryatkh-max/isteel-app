@@ -356,8 +356,8 @@ function inboundWarehouses_() {
   if (!sh) throw new Error('SSK-INBOUND-DATA has no "Warehouse List" tab.');
   const t = tableOf_(sh);
   const find = re => t.head.findIndex(h => re.test(h));
-  const iW = find(/^warehouse\s*code$/i), iE = find(/^entr/i), iD = find(/description/i);
-  if (iW < 0) throw new Error('"Warehouse List" needs a "Warehouse Code" header.');
+  const iW = find(/^(warehouse\s*code|wh\s*group)$/i), iE = find(/^entr/i), iD = find(/description/i);
+  if (iW < 0) throw new Error('"Warehouse" needs a "WH Group" (or "Warehouse Code") header.');
   const codes = [], names = {};
   t.rows.forEach(r => {
     const w = text_(r[iW]), e = iE < 0 ? '' : text_(r[iE]), code = e || w;
