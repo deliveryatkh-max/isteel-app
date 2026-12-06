@@ -471,7 +471,7 @@
         FB.field(t('សិទ្ធិស្តុក', 'Stock access'), `<select id="fStockF"><option value="">${t('ទាំងអស់', 'Any')}</option><option value="none" ${F.stock === 'none' ? 'selected' : ''}>${t('មើលបានទាំងអស់ (គ្មានកំណត់)', 'Sees everything')} (${D.users.filter(u => !isWaiting(u) && !(u.stockCats || []).length).length})</option><option value="some" ${F.stock === 'some' ? 'selected' : ''}>${t('កំណត់ត្រឹមតែខ្លះ', 'Limited to some')} (${D.users.filter(u => (u.stockCats || []).length).length})</option>${(D.stockGroups || []).map(g => (typeof g === 'string' ? g : g.n)).map(n => `<option value="g:${esc(n)}" ${F.stock === 'g:' + n ? 'selected' : ''}>📦 ${esc(n)} (${D.users.filter(u => (u.stockCats || []).indexOf(n) >= 0).length})</option>`).join('')}</select>`) +
         FB.field(t('សិទ្ធិ Inbound', 'Inbound access'), `<select id="fIbF"><option value="">${t('ទាំងអស់', 'Any')}</option><option value="All" ${F.ib === 'All' ? 'selected' : ''}>${t('គ្រប់ឃ្លាំង', 'All warehouses')}</option>${(D.ibWarehouses || ['WH IB', 'WH OB', 'WH GVM', 'WH BDM', 'WH METAL']).map(w => `<option value="${esc(w)}" ${F.ib === w ? 'selected' : ''}>🏭 ${esc(w)} (${D.users.filter(u => (u.ibWh || []).indexOf(w) >= 0 || (u.ibWh || []).indexOf('All') >= 0).length})</option>`).join('')}<option value="-" ${F.ib === '-' ? 'selected' : ''}>${t('មិនបានកំណត់', 'Nothing ticked')} (${D.users.filter(u => !(u.ibWh || []).length).length})</option></select>`) +
         FB.field(t('ការមើល', 'View'), `<select id="fChip">${chipList().map(c => `<option value="${c[0]}" ${F.chip === c[0] ? 'selected' : ''}>${esc(c[1])} (${c[2]})</option>`).join('')}</select>`))}</div>
-      <div id="bulk"></div><div id="res" data-tc-into="#tcSlot"></div>`);
+      <div id="bulk"></div><div id="res" data-tc-into="#tcSlot"></div><div id="apsave"></div>`);
     const qb = $('#qBtn'); if (qb) qb.onclick = () => { const r = $('#qrow'); r.hidden = !r.hidden; if (!r.hidden) $('#q').focus(); };
     const mb = $('#moreBtn'); if (mb) mb.onclick = () => { const m = $('#hmenu'); m.hidden = !m.hidden; };
     if (!window.__hmClose) { window.__hmClose = 1; document.addEventListener('click', e => { if (!e.target.closest || e.target.closest('#moreBtn')) return; const m = document.getElementById('hmenu'); if (m && !m.hidden) m.hidden = true; }); }
@@ -502,24 +502,25 @@
       box.innerHTML = `<div class="tbl-wrap ulist"><table class="tbl"><thead><tr>
         <th class="c-ck"><input type="checkbox" id="selAll" aria-label="${t('ជ្រើសទាំងអស់', 'Select all')}" ${list.every(u => sel.has(u.email)) ? 'checked' : ''}></th>
         <th class="c-nm">${t('ឈ្មោះ', 'Name')}</th><th>ID</th><th>${t('ផ្នែក', 'Dept')}</th><th>${t('តួនាទី', 'Role')}</th>
-        ${D.apps.map(a => { const n = list.filter(u => u.apps[a.key]).length; return `<th class="tk" title="${esc(appName(a))}">${appIcon(a.key, 22)}<small>${esc(appName(a))}</small><input type="checkbox" class="tkall" data-all="${a.key}" data-n="${n}" ${n === list.length ? 'checked' : ''} aria-label="${esc(t('ធីកទាំងអស់', 'Tick all') + ' · ' + appName(a))}" title="${esc(t('ធីក/ដកទាំងអស់ ដែលបង្ហាញ', 'Tick / untick for everyone shown'))}"></th>`; }).join('')}
+        ${D.apps.map(a => { const n = list.filter(u => apOn(u, a.key)).length; return `<th class="tk" title="${esc(appName(a))}">${appIcon(a.key, 22)}<small>${esc(appName(a))}</small><input type="checkbox" class="tkall" data-all="${a.key}" data-n="${n}" ${n === list.length ? 'checked' : ''} aria-label="${esc(t('ធីកទាំងអស់', 'Tick all') + ' · ' + appName(a))}" title="${esc(t('ធីក/ដកទាំងអស់ ដែលបង្ហាញ', 'Tick / untick for everyone shown'))}"></th>`; }).join('')}
         <th>${t('សកម្ម', 'Active')}</th><th></th></tr></thead><tbody>${list.map(u => `
         <tr class="${u.active ? '' : 'off'}${sel.has(u.email) ? ' pick' : ''}" data-row="${esc(u.email)}">
           <td class="c-ck"><input type="checkbox" data-sel="${esc(u.email)}" ${sel.has(u.email) ? 'checked' : ''} aria-label="${esc(u.name)}"></td>
           <td class="c-nm"><a class="nm" href="#/u/${encodeURIComponent(u.email)}">${avatar(u, 'sm')}<span><b>${esc(u.name || '–')}</b><small>${esc(shownEmail(u.email))}</small></span></a></td>
           <td>${esc(u.empId || '–')}</td><td>${esc(u.dept || '–')}</td><td>${pill(u)}</td>
-          ${D.apps.map(a => `<td class="tk"><button type="button" class="tick${u.apps[a.key] ? ' on' : ''}" data-tick="${esc(u.email)}" data-app="${a.key}" aria-pressed="${!!u.apps[a.key]}" aria-label="${esc(appName(a))}">${u.apps[a.key] ? '✓' : ''}</button></td>`).join('')}
+          ${D.apps.map(a => { const on = apOn(u, a.key); return `<td class="tk"><button type="button" class="tick${on ? ' on' : ''}${apChg(u, a.key) ? ' chg' : ''}" data-tick="${esc(u.email)}" data-app="${a.key}" aria-pressed="${on}" aria-label="${esc(appName(a))}">${on ? '✓' : ''}</button></td>`; }).join('')}
           <td>${sw(u.active, `data-act="${esc(u.email)}"`, t('សកម្ម', 'Active'))}</td>
           <td><a class="ed" href="#/u/${encodeURIComponent(u.email)}" aria-label="${t('កែ', 'Edit')}">✏️</a></td></tr>`).join('')}</tbody></table></div>
-        <div class="hint">${t('ចុចលើប្រអប់ ✓ ដើម្បីបើក/បិទកម្មវិធីភ្លាមៗ · ជ្រើសច្រើននាក់ ដើម្បីកែក្នុងពេលតែមួយ', 'Tap a ✓ box to switch an app on or off at once · select several people to change them together')} · ${list.length} / ${D.users.length}</div>`;
+        <div class="hint">${t('ចុចលើប្រអប់ ✓ រួចចុច 💾 រក្សាទុក · ជ្រើសច្រើននាក់ ដើម្បីកែក្នុងពេលតែមួយ', 'Tick the ✓ boxes, then press 💾 Save · select several people to change them together')} · ${list.length} / ${D.users.length}</div>`;
       $('#selAll').onchange = e => { list.forEach(u => e.target.checked ? sel.add(u.email) : sel.delete(u.email)); drawResults(); };
       $$('[data-sel]').forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); c.closest('tr').classList.toggle('pick', c.checked); drawBulk(); });
-      $$('[data-tick]').forEach(b => b.onclick = () => quickApp(b.dataset.tick, b.dataset.app));
+      // Ticks wait for 💾 Save (Kim, 6 Dec 2026): a tick or a tick-all only marks the change (orange ring).
+      $$('[data-tick]').forEach(b => b.onclick = () => { const u = byEmail(b.dataset.tick); if (u) { apSet(u, b.dataset.app, !apOn(u, b.dataset.app)); paintTick(u.email, b.dataset.app); apHeads(list); drawApSave(); } });
       $$('.tkall').forEach(c => {
-        c.indeterminate = +c.dataset.n > 0 && +c.dataset.n < list.length;
         c.onclick = e => e.stopPropagation();   // not a sort click
-        c.onchange = () => { const k = c.dataset.all, on = c.checked, a = D.apps.find(x => x.key === k); c.checked = !on; bulk({ apps: { [k]: on } }, (on ? '✓ ' : '✗ ') + appName(a), list.map(u => u.email)); };
+        c.onchange = () => { const k = c.dataset.all, on = c.checked; list.forEach(u => { apSet(u, k, on); paintTick(u.email, k); }); apHeads(list); drawApSave(); };
       });
+      apHeads(list);
     } else {
       box.innerHTML = (PICK ? `<label class="pkall"><input type="checkbox" id="selAll" ${list.every(u => sel.has(u.email)) ? 'checked' : ''}> ${t('ជ្រើសទាំងអស់ដែលបង្ហាញ', 'Select all shown')} (${list.length})</label>` : '') + `<div class="card ulist${PICK ? ' picking' : ''}">${list.map(u => `
         <div class="urow${u.active ? '' : ' off'}${PICK && sel.has(u.email) ? ' pick' : ''}">${PICK ? `<input type="checkbox" class="pkc" data-sel="${esc(u.email)}" ${sel.has(u.email) ? 'checked' : ''} aria-label="${esc(u.name)}">` : ''}<a class="um" href="#/u/${encodeURIComponent(u.email)}"${PICK ? ` data-pk="${esc(u.email)}"` : ''}>${avatar(u)}
@@ -537,6 +538,48 @@
     $$('[data-act]').forEach(b => b.onclick = () => quickActive(b.dataset.act));
     fitList();
     drawBulk();
+    drawApSave();
+  }
+
+  // ---- app ticks not saved yet: email -> { appKey: on }
+  let AP = {};
+  const apOn = (u, k) => (AP[u.email] && k in AP[u.email] ? AP[u.email][k] : !!u.apps[k]);
+  const apChg = (u, k) => !!(AP[u.email] && k in AP[u.email]);
+  function apDrop(e, k) { if (!AP[e]) return; const o = {}; Object.keys(AP[e]).forEach(x => { if (x !== k) o[x] = AP[e][x]; }); if (Object.keys(o).length) AP[e] = o; else AP = Object.fromEntries(Object.entries(AP).filter(([x]) => x !== e)); }
+  function apSet(u, k, on) {
+    if (on === !!u.apps[k]) apDrop(u.email, k);
+    else (AP[u.email] = AP[u.email] || {})[k] = on;
+  }
+  function apHeads(list) {
+    $$('.tkall').forEach(c => { const n = list.filter(u => apOn(u, c.dataset.all)).length; c.checked = n === list.length; c.indeterminate = n > 0 && n < list.length; });
+  }
+  function apCount() { return Object.keys(AP).reduce((n, e) => n + (byEmail(e) ? Object.keys(AP[e]).length : 0), 0); }
+  function drawApSave() {
+    const bar = $('#apsave'); if (!bar) return;
+    const n = apCount(), ppl = Object.keys(AP).filter(byEmail).length;
+    bar.className = n ? 'mx-save' : '';
+    bar.innerHTML = n ? `<span>✏️ ${t(`កែ ${n} ប្រអប់ (${ppl} នាក់) មិនទាន់រក្សាទុក`, `${n} ${n === 1 ? 'tick' : 'ticks'} changed (${ppl} ${ppl === 1 ? 'person' : 'people'}), not saved`)}</span>
+      <button type="button" class="btn" id="apUndo">↶ ${t('បោះបង់', 'Undo')}</button>
+      <button type="button" class="btn ok" id="apSave">💾 ${t('រក្សាទុក', 'Save')}</button>` : '';
+    if (!n) return;
+    $('#apUndo').onclick = () => { AP = {}; keepPlace(drawResults); };
+    $('#apSave').onclick = async () => {
+      const b = $('#apSave'); b.disabled = true; $('#apUndo').disabled = true; b.textContent = '⏳ ' + t('កំពុងរក្សាទុក…', 'Saving…');
+      const groups = {};   // one save per app + on/off, for everyone with that change
+      Object.keys(AP).filter(byEmail).forEach(e => Object.keys(AP[e]).forEach(k => { const g = k + ':' + (AP[e][k] ? 1 : 0); (groups[g] = groups[g] || []).push(e); }));
+      let done = 0, skip = 0;
+      try {
+        for (const g of Object.keys(groups)) {
+          const [k, v] = g.split(':'), on = v === '1';
+          const r = await api('umBulk', { emails: groups[g], patch: { apps: { [k]: on } } });
+          merge(r.users); addLog(r.log);
+          groups[g].forEach(e => apDrop(e, k));
+          done += groups[g].length; skip += (r.skipped || []).length;
+        }
+        save(); toast(`✓ ${t('បានរក្សាទុក', 'Saved')} · ${done - skip}` + (skip ? ` · ⚠ ${skip} ${t('មិនបានប្តូរ', 'not changed')}` : ''));
+      } catch (e) { save(); toast(e.message); }
+      keepPlace(drawResults);
+    };
   }
 
   // ---- quick changes (no form): saved at once, put back if the server says no
@@ -567,8 +610,8 @@
   drawStock = function () { keepPlace(_drawStock); };
   let quickBusy = 0;   // saves in flight: a late answer never pulls a newer tick back
   function paintTick(email, key) {
-    const u = byEmail(email), on = !!(u && u.apps[key]);
-    $$('[data-tick]').forEach(b => { if (b.dataset.tick === email && b.dataset.app === key) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓' : ''; } });
+    const u = byEmail(email), on = !!(u && apOn(u, key));
+    $$('[data-tick]').forEach(b => { if (b.dataset.tick === email && b.dataset.app === key) { b.classList.toggle('on', on); b.classList.toggle('chg', !!(u && apChg(u, key))); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓' : ''; } });
   }
   async function quickApp(email, key) {
     const u = byEmail(email); if (!u) return;
