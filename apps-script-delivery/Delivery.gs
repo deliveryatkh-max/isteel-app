@@ -226,7 +226,7 @@ function authenticate_(token, open) {
     session = makeSession_(email);
   }
   const u = usersCached_().find(x => x.email === email && (open ? x.active : x.ok));
-  if (!u) fail_('NOACCESS', email + ' has no Delivery access. Ask the admin to tick ដឹកជញ្ជូន and set your Role (e.g. Logistics, Warehouse, Security, Driver) in Users.', email + ' មិនទាន់មានសិទ្ធិ ដឹកជញ្ជូន ទេ។ សូមស្នើអ្នកគ្រប់គ្រងធីក ដឹកជញ្ជូន និងដាក់ Role (ឧ. Logistics, Warehouse, Security, Driver) ក្នុង Users។');
+  if (!u) fail_('NOACCESS', email + ' has no Delivery access. Ask the admin to tick ដឹកជញ្ជូន in Users.', email + ' មិនទាន់មានសិទ្ធិ ដឹកជញ្ជូន ទេ។ សូមស្នើអ្នកគ្រប់គ្រងធីក ដឹកជញ្ជូន ក្នុង Users។');
   return { email: email, name: u.name, role: u.role, roleKey: roleKey(u.role), session: session };
 }
 function need_(user, level) {
@@ -283,7 +283,7 @@ function users_() {
     const fuelAdmin = /admin/i.test(text_(x[fr]));
     const role = jobOf_(x[fr]) || (dr >= 0 ? text_(x[dr]) : '');
     return { email: String(x[e]).trim().toLowerCase(), name: text_(x[n]), role: role, phone: ph < 0 ? '' : text_(x[ph]).replace(/\.0+$/, ''),
-      ok: (a < 0 || yes_(x[a])) && (tr < 0 || yes_(x[tr]) || fuelAdmin) && !!role, active: a < 0 || yes_(x[a]) };
+      ok: (a < 0 || yes_(x[a])) && (tr < 0 || yes_(x[tr]) || fuelAdmin), active: a < 0 || yes_(x[a]) };   // Kim, 6 Dec 2026: the ដឹកជញ្ជូន tick is enough; no Delivery role = view only
   });
 }
 
