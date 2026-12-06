@@ -625,7 +625,8 @@
     try {
       const r = await api('umBulk', { emails, patch });
       merge(r.users); addLog(r.log); save();
-      toast(`✓ ${what} · ${r.users.length} ${t('នាក់', 'people')}`);
+      const sk = (r.skipped || []).length;
+      toast(`✓ ${what} · ${r.users.length} ${t('នាក់', 'people')}` + (sk ? ` · ⚠ ${sk} ${t('មិនបានប្តូរ', 'not changed')}` : ''));
     } catch (e) { toast(e.message); }
     keepPlace(drawResults);
   }
