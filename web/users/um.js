@@ -188,8 +188,9 @@
   }
 
   // ------------------------------------------------------------------ stock access (Kim, 27 Nov 2026, option A)
-  // People down, product groups (Material Group L2, grouped under L1) across. Ticked = the person sees that group in
-  // Stock Count. Nothing ticked = sees everything. Saved in the master Employee List column "Stock Categories".
+  // People down, ticks across in three sections (Kim, 6 Dec 2026): WH Group, Material Group L2, Material Group L3.
+  // A tick is a token "WH:…", "L2:…" or "L3:…"; the server saves them in the master columns WH Group / Material Group L2 / L3.
+  // Nothing ticked in a section = no limit there.
   const SF = { q: '', dept: '', whg: '', region: '', role: '', grp: '', only: true, view: 'list' };
   let SP = {};   // changes not saved yet: email → groups
   const sCats = u => SP[u.email] || u.stockCats || [];
@@ -212,13 +213,13 @@
     const opt = (list, cur, none) => list.map(v => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(v)}</option>`).join('') + (none ? `<option value="-" ${cur === '-' ? 'selected' : ''}>${t('មិនទាន់កំណត់', 'Not set')}</option>` : '');
     const l2 = Array.from(new Set((D.stockGroups || []).map(g => g.p || '').filter(Boolean))).sort();
     view(`<div class="um-head"><h1>📦 ${t('សិទ្ធិមើលស្តុក', 'Stock access')}</h1></div>
-      <p class="mx-hint">${t('ធីក = អ្នកនោះឃើញក្រុមផលិតផលនោះក្នុង ការរាប់ស្តុក។ មិនធីកសោះ = ឃើញទាំងអស់។ ចុចឈ្មោះក្រុម ដើម្បីធីកទាំងជួរ។', 'Ticked = the person sees that product group in Stock Count. Nothing ticked = sees everything. Tap a group name to tick the whole column.')}</p>
+      <p class="mx-hint">${t('ឃើញស្តុក បើឃ្លាំងស្ថិតក្នុង WH Group របស់គាត់ ហើយផលិតផលស្ថិតក្នុង L2 ឬ L3 ដែលបានធីក។ មិនធីកក្នុងផ្នែកណា = គ្មានកំណត់។ ក៏អាចកែក្នុង Google Sheet (Employee List) បានដែរ។', 'A person sees stock when its warehouse is in their WH Group and its product is in a ticked L2 or L3. Nothing ticked in a section = no limit. You can also edit this in the Google Sheet (Employee List).')}</p>
       <div class="fb-wrap">${FB.head('stock', '', `<span class="sx-view">${[['list', '☰ ' + t('បញ្ជី', 'List')], ['table', '▦ ' + t('តារាង', 'Table')]].map(v => `<button type="button" data-sv="${v[0]}" class="${SF.view === v[0] ? 'on' : ''}">${v[1]}</button>`).join('')}</span>`, () => { Object.assign(SF, { q: '', dept: '', whg: '', region: '', role: '', grp: '' }); renderStock(); })}
       ${FB.panel('stock', FB.field(t('ផ្នែក', 'Department'), `<select id="sDept"><option value="">${t('ទាំងអស់', 'All')}</option>${opt(uniqOf(u => u.deptName || String(u.dept || '').split(' · ')[0]), SF.dept)}</select>`) +
         FB.field('WH Group', `<select id="sWhg"><option value="">${t('ទាំងអស់', 'All')}</option>${opt(uniqOf(u => u.whGroup), SF.whg, true)}</select>`) +
         FB.field(t('តំបន់', 'Region'), `<select id="sReg"><option value="">${t('ទាំងអស់', 'All')}</option>${opt(uniqOf(u => u.region), SF.region, true)}</select>`) +
         FB.field(t('តួនាទី', 'Role'), `<select id="sRole"><option value="">${t('ទាំងអស់', 'All')}</option>${ROLES.filter(x => D.users.some(u => u.active && u.role === x[0])).map(x => `<option value="${x[0]}" ${SF.role === x[0] ? 'selected' : ''}>${esc(t(x[1], x[2]))}</option>`).join('')}</select>`) +
-        FB.field(t('ក្រុមផលិតផល (L1)', 'Product group (L1)'), `<select id="sGrp"><option value="">${t('ទាំងអស់', 'All')}</option>${opt(l2, SF.grp)}</select>`) +
+        FB.field(t('ផ្នែក', 'Section'), `<select id="sGrp"><option value="">${t('ទាំងអស់', 'All')}</option>${opt(l2, SF.grp)}</select>`) +
         FB.field(' ', `<label class="chk"><input type="checkbox" id="sOnly"${SF.only ? ' checked' : ''}> ${t('តែអ្នកមានសិទ្ធិ ការរាប់ស្តុក', 'Only people with Stock Count')}</label>`) +
         FB.search('sQ', t('ស្វែងរក ឈ្មោះ អ៊ីមែល ID…', 'Search name, email, ID…'), SF.q))}</div>
       <div id="sres"></div><div id="ssave"></div>`);
@@ -271,6 +272,7 @@
   const SEL = new Set();
   const allGroups = () => (D.stockGroups || []).map(g => (typeof g === 'string' ? { n: g, p: '' } : g));
   const gLabel = n => { const g = allGroups().find(x => x.n === n); return g && g.l ? g.l : n; };
+  const chipTxt = n => { const m = String(n).match(/^(WH|L2|L3):(.*)$/); return m ? (m[1] === 'WH' ? '🏭 ' : m[1] + ' ') + m[2] : n; };
   function drawStockList() {
     const box = $('#sres'); if (!box) return;
     const list = sPeople();
@@ -278,7 +280,7 @@
     if (!list.length) { box.innerHTML = `<div class="empty">${t('រកមិនឃើញ', 'Nobody found')}</div>`; drawStockSave(); return; }
     const chips = u => { const c = sCats(u), was = u.stockCats || [];
       if (!c.length) return `<span class="sx-chip all${was.length ? ' chg' : ''}">${t('ឃើញទាំងអស់', 'Sees everything')}</span>`;
-      return c.slice(0, 8).map(x => `<span class="sx-chip${was.indexOf(x) < 0 ? ' chg' : ''}" title="${esc(x)}">${esc(x)}</span>`).join('') + (c.length > 8 ? `<span class="sx-chip more">+${c.length - 8}</span>` : ''); };
+      return c.slice(0, 8).map(x => `<span class="sx-chip${was.indexOf(x) < 0 ? ' chg' : ''}" title="${esc(x)}">${esc(chipTxt(x))}</span>`).join('') + (c.length > 8 ? `<span class="sx-chip more">+${c.length - 8}</span>` : ''); };
     const allOn = list.every(u => SEL.has(u.email));
     box.innerHTML = `${SEL.size ? `<div class="sx-bulk"><b>☑ ${SEL.size} ${t('នាក់បានជ្រើស', SEL.size === 1 ? 'person selected' : 'people selected')}</b>
         <button type="button" class="btn ok sm" id="sxBulk">✏️ ${t('កំណត់ក្រុមឲ្យអ្នកដែលបានជ្រើស', 'Set groups for selected')}</button>
@@ -364,7 +366,7 @@
     $('#sSave').onclick = async () => {
       const b = $('#sSave'); b.disabled = true; b.textContent = '⏳ ' + t('កំពុងរក្សាទុក…', 'Saving…');
       try {
-        const r = await api('umStock', { changes: sChanged().map(u => ({ email: u.email, stockCats: SP[u.email] })) });
+        const r = await api('umStock', { changes: sChanged().map(u => ({ email: u.email, tokens: SP[u.email] })) });
         merge(r.users); addLog(r.log); SP = {}; save();
         toast('✓ ' + t('បានរក្សាទុក', 'Saved'));
         drawStock();
@@ -468,7 +470,7 @@
       <div class="qrow"${F.q ? '' : ' hidden'} id="qrow">${FB.search('q', t('ស្វែងរក ឈ្មោះ អ៊ីមែល ID ផ្នែក…', 'Search name, email, ID, department…'), F.q)}</div>
       <div class="fb-wrap">${FB.panel('users', FB.field(t('ផ្នែក', 'Department'), `<select id="fDeptF"><option value="">${t('គ្រប់ផ្នែក', 'All departments')}</option>${deptNames().map(d => `<option value="${esc(d)}" ${F.dept === d ? 'selected' : ''}>${esc(d)} (${D.users.filter(u => u.dept === d && !isWaiting(u)).length})</option>`).join('')}${D.users.some(u => !u.dept) ? `<option value="-" ${F.dept === '-' ? 'selected' : ''}>${t('គ្មានផ្នែក', 'No department')}</option>` : ''}</select>`) +
         FB.field(t('តួនាទី', 'Role'), `<select id="fRoleF"><option value="">${t('គ្រប់តួនាទី', 'All roles')}</option>${ROLES.filter(x => D.users.some(u => u.role === x[0] && !isWaiting(u))).map(x => `<option value="${x[0]}" ${F.role === x[0] ? 'selected' : ''}>${esc(t(x[1], x[2]))} (${D.users.filter(u => u.role === x[0] && !isWaiting(u)).length})</option>`).join('')}</select>`) +
-        FB.field(t('សិទ្ធិស្តុក', 'Stock access'), `<select id="fStockF"><option value="">${t('ទាំងអស់', 'Any')}</option><option value="none" ${F.stock === 'none' ? 'selected' : ''}>${t('មើលបានទាំងអស់ (គ្មានកំណត់)', 'Sees everything')} (${D.users.filter(u => !isWaiting(u) && !(u.stockCats || []).length).length})</option><option value="some" ${F.stock === 'some' ? 'selected' : ''}>${t('កំណត់ត្រឹមតែខ្លះ', 'Limited to some')} (${D.users.filter(u => (u.stockCats || []).length).length})</option>${(D.stockGroups || []).map(g => (typeof g === 'string' ? g : g.n)).map(n => `<option value="g:${esc(n)}" ${F.stock === 'g:' + n ? 'selected' : ''}>📦 ${esc(n)} (${D.users.filter(u => (u.stockCats || []).indexOf(n) >= 0).length})</option>`).join('')}</select>`) +
+        FB.field(t('សិទ្ធិស្តុក', 'Stock access'), `<select id="fStockF"><option value="">${t('ទាំងអស់', 'Any')}</option><option value="none" ${F.stock === 'none' ? 'selected' : ''}>${t('មើលបានទាំងអស់ (គ្មានកំណត់)', 'Sees everything')} (${D.users.filter(u => !isWaiting(u) && !(u.stockCats || []).length).length})</option><option value="some" ${F.stock === 'some' ? 'selected' : ''}>${t('កំណត់ត្រឹមតែខ្លះ', 'Limited to some')} (${D.users.filter(u => (u.stockCats || []).length).length})</option>${(D.stockGroups || []).map(g => (typeof g === 'string' ? g : g.n)).map(n => `<option value="g:${esc(n)}" ${F.stock === 'g:' + n ? 'selected' : ''}>${esc(chipTxt(n))} (${D.users.filter(u => (u.stockCats || []).indexOf(n) >= 0).length})</option>`).join('')}</select>`) +
         FB.field(t('សិទ្ធិ Inbound', 'Inbound access'), `<select id="fIbF"><option value="">${t('ទាំងអស់', 'Any')}</option><option value="All" ${F.ib === 'All' ? 'selected' : ''}>${t('គ្រប់ឃ្លាំង', 'All warehouses')}</option>${(D.ibWarehouses || ['WH IB', 'WH OB', 'WH GVM', 'WH BDM', 'WH METAL']).map(w => `<option value="${esc(w)}" ${F.ib === w ? 'selected' : ''}>🏭 ${esc(w)} (${D.users.filter(u => (u.ibWh || []).indexOf(w) >= 0 || (u.ibWh || []).indexOf('All') >= 0).length})</option>`).join('')}<option value="-" ${F.ib === '-' ? 'selected' : ''}>${t('មិនបានកំណត់', 'Nothing ticked')} (${D.users.filter(u => !(u.ibWh || []).length).length})</option></select>`) +
         FB.field(t('ការមើល', 'View'), `<select id="fChip">${chipList().map(c => `<option value="${c[0]}" ${F.chip === c[0] ? 'selected' : ''}>${esc(c[1])} (${c[2]})</option>`).join('')}</select>`))}</div>
       <div id="bulk"></div><div id="res" data-tc-into="#tcSlot"></div><div id="apsave"></div>`);
@@ -1158,7 +1160,7 @@
         }
         if (action === 'umStock') {
           const out = [], logs = [];
-          p.changes.forEach(c => { const u = S.users.find(x => x.email === c.email); if (!u) return; u.stockCats = c.stockCats.slice(); out.push(clone(u)); logs.push(...log(u.email, u.name, 'Stock access: ' + (c.stockCats.join(', ') || 'All'))); });
+          p.changes.forEach(c => { const u = S.users.find(x => x.email === c.email); if (!u) return; const v = c.tokens || c.stockCats || []; u.stockCats = v.slice(); out.push(clone(u)); logs.push(...log(u.email, u.name, 'Stock access: ' + (v.join(', ') || 'All'))); });
           return resolve({ users: out, log: logs });
         }
         if (action === 'usageData') {
@@ -1203,9 +1205,9 @@
       depts: [{ name: 'Warehouse', active: true, apps: A('10101110') }, { name: 'Transport', active: true, apps: A('11110100') }, { name: 'Security', active: true, apps: A('01100100') }, { name: 'HR', active: false, apps: A('00101100') }],
       users: [
         { email: 'admin.demo@gmail.com', name: 'Demo Admin', role: 'admin', active: true, empId: '101245', dept: 'Warehouse', apps: Object.assign(A('11111111'), { stockcount: true }), offAt: 0, offNote: '', whGroup: 'Central', region: 'Phnom Penh' },
-        { email: 'sokdara.isi@gmail.com', name: 'Sok Dara', role: 'supervisor', active: true, empId: '112308', dept: 'Transport', apps: Object.assign(A('11110001'), { stockcount: true }), offAt: 0, offNote: '', whGroup: 'GVM', region: 'Phnom Penh', stockCats: ['Deformed Bar', 'Wire Rod', 'Wire Roll'] },
+        { email: 'sokdara.isi@gmail.com', name: 'Sok Dara', role: 'supervisor', active: true, empId: '112308', dept: 'Transport', apps: Object.assign(A('11110001'), { stockcount: true }), offAt: 0, offNote: '', whGroup: 'GVM', region: 'Phnom Penh', stockCats: ['WH:WH IB', 'L2:Trading', 'L3:FG-PIPE'] },
         { email: 'vibol.chan@gmail.com', name: 'Chan Vibol', role: 'driver', active: true, empId: '125771', dept: 'Transport', apps: A('11100100'), offAt: 0, offNote: '', menusOff: ['fuel.review', 'fuel.report'] },
-        { email: 'sreymom.h@gmail.com', name: 'Heng Sreymom', role: 'warehouse', active: true, empId: '130452', dept: 'Warehouse', apps: Object.assign(A('10101110'), { stockcount: true }), offAt: 0, offNote: '', whGroup: 'Central', region: 'Siem Reap', stockCats: ['Round-GI', 'Square-GI'] },
+        { email: 'sreymom.h@gmail.com', name: 'Heng Sreymom', role: 'warehouse', active: true, empId: '130452', dept: 'Warehouse', apps: Object.assign(A('10101110'), { stockcount: true }), offAt: 0, offNote: '', whGroup: 'Central', region: 'Siem Reap', stockCats: ['WH:WH GVM', 'L2:Roofing'] },
         { email: 'rithy.phan@gmail.com', name: 'Phan Rithy', role: 'security', active: true, empId: '141903', dept: 'Security', apps: A('01100100'), offAt: 0, offNote: '' },
         { email: 'sophal.keo@gmail.com', name: 'Keo Sophal', role: 'user', active: false, empId: '150617', dept: 'Warehouse', apps: A('10100100'), offAt: now - 2 * day, offNote: 'Left the company' },
         { email: 'chenda.mao@gmail.com', name: 'Mao Chenda', role: 'user', active: false, empId: '163220', dept: 'Transport', apps: A('11110100'), offAt: 0, offNote: '' },
@@ -1216,7 +1218,9 @@
       emps: [{ id: '100752', name: 'CHEA SOKOM', kh: 'ជា សុគុម', dept: 'Supply Chain · Central Warehouse', emails: ['chea.sokom@gmail.com'] },
         { id: '104836', name: 'THEY SEYHA', kh: 'ថី សីហា', dept: 'Supply Chain · Transport & Fleet', emails: [] },
         { id: '108765', name: 'SOK DARA', kh: 'សុខ ដារ៉ា', dept: 'Supply Chain · Warehouse GVM', emails: [] }],
-      stockGroups: [['Deformed Bar', 'Trading'], ['Wire Rod', 'Trading'], ['Wire Roll', 'Trading'], ['I-Beam', 'Trading'], ['Round-GI', 'Pipe'], ['Square-GI', 'Pipe'], ['Rectangular-GI', 'Pipe'], ['C-Purlin', 'Roofing'], ['Palm Profile', 'Roofing'], ['GI (Galvanized Coil)', 'Coil']].map(x => ({ n: x[0], p: x[1] })),
+      stockGroups: ['WH IB', 'WH OB', 'WH GVM', 'WH BDM', 'WH METAL', 'All'].map(w => ({ n: 'WH:' + w, p: 'WH Group', l: w }))
+        .concat(['Building Material', 'Roofing', 'Structural', 'Trading'].map(x => ({ n: 'L2:' + x, p: 'Material Group L2', l: x })),
+          ['FG-CFP', 'FG-PIPE', 'FG-RF', 'FG-STL-SHEET', 'FT-STL-BAR', 'FT-H-BEAM'].map(x => ({ n: 'L3:' + x, p: 'Material Group L3', l: x }))),
       v: 2,
       log: [
         { time: now - 3 * 3600e3, by: 'Demo Admin', email: 'sreymom.h@gmail.com', name: 'Heng Sreymom', change: 'ទទួលទំនិញ ✓' },

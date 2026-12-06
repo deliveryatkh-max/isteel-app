@@ -576,7 +576,7 @@ function sapCheck_(user, p) {
     let j = { rows: [] }; try { j = JSON.parse(DriveApp.getFileById(s.jsonId).getBlob().getDataAsString('UTF-8')); } catch (e) { /* file gone */ }
     const cases = {};
     objs_(SH.VAR, VAR_COLS).forEach(c => { if (String(c.Key).indexOf(lv + ':') === 0 && (!cases[c.Key] || !isResolved_(c.Status))) cases[c.Key] = c; });
-    out.day = Object.assign(pub(s), { rows: j.rows.filter(r => !see || see(r.m)).map(r => {
+    out.day = Object.assign(pub(s), { rows: j.rows.filter(r => !see || see(r.m, r.bin || "", r.s)).map(r => {
       const c = r.st === 'match' || r.r === 'ok' || r.r === 'bin' ? null : cases[lv + ':' + (mb ? String(r.k) : byMat ? r.m : r.m + '|' + r.s).toUpperCase()];
       return c ? Object.assign(r, { id: c['Case ID'], reason: c.Reason, times: c.Times, first: c['First Seen'], status: c.Status }) : r; }) });
   }
@@ -773,7 +773,7 @@ function counterLookup_(user) {
   const v = sh && sh.getLastRow() > 1 ? sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues() : [[]];
   const head = v[0].map(h => String(h).trim());
   const c = n => head.indexOf(n);
-  const e = c('Email'), n = c('Name'), r = c('Role'), a = c('Active'), tick = c(APP_COL), cat = c('Stock Categories');
+  const e = c('Email'), n = c('Name'), r = c('Role'), a = c('Active'), tick = c(APP_COL), cat = c('Stock Categories'), c2 = c('Material Group L2'), c3 = c('Material Group L3'), cw = c('Inbound Warehouse');
   const row = v.slice(1).find(x => e >= 0 && String(x[e]).trim().toLowerCase() === user.email);
   const admin = !!row && r >= 0 && /admin/i.test(String(row[r]));
   const ok = !!row && (a < 0 || yes_(row[a])) && (admin || (tick >= 0 && yes_(row[tick])));
@@ -782,19 +782,53 @@ function counterLookup_(user) {
   const role = r >= 0 ? String(row[r]).trim() : '';
   // Stock access (Kim, 27 Nov 2026): "Stock Categories" = Material Group names this person may see; blank = all.
   // Since 28 Nov 2026 the Users screen saves Material Group L2 names; older L4 names still work.
-  const cats = cat >= 0 ? String(row[cat] || '').split(',').map(x => x.trim()).filter(Boolean) : [];
-  return { Name: n >= 0 ? String(row[n]).trim() : user.email, admin: admin, role: role, supervisor: /supervisor/i.test(role), cats: cats };
+  const list = k => (k >= 0 ? String(row[k] || '').split(',').map(x => x.trim()).filter(Boolean) : []);
+  // Since 6 Dec 2026: Material Group L2 / L3 and WH Group (copied as "Inbound Warehouse"; All = every warehouse).
+  const wh = list(cw);
+  return { Name: n >= 0 ? String(row[n]).trim() : user.email, admin: admin, role: role, supervisor: /supervisor/i.test(role), cats: list(cat),
+    l2: list(c2), l3: list(c3), wh: wh.indexOf('All') >= 0 ? [] : wh };
 }
-// null = sees everything; else material → true when its Product Master group is one of the person's categories:
-// "L1 > L2" (what the Users screen saves since 28 Nov), a plain L2, or an old L4 name.
+// null = sees everything; else (material, bin, sloc) → true when the person may see that line (Kim, 6 Dec 2026):
+// product: its Material Group L2 or L3 is ticked (or an older Stock Categories name: "L1 > L2", L2 or L4); none ticked = all;
+// warehouse: the bin's WH Group (Bin tab), else the SLoc's WH Group (Warehouse tab), is one of theirs; none = all.
+// A line whose bin and SLoc belong to no WH Group is hidden from someone limited to warehouses. Without bin and SLoc
+// (the product list) only the product rule counts. see.bin(code) says whether a bin is theirs.
 function seeFn_(who) {
-  if (!who || !who.cats || !who.cats.length) return null;
-  const set = {}, pm = pm_();
-  who.cats.forEach(x => { set[String(x).trim().toLowerCase()] = 1; });
-  return mat => {
-    const m = pm[String(mat || '').trim().toUpperCase()] || {}, l1 = String(m.group1 || '').trim(), l2 = String(m.group2 || '').trim();
-    return !!((l2 && set[(l1 ? l1 + ' > ' + l2 : l2).toLowerCase()]) || set[l2.toLowerCase()] || set[String(m.group || '').trim().toLowerCase()]);
+  if (!who) return null;
+  const lo = a => { const o = {}; (a || []).forEach(x => { o[String(x).trim().toLowerCase()] = 1; }); return o; };
+  const cats = lo(who.cats), l2 = lo(who.l2), l3 = lo(who.l3), wh = lo(who.wh);
+  const anyP = Object.keys(cats).length + Object.keys(l2).length + Object.keys(l3).length > 0, anyW = Object.keys(wh).length > 0;
+  if (!anyP && !anyW) return null;
+  const pm = anyP ? pm_() : {}, map = anyW ? whMap_() : null;
+  const prodOk = mat => {
+    if (!anyP) return true;
+    const m = pm[String(mat || '').trim().toUpperCase()] || {}, g1 = String(m.group1 || '').trim(), g2 = String(m.group2 || '').trim().toLowerCase(), g3 = String(m.group3 || '').trim().toLowerCase();
+    return !!((g2 && l2[g2]) || (g3 && l3[g3]) || (g2 && cats[(g1 ? g1.toLowerCase() + ' > ' : '') + g2]) || (g2 && cats[g2]) || cats[String(m.group || '').trim().toLowerCase()]);
   };
+  const whOf = (bin, sloc) => map.bin[String(bin || '').trim().toUpperCase()] || map.sloc[String(sloc || '').trim()] || '';
+  const binOk = bin => !anyW || !!wh[String(map.bin[String(bin || '').trim().toUpperCase()] || '').toLowerCase()];
+  const f = (mat, bin, sloc) => {
+    if (!prodOk(mat)) return false;
+    if (!anyW || (bin === undefined && sloc === undefined)) return true;
+    return !!wh[whOf(bin, sloc).toLowerCase()];
+  };
+  f.bin = binOk;
+  return f;
+}
+/** Bin → WH Group (Bin tab "WH Group") and SLoc → WH Group (master Warehouse tab "Sloc" + "WH Group"), once per run. */
+let WH_MAP_ = null;
+function whMap_() {
+  if (WH_MAP_) return WH_MAP_;
+  const out = { bin: {}, sloc: {} };
+  const d = binRows_(), cb = binHead_(d.head).code, cg = d.head.indexOf('WH Group');
+  if (cb >= 0 && cg >= 0) d.rows.forEach(r => { const b = String(r[cb]).trim().toUpperCase(), g = String(r[cg]).trim(); if (b && g) out.bin[b] = g; });
+  const sh = mdTab_('Warehouse');
+  if (sh && sh.getLastRow() > 1) {
+    const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues(), h = v[0].map(x => String(x).trim().toLowerCase());
+    const cs = h.indexOf('sloc'), cw = h.indexOf('wh group') >= 0 ? h.indexOf('wh group') : h.indexOf('warehouse code');
+    if (cs >= 0 && cw >= 0) v.slice(1).forEach(r => { const sl = String(r[cs]).trim(), g = String(r[cw]).trim(); if (sl && g && !out.sloc[sl]) out.sloc[sl] = g; });
+  }
+  return (WH_MAP_ = out);
 }
 
 // ---------------------------------------------------------------- data
@@ -992,7 +1026,7 @@ function varSaveCore_(by, p) {
 }
 function varList_(user) {
   const see = seeFn_(counter_(user));
-  return { cases: objs_(SH.VAR, VAR_COLS).filter(r => !see || see(r.Material)).slice(-3000), snaps: objs_(SH.VSN, VSN_COLS).slice(-60) };
+  return { cases: objs_(SH.VAR, VAR_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC)).slice(-3000), snaps: objs_(SH.VSN, VSN_COLS).slice(-60) };
 }
 function varUpdate_(user, p) {
   const who = counter_(user);
@@ -1033,17 +1067,18 @@ function boot_(user) {
   const st = settings_();
   const hist = history_();
   const see = seeFn_(who);
-  const stock = stock_('').filter(l => !see || see(l.material)), per = {};
+  const stock = stock_('').filter(l => !see || see(l.material, l.bin, l.sloc)), per = {};
   stock.forEach(l => { per[l.bin.toUpperCase()] = (per[l.bin.toUpperCase()] || 0) + 1; });
-  const list = bins_().map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 }));
-  return { user: { email: user.email, name: who.Name || user.email, admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), cats: who.cats || [] }, settings: { tolerance: st.tol },
+  const list = bins_().filter(b => !see || see.bin(b.bin)).map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 }));
+  return { user: { email: user.email, name: who.Name || user.email, admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), cats: who.cats || [], l2: who.l2 || [], l3: who.l3 || [], wh: who.wh || [],
+      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol },
     today: todayList(list, st.listSize), bins: list, stock: stock, products: pmList_().filter(x => !see || see(x.material)), binCount: list.length, dash: dash_(stock.length, list.length, see) };
 }
 
 // Home numbers: bins, stock lines, movements posted today, and the last 10 movements.
 function dash_(lines, bins, see) {
   const today = fmt_(new Date(), 'yyyy-MM-dd');
-  const led = objs_(SH.LED, LED_COLS).filter(r => !see || see(r.Material));
+  const led = objs_(SH.LED, LED_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC));
   const t = led.filter(r => r.Date === today);
   return { bins: bins, lines: lines, inToday: t.filter(r => r.Type === 'IN').length, outToday: t.filter(r => r.Type === 'OUT').length,
     transferToday: t.filter(r => r.Type === 'TRANSFER OUT').length, recent: led.slice(-10).reverse().map(ledRow_) };
@@ -1056,7 +1091,7 @@ const ledRow_ = r => ({ id: r['Txn ID'], date: r.Date, time: r.Time, type: r.Typ
 function ledger_(user, p) {
   const see = seeFn_(counter_(user));
   const from = p && /^\d{4}-\d{2}-\d{2}$/.test(String(p.from || '')) ? String(p.from) : '';
-  const rows = objs_(SH.LED, LED_COLS).filter(r => !see || see(r.Material));
+  const rows = objs_(SH.LED, LED_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC));
   return { rows: (from ? rows.filter(r => String(r.Date) >= from) : rows.slice(-1000)).map(ledRow_), from: from };
 }
 
@@ -1068,7 +1103,7 @@ function binInfo_(user, code) {
   if (!b) fail_('NOBIN', 'Bin not found or not active in Bin Master.', 'រកមិនឃើញទីតាំងនេះក្នុងបញ្ជីទេ។');
   const hist = history_();
   return { bin: b.bin, warehouse: b.warehouse, lastCount: b.lastCount, lastStatus: b.lastStatus,
-    accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: stock_(b.bin).filter(l => !see || see(l.material)) };
+    accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: stock_(b.bin).filter(l => !see || see(l.material, l.bin, l.sloc)) };
 }
 
 // ---------------------------------------------------------------- save a count (all SKU lines of a bin, one submit)
@@ -1276,7 +1311,7 @@ function card_(user, p) {
 function binCards_(user, p) {
   const see = seeFn_(counter_(user));
   const b = activeBin_(p.bin), key = String(b.bin).toUpperCase();
-  const rows = objs_(SH.LED, LED_COLS).filter(r => String(r.Bin).toUpperCase() === key && (!see || see(r.Material)));
+  const rows = objs_(SH.LED, LED_COLS).filter(r => String(r.Bin).toUpperCase() === key && (!see || see(r.Material, r.Bin, r.SLOC)));
   return { bin: b.bin, rows: rows.slice(-400).reverse().map(ledRow_) };
 }
 
