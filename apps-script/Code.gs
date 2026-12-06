@@ -624,9 +624,9 @@ function umPassword_(p, user) {
 const DEPT_SHEET = 'Department';
 const EMP_ID_MIN = 100000, EMP_ID_MAX = 190000;   // Kim, 10 Oct 2026
 const MASTER_ACCESS = ['Email', 'Role', 'Active'].concat(HOME_APPS.map(a => a.col),
-  ['TEAM', 'Off Note', 'Off At', 'App Name', 'Card Photo', 'Requested At', 'Claimed ID', 'Inbound Warehouse', 'Hidden Menus', 'Stock Categories', 'WH Group', 'Region']);
+  ['TEAM', 'Off Note', 'Off At', 'App Name', 'Card Photo', 'Requested At', 'Claimed ID', 'Inbound Warehouse', 'Hidden Menus', 'Stock Categories', 'WH Group', 'Region', 'Material Group L2', 'Material Group L3']);
 const COPY_HEAD = ['Email', 'Name', 'Role', 'Active'].concat(HOME_APPS.map(a => a.col),
-  ['Employee ID', 'Department', 'Function', 'TEAM', 'Off Note', 'Off At', 'Inbound Warehouse', 'Hidden Menus', 'Phone', 'Stock Categories']);   // Phone: driver's number on the customer tracking page (22 Nov 2026)
+  ['Employee ID', 'Department', 'Function', 'TEAM', 'Off Note', 'Off At', 'Inbound Warehouse', 'Hidden Menus', 'Phone', 'Stock Categories', 'Material Group L2', 'Material Group L3']);   // Phone: driver's number on the customer tracking page (22 Nov 2026)
 // Inbound app warehouses (Kim, 2 Nov 2026). A person's ticks are kept in "Inbound Warehouse", comma-separated; "All" = every warehouse.
 const IB_WAREHOUSES = ['WH IB', 'WH OB', 'WH GVM', 'WH BDM', 'WH METAL'];
 const ibWhList_ = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -735,7 +735,7 @@ function mRow_(m, r, i) {
     // WH Group = the person's warehouses for Inbound (Kim, 28 Nov 2026); blank falls back to the older "Inbound Warehouse".
     claimed: idText_(g('Claimed ID')), ibWh: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')), menusOff: menuList_(g('Hidden Menus')),
     phone: String(g('Phone') == null ? '' : g('Phone')).replace(/\.0+$/, '').trim(),
-    stockCats: catList_(g('Stock Categories')), whGroup: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')).join(', '), region: String(g('Region') || '').trim(),
+    stockCats: catList_(g('Stock Categories')), l2: catList_(g('Material Group L2')), l3: catList_(g('Material Group L3')), whGroup: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')).join(', '), region: String(g('Region') || '').trim(),
   };
 }
 const displayName_ = e => e.appName || e.kh || e.full;
@@ -819,7 +819,7 @@ function syncUsers_(force) {
     seen[email] = 1;
     if (e.active && /admin/i.test(e.role)) admins++;
     rows.push([email, displayName_(e), e.role || 'user', e.active ? 'Yes' : 'No'].concat(HOME_APPS.map(a => !!e.apps[a.key]),
-      [e.id, e.dept, e.fn, e.team, e.offNote, e.offAt ? new Date(e.offAt) : '', e.ibWh.join(', '), e.menusOff.join(', '), e.phone, e.stockCats.join(', ')]));
+      [e.id, e.dept, e.fn, e.team, e.offNote, e.offAt ? new Date(e.offAt) : '', e.ibWh.join(', '), e.menusOff.join(', '), e.phone, e.stockCats.join(', '), e.l2.join(', '), e.l3.join(', ')]));
   }));
   if (!admins) return 'Skipped: no active admin in Employee & Approver.';
   const props = PropertiesService.getScriptProperties();
@@ -3452,7 +3452,7 @@ function umUserOf_(e, email) {
     role: UM_ROLES.indexOf(role) >= 0 ? role : 'user', active: e.active, empId: e.id,
     dept: deptKey_(e.dept, e.fn), apps: e.apps, offAt: e.offAt, offNote: e.offNote,
     photo: !!e.photo, claimed: e.claimed, reqAt: e.reqAt, others: e.emails.filter(x => x !== email), manager: e.mgr,
-    ibWh: e.ibWh, menusOff: e.menusOff, stockCats: stockCatsShown_(e.stockCats), whGroup: e.whGroup, region: e.region, fn: e.fn, deptName: e.dept,
+    ibWh: e.ibWh, menusOff: e.menusOff, stockCats: stockTokens_(e), whGroup: e.whGroup, region: e.region, fn: e.fn, deptName: e.dept,
     idLogin: !!e.id && e.emails.indexOf(idLogin_(e.id)) >= 0,   // 🔑 can sign in with Employee ID + password
   };
 }
@@ -3515,22 +3515,38 @@ function umList_(p, user) {
 // Older entries saved as L4 names still work in Stock Count (it matches L2 or L4) and show here as their L2.
 // A group is one L1 + L2 pair (the same L2 name, e.g. Roofing, sits under several L1): saved as "L1 > L2", shown as L2 under its L1.
 function stockGroups_() {
-  const cache = CacheService.getScriptCache(), hit = cache.get('stock_groups3');
+  // Stock access by warehouse + product (Kim, 6 Dec 2026): one list of ticks in three sections, saved in three master columns:
+  // "WH:<group>" → WH Group, "L2:<name>" → Material Group L2, "L3:<name>" → Material Group L3 (names from the Product tab).
+  const cache = CacheService.getScriptCache(), hit = cache.get('stock_groups4');
   if (hit) return JSON.parse(hit);
+  const out = IB_WAREHOUSES.concat(['All']).map(w => ({ n: 'WH:' + w, p: 'WH Group', l: w }));
   const sh = mdTab_('Product');
-  if (!sh || sh.getLastRow() < 2) return [];
-  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
-  const c2 = head.indexOf('materialgroupl2'), c1 = head.indexOf('materialgroupl1');
-  if (c2 < 0) return [];
-  const v = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getDisplayValues(), seen = {};
-  const out = [];   // [{ n: "L1 > L2" (saved name), p: L1, l: L2 }]
-  v.forEach(r => {
-    const l2 = String(r[c2]).trim(), l1 = c1 >= 0 ? String(r[c1]).trim() : '', n = l1 ? l1 + ' > ' + l2 : l2;
-    if (l2 && !seen[n]) { seen[n] = 1; out.push({ n: n, p: l1, l: l2 }); }
-  });
-  out.sort((x, y) => x.p.localeCompare(y.p) || x.l.localeCompare(y.l));
-  cache.put('stock_groups3', JSON.stringify(out), 600);
+  if (sh && sh.getLastRow() > 1) {
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const c2 = head.indexOf('materialgroupl2'), c3 = head.indexOf('materialgroupl3');
+    const v = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getDisplayValues();
+    [[c2, 'L2', 'Material Group L2'], [c3, 'L3', 'Material Group L3']].forEach(x => {
+      if (x[0] < 0) return;
+      Array.from(new Set(v.map(r => String(r[x[0]]).trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b))
+        .forEach(n => out.push({ n: x[1] + ':' + n, p: x[2], l: n }));
+    });
+  }
+  cache.put('stock_groups4', JSON.stringify(out), 600);
   return out;
+}
+/** A person's ticks on the 📦 Stock access screen; older "Stock Categories" (L1 > L2, L2 or L4 names) show as their L2. */
+function stockTokens_(e) {
+  const out = (e.ibWh || []).map(w => 'WH:' + w).concat((e.l2 || []).map(x => 'L2:' + x), (e.l3 || []).map(x => 'L3:' + x));
+  if (e.stockCats && e.stockCats.length) {
+    const l2s = {}, map = stockL4toL2_();
+    stockGroups_().forEach(g => { if (g.p === 'Material Group L2') l2s[g.l.toLowerCase()] = g.l; });
+    e.stockCats.forEach(x => {
+      const k = String(x).trim(), lo = k.toLowerCase();
+      const list = k.indexOf(' > ') >= 0 ? [k.split(' > ').pop()] : l2s[lo] ? [l2s[lo]] : (map[lo] || []).map(t => t.split(' > ').pop());
+      list.forEach(n => out.push('L2:' + n));
+    });
+  }
+  return out.filter((x, k, a) => a.indexOf(x) === k);
 }
 /** L4 name (lower case) → the "L1 > L2" groups it sits in, so a person saved with L4 names shows the right ticks. */
 function stockL4toL2_() {
@@ -3591,6 +3607,11 @@ function umCheck_(p, isNew) {
   }
   if (p.menusOff !== undefined) out.menusOff = menuList_((Array.isArray(p.menusOff) ? p.menusOff : [p.menusOff]).join(',')).filter((x, k, a) => a.indexOf(x) === k).slice(0, 200);
   if (p.stockCats !== undefined) out.stockCats = catList_((Array.isArray(p.stockCats) ? p.stockCats : [p.stockCats]).map(x => String(x).replace(/,/g, ' ').slice(0, 60)).join(',')).slice(0, 100);
+  if (p.tokens !== undefined) {   // 📦 Stock access ticks → WH Group, Material Group L2, Material Group L3; the old Stock Categories is emptied
+    const tk = (Array.isArray(p.tokens) ? p.tokens : []).map(x => String(x).trim()).filter(Boolean);
+    const part = pre => catList_(tk.filter(x => x.indexOf(pre) === 0).map(x => x.slice(pre.length).replace(/,/g, ' ').slice(0, 60)).join(',')).slice(0, 100);
+    out.ibWh = part('WH:').slice(0, 20); out.l2 = part('L2:'); out.l3 = part('L3:'); out.stockCats = [];
+  }
   if (p.ibWh !== undefined) out.ibWh = (Array.isArray(p.ibWh) ? p.ibWh : ibWhList_(p.ibWh)).map(x => String(x).trim().slice(0, 30)).filter(Boolean).slice(0, 20);
   if (p.removeEmail) out.removeEmail = true;
   return out;
@@ -3694,6 +3715,11 @@ function umWrite_(m, email, v, by, isNew) {
     const hid = v.menusOff.filter(x => cur.menusOff.indexOf(x) < 0), back = cur.menusOff.filter(x => v.menusOff.indexOf(x) < 0);
     log.push('Menus: ' + [hid.length ? 'hidden ' + hid.join(', ') : '', back.length ? 'shown ' + back.join(', ') : ''].filter(Boolean).join('; '));
   }
+  [['l2', 'Material Group L2'], ['l3', 'Material Group L3']].forEach(x => {
+    if (v[x[0]] === undefined || v[x[0]].join(', ') === cur[x[0]].join(', ')) return;
+    mPut_(m, i, x[1], v[x[0]].join(', '));
+    log.push(x[1] + ': ' + (cur[x[0]].join(', ') || 'All') + ' → ' + (v[x[0]].join(', ') || 'All'));
+  });
   if (v.stockCats !== undefined && v.stockCats.join(', ') !== cur.stockCats.join(', ')) {
     mPut_(m, i, 'Stock Categories', v.stockCats.join(', '));
     log.push('Stock access: ' + (cur.stockCats.join(', ') || 'All') + ' → ' + (v.stockCats.join(', ') || 'All'));
@@ -3826,13 +3852,14 @@ function umMenus_(p, user) {
 /** 📦 Stock access screen (Kim, 27 Nov 2026): saves the stock categories of several people. changes = [{ email, stockCats }]. */
 function umStock_(p, user) {
   needAdmin_(user);
-  const list = (p.changes || []).slice(0, 300).map(c => ({ email: String(c.email || '').trim().toLowerCase(), v: umCheck_({ stockCats: c.stockCats || [] }, false) }))
+  const list = (p.changes || []).slice(0, 300).map(c => ({ email: String(c.email || '').trim().toLowerCase(),
+    v: umCheck_(c.tokens !== undefined ? { tokens: c.tokens } : { stockCats: c.stockCats || [] }, false) }))
     .filter(c => c.email && c.v.stockCats);
   if (!list.length) throw new Error('Nothing to save.');
   return umRun_(m => {
     const users = [], log = [];
     list.forEach(c => {
-      const o = umWrite_(m, c.email, { stockCats: c.v.stockCats }, user.email, false);
+      const o = umWrite_(m, c.email, c.v, user.email, false);
       Array.prototype.push.apply(users, umUsersOfRow_(o.e));
       Array.prototype.push.apply(log, umLog_(user.name || user.email, c.email, displayName_(o.e), o.log));
     });

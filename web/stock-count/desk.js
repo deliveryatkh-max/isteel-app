@@ -104,11 +104,15 @@
   const isIn = t => t === 'IN' || t === 'TRANSFER IN';
   // Stock access (Kim, 27 Nov 2026): a person with Stock Categories gets only those lines from the server; SAP / MB51 file
   // rows of other materials are left out too. The allowed materials = the Product Master list the server sent for them.
-  const myCats = () => (S.user && S.user.cats) || [];
+  // Since 6 Dec 2026 also by WH Group + Material Group L2 / L3: file rows of SLocs outside the person's WH Group are left out.
+  const myCats = () => { const u = S.user || {}; return [].concat(u.cats || [], u.l2 || [], u.l3 || []); };
+  const myWh = () => (S.user && S.user.wh) || [];
   let catSet = null, catSrc = null;
-  const catOk = mat => { if (!myCats().length) return true; if (catSrc !== S.products) { catSrc = S.products; catSet = new Set((S.products || []).map(p => String(p.material).trim().toUpperCase())); }
+  const catOk = (mat, sloc) => {
+    if (myWh().length && sloc != null && String(sloc).trim() && S.user.slocs && S.user.slocs.indexOf(String(sloc).trim()) < 0) return false;
+    if (!myCats().length) return true; if (catSrc !== S.products) { catSrc = S.products; catSet = new Set((S.products || []).map(p => String(p.material).trim().toUpperCase())); }
     return catSet.has(String(mat || '').trim().toUpperCase()); };
-  const catNote = () => (myCats().length ? `<p class="catnote">🔒 ${T('អ្នកឃើញតែ', 'You see only')}: ${esc(myCats().join(' · '))}</p>` : '');
+  const catNote = () => (myCats().length || myWh().length ? `<p class="catnote">🔒 ${T('អ្នកឃើញតែ', 'You see only')}: ${esc([myWh().length ? '🏭 ' + myWh().join(', ') : '', myCats().length ? '📦 ' + myCats().join(', ') : ''].filter(Boolean).join(' · '))}</p>` : '');
   const tLabel = t => (t === 'ADJUST' ? T('កែតម្រូវ', 'Adjustment') : typeLabel(t));
   const qtyCell = r => `<td class="num ${r.qtyIn ? 'in' : 'out'}">${r.qtyIn ? '+' + fmtQty(r.qtyIn) : '-' + fmtQty(r.qtyOut)}</td>`;
   const wide = () => document.body.classList.add('wide');
@@ -594,7 +598,7 @@
       const o = {}; level.forEach(k => { o[k] = r[m[k]]; });
       const q = numSap(r[m.qty]);
       if (!String(o.material || '').trim() || isNaN(q)) { bad++; return; }
-      if (!catOk(o.material)) return;
+      if (!catOk(o.material, o.sloc)) return;
       const x = slot(keyOf(o), o); x.sap = round3((x.sap || 0) + q);
       if (!x.uom && m.uom >= 0) x.uom = r[m.uom];
       // Description (Kim, 27 Nov: blank for lines only in SAP): the SAP file's own column, then the stock, then the Product Master.
@@ -1308,7 +1312,7 @@
     // Kim, 30 Nov ("previous file had qty, now 0"): a 641 / 643 issue also writes a + line with no SLoc (stock in transit at the
     // receiving plant). Summed with the - line it gave 0, so lines without SLoc are left out when the file has SLocs.
     const transit = r => fileSloc.size > 0 && !String(r.sloc || '').trim();
-    const sap = MB.rows.filter(r => !transit(r) && keepSloc(r.sloc) && catOk(r.mat));
+    const sap = MB.rows.filter(r => !transit(r) && keepSloc(r.sloc) && catOk(r.mat, r.sloc));
     const dates = sap.map(r => r.date).filter(Boolean).sort(), from = MB.R ? MB.R.from : dates[0] || '', to = MB.R ? MB.R.to : dates[dates.length - 1] || '';
     const revd = new Set(D.ledger.map(r => r.reverses).filter(Boolean));   // a reversed movement (question 2) is not compared
     // Transfers compared too (Kim, 30 Nov, option A): the OUT side of each transfer; a bin move with no MB51 line is fine (green).
