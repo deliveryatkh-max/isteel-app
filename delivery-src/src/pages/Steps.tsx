@@ -94,7 +94,8 @@ export function StepsPage(p: { tripId?: string; dn?: string }) {
 
 /** Warehouse: trucks that came in at the scale and have not gone out yet. */
 function WarehouseList() {
-  const { ops } = useApp();
+  const { ops, boot } = useApp();
+  const [rm, setRm] = useState<TripSummary | null>(null);   // Admin removes a stale truck (Kim, 6 Dec 2026): Cancel trip with a reason
   if (!ops) return <Spinner />;
   const list = openTrips(ops).filter(x => x.gateIn && !x.gateOut).sort((a, b) => (b.gateIn || 0) - (a.gateIn || 0));
   return (
@@ -106,7 +107,8 @@ function WarehouseList() {
         const ll = lastLoadOf(x);
         const n = ll === 0 ? 2 : ll === 4 ? 3 : ll === 5 ? 4 : 5;
         return (
-          <button key={x.id} type="button" className="card w-full text-left flex items-center gap-3 cursor-pointer" onClick={() => go('/steps/' + encodeURIComponent(x.id))}>
+          <div key={x.id} className="flex items-center gap-2">
+          <button type="button" className="card flex-1 min-w-0 text-left flex items-center gap-3 cursor-pointer" onClick={() => go('/steps/' + encodeURIComponent(x.id))}>
             {/* Kim's W1 A (23 Nov 2026): plate, time in, one status chip. */}
             <span className="flex-1 shrink-0">
               <b className="block text-[20px] font-extrabold tracking-wide whitespace-nowrap">{x.plate}</b>
@@ -114,8 +116,11 @@ function WarehouseList() {
             </span>
             <span className={'text-[12.5px] font-bold rounded-full px-2.5 py-1 whitespace-nowrap min-w-0 overflow-hidden text-ellipsis ' + (n === 5 ? 'bg-oksoft text-ok' : 'bg-warnsoft text-warn')}>{n === 5 ? t('រង់ចាំថ្លឹងចេញ', 'Wait Gate Out') : n === 2 ? t('រង់ចាំឃ្លាំង', 'Waiting for warehouse') : t('ជំហានបន្ទាប់៖ ', 'Next step: ') + stepName(n) + (x.wh ? ' · ' + x.wh : '')}</span>
           </button>
+          {boot.isAdmin ? <button type="button" className="btn !text-bad" title={t('លុបចេញ', 'Remove')} onClick={() => setRm(x)}>✖</button> : null}
+          </div>
         );
       })}
+      {rm ? <CancelTrip trip={rm} truckType={boot.plates.some(y => y.plate === rm.plate) ? 'isi' : 'rented'} onClose={() => setRm(null)} onDone={() => setRm(null)} /> : null}
       <NotWeighed list={list} />
     </>
   );
