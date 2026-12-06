@@ -154,10 +154,17 @@ function App({ lay }: { lay: ReturnType<typeof useLayout> }) {
   let page = route.path[0] || '';
   if (isDriver && DRIVER_PAGES.indexOf(page) < 0) page = 'steps';
   if (page === '' && (isDriver || roleKey === 'warehouse')) page = 'steps';
+  // Menus unticked for this person in 👥 Users › 🔐 Menus (Kim, 6 Dec 2026): hidden from the bar, and a hidden page opens the first one left.
+  const menuOff = (id: string) => { try { const M = (window as any).MENUS; return !!(M && M.isOff('transport', id)); } catch { return false; } };
+  const PAGE_OF: Record<string, string> = { ops: 'trips', scan: 'scan', record: 'record', report: 'report', more: 'more' };
+  if (menuOff(TAB_OF[page] || 'ops')) {
+    const left = (isDriver ? DRIVER_TABS : (roleKey === 'admin' || roleKey === 'supervisor') ? OFFICE_TABS : TABS).find(x => x.id !== 'home' && !menuOff(x.id) && (x.id !== 'more' || boot.isAdmin));
+    if (left) page = PAGE_OF[left.id] === 'trips' ? '' : PAGE_OF[left.id];
+  }
   const tab = TAB_OF[page] || 'ops';
   // Kim (24 Nov 2026): 📊 Report only for Admin and Supervisor, ☰ More only for Admin. The ⏳ waiting icon still opens More.
   const canReport = roleKey === 'admin' || roleKey === 'supervisor';
-  const tabs = (isDriver ? DRIVER_TABS : canReport ? OFFICE_TABS : TABS).filter(x => x.id !== 'more' || boot.isAdmin);
+  const tabs = (isDriver ? DRIVER_TABS : canReport ? OFFICE_TABS : TABS).filter(x => (x.id !== 'more' || boot.isAdmin) && (x.id === 'home' || !menuOff(x.id)));
   const navOrder = canReport ? lay.prefs.order.map(id => (id === 'scan' ? 'report' : id)) : lay.prefs.order;   // a saved order keeps Report where Scan was
   let body;
   if (page === 'scan') body = <ScanPage key={route.path.join('/')} dn={route.path[1]} />;

@@ -10,6 +10,7 @@
   const KEY = 'isteel_menus_off';
   // One line per app menu: [key, Khmer, English]. Keys are the data-r / data-tab of each app's menu buttons.
   const ALL = {
+    transport: [['ops', 'ជើងដឹក', 'Trips'], ['scan', 'ស្កេន', 'Scan'], ['record', 'កត់ត្រា', 'Record'], ['report', 'របាយការណ៍', 'Report'], ['more', 'ផ្សេងៗ', 'More']],
     fuel: [['new', 'បញ្ចូលថ្មី', 'New'], ['mine', 'របស់ខ្ញុំ', 'My entries'], ['review', 'អ្នកត្រួតពិនិត្យ', 'Reviewer'], ['report', 'របាយការណ៍', 'Report']],
     scale: [['home', 'ថ្លឹង', 'Weigh'], ['list', 'ប័ណ្ណថ្លឹង', 'Tickets'], ['rep', 'របាយការណ៍', 'Report'], ['tat', 'រយៈពេល', 'Turnaround'], ['dnc', 'ពិនិត្យ DN', 'DN check'], ['set', 'ការកំណត់', 'Settings']],
     inbound: [['home', 'ថ្ងៃនេះ', 'Today'], ['log', 'កំណត់ត្រា', 'Log'], ['sum', 'របាយការណ៍', 'Report'], ['plan', 'ផែនការ', 'Plan'], ['gs', 'ធៀបជញ្ជីង', 'Inbound vs Scale']],
