@@ -336,6 +336,8 @@
   }
 
   // ------------------------------------------------------------------ Today
+  // Kim, 6 Dec 2026: the big New goods receipt button is hidden for now; every truck is received from the scale list. Set true to bring it back (Kim will say when).
+  const SHOW_NEW_BTN = false;
   function renderHome() {
     paintTabs('home');
     const td = VD().filter(r => r.date === today());
@@ -343,7 +345,7 @@
     const tn = done.reduce((s, r) => s + tons(r), 0);
     const avg = done.length ? done.reduce((s, r) => s + spentMin(r), 0) / done.length : null;
     view(siteBar() + `
-      <button class="btn ok big new-btn" id="newBtn">＋ ${t('ទទួលទំនិញថ្មី', 'New goods receipt')}</button>` + tomorrowBar() + `
+      ${SHOW_NEW_BTN || DEMO ? `<button class="btn ok big new-btn" id="newBtn">＋ ${t('ទទួលទំនិញថ្មី', 'New goods receipt')}</button>` : ''}` + tomorrowBar() + `
       ${waitBox()}
       <div class="stats">
         <a class="stat go" href="#/log" data-go="today"><small>${t('ឡានថ្ងៃនេះ', 'Trucks today')}</small><b>${td.length}</b></a>
@@ -355,7 +357,7 @@
       <div class="list">${live.length ? live.map(itemHTML).join('') : `<div class="empty">${t('គ្មានឡានកំពុងទម្លាក់', 'No truck unloading')}</div>`}</div>
       <div class="head2"><h2>✅ ${t('រួចរាល់ថ្ងៃនេះ', 'Done today')}</h2><a class="link" href="#/log">${t('មើលទាំងអស់', 'See all')} ›</a></div>
       <div class="list">${done.length ? done.slice().reverse().map(itemHTML).join('') : `<div class="empty">${t('មិនទាន់មាន', 'None yet')}</div>`}</div>`);
-    $('#newBtn').onclick = () => { if (F && F.scaleNo && !F.id) F = null; location.hash = '#/new'; };
+    if ($('#newBtn')) $('#newBtn').onclick = () => { if (F && F.scaleNo && !F.id) F = null; location.hash = '#/new'; };
     bindWait();
     bindGo();
   }
@@ -376,7 +378,7 @@
   function waitBox() {
     const got = {}; DATA.forEach(r => { if (r.scaleNo) got[r.scaleNo] = 1; });
     const n = ARRIVALS.filter(a => !got[a.no]).length;
-    if (!n) return '';
+    if (!n) return SHOW_NEW_BTN || DEMO ? '' : `<section class="waitbox none"><h3>⚖️ ${t('គ្មានឡានក្នុងបញ្ជីថ្លឹង', 'No truck in the scale list')}</h3><p>${t('បើឡានមិនមាននៅទីនេះ មានន័យថាឡានមិនបានទៅជញ្ជីងទីមួយទេ។ សូមឲ្យឡានត្រឡប់ទៅជញ្ជីងវិញ។', 'If the truck is not here, it did not go to the first scale. Send the truck back to the scale.')}</p></section>`;
     // Hide / Show the list (Kim, 19 Nov 2026), remembered on this phone
     const hid = get('ib_wait_hide') === '1';
     return `<section class="waitbox${hid ? ' hid' : ''}"><h3>⚖️ ${t('ឡានថ្លឹងរួច រង់ចាំទទួល', 'Trucks on the scale, to receive')} <span class="c">${n}</span>

@@ -433,3 +433,8 @@ img[data-zoom] { cursor: zoom-in; }
 .edlog { padding: 8px 0; border-top: 1px solid #dbe3ee; font-size: 14px; }
 .edlog:first-of-type { border-top: 0; }
 .edlog .ea { color: var(--c3); } .edlog .ed { color: #c62828; } .edlog .ec { color: var(--c4); }
+
+/* empty scale list notice (Kim, 6 Dec 2026) */
+.waitbox.none { border-color: #c9d3e0; }
+.waitbox.none h3 { margin-bottom: 4px; }
+.waitbox.none p { margin: 0; color: var(--muted, #5d6b7f); font-size: 14px; line-height: 1.45; }
