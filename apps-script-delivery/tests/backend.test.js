@@ -462,7 +462,7 @@ test('one user list and one Role column for every app (Kim, 17 and 30 Oct 2026)'
   assert.strictEqual(key(GUARD), 'security', 'Role is read without caring about capitals');
   assert.strictEqual(key(SUP), 'supervisor');
   assert.strictEqual(key(as('rev@test.kh')), 'supervisor', 'a reviewer counts as Supervisor');
-  assert.match(e.call('boot', {}, LOGI).error, /^NOACCESS.*Role/, 'a plain user records nothing');
+  assert.strictEqual(key(LOGI), '', 'a plain user with the tick opens Delivery as view only (Kim, 6 Dec 2026)');
   assert.match(e.call('boot', {}, as('nottick@test.kh')).error, /^NOACCESS/, 'ដឹកជញ្ជូន not ticked');
   assert.match(e.call('boot', {}, as('off@test.kh')).error, /^NOACCESS/);
   // the Users screen writes the one Role column (lower case, like the other apps)
