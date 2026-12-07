@@ -2423,7 +2423,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const bins = Array.from(TK.sel); if (!bins.length) return;
     const bg = document.createElement('div'); bg.className = 'sheet-bg mbsheet-bg';
     bg.innerHTML = `<div class="sheet tkpop" role="dialog" aria-modal="true" data-nocols><h3>📋 ${T('ចាត់តាំងការរាប់ស្តុក', 'Assign Stock Count')}</h3><p class="muted">${bins.length} ${T('ទីតាំង', 'bins')}</p>
-      <label for="tkWho">${T('អ្នករាប់', 'Counter')}</label><select id="tkWho" class="need"><option value="">${T('កំពុងផ្ទុក…', 'Loading…')}</option></select>
+      <label for="tkQ">${T('អ្នករាប់', 'Counter')}</label><div class="tkpick"><input id="tkQ" class="need" type="text" autocomplete="off" placeholder="${T('វាយឈ្មោះ ដើម្បីស្វែងរក…', 'Type a name to search…')}"><input type="hidden" id="tkWho" value=""><div class="tklist" id="tkList" hidden></div></div>
       <label for="tkDate">${T('ថ្ងៃរាប់', 'Count on')}</label><input type="date" id="tkDate" value="${dAgo(0)}" min="${dAgo(0)}">
       <label for="tkNote">${T('កំណត់ចំណាំ', 'Note')} <span class="muted">(${T('មិនចាំបាច់', 'optional')})</span></label><textarea id="tkNote" rows="2" maxlength="200"></textarea>
       <div class="tkbins">${bins.map(b => `<span class="mono">${esc(b)}</span>`).join('')}</div>
@@ -2432,11 +2432,23 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const shut = () => bg.remove();
     bg.onclick = e => { if (e.target === bg) shut(); };
     bg.querySelector('#tkCx').onclick = shut;
-    const fill = list => { const sel = bg.querySelector('#tkWho'); sel.innerHTML = `<option value="">${T('ជ្រើសអ្នករាប់', 'Pick a person')}</option>` + list.map(p => `<option value="${esc(p.email)}">${esc(p.name || p.email)}${p.wh ? ' · ' + esc(p.wh) : ''}</option>`).join(''); };
+    // Type to search, then pick from the list (Kim, 7 Dec); matches any part of the name, email or WH Group.
+    const q = bg.querySelector('#tkQ'), lst = bg.querySelector('#tkList'), hid = bg.querySelector('#tkWho');
+    const lab = p => (p.name || p.email) + (p.wh ? ' · ' + p.wh : '');
+    const show = () => { const t = q.value.trim().toLowerCase(), all = TK.people || [];
+      const hits = all.filter(p => !t || [p.name, p.email, p.wh].join(' ').toLowerCase().indexOf(t) >= 0).slice(0, 40);
+      lst.innerHTML = hits.map(p => `<button type="button" data-tkp="${esc(p.email)}"><b>${esc(p.name || p.email)}</b>${p.wh ? ` <small>${esc(p.wh)}</small>` : ''}</button>`).join('') || `<p class="muted">${T('រកមិនឃើញ', 'Nothing found')}</p>`;
+      lst.hidden = false;
+      lst.querySelectorAll('[data-tkp]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => { const p = all.find(x => x.email === b.dataset.tkp); hid.value = p.email; q.value = lab(p); lst.hidden = true; ok(); }; }); };
+    q.oninput = () => { hid.value = ''; ok(); show(); };
+    q.onfocus = show;
+    q.onblur = () => setTimeout(() => { lst.hidden = true; }, 150);
+    q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const f = lst.querySelector('[data-tkp]'); if (f) f.click(); } };
+    const fill = () => { q.placeholder = T('វាយឈ្មោះ ដើម្បីស្វែងរក…', 'Type a name to search…'); if (document.activeElement === q) show(); };
     const ppl = TK.people || (DEMO ? [{ name: 'Demo (me)', email: 'demo@isi', wh: 'WH IB' }, { name: 'Sok Dara', email: 'dara@isi', wh: 'WH IB' }] : null);
     if (ppl) { TK.people = ppl; fill(ppl); } else SC.api('taskPeople', {}).then(l => { TK.people = l || []; fill(TK.people); }, e => { toast(errText(e)); shut(); });
-    const ok = () => { const w = bg.querySelector('#tkWho'); w.classList.toggle('need', !w.value); bg.querySelector('#tkGo').disabled = !w.value; };
-    bg.querySelector('#tkWho').onchange = ok;
+    function ok() { q.classList.toggle('need', !hid.value); bg.querySelector('#tkGo').disabled = !hid.value; }
+    setTimeout(() => q.focus(), 50);
     bg.querySelector('#tkGo').onclick = async () => {
       const email = bg.querySelector('#tkWho').value, date = bg.querySelector('#tkDate').value || dAgo(0), note = bg.querySelector('#tkNote').value.trim();
       const b = bg.querySelector('#tkGo'); b.disabled = true; b.textContent = T('កំពុងរក្សាទុក…', 'Saving…');
