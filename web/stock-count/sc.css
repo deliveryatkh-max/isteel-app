@@ -778,3 +778,18 @@ input.late{border-color:#b45309!important;background:#fff4e0;color:#b45309;font-
 .mbdet td { background: var(--bg); font-size: 12px; }
 .mbdetseg { margin-right: 6px; }
 table.mbtbl td.refeq { background: #b6f5a8 !important; color: #14532d; font-weight: 700; }
+
+/* Tabs in the app bar (Kim, 7 Dec, option A): computers only. */
+.sctabs { display: none; }
+@media (min-width: 900px) {
+  .sctabs { display: flex; flex: 1; align-self: flex-end; align-items: flex-end; gap: 3px; min-width: 0; overflow-x: auto; scrollbar-width: none; margin: 0 0 -10px 14px; }
+  .sctabs::-webkit-scrollbar { display: none; }
+  .sctab { display: flex; align-items: center; gap: 6px; max-width: 190px; flex: 0 0 auto; padding: 7px 8px 9px 12px; border: 0; border-radius: 9px 9px 0 0; background: rgba(255,255,255,.09); color: #cfdcf0; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .sctab:hover { background: rgba(255,255,255,.18); }
+  .sctab b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  .sctab.on { background: var(--bg); color: var(--ink); }
+  .sctab i { font-style: normal; font-size: 15px; line-height: 1; padding: 0 4px; border-radius: 4px; opacity: .6; }
+  .sctab i:hover { opacity: 1; background: rgba(127,127,127,.25); }
+  .sctab-new { flex: 0 0 auto; align-self: center; margin-bottom: 6px; border: 0; background: none; color: #fff; font-size: 20px; line-height: 1; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+  .sctab-new:hover { background: rgba(255,255,255,.15); }
+}

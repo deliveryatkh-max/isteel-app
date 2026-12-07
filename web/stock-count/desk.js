@@ -78,6 +78,48 @@
   const can = what => role().can.indexOf(what) >= 0;
   const has = (r, right) => (right === 'scan' || right === 'stockv' ? true : right === 'dashv' ? r.pages.indexOf('dash') >= 0 : r.can.indexOf(right) >= 0);
 
+
+  // ------------------------------------------------------------------ tabs (Kim, 7 Dec: option A, like Chrome)
+  // The side menu changes the tab you are on; + or Ctrl/middle-click a menu opens a new tab. Each tab keeps its own
+  // screen, filters and scroll. Open tabs are remembered in this browser.
+  const TB = (() => { try { const o = JSON.parse(localStorage.getItem('sc_tabs') || 'null'); if (o && Array.isArray(o.list) && o.list.length) { o.at = Math.min(Math.max(0, o.at | 0), o.list.length - 1); return o; } } catch (e) { /* private */ } return { list: [{ v: 'home' }], at: 0 }; })();
+  const TB_MAX = 8;
+  const tbSave = () => { try { localStorage.setItem('sc_tabs', JSON.stringify(TB)); } catch (e) { /* private */ } };
+  const tbSnap = () => { try { return JSON.stringify({ F: F, BF: BF, VF: VF }); } catch (e) { return ''; } };
+  const tbLoad = f => { if (!f) return; try { const o = JSON.parse(f); if (o.F) Object.assign(F, o.F); if (o.BF) Object.assign(BF, o.BF); if (o.VF) Object.assign(VF, o.VF); } catch (e) { /* old */ } };
+  const tbName = v => { const p = PAGES.find(x => x[0] === v); return v === 'docscan' ? ['📑', T('ពិនិត្យឯកសារ', 'Doc check')] : p ? [p[1], T(p[2], p[3])] : ['📷', T('ស្កេន', 'Scan')]; };
+  const tbKeep = () => { const t = TB.list[TB.at]; if (t) { t.v = S.view; t.y = window.scrollY; t.f = tbSnap(); } };
+  function tbGo(i) {
+    if (i === TB.at || !TB.list[i]) return;
+    tbKeep(); TB.at = i; const t = TB.list[i];
+    tbLoad(t.f); S.view = t.v || 'home'; if (!/^(home|docscan)$/.test(S.view) && !PAGES.some(p => p[0] === S.view)) S.view = 'home';
+    if (S.view === 'home') S.bin = null;
+    tbSave(); route(); const y = t.y || 0; requestAnimationFrame(() => window.scrollTo(0, y));
+  }
+  function tbNew(v) {
+    if (TB.list.length >= TB_MAX) { toast(T('បើកបានច្រើនបំផុត ' + TB_MAX + ' ផ្ទាំង', 'Up to ' + TB_MAX + ' tabs')); return; }
+    tbKeep(); TB.list.push({ v: v || 'home', f: tbSnap() }); TB.at = TB.list.length - 1;
+    S.view = v || 'home'; if (S.view === 'home') S.bin = null; tbSave(); route(); window.scrollTo(0, 0);
+  }
+  function tbClose(i) {
+    if (TB.list.length < 2) return;
+    if (i !== TB.at) { TB.list.splice(i, 1); if (i < TB.at) TB.at--; tbSave(); tbBar(); return; }
+    TB.list.splice(i, 1); const n = Math.min(i, TB.list.length - 1); TB.at = -1; tbGo(n);
+  }
+  function tbBar() {
+    const bar = $('#scTabBar'); if (!bar) return;
+    const t = TB.list[TB.at]; if (t) t.v = S.view;
+    bar.innerHTML = TB.list.map((x, i) => { const nm = tbName(i === TB.at ? S.view : x.v);
+      return `<button type="button" class="sctab${i === TB.at ? ' on' : ''}" data-tbi="${i}" title="${esc(nm[1])}"><span>${nm[0]}</span><b>${esc(nm[1])}</b>${TB.list.length > 1 ? `<i data-tbx="${i}" title="${T('បិទ', 'Close')}">×</i>` : ''}</button>`; }).join('') +
+      `<button type="button" class="sctab-new" id="tbNew" title="${T('ផ្ទាំងថ្មី', 'New tab')}">+</button>`;
+    bar.querySelectorAll('[data-tbi]').forEach(b => { b.onclick = e => { const x = e.target.closest('[data-tbx]'); if (x) { e.stopPropagation(); tbClose(Number(x.dataset.tbx)); } else tbGo(Number(b.dataset.tbi)); };
+      b.onauxclick = e => { if (e.button === 1) { e.preventDefault(); tbClose(Number(b.dataset.tbi)); } }; });
+    $('#tbNew').onclick = () => tbNew('home');
+    const on = bar.querySelector('.sctab.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    tbSave();
+  }
+  if (!/^(home|docscan)$/.test(TB.list[TB.at].v || '') && !PAGES.some(p => p[0] === TB.list[TB.at].v)) TB.list[TB.at].v = 'home';
+
   window.SC_NAV = function () {
     const r = role(), nav = $('#scTabs');
     if (!nav) return;
@@ -89,7 +131,9 @@
       p[0] === 'review' && pending() ? `<i class="count">${pending()}</i>` : ''}</button>`).join('') +
       // Count Lab (Kim, 1 Dec 2026): separate test page for faster bundle counting; it never writes to the stock.
       `<a href="lab.html" class="tab" data-tab="lab"><span>🧪</span><b>${T('សាកល្បងរាប់', 'Count Lab')}</b></a>`;
-    nav.querySelectorAll('button.tab[data-tab]').forEach(b => { b.onclick = () => { S.view = b.dataset.tab; route(); window.scrollTo(0, 0); }; });
+    nav.querySelectorAll('button.tab[data-tab]').forEach(b => { b.onclick = e => { if (e.ctrlKey || e.metaKey) { tbNew(b.dataset.tab); return; } S.view = b.dataset.tab; route(); window.scrollTo(0, 0); };
+      b.onauxclick = e => { if (e.button === 1) { e.preventDefault(); tbNew(b.dataset.tab); } }; });
+    tbBar();
     if (!DEMO) return;
     const d = $('#demo');
     d.innerHTML = `${T('សាកល្បង៖ ទិន្នន័យគំរូ មិនមែនស្តុកពិត', 'Demo: sample data, not real stock')} · <label class="role-pick">${T('តួនាទី', 'Role')}
@@ -2272,6 +2316,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
 
   // Movements must open on its normal tabs (Kim, 7 Dec): an old 'doc' choice from the home button is cleared on load.
   try { if (localStorage.getItem('sc_view_moves') === 'doc') localStorage.setItem('sc_view_moves', 'table'); } catch (e) { /* private */ }
+  tbLoad(TB.list[TB.at].f); if (S.view === 'home' && TB.list[TB.at].v !== 'home') S.view = TB.list[TB.at].v;
   window.SC_PAGES = { docscan: () => { DC.dup = null; docScanView(); }, varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)
   route();
 })();
