@@ -2154,11 +2154,20 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     $$('[data-ddel]').forEach(b => { b.onclick = () => { const id = b.dataset.ddel, i = DC.rows.findIndex(r => r.id === id); if (i < 0) return; const r = DC.rows.splice(i, 1)[0]; docView();
       if (!DEMO) SC.api('docDel', { id: id }).then(() => toast(T('បានលុប ', 'Deleted ') + r.number), e => { DC.rows.push(r); toast('⚠️ ' + errText(e)); docRedraw(); }); }; });
   }
+  // Write each scan's result to the sheet (Result column), only when it changed; background, no waiting.
+  function docMark(res) {
+    if (DEMO || !D.ledger.length) return;
+    const lbl = x => x.st === 'ok' ? 'Matched' : x.st === 'paper' ? 'Paper only' : x.st === 'typo' ? 'Typo? app ref ' + x.ref : x.st === 'day' ? 'Other day ' + x.date : x.st === 'rep' ? 'Repeat' : '';
+    const marks = res.filter(x => x.s && x.s.id && !/^tmp/.test(x.s.id)).map(x => ({ id: x.s.id, result: lbl(x) }));
+    const key = JSON.stringify(marks); if (!marks.length || key === DC.marked) return;
+    DC.marked = key; SC.api('docMark', { marks: marks }).catch(() => { DC.marked = ''; });
+  }
   function docView() {
     loadLedger('moves'); loadDocs();
     const me = String((S.user && S.user.email) || '').toLowerCase(), admin = !!(S.user && S.user.admin);
     const today = (DC.rows || []).filter(r => r.date === DC.day && r.flag !== 'Note').slice().reverse();
     const res = DC.cmp ? docCompare(DC.cmp) : null;
+    if (res) docMark(res);
     const cnt = k => (res || []).filter(x => x.st === k).length;
     const shown = res ? res.filter(x => !DC.st.length || DC.st.indexOf(x.st) >= 0) : [];
     const kpi = (k, lbl, cls) => `<button type="button" class="dc-kpi ${cls}${DC.st.indexOf(k) >= 0 ? ' on' : ''}" data-dst="${k}"><b>${k === 'bad' ? cnt('paper') + cnt('typo') : cnt(k)}</b><span>${lbl}</span></button>`;
