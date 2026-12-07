@@ -1694,7 +1694,9 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
         || `<tr><td colspan="11" class="mu">${T('គ្មានទិន្នន័យ', 'No data')}</td></tr>`;
       const tf = totRows(sumOf(list), T('សរុបរួម', 'Grand total'), 'gt');
       const sign = rptSign;
-      const title = 'Daily Stock Movement Report ' + (from === to ? from : from + '_' + to);
+      // Kim, 7 Dec: Material Group L2 of the report's materials in front of the subject and the file name, e.g. "Trading - Daily Stock Movement Report …".
+      const l2s = Array.from(new Set(list.map(g => grp2Of(g.mat)).filter(Boolean))).sort();
+      const title = (l2s.length ? l2s.join(', ') + ' - ' : '') + 'Daily Stock Movement Report ' + (from === to ? from : from + '_' + to);
       // Tables (not flex) for header and signatures, so the PDF made on the server for the email looks the same.
       const css = RPT_CSS;
       // Header (Kim, 5 Dec mockup): title + "Posting date | SLoc" on the left, logo on the right; Printed goes to the footer.
@@ -1709,8 +1711,6 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const attTxt = [[cnt('app'), 'app movements not yet in MB51'], [cnt('qty'), 'movements with qty different from MB51'], [cnt('sap'), 'MB51 lines not in the app'], [noGi, 'OUT movements without GI confirmation']]
         .filter(a => a[0].length).map(a => `- ${a[0].length} ${a[1]}`);
       const me = (S.user && (S.user.fullName || S.user.name)) || '';
-      // Kim, 7 Dec: Material Group L2 of the report's materials in front, e.g. "Trading - Daily Stock Movement Report · …".
-      const l2s = Array.from(new Set(list.map(g => grp2Of(g.mat)).filter(Boolean))).sort();
       const subj = `${l2s.length ? l2s.join(', ') + ' - ' : ''}Daily Stock Movement Report · ${day} · SLoc ${res.slocs.join(', ') || '—'}`;
       const bodyTxt = ['Dear team,', '', `Please find attached the Daily Stock Movement Report for ${day} (SLoc ${res.slocs.join(', ') || '—'}).`, '', 'Summary',
         `- Stock IN: ${uq('inq', 1)}`, `- Stock OUT: ${uq('out')}`, `- Closing: ${uq('close')}`, `- MB51 match: ${okN} of ${rows.length} (${rows.length ? Math.round(okN / rows.length * 100) : 0}%)`, '',
