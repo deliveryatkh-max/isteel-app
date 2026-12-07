@@ -1431,6 +1431,9 @@
   // Edit an app line from the MB51 pop-up (Kim, 7 Dec): the old line is reversed (kept) and the corrected one posted; qty 0 = reverse only.
   const revdSet = () => new Set(D.ledger.map(r => r.reverses).filter(Boolean));
   const fixable = r => /^(IN|OUT)$/.test(r.type) && !r.reverses && !revdSet().has(r.id);
+  // GI confirmed (Kim, 7 Dec): its app lines are locked; only an admin can still edit them.
+  const giKeyOf = x => [x.key].concat((x.lines || []).map(l => l.key)).find(k => { const g = k && GI.map[String(k).toUpperCase()]; return g && String(g.file || '').indexOf('CORRECTION | ') !== 0; }) || '';
+  const isAdm = () => DEMO || !!(S.user && S.user.admin);
   function fixForm(bg, x, r, tr) {
     const old = bg.querySelector('.fixrow'); if (old) old.remove();
     const q0 = (Number(r.qtyIn) || 0) + (Number(r.qtyOut) || 0), row = document.createElement('tr'); row.className = 'fixrow';
@@ -1453,7 +1456,7 @@
       const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = T('កំពុងរក្សាទុក…', 'Saving…');
       try {
         if (DEMO) throw new Error(T('សាកល្បង: មិនរក្សាទុក', 'Demo: not saved'));
-        await SC.api('fixMove', { requestId: 'fx' + Date.now() + Math.random().toString(36).slice(2, 8), id: r.id, reason: why, type: r.type, bin: r.bin, material: r.material || x.material,
+        await SC.api('fixMove', { giKey: giKeyOf(x), requestId: 'fx' + Date.now() + Math.random().toString(36).slice(2, 8), id: r.id, reason: why, type: r.type, bin: r.bin, material: r.material || x.material,
           batch: r.batch, sloc: r.sloc, uom: r.uom, qty: qty, reference: ref, postDate: r.date });
         toast('✓ ' + T('បានកែ', 'Fixed') + ' ' + r.id); D.at = 0; loadLedger(true);
         bg.remove(); setTimeout(() => { if (S.view === 'moves') moves(); }, 50);
@@ -1470,7 +1473,7 @@
         · ${T('កម្មវិធី', 'App')} <b>${x.appQty == null ? '—' : q(x.appQty)}</b> · MB51 <b>${x.sapQty == null ? '—' : q(x.sapQty)}</b> · ${T('ខុសគ្នា', 'Diff')} <b>${x.diff ? q(x.diff) : '0'}</b> ${esc(x.uom)}</p>
       <h4>📱 ${T('ចលនាក្នុងកម្មវិធី', 'App movements')} (${x.ar.length})</h4>
       ${x.ar.length ? `<div class="scroll"><table class="rep"><thead><tr><th>${T('ថ្ងៃ', 'Date')}</th><th>${T('ម៉ោង', 'Time')}</th><th>${T('លេខ', 'Txn ID')}</th><th>${T('ប្រភេទ', 'Type')}</th><th>${T('ទីតាំង', 'Bin')}</th><th>Batch</th><th>SLoc</th><th class="num">${T('ចំនួន', 'Qty')}</th><th>UoM</th><th>${T('ឯកសារយោង', 'Reference')}</th><th>${T('អ្នកប្រើ', 'User')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th><th data-nosort></th></tr></thead><tbody>
-        ${x.ar.map((r, ri) => `<tr data-ari="${ri}"><td>${esc(r.date)}</td><td>${esc(r.time)}${r.entered ? ` <span class="latemk" title="${esc(T('បញ្ចូលយឺត', 'Late entry') + ' · ' + r.entered + ' · ' + (r.user || ''))}">🕘</span>` : ''}</td><td class="mono">${esc(r.id)}</td><td>${esc(tLabel(r.type))}</td><td class="mono">${esc(r.bin)}</td><td class="mono">${esc(r.batch)}</td><td>${esc(r.sloc)}</td><td class="num mono">${q(appQ(r))}</td><td>${esc(r.uom)}</td><td class="mono">${esc(r.reference)}</td><td>${esc(String(r.user || '').split('@')[0])}</td><td>${esc(r.remark || '')}</td><td>${fixable(r) ? `<button type="button" class="btn sm" data-fix="${ri}">✎ ${T('កែ', 'Edit')}</button>` : revdSet().has(r.id) ? `<span class="muted">↶ ${T('បានកែ', 'fixed')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+        ${x.ar.map((r, ri) => `<tr data-ari="${ri}"><td>${esc(r.date)}</td><td>${esc(r.time)}${r.entered ? ` <span class="latemk" title="${esc(T('បញ្ចូលយឺត', 'Late entry') + ' · ' + r.entered + ' · ' + (r.user || ''))}">🕘</span>` : ''}</td><td class="mono">${esc(r.id)}</td><td>${esc(tLabel(r.type))}</td><td class="mono">${esc(r.bin)}</td><td class="mono">${esc(r.batch)}</td><td>${esc(r.sloc)}</td><td class="num mono">${q(appQ(r))}</td><td>${esc(r.uom)}</td><td class="mono">${esc(r.reference)}</td><td>${esc(String(r.user || '').split('@')[0])}</td><td>${esc(r.remark || '')}</td><td>${fixable(r) && giKeyOf(x) && !isAdm() ? `<span class="muted" title="${esc(T('បានបញ្ជាក់ GI · មានតែអ្នកគ្រប់គ្រងអាចកែ', 'GI confirmed · only admins can edit'))}">🔒 GI</span>` : fixable(r) ? `<button type="button" class="btn sm" data-fix="${ri}">✎ ${T('កែ', 'Edit')}</button>` : revdSet().has(r.id) ? `<span class="muted">↶ ${T('បានកែ', 'fixed')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`
         : `<p class="bad">${T('មិនមានក្នុងកម្មវិធី៖ គ្មាននរណាស្កេនចលនានេះទេ។', 'Not in the app: nobody scanned this movement.')}</p>`}
       <h4>🧾 MB51 (${x.sl.length})</h4>
       ${x.sl.length ? `<div class="scroll"><table class="rep"><thead><tr><th>${T('ថ្ងៃ Post', 'Posting date')}</th><th>${T('ម៉ោង', 'Time')}</th><th>Mat. doc</th><th>Mvt</th><th>${T('ប្រភេទ', 'Text')}</th><th>Batch</th><th>Plant</th><th>SLoc</th><th class="num">${T('ចំនួន', 'Qty')}</th><th>UoM</th><th>Reference</th><th>PO / Order</th><th>${T('អតិថិជន / អ្នកផ្គត់ផ្គង់', 'Customer / supplier')}</th><th>${T('អ្នកប្រើ SAP', 'SAP user')}</th></tr></thead><tbody>
