@@ -2140,7 +2140,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       <form id="dcForm" class="dcs-in" autocomplete="off"><input id="dcNum" inputmode="numeric" enterkeyhint="done" placeholder="${esc(T('ស្កេន វាយ ឬបិទភ្ជាប់ពី Excel', 'Scan, type or paste from Excel'))}"><button type="submit" class="btn">＋</button></form>
       <div class="dcs-list">${list.map(r => `<div class="dcs-li${r.flag === 'Repeat' ? ' rep' : ''}"><b class="mono">${esc(r.number)}</b>${chip(r)}<span class="muted">${esc(String(r.time).slice(0, 5))}${r.pending ? ' ⏳' : ''}</span>${!r.pending && (admin || String(r.email).toLowerCase() === me) ? `<button type="button" class="dc-x" data-ddel="${esc(r.id)}" aria-label="${esc(T('លុប', 'Delete'))}">✕</button>` : ''}</div>`).join('') || `<p class="muted center">${T('មិនទាន់មានការស្កេនថ្ងៃនេះ', 'No scans yet today')}</p>`}</div>
       ${DC.err ? `<p class="bad">⚠️ ${esc(DC.err)}</p>` : ''}
-      <button type="button" class="btn big dcs-go" id="dcsGo">✔ ${T('បញ្ចប់ និងប្រៀបធៀប', 'Finish & compare')}</button>
+      <button type="button" class="btn big dcs-go" id="dcsGo">⇄ ${T('មើលរបាយការណ៍ប្រៀបធៀប', 'View compare report')}</button>
     </div>`);
     const inp = $('#dcNum'), refocus = () => setTimeout(() => { const n = $('#dcNum'); if (n) n.focus(); }, 0);
     $('#dcForm').onsubmit = e => { e.preventDefault(); const L = docSplit(inp.value); inp.value = ''; L.forEach((v, i) => docAdd(v, false, i < L.length - 1)); refocus(); };
