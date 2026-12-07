@@ -1087,18 +1087,18 @@
     const qOn = (QD.find(q => q[2] === BF.from && q[3] === BF.to) || [''])[0];
     const H = [T('ទីតាំង', 'Bin'), T('ឃ្លាំង', 'Warehouse'), T('តំបន់', 'Bin Zone'), T('សម្ភារៈ', 'Materials'), T('ចលនា', 'Moves'), T('ដើមគ្រា', 'Opening'), T('ចូល', 'In'), T('ចេញ', 'Out'), T('សុទ្ធ', 'Net'), T('សមតុល្យ', 'Balance'), 'UoM', T('ចលនាចុងក្រោយ', 'Last move')];
     view(`
-      <div class="fb-wrap">${FB.head('binsum', '🗂️ ' + T('សង្ខេបចលនាតាមទីតាំង', 'Bin movement summary'), (can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '')
+      <div class="fb-wrap">${FB.head('binsum', '🗂️ ' + T('សង្ខេបចលនាតាមទីតាំង', 'Bin movement summary'), (TK.canAssign ? `<button type="button" class="fb-btn fb-pri" id="bsAsg"${TK.sel.size ? '' : ' disabled'}>📋 ${T('ចាត់តាំងការរាប់ស្តុក', 'Assign Stock Count')} (<span id="bsN">${TK.sel.size}</span>)</button>` : '') + (can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '')
         + `<button type="button" class="fb-btn" data-tcopen>⚙️ ${T('ជួរឈរ', 'Columns')}</button>`, () => { Object.assign(BF, { from: mon, to: dAgo(0), wh: '', zone: '', grp: '', uom: '', q: '' }); binsum(); })}
       ${FB.panel('binsum', FB.seg(QD.map(q => [q[0], q[1]]), qOn, 'bqd') + FB.range('bFrom', 'bTo', BF.from, BF.to) + FB.show('bGo')
         + BFL.map(f => msel(f[0], f[1], f[3].map(v => [v, v]), BF[f[2]])).join('')
         + FB.search('bq', T('ស្វែងរក ទីតាំង ឬសម្ភារៈ', 'Search bin or material'), BF.q))}</div>
       <div class="sumline"><b>${new Set(rows.map(x => x.bin)).size}</b> ${T('ទីតាំង', 'bins')} · <b>${tMv}</b> ${T('ចលនា', 'moves')} · ${T('ចូល', 'In')} <b class="in">+${fmtQty(round3(tIn))}</b> · ${T('ចេញ', 'Out')} <b class="out">−${fmtQty(round3(tOut))}</b></div>
-      <section class="screp"><table class="rep bstbl"><thead><tr>${H.map((h, i) => `<th${i >= 3 && i <= 9 ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>
-        ${rows.map(x => `<tr class="go" data-bin="${esc(x.bin)}"><td class="mono">${esc(x.bin)}</td><td>${esc(x.wh)}</td><td>${esc(x.zone)}</td><td class="num">${x.nm}</td><td class="num">${x.moves}</td>
+      <section class="screp"><table class="rep bstbl"><thead><tr><th class="tk"><input type="checkbox" id="bsAll" title="${T('ជ្រើសទាំងអស់', 'Select all')}"${rows.length && rows.every(x => TK.sel.has(x.bin)) ? ' checked' : ''}></th>${H.map((h, i) => `<th${i >= 3 && i <= 9 ? ' class="num"' : ''}>${h}</th>`).join('')}<th>${T('ការរាប់ដែលបានចាត់តាំង', 'Count task')}</th></tr></thead><tbody>
+        ${rows.map(x => `<tr class="go${TK.sel.has(x.bin) ? ' tksel' : ''}" data-bin="${esc(x.bin)}"><td class="tk"><input type="checkbox" data-bsk="${esc(x.bin)}"${TK.sel.has(x.bin) ? ' checked' : ''}></td><td class="mono">${esc(x.bin)}</td><td>${esc(x.wh)}</td><td>${esc(x.zone)}</td><td class="num">${x.nm}</td><td class="num">${x.moves}</td>
           <td class="num mono">${fmtQty(x.open)}</td><td class="num mono in">${x.qin ? '+' + fmtQty(x.qin) : ''}</td><td class="num mono out">${x.qout ? '−' + fmtQty(x.qout) : ''}</td>
-          <td class="num mono ${x.net < 0 ? 'out' : x.net > 0 ? 'in' : ''}">${x.net > 0 ? '+' : ''}${fmtQty(x.net)}</td><td class="num mono"><b>${fmtQty(x.bal)}</b></td><td>${esc(x.uom)}</td><td>${esc(x.last.trim())}</td></tr>`).join('')
-          || `<tr><td class="muted" colspan="12">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
-        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th><th></th><th></th><th></th><th class="num">${tMv}</th><th class="num mono">${sumU('open')}</th><th class="num mono">${sumU('qin')}</th><th class="num mono">${sumU('qout')}</th><th class="num mono">${sumU('net')}</th><th class="num mono">${sumU('bal')}</th><th></th><th></th></tr></tfoot></table></section>
+          <td class="num mono ${x.net < 0 ? 'out' : x.net > 0 ? 'in' : ''}">${x.net > 0 ? '+' : ''}${fmtQty(x.net)}</td><td class="num mono"><b>${fmtQty(x.bal)}</b></td><td>${esc(x.uom)}</td><td>${esc(x.last.trim())}</td><td>${tkCell(x.bin)}</td></tr>`).join('')
+          || `<tr><td class="muted" colspan="14">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
+        <tfoot><tr class="gtot"><th></th><th>${T('សរុបរួម', 'Grand total')}</th><th></th><th></th><th></th><th class="num">${tMv}</th><th class="num mono">${sumU('open')}</th><th class="num mono">${sumU('qin')}</th><th class="num mono">${sumU('qout')}</th><th class="num mono">${sumU('net')}</th><th class="num mono">${sumU('bal')}</th><th></th><th></th><th></th></tr></tfoot></table></section>
       ${oldNote()}<p class="muted">${T('សមតុល្យ = ដើមគ្រា (មុនថ្ងៃចាប់ផ្តើម) + ចូល − ចេញ។ ចុចលើជួរ ដើម្បីបើកទីតាំង។', 'Balance = Opening (before the From date) + In − Out. Tap a row to open the bin.')}</p>`);
     setTimeout(fitRep, 0);
     keep('#bq', v => { BF.q = v; binsum(); });
@@ -1106,7 +1106,13 @@
     $$('[data-bqd]').forEach(bn => { bn.onclick = () => { const q = QD.find(x => x[0] === bn.dataset.bqd); BF.from = q[2]; BF.to = q[3]; binsum(); }; });
     $('#bGo').onclick = () => { BF.from = $('#bFrom').value; BF.to = $('#bTo').value; binsum(); };
     $('#bFrom').onchange = $('#bTo').onchange = () => { BF.from = $('#bFrom').value; BF.to = $('#bTo').value; binsum(); };
-    $$('tr.go').forEach(tr => { tr.onclick = () => openBin(tr.dataset.bin); });
+    $$('tr.go').forEach(tr => { tr.onclick = e => { if (e.target.closest('td.tk')) return; openBin(tr.dataset.bin); }; });
+    // Ticking never redraws the table: only the button count changes (Kim, 7 Dec).
+    const bsUpd = () => { const n = TK.sel.size; if ($('#bsN')) $('#bsN').textContent = n; if ($('#bsAsg')) $('#bsAsg').disabled = !n; };
+    $$('[data-bsk]').forEach(cb => { cb.onchange = () => { (cb.checked ? TK.sel.add(cb.dataset.bsk) : TK.sel.delete(cb.dataset.bsk)); cb.closest('tr').classList.toggle('tksel', cb.checked); bsUpd(); }; });
+    if ($('#bsAll')) $('#bsAll').onchange = e => { rows.forEach(x => (e.target.checked ? TK.sel.add(x.bin) : TK.sel.delete(x.bin))); $$('[data-bsk]').forEach(cb => { cb.checked = e.target.checked; cb.closest('tr').classList.toggle('tksel', cb.checked); }); bsUpd(); };
+    if ($('#bsAsg')) $('#bsAsg').onclick = () => tkAssignForm();
+    tkLoad();
     if ($('#exp')) $('#exp').onclick = () => download('bin-movement-summary.csv', [['Bin', 'Warehouse', 'Bin Zone', 'Materials', 'Moves', 'Opening', 'In', 'Out', 'Net', 'Balance', 'UoM', 'Last move', 'From', 'To']]
       .concat(rows.map(x => [x.bin, x.wh, x.zone, x.nm, x.moves, x.open, x.qin, x.qout, x.net, x.bal, x.uom, x.last.trim(), BF.from, BF.to])));
   }
@@ -2320,6 +2326,124 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // Movements must open on its normal tabs (Kim, 7 Dec): an old 'doc' choice from the home button is cleared on load.
   try { if (localStorage.getItem('sc_view_moves') === 'doc') localStorage.setItem('sc_view_moves', 'table'); } catch (e) { /* private */ }
   tbLoad(TB.list[TB.at].f); if (S.view === 'home' && TB.list[TB.at].v !== 'home') S.view = TB.list[TB.at].v;
+
+  // ------------------------------------------------------------------ count tasks (Kim, 7 Dec 2026)
+  // Admins / supervisors tick bins in Bin movement summary and assign a stock count to a person with a date. The person's
+  // app asks for tasks every 40 s while open; a new task rings like an incoming call (sound + vibration, 30 s). Start opens the
+  // home screen with "My stock counts"; Later rings again in 15 min. Saving a count of the bin closes the task (Stock.gs).
+  const TK = { rows: [], canAssign: false, me: '', at: 0, busy: false, sel: new Set(), people: null, sig: '', ac: null, ringT: 0 };
+  if (DEMO) { TK.canAssign = true; TK.me = 'demo@isi'; }
+  const tkMine = () => TK.rows.filter(r => r.email === TK.me);
+  const tkOpen = () => tkMine().filter(r => r.status === 'Open').sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.bin).localeCompare(String(b.bin)));
+  const dmy2 = d => String(d || '').slice(8, 10) + '-' + String(d || '').slice(5, 7);
+  function tkCell(bin) {
+    const r = TK.rows.filter(x => String(x.bin).toUpperCase() === String(bin).toUpperCase()).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+    if (!r) return '';
+    return `<span class="tktag ${r.status === 'Done' ? 'done' : ''}" title="${esc(T('ចាត់តាំងដោយ', 'Assigned by') + ' ' + r.by + ' · ' + r.at)}">${r.status === 'Done' ? '✓ ' : ''}${esc(r.name)} · ${esc(dmy2(r.date))}</span>`;
+  }
+  function tkLoad(force) {
+    if (TK.busy || (!force && Date.now() - TK.at < 30000)) return;
+    if (DEMO) { TK.at = Date.now(); tkAfter(); return; }
+    if (!S.user || S.signedOut || S.blocked) return;
+    TK.busy = true;
+    SC.api('taskList', {}).then(r => { TK.rows = (r && r.rows) || []; TK.canAssign = !!(r && r.canAssign); TK.me = String((r && r.me) || '').toLowerCase(); TK.at = Date.now(); tkAfter(); },
+      () => { /* old Stock.gs or offline: no tasks */ TK.at = Date.now(); }).then(() => { TK.busy = false; });
+  }
+  function tkAfter() {
+    const sig = JSON.stringify(TK.rows.map(r => [r.id, r.status, r.seen])) + TK.canAssign;
+    if (sig !== TK.sig) { TK.sig = sig; if (S.view === 'binsum') binsum(); }
+    tkHome(); tkRingCheck();
+  }
+  // Home screen summary: what this person still has to count.
+  function tkHome() {
+    const box = document.getElementById('taskHome');
+    if (!box) return;
+    const open = tkOpen(), today = dAgo(0), doneToday = tkMine().filter(r => r.status === 'Done' && String(r.done).slice(0, 10) === today);
+    if (!open.length && !doneToday.length) { box.innerHTML = ''; return; }
+    const late = open.filter(r => r.date < today).length;
+    box.innerHTML = `<section class="card tkhome${open.length ? '' : ' alldone'}"><h2>📋 ${open.length ? T('អ្នកមានការរាប់ស្តុក ' + open.length + ' ទីតាំង', 'You have ' + open.length + ' stock count' + (open.length > 1 ? 's' : '') + ' to do') : T('រាប់រួចទាំងអស់ថ្ងៃនេះ', 'All counts done today')}
+      ${late ? `<span class="tklate">${late} ${T('ហួសថ្ងៃ', 'late')}</span>` : ''}</h2>
+      ${open.map(r => `<button type="button" class="tkrow" data-tkbin="${esc(r.bin)}"><span><b class="mono">${esc(r.bin)}</b><small>${esc(T('ពី', 'From'))} ${esc(r.by)}${r.note ? ' · ' + esc(r.note) : ''}</small></span><span class="tkdue${r.date < today ? ' late' : r.date === today ? ' today' : ''}">${r.date === today ? T('ថ្ងៃនេះ', 'Today') : esc(dmy2(r.date))}</span></button>`).join('')}
+      ${doneToday.length ? `<p class="muted tkdone">✓ ${doneToday.length} ${T('រាប់រួចថ្ងៃនេះ', 'done today')}: ${esc(doneToday.map(r => r.bin).join(', '))}</p>` : ''}</section>`;
+    box.querySelectorAll('[data-tkbin]').forEach(b => { b.onclick = () => openBin(b.dataset.tkbin); });
+  }
+  window.SC_TASKS = { home: () => { tkHome(); tkLoad(); } };
+  // ---- incoming call
+  const SNZ = 'sc_tk_snooze';
+  const snz = () => { try { return JSON.parse(localStorage.getItem(SNZ) || '{}'); } catch (e) { return {}; } };
+  function tkRingCheck() {
+    if (document.getElementById('tkCall')) return;
+    const z = snz(), now = Date.now();
+    const due = tkOpen().filter(r => !r.seen && !(z[r.id] > now));
+    if (due.length) tkCall(due);
+  }
+  function tkTone() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const ac = TK.ac || (TK.ac = new AC()); if (ac.state === 'suspended') ac.resume();
+      const t0 = ac.currentTime, g = ac.createGain(); g.connect(ac.destination); g.gain.setValueAtTime(0, t0);
+      [0, 0.4].forEach(o => { g.gain.setValueAtTime(0.25, t0 + o); g.gain.setValueAtTime(0, t0 + o + 0.35); });
+      [440, 480].forEach(f => { const os = ac.createOscillator(); os.frequency.value = f; os.connect(g); os.start(t0); os.stop(t0 + 0.8); });
+    } catch (e) { /* no sound */ }
+  }
+  function tkCall(due) {
+    const by = Array.from(new Set(due.map(r => r.by))).join(', '), whs = Array.from(new Set(due.map(r => String(r.bin).split('-')[0]))).join(', ');
+    const dates = Array.from(new Set(due.map(r => r.date))).sort(), today = dAgo(0), note = (due.find(r => r.note) || {}).note || '';
+    const el = document.createElement('div'); el.id = 'tkCall'; el.className = 'tkcall';
+    el.innerHTML = `<div class="tkc-in"><small>iSteel · ${T('ការរាប់ស្តុក', 'Stock Count')}</small><div class="tkc-ring">📋</div>
+      <h2>${T('ការរាប់ស្តុកពី', 'Stock count from')} ${esc(by)}</h2><p>${due.length} ${T('ទីតាំង', due.length > 1 ? 'bins' : 'bin')} · ${esc(whs)} · ${esc(dates.map(d => (d === today ? T('ថ្ងៃនេះ', 'today') : dmy2(d))).join(', '))}</p>
+      ${note ? `<p class="tkc-note">“${esc(note)}”</p>` : ''}
+      <div class="tkc-acts"><div><button type="button" class="tkc-no" id="tkLater">⏰</button>${T('ពេលក្រោយ', 'Later')}</div><div><button type="button" class="tkc-yes" id="tkStart">✓</button>${T('ចាប់ផ្តើម', 'Start')}</div></div></div>`;
+    document.body.appendChild(el);
+    let n = 0; const beat = () => { if (!document.getElementById('tkCall') || n++ >= 10) return; tkTone(); try { navigator.vibrate && navigator.vibrate([700, 300, 700]); } catch (e) { /* none */ } TK.ringT = setTimeout(beat, 3000); };
+    beat();
+    const stop = () => { clearTimeout(TK.ringT); try { navigator.vibrate && navigator.vibrate(0); } catch (e) { /* none */ } el.remove(); };
+    el.querySelector('#tkLater').onclick = () => { const z = snz(), t = Date.now() + 15 * 60000; due.forEach(r => { z[r.id] = t; }); try { localStorage.setItem(SNZ, JSON.stringify(z)); } catch (e) { /* private */ } stop(); };
+    el.querySelector('#tkStart').onclick = () => {
+      stop(); due.forEach(r => { r.seen = 'now'; });
+      if (!DEMO) SC.api('taskSeen', { ids: due.map(r => r.id) }).catch(() => {});
+      S.view = 'home'; S.bin = null; route(); setTimeout(() => { const b = document.getElementById('taskHome'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 80);
+    };
+  }
+  // Sound needs one tap first (browser rule): unlock it on the first touch.
+  document.addEventListener('pointerdown', () => { try { const AC = window.AudioContext || window.webkitAudioContext; if (AC && !TK.ac) TK.ac = new AC(); if (TK.ac && TK.ac.state === 'suspended') TK.ac.resume(); } catch (e) { /* none */ } }, { once: true });
+  setInterval(() => { if (document.visibilityState === 'visible') tkLoad(true); }, 40000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tkLoad(true); });
+  setTimeout(() => tkLoad(true), 2500);
+  // ---- assign pop-up
+  function tkAssignForm() {
+    const bins = Array.from(TK.sel); if (!bins.length) return;
+    const bg = document.createElement('div'); bg.className = 'sheet-bg mbsheet-bg';
+    bg.innerHTML = `<div class="sheet tkpop" role="dialog" aria-modal="true" data-nocols><h3>📋 ${T('ចាត់តាំងការរាប់ស្តុក', 'Assign Stock Count')}</h3><p class="muted">${bins.length} ${T('ទីតាំង', 'bins')}</p>
+      <label for="tkWho">${T('អ្នករាប់', 'Counter')}</label><select id="tkWho" class="need"><option value="">${T('កំពុងផ្ទុក…', 'Loading…')}</option></select>
+      <label for="tkDate">${T('ថ្ងៃរាប់', 'Count on')}</label><input type="date" id="tkDate" value="${dAgo(0)}" min="${dAgo(0)}">
+      <label for="tkNote">${T('កំណត់ចំណាំ', 'Note')} <span class="muted">(${T('មិនចាំបាច់', 'optional')})</span></label><textarea id="tkNote" rows="2" maxlength="200"></textarea>
+      <div class="tkbins">${bins.map(b => `<span class="mono">${esc(b)}</span>`).join('')}</div>
+      <div class="row"><button type="button" class="btn ghost" id="tkCx">${T('បោះបង់', 'Cancel')}</button><button type="button" class="btn ok" id="tkGo" disabled>📞 ${T('ចាត់តាំង និងរោទ៍', 'Assign & ring')}</button></div></div>`;
+    document.body.appendChild(bg);
+    const shut = () => bg.remove();
+    bg.onclick = e => { if (e.target === bg) shut(); };
+    bg.querySelector('#tkCx').onclick = shut;
+    const fill = list => { const sel = bg.querySelector('#tkWho'); sel.innerHTML = `<option value="">${T('ជ្រើសអ្នករាប់', 'Pick a person')}</option>` + list.map(p => `<option value="${esc(p.email)}">${esc(p.name || p.email)}${p.wh ? ' · ' + esc(p.wh) : ''}</option>`).join(''); };
+    const ppl = TK.people || (DEMO ? [{ name: 'Demo (me)', email: 'demo@isi', wh: 'WH IB' }, { name: 'Sok Dara', email: 'dara@isi', wh: 'WH IB' }] : null);
+    if (ppl) { TK.people = ppl; fill(ppl); } else SC.api('taskPeople', {}).then(l => { TK.people = l || []; fill(TK.people); }, e => { toast(errText(e)); shut(); });
+    const ok = () => { const w = bg.querySelector('#tkWho'); w.classList.toggle('need', !w.value); bg.querySelector('#tkGo').disabled = !w.value; };
+    bg.querySelector('#tkWho').onchange = ok;
+    bg.querySelector('#tkGo').onclick = async () => {
+      const email = bg.querySelector('#tkWho').value, date = bg.querySelector('#tkDate').value || dAgo(0), note = bg.querySelector('#tkNote').value.trim();
+      const b = bg.querySelector('#tkGo'); b.disabled = true; b.textContent = T('កំពុងរក្សាទុក…', 'Saving…');
+      try {
+        let rows;
+        if (DEMO) { const p = TK.people.find(x => x.email === email) || {}, at = dAgo(0) + ' ' + new Date().toTimeString().slice(0, 5);
+          rows = bins.map((bn, i) => ({ id: 'CT-demo-' + Date.now() + '-' + i, at: at, by: 'Demo', byEmail: 'demo@isi', name: p.name || email, email: email, bin: bn, date: date, note: note, status: 'Open', seen: '', done: '' })); }
+        else rows = ((await SC.api('taskAssign', { email: email, date: date, note: note, bins: bins })) || {}).rows || [];
+        TK.rows = TK.rows.concat(rows); TK.sel.clear(); shut();
+        toast(T('បានចាត់តាំង ' + rows.length + ' ទីតាំង', 'Assigned ' + rows.length + ' bin' + (rows.length > 1 ? 's' : '')));
+        tkAfter(); if (S.view === 'binsum') binsum();
+      } catch (e) { b.disabled = false; b.textContent = T('ចាត់តាំង និងរោទ៍', 'Assign & ring'); toast(errText(e)); }
+    };
+  }
+
   window.SC_PAGES = { docscan: () => { DC.dup = null; docScanView(); }, varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)
   route();
 })();

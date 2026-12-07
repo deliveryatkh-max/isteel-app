@@ -18,7 +18,7 @@
  * Pure rules (countedPcs, countedQty, statusOf, validateCount, accuracyPct, todayList) live in rules.gs.
  */
 
-const SH = { BIN: 'Bin Master', STK: 'Stock On Hand', CNT: 'Counts', SET: 'Settings', LED: 'Stock Ledger', PM: 'Product Master', VAR: 'Variance Log', VSN: 'Variance Snapshots', GI: 'GI Reconciliation', DOC: 'Doc Scans' };
+const SH = { BIN: 'Bin Master', STK: 'Stock On Hand', CNT: 'Counts', SET: 'Settings', LED: 'Stock Ledger', PM: 'Product Master', VAR: 'Variance Log', VSN: 'Variance Snapshots', GI: 'GI Reconciliation', DOC: 'Doc Scans', TASK: 'Count Tasks' };
 // Product Master = pipe materials with pieces per bundle and kg per piece (from Kim's Product Master file). It turns a count in
 // bundles / pieces into kg. Filled once from ProductMaster.gs when the tab is empty; after that the tab is edited by hand.
 const PM_COLS = ['Material', 'Description', 'Pipe Size', 'Pcs per Bundle', 'Kg per Pc', 'Source'];
@@ -90,6 +90,11 @@ function route_(action, p, user) {
     case 'docDel': return withLock_(() => docDel_(user, p));
     case 'docNote': return withLock_(() => docNote_(user, p));
     case 'docMark': return withLock_(() => docMark_(user, p));
+    case 'taskPeople': return taskPeople_(user);
+    case 'taskAssign': return withLock_(() => taskAssign_(user, p));
+    case 'taskList': return taskList_(user);
+    case 'taskSeen': return withLock_(() => taskSeen_(user, p));
+    case 'taskDel': return withLock_(() => taskDel_(user, p));
     case 'mailPeople': return mailPeople_(user);
     case 'mailReport': return mailReport_(user, p);
     case 'mailDraft': return mailDraft_(user, p);
@@ -1203,6 +1208,7 @@ function submit_(user, c) {
     addCounted_(stk, r.s, l, now, name_(who, user));   // latest count replaces the old one in Stock On Hand; Book Qty is not changed by a count
   });
   markBin_(b.bin, fmt_(now, 'yyyy-MM-dd HH:mm'), rows.some(r => r.cmp) ? worst : '');
+  try { taskDoneBin_(user, b.bin, now); } catch (e) { console.error('task done: ' + e); }   // a saved count closes this person's task for the bin
   const hist = history_();
   return { id: id, status: worst, lines: rows.map(r => ({ material: r.s.material, desc: r.s.desc, uom: r.s.uom, book: r.s.book, counted: r.cmp ? r.counted : null, diff: r.cmp ? r.diff : null, status: r.status })),
     accuracy: accuracyPct(hist[b.bin] || [], st.win) };
@@ -1646,4 +1652,78 @@ function markBin_(bin, when, status) {
   if (i < 0) return;
   d.sh.getRange(i + 2, c.last + 1, 1, 1).setValue(when);
   d.sh.getRange(i + 2, c.status + 1, 1, 1).setValue(status);
+}
+
+// ---------------------------------------------------------------- Count tasks (Kim, 7 Dec 2026)
+// Bin movement summary: an admin / supervisor ticks bins and assigns a stock count to a counter with a date. The counter's app
+// rings like a call (it asks taskList every ~40 s). Saving a count of that bin by that person closes the task (Status Done).
+const TASK_COLS = ['Task ID', 'Assigned At', 'Assigned By', 'Assigner Email', 'Counter', 'Counter Email', 'Bin', 'Count Date', 'Note', 'Status', 'Seen At', 'Done At'];
+const canAssign_ = who => !!who && (who.admin || who.supervisor);
+function taskPeople_(user) {
+  const who = counter_(user);
+  if (!canAssign_(who)) fail_('DENIED', 'Only admins and supervisors can assign counts.', 'មានតែអ្នកគ្រប់គ្រង និងប្រធានក្រុមទេ ដែលអាចចាត់តាំងការរាប់។');
+  const sh = SpreadsheetApp.openById(prop_('USERS_SHEET_ID')).getSheetByName('Users');
+  if (!sh || sh.getLastRow() < 2) return [];
+  const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), head = v[0].map(h => String(h).trim()), c = n => head.indexOf(n);
+  const e = c('Email'), n = c('Name'), a = c('Active'), r = c('Role'), t = c(APP_COL), w = c('Inbound Warehouse');
+  if (e < 0) return [];
+  return v.slice(1).filter(x => /@/.test(String(x[e])) && (a < 0 || yes_(x[a])) && ((t >= 0 && yes_(x[t])) || (r >= 0 && /admin/i.test(String(x[r])))))
+    .map(x => ({ name: n >= 0 ? String(x[n]).trim() : '', email: String(x[e]).trim().toLowerCase(), wh: w >= 0 ? String(x[w] || '').trim() : '', role: r >= 0 ? String(x[r] || '').trim() : '' }))
+    .sort((x, y) => x.name.localeCompare(y.name));
+}
+function taskAssign_(user, p) {
+  const who = counter_(user);
+  if (!canAssign_(who)) fail_('DENIED', 'Only admins and supervisors can assign counts.', 'មានតែអ្នកគ្រប់គ្រង និងប្រធានក្រុមទេ ដែលអាចចាត់តាំងការរាប់។');
+  const email = String(p.email || '').trim().toLowerCase();
+  const person = taskPeople_(user).find(x => x.email === email);
+  if (!person) fail_('BAD', 'Pick a person who has Stock Count access.', 'សូមជ្រើសអ្នកដែលមានសិទ្ធិរាប់ស្តុក។');
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? String(p.date) : fmt_(new Date(), 'yyyy-MM-dd');
+  const bins = Array.from(new Set((Array.isArray(p.bins) ? p.bins : []).map(b => clip_(b, 40)).filter(Boolean))).slice(0, 300);
+  if (!bins.length) fail_('BAD', 'Tick at least one bin.', 'សូមធីកទីតាំងយ៉ាងហោចណាស់មួយ។');
+  const now = new Date(), at = fmt_(now, 'yyyy-MM-dd HH:mm'), base = txnId_('CT', now);
+  const sh = sheet_(SH.TASK, TASK_COLS);
+  const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(h => String(h).trim());
+  const rows = bins.map((b, i) => ({ 'Task ID': base + '-' + (i + 1), 'Assigned At': at, 'Assigned By': name_(who, user), 'Assigner Email': user.email,
+    Counter: person.name || email.split('@')[0], 'Counter Email': email, Bin: b, 'Count Date': date, Note: clip_(p.note, 200), Status: 'Open', 'Seen At': '', 'Done At': '' }));
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, head.length).setNumberFormat('@').setValues(rows.map(r => head.map(h => (r[h] == null ? '' : r[h]))));
+  return { n: rows.length, rows: rows.map(taskRow_) };
+}
+const taskRow_ = r => ({ id: r['Task ID'], at: r['Assigned At'], by: r['Assigned By'], byEmail: r['Assigner Email'], name: r.Counter, email: String(r['Counter Email'] || '').toLowerCase(),
+  bin: r.Bin, date: r['Count Date'], note: r.Note, status: r.Status || 'Open', seen: r['Seen At'], done: r['Done At'] });
+// Assigners see every task of the last 60 days (and all open ones); counters see only their own.
+function taskList_(user) {
+  const who = counter_(user), all = canAssign_(who), since = fmt_(new Date(Date.now() - 60 * 864e5), 'yyyy-MM-dd');
+  const rows = objs_(SH.TASK, TASK_COLS).map(taskRow_).filter(r => r.id && (all ? (r.status === 'Open' || String(r.at) >= since) : r.email === user.email && (r.status === 'Open' || String(r.at) >= since)));
+  return { rows: rows, canAssign: all, me: user.email };
+}
+function taskEdit_(fn) {
+  const sh = sheet_(SH.TASK, TASK_COLS);
+  if (sh.getLastRow() < 2) return 0;
+  const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues(), head = v[0].map(h => String(h).trim()), c = n => head.indexOf(n);
+  let n = 0;
+  for (let i = v.length - 1; i >= 1; i--) { const o = {}; head.forEach((h, j) => { o[h] = v[i][j]; }); const res = fn(o, i + 1, sh, c); if (res) n++; }
+  return n;
+}
+// The counter opened the call (Start): the task stops ringing on every phone.
+function taskSeen_(user, p) {
+  counter_(user);
+  const ids = {}; (Array.isArray(p.ids) ? p.ids : []).forEach(x => { ids[String(x)] = 1; });
+  const at = fmt_(new Date(), 'yyyy-MM-dd HH:mm');
+  return { n: taskEdit_((o, row, sh, c) => { if (!ids[o['Task ID']] || String(o['Counter Email']).toLowerCase() !== user.email || o['Seen At']) return false; sh.getRange(row, c('Seen At') + 1).setNumberFormat('@').setValue(at); return true; }) };
+}
+// Assigner removes a task (own tasks; admins any).
+function taskDel_(user, p) {
+  const who = counter_(user);
+  if (!canAssign_(who)) fail_('DENIED', 'Only admins and supervisors can remove tasks.', 'មានតែអ្នកគ្រប់គ្រង និងប្រធានក្រុមទេ។');
+  const ids = {}; (Array.isArray(p.ids) ? p.ids : []).forEach(x => { ids[String(x)] = 1; });
+  return { n: taskEdit_((o, row, sh) => { if (!ids[o['Task ID']] || (!who.admin && String(o['Assigner Email']).toLowerCase() !== user.email)) return false; sh.deleteRow(row); return true; }) };
+}
+function taskDoneBin_(user, bin, now) {
+  const at = fmt_(now || new Date(), 'yyyy-MM-dd HH:mm'), B = String(bin).toUpperCase();
+  taskEdit_((o, row, sh, c) => {
+    if (o.Status !== 'Open' || String(o['Counter Email']).toLowerCase() !== user.email || String(o.Bin).toUpperCase() !== B) return false;
+    sh.getRange(row, c('Status') + 1).setValue('Done'); sh.getRange(row, c('Done At') + 1).setNumberFormat('@').setValue(at);
+    if (!o['Seen At']) sh.getRange(row, c('Seen At') + 1).setNumberFormat('@').setValue(at);
+    return true;
+  });
 }
