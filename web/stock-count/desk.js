@@ -1709,7 +1709,9 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const attTxt = [[cnt('app'), 'app movements not yet in MB51'], [cnt('qty'), 'movements with qty different from MB51'], [cnt('sap'), 'MB51 lines not in the app'], [noGi, 'OUT movements without GI confirmation']]
         .filter(a => a[0].length).map(a => `- ${a[0].length} ${a[1]}`);
       const me = (S.user && (S.user.fullName || S.user.name)) || '';
-      const subj = `Daily Stock Movement Report · ${day} · SLoc ${res.slocs.join(', ') || '—'}`;
+      // Kim, 7 Dec: Material Group L2 of the report's materials in front, e.g. "Trading - Daily Stock Movement Report · …".
+      const l2s = Array.from(new Set(list.map(g => grp2Of(g.mat)).filter(Boolean))).sort();
+      const subj = `${l2s.length ? l2s.join(', ') + ' - ' : ''}Daily Stock Movement Report · ${day} · SLoc ${res.slocs.join(', ') || '—'}`;
       const bodyTxt = ['Dear team,', '', `Please find attached the Daily Stock Movement Report for ${day} (SLoc ${res.slocs.join(', ') || '—'}).`, '', 'Summary',
         `- Stock IN: ${uq('inq', 1)}`, `- Stock OUT: ${uq('out')}`, `- Closing: ${uq('close')}`, `- MB51 match: ${okN} of ${rows.length} (${rows.length ? Math.round(okN / rows.length * 100) : 0}%)`, '',
         'Needs attention'].concat(attTxt.length ? attTxt : ['- Nothing: everything matches MB51']).concat(['', 'Best regards,', me]).join('\n');
