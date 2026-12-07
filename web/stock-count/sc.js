@@ -561,6 +561,8 @@
   const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
   const HIDE_REF = false;   // Kim, 20 Nov 2026: shown again (set true to hide) Reference document (GR / PO, DN) on Stock IN / OUT for now
   const fmtQty = n => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));
+  // SAP 8-digit references starting with 81 are 0081… in MB51 (Kim, 7 Dec): add the 00 by itself.
+  const refFix = v => { const t = String(v == null ? '' : v).trim(); return /^81\d{6}$/.test(t) ? '00' + t : t; };
   const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'r' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
   const typeLabel = t => ({ IN: T('ចូលស្តុក', 'Stock IN'), OUT: T('ចេញស្តុក', 'Stock OUT'), TRANSFER: T('ផ្ទេរ', 'Transfer'),
     'TRANSFER OUT': T('ផ្ទេរចេញ', 'Transfer out'), 'TRANSFER IN': T('ផ្ទេរចូល', 'Transfer in'), ADJUST: T('កែតម្រូវ', 'Adjustment'), REVERSAL: T('បញ្ច្រាស', 'Reversal') }[t] || t);
@@ -1096,8 +1098,9 @@
     }, (lines[0] || {}).batch || (products()[0] || {}).material);
     // Reference barcode (Kim, 14 Nov): scan the GR / PO / DN barcode instead of typing it.
     if ($('#mPost')) $('#mPost').onchange = e => { const v = e.target.value; $('#mLate').hidden = !v || v === today(); e.target.classList.toggle('late', !!v && v !== today()); };
-    if ($('#mRefScan')) $('#mRefScan').onclick = () => scanSheet(T('ស្កេនបាកូដឯកសារ', 'Scan the document barcode'), text => { $('#mRef').value = text; refresh(); }, isIn ? 'GR-2611-0042' : 'DN-2611-0188');
+    if ($('#mRefScan')) $('#mRefScan').onclick = () => scanSheet(T('ស្កេនបាកូដឯកសារ', 'Scan the document barcode'), text => { $('#mRef').value = refFix(text); refresh(); }, isIn ? 'GR-2611-0042' : 'DN-2611-0188');
     if ($('#mToScan')) $('#mToScan').onclick = () => scanSheet(T('ស្កេនទីតាំងទៅ', 'Scan the destination bin'), text => { $('#mTo').value = text; refresh(); }, (DEMO_BINS.find(x => x.bin !== b.bin) || {}).bin);
+    if ($('#mRef')) $('#mRef').addEventListener('change', e => { e.target.value = refFix(e.target.value); });
     histBox($('#mRef'), isIn ? 'ref_in' : 'ref_out', refresh); histBox($('#mBatch'), 'batch', () => { m.batchUser = true; refresh(); }); histBox($('#mTo'), 'bin', refresh);
     $('#mShortBtn').onclick = () => { $('#mShortIn').hidden = !$('#mShortIn').hidden; if (!$('#mShortIn').hidden) $('#mSp').focus(); };
     $('#mSadd').onclick = () => { const u = unit(), v = Math.round(Number($('#mSp').value)); if (!u || !(v > 0) || v >= u.ppb) { toast(T('ចំនួនរាយត្រូវតិចជាងស្តង់ដារ', 'Pcs must be less than the standard')); return; }
@@ -1106,6 +1109,7 @@
     if (m.pre) { if ($('#mRef') && m.pre.ref) $('#mRef').value = m.pre.ref; if ($('#mTo') && m.pre.toBin) $('#mTo').value = m.pre.toBin; }
     $('#back').onclick = () => { S.view = m.from === 'card' ? 'card' : 'bin'; route(); };
     $('#mSave').onclick = () => {
+      if ($('#mRef')) $('#mRef').value = refFix($('#mRef').value);
       // Possible duplicate (question 2): warn once, the second tap saves.
       const l0 = line(), src0 = l0 || (m.pick ? { material: m.pick.material, batch: $('#mBatch').value.trim() } : null);
       if (src0 && !m.dupOk) { const sig = sigOf({ bin: b.bin, material: src0.material, batch: src0.batch, type: m.type, qty: m.qty, reference: $('#mRef') ? $('#mRef').value.trim() : ($('#mTo') ? $('#mTo').value.trim() : '') });
@@ -1449,7 +1453,7 @@
   }
 
   // Shared with desk.js (dashboard, stock list, movements, count review, SAP reconciliation).
-  window.SC = { api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
+  window.SC = { refFix: refFix, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
     DEMO: DEMO, dAgo: dAgo, demo: DEMO ? { bins: DEMO_BINS, stock: DEMO_STOCK, ledger: DEMO_LEDGER, counts: DEMO_COUNTS, log: demoLog, binList: demoBinList } : null };
 
   // ------------------------------------------------------------------ start
