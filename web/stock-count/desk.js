@@ -1540,7 +1540,7 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
     let rest = '', restN = 0, after = false;
     Array.prototype.slice.call(root.children).forEach(el => { if (el === rp) { after = true; return; } if (!after || el.classList.contains('ft')) return;
       rest += el.outerHTML; restN += el.tagName === 'UL' ? el.children.length + 1 : el.classList.contains('sg') ? 6 : 2; });
-    const cap1 = 38, cap = 44, pages = [[]];
+    const cap1 = 30, cap = 36, pages = [[]];
     rows.forEach(r => { const pg = pages[pages.length - 1]; if (pg.length >= (pages.length === 1 ? cap1 : cap)) pages.push([r]); else pg.push(r); });
     const lastCap = pages.length === 1 ? cap1 : cap, needNew = pages[pages.length - 1].length + restN > lastCap;
     const N = pages.length + (needNew ? 1 : 0);
