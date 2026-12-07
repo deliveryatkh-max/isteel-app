@@ -403,7 +403,7 @@
     el.style.maxHeight = innerWidth >= 900 ? Math.max(260, innerHeight - (el.getBoundingClientRect().top + window.scrollY) - 40) + 'px' : ''; };
   window.addEventListener('resize', fitRep);
   // Report header in the Truck Scale "Trip report" style (Kim, 20 Nov): title, Clear all, Table|Pivot, actions, Columns, Filter.
-  const repHead = (id, title, acts, onClear, noCols) => FB.head(id, title, `<span class="fb-seg pvsw"><button type="button" data-pv="${id}" data-m="table" class="${vMode(id) === 'pivot' || (id === 'moves' && vMode(id) === 'mb51') ? '' : 'on'}">▤ ${T('តារាង', 'Table')}</button><button type="button" data-pv="${id}" data-m="pivot" class="${pvMode(id) ? 'on' : ''}">⊞ Pivot</button>${id === 'moves' ? `<button type="button" data-pv="moves" data-m="mb51" class="${vMode(id) === 'mb51' ? 'on' : ''}">⇄ MB51</button>` : ''}</span>`
+  const repHead = (id, title, acts, onClear, noCols) => FB.head(id, title, `<span class="fb-seg pvsw"><button type="button" data-pv="${id}" data-m="table" class="${vMode(id) === 'pivot' || (id === 'moves' && (vMode(id) === 'mb51' || vMode(id) === 'doc')) ? '' : 'on'}">▤ ${T('តារាង', 'Table')}</button><button type="button" data-pv="${id}" data-m="pivot" class="${pvMode(id) ? 'on' : ''}">⊞ Pivot</button>${id === 'moves' ? `<button type="button" data-pv="moves" data-m="mb51" class="${vMode(id) === 'mb51' ? 'on' : ''}">⇄ MB51</button><button type="button" data-pv="moves" data-m="doc" class="${vMode(id) === 'doc' ? 'on' : ''}">📑 ${T('ពិនិត្យឯកសារ', 'Doc check')}</button>` : ''}</span>`
     + (acts || '') + (noCols ? '' : `<button type="button" class="fb-btn" data-tcopen>⚙️ ${T('ជួរឈរ', 'Columns')}</button>`), onClear);
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tcopen]'); if (!b) return; let c = (document.querySelector('.screp') || {}).previousElementSibling; c = c && c.classList.contains('tc-bar') ? c.querySelector('.tc-btn') : null; if (c) c.click(); });
   const pvToggle = id => `<span class="seg pvseg"><button type="button" data-pv="${id}" data-m="table" class="${pvMode(id) ? '' : 'on'}">▤ ${T('តារាង', 'Table')}</button><button type="button" data-pv="${id}" data-m="pivot" class="${pvMode(id) ? 'on' : ''}">⊞ Pivot</button></span>`;
@@ -458,6 +458,8 @@
   // ------------------------------------------------------------------ movements (the ledger)
   function moves() {
     wide(); loadLedger('moves');
+    if (vMode('moves') === 'doc') return docView();
+    if (DC.cam.on) stopDocCam();
     if (vMode('moves') === 'mb51') return mb51View();
     const types = ['IN', 'OUT', 'TRANSFER OUT', 'TRANSFER IN', 'ADJUST'];
     if (pvMode('moves')) {
@@ -2030,6 +2032,151 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     FL.forEach(f => mselWire(f[0], v => { F[f[2]] = v; moves(); }));
     if ($('#exp')) $('#exp').onclick = () => download('mb51-compare.csv', [['Date app', 'Posting date', 'App type', 'Reference', 'Material Document', 'Movement type', 'Material', 'Description', 'Batch', 'Bin', 'SLoc', 'App qty', 'MB51 qty', 'Diff', 'UoM', 'Result', 'GI Status', 'GI confirmed at', 'Remark', 'MB51 batch', 'MB51 file']]
       .concat(rows.map(x => [x.when, x.post, x.atype, x.ref, x.doc, x.mvt, x.material, x.desc, x.batch, x.bin, x.sloc, x.appQty == null ? '' : x.appQty, x.sapQty == null ? '' : x.sapQty, x.diff, x.uom, MBR[x.res][1], giOf(x) ? 'GI' : '', giOf(x) ? giOf(x).at + ' ' + giOf(x).by : '', x.note ? 'Batch different' : '', x.sbatch || '', MB.name])));
+  }
+
+  // ------------------------------------------------------------------ 📑 Document check (Kim, 7 Dec 2026, mockup B)
+  // Scan the barcode of every SAP paper (DN, GR no.) with a USB scanner (types the number + Enter) or the phone camera, then
+  // Compare: each scan vs the Reference of that day's Stock IN / OUT. Matched / Paper only / App only / Typo? / Other day / Repeat.
+  // A number scanned before (any day) gives an alert: skip it, or keep both (saved with Flag Repeat). Scans live in the Doc Scans tab.
+  const DC = { rows: null, at: 0, busy: false, err: '', day: dAgo(0), cmp: '', by: 'all', st: [], cam: { on: false, stream: null, timer: 0, last: '', lastAt: 0 }, dup: null, q: [] };
+  if (DEMO) DC.rows = [];
+  function loadDocs(force) {
+    if (DEMO || DC.busy || (!force && Date.now() - DC.at < 30000)) return;
+    if (!DC.rows) { const c = SC.cget('docList', {}); if (c) DC.rows = c.rows || []; }
+    DC.busy = true;
+    SC.api('docList', {}).then(r => { DC.rows = (r && r.rows) || []; DC.err = ''; }, e => { DC.err = /Unknown action/i.test(e.message || e) ? T('សូម Admin បិទភ្ជាប់ Stock.gs ថ្មី', 'Ask the admin to re-paste the new Stock.gs') : errText(e); })
+      .then(() => { DC.busy = false; DC.at = Date.now(); if (S.view === 'moves' && vMode('moves') === 'doc') docRedraw(); });
+  }
+  const docNum = v => String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '').replace(/^0+(?=\d)/, '');
+  const docTime = () => new Date().toTimeString().slice(0, 8);
+  const lev1 = (a, b) => { if (a === b) return false; if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 6) return false;
+    let i = 0, j = 0, e = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++e > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } return e + (a.length - i) + (b.length - j) <= 1; };
+  function beep(ok) { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = ok ? 1200 : 300; g.gain.value = 0.08;
+    o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + (ok ? 0.08 : 0.35)); } catch (e) { /* no audio */ } if (!ok && navigator.vibrate) navigator.vibrate([120, 60, 120]); }
+  // One scan: a repeat (in the list already) asks first; else it shows at once and is saved in the background.
+  function docAdd(raw, keepIt) {
+    const num = docNum(raw); if (!num) return;
+    if (num.length < 4) { toast(T('លេខខ្លីពេក', 'Number too short')); beep(false); return; }
+    const rows = DC.rows || [], old = rows.filter(r => r.flag !== 'Note' && docNum(r.number) === num);
+    if (old.length && !keepIt) { DC.dup = { num: num, old: old[old.length - 1] }; beep(false); docRedraw(); return; }
+    const tmp = { id: 'tmp' + Date.now() + Math.random(), date: dAgo(0), time: docTime(), number: num, by: (S.user && S.user.name) || '', email: (S.user && S.user.email) || '', flag: old.length ? 'Repeat' : '', note: '', pending: true };
+    rows.push(tmp); DC.rows = rows; DC.dup = null; beep(true);
+    if (DC.day !== dAgo(0)) DC.day = dAgo(0);
+    docRedraw();
+    if (DEMO) { tmp.pending = false; return; }
+    SC.api('docScan', { number: num, keep: !!keepIt, device: DC.cam.on ? 'camera' : 'scanner' }).then(r => {
+      const i = DC.rows.indexOf(tmp);
+      if (r && r.repeat) { if (i >= 0) DC.rows.splice(i, 1); DC.dup = { num: num, old: r.repeat }; beep(false); }
+      else if (r && r.row && i >= 0) DC.rows[i] = r.row;
+    }, e => { const i = DC.rows.indexOf(tmp); if (i >= 0) DC.rows.splice(i, 1);
+      toast('⚠️ ' + num + ': ' + (/Unknown action/i.test(e.message || e) ? T('សូម Admin បិទភ្ជាប់ Stock.gs ថ្មី', 'Ask the admin to re-paste the new Stock.gs') : errText(e))); })
+      .then(() => { if (S.view === 'moves' && vMode('moves') === 'doc') docRedraw(); });
+  }
+  function docCompare(day) {
+    const scans = (DC.rows || []).filter(r => r.date === day && r.flag !== 'Note' && (DC.by === 'all' || String(r.email).toLowerCase() === String((S.user && S.user.email) || '').toLowerCase()));
+    const notes = {}; (DC.rows || []).filter(r => r.flag === 'Note').forEach(r => { notes[docNum(r.number)] = r; });
+    const revd = new Set(D.ledger.map(r => r.reverses).filter(Boolean));
+    const mv = D.ledger.filter(r => (r.type === 'IN' || r.type === 'OUT') && !revd.has(r.id) && !r.reverses);
+    const app = {}, any = {};
+    mv.forEach(r => { const k = docNum(r.reference); if (k) (any[k] = any[k] || []).push(r); if (String(r.date) !== day) return; const kk = k || '—' + r.id; (app[kk] = app[kk] || []).push(r); });
+    const out = [], seen = {}, sumOf = L => { const o = {}; L.forEach(r => { const u = String(r.uom || '').toUpperCase(); o[u] = round3((o[u] || 0) + (Number(r.qtyIn) || 0) + (Number(r.qtyOut) || 0)); }); return Object.keys(o).map(u => fmtQty(o[u]) + ' ' + u).join(' + '); };
+    const row = (st, paper, ref, L, s) => ({ st: st, paper: paper, ref: ref, L: L || [], s: s || null, type: Array.from(new Set((L || []).map(r => r.type))).join(', '), bin: Array.from(new Set((L || []).map(r => r.bin))).join(', '),
+      qty: L && L.length ? sumOf(L) : '', who: [s ? s.by + ' ' + String(s.time).slice(0, 5) : '', Array.from(new Set((L || []).map(r => String(r.user || '').split('@')[0]))).join(', ')].filter(Boolean).join(' · '), date: L && L[0] ? L[0].date : '' });
+    scans.forEach(s => { const k = docNum(s.number);
+      if (s.flag === 'Repeat') { out.push(row('rep', s.number, app[k] ? s.number : '', app[k], s)); return; }
+      if (seen[k]) return; seen[k] = 1;
+      if (app[k]) out.push(row('ok', s.number, s.number, app[k], s));
+      else if (any[k]) out.push(row('day', s.number, s.number, any[k], s));
+      else out.push(row('paper', s.number, '', null, s)); });
+    const appOnly = Object.keys(app).filter(k => !seen[k]);
+    out.filter(x => x.st === 'paper').forEach(x => { const k = docNum(x.paper), t = appOnly.find(a => a.charAt(0) !== '—' && lev1(k, a));
+      if (t) { x.st = 'typo'; x.ref = app[t][0].reference; x.L = app[t]; Object.assign(x, row('typo', x.paper, app[t][0].reference, app[t], x.s)); appOnly.splice(appOnly.indexOf(t), 1); } });
+    appOnly.forEach(k => { const L = app[k], n = notes[k.charAt(0) === '—' ? '' : k]; out.push(Object.assign(row('app', '', L[0].reference || '', L, null), { note: n ? n.note + ' (' + n.by + ')' : '' })); });
+    const ord = { typo: 0, paper: 1, app: 2, day: 3, rep: 4, ok: 5 };
+    return out.sort((a, b) => ord[a.st] - ord[b.st] || String(a.paper || a.ref).localeCompare(String(b.paper || b.ref)));
+  }
+  const DST = { ok: ['ត្រូវគ្នា', 'Matched', 'st-match'], paper: ['មានតែក្រដាស', 'Paper only', 'st-var'], app: ['មានតែក្នុងកម្មវិធី', 'App only', 'st-var'], typo: ['វាយខុស?', 'Typo?', 'st-var'],
+    day: ['ថ្ងៃខុសគ្នា', 'Other day', 'st-var'], rep: ['ស្កេនម្តងទៀត', 'Repeat scan', 'st-rep'] };
+  function docOpenMove(ref) { Object.assign(F, { mq: ref, mfrom: '', mto: '' }); try { localStorage.setItem('sc_view_moves', 'table'); } catch (e) { /* private */ } stopDocCam(); moves(); }
+  function stopDocCam() { const c = DC.cam; c.on = false; clearTimeout(c.timer); if (c.stream) c.stream.getTracks().forEach(t => t.stop()); c.stream = null; }
+  async function startDocCam() {
+    const c = DC.cam; c.on = true; docRedraw();
+    if (DEMO) { c.timer = setTimeout(() => { if (c.on) { stopDocCam(); docAdd('50119' + Math.floor(10000 + Math.random() * 89999)); } }, 1200); return; }
+    try {
+      c.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      if (!c.on) { stopDocCam(); return; }
+      const v = $('#dcVideo'); if (!v) { stopDocCam(); return; }
+      v.srcObject = c.stream; await v.play();
+      const ok2 = SC.twice();
+      const tick = async () => { if (!c.on) return; const vv = $('#dcVideo'); if (!vv) { stopDocCam(); return; }
+        const t = ok2(await SC.decodeQr(vv).catch(() => ''));
+        // The same paper stays under the camera: the same number is taken once, then the camera waits for a new one.
+        if (t && !(docNum(t) === c.last && Date.now() - c.lastAt < 4000)) { c.last = docNum(t); c.lastAt = Date.now(); docAdd(t); }
+        else if (t) c.lastAt = Date.now();
+        c.timer = setTimeout(tick, 200); };
+      tick();
+    } catch (e) { stopDocCam(); toast(T('បើកកាមេរ៉ាមិនបាន', 'Could not open the camera')); docRedraw(); }
+  }
+  function docRedraw() { if (S.view === 'moves' && vMode('moves') === 'doc') docView(); }
+  function docView() {
+    loadLedger('moves'); loadDocs();
+    const me = String((S.user && S.user.email) || '').toLowerCase(), admin = !!(S.user && S.user.admin);
+    const today = (DC.rows || []).filter(r => r.date === DC.day && r.flag !== 'Note').slice().reverse();
+    const res = DC.cmp ? docCompare(DC.cmp) : null;
+    const cnt = k => (res || []).filter(x => x.st === k).length;
+    const shown = res ? res.filter(x => !DC.st.length || DC.st.indexOf(x.st) >= 0) : [];
+    const kpi = (k, lbl, cls) => `<button type="button" class="dc-kpi ${cls}${DC.st.indexOf(k) >= 0 ? ' on' : ''}" data-dst="${k}"><b>${k === 'bad' ? cnt('paper') + cnt('typo') : cnt(k)}</b><span>${lbl}</span></button>`;
+    const act = x => x.st === 'paper' ? `<button type="button" class="btn sm" data-dgo="home">＋ ${T('កត់ត្រា IN / OUT', 'Record IN / OUT')}</button>`
+      : x.st === 'typo' || x.st === 'day' ? `<button type="button" class="btn sm" data-dref="${esc(x.ref)}">✎ ${T('បើកចលនា', 'Open movement')}</button>`
+      : x.st === 'app' ? (x.note ? `<span class="muted">📝 ${esc(x.note)}</span>` : `<button type="button" class="btn sm" data-dnote="${esc(x.ref)}">📝 ${T('មូលហេតុ', 'Reason')}</button> <button type="button" class="btn sm ghost" data-dref="${esc(x.ref)}">${T('បើក', 'Open')}</button>`)
+      : x.st === 'rep' ? `<span class="muted">${T('ក្រដាសដដែល?', 'Same paper?')}</span>` : '';
+    view(`<div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), res && can('export') ? `<button type="button" class="fb-btn" id="dcExp">${FB.xl} Excel</button>` : '', () => { DC.st = []; DC.by = 'all'; docView(); }, true)}</div>
+      <div class="dc-grid">
+        <section class="card dc-scan">
+          <h3>📑 ${T('ស្កេនឯកសារ (DN / GR)', 'Scan documents (DN / GR)')}</h3>
+          <form id="dcForm" class="dc-in" autocomplete="off"><input id="dcNum" inputmode="numeric" placeholder="${esc(T('ស្កេន ឬវាយលេខ រួចចុច Enter', 'Scan or type a number, then Enter'))}" autofocus><button type="submit" class="btn">＋</button>
+            <button type="button" class="btn ghost" id="dcCam">${DC.cam.on ? '✖ ' + T('បិទកាមេរ៉ា', 'Close camera') : '📷 ' + T('កាមេរ៉ា', 'Camera')}</button></form>
+          <p class="muted dc-hint">⌨ ${T('USB scanner: ចុចក្នុងប្រអប់ រួចស្កេនម្តងមួយៗ', 'USB scanner: click in the box, then scan one paper after another')}</p>
+          ${DC.cam.on ? `<div class="dc-cam"><video id="dcVideo" playsinline muted></video><i></i></div>` : ''}
+          ${DC.dup ? `<div class="dc-dup" role="alert"><b>⛔ ${T('បានស្កេនរួចហើយ', 'Already scanned')}: ${esc(DC.dup.num)}</b>${T('ស្កេនពេល', 'Scanned')} ${esc(dmy(DC.dup.old.date))} ${esc(String(DC.dup.old.time).slice(0, 5))} ${T('ដោយ', 'by')} ${esc(DC.dup.old.by)}.<div class="dc-dupb"><button type="button" class="btn ghost" id="dcSkip">${T('រំលង ក្រដាសដដែល', 'Skip, same paper')}</button><button type="button" class="btn" id="dcKeep">${T('រក្សាទុកទាំងពីរ ហើយសម្គាល់', 'Keep both and flag')}</button></div></div>` : ''}
+          <div class="dc-day"><label>${T('ថ្ងៃ', 'Day')} <input type="date" id="dcDay" value="${esc(DC.day)}" max="${dAgo(0)}"></label><span class="muted">${today.length} ${T('បានស្កេន', 'scanned')}</span></div>
+          <div class="dc-list">${today.map(r => `<div class="dc-li${r.flag === 'Repeat' ? ' rep' : ''}"><b class="mono">${esc(r.number)}</b><span class="muted">${esc(String(r.time).slice(0, 5))} · ${esc(r.by)}${r.flag === 'Repeat' ? ' · ⛔ ' + T('ម្តងទៀត', 'repeat') : ''}${r.pending ? ' · ⏳' : ''}</span>${!r.pending && (admin || (String(r.email).toLowerCase() === me && r.date === dAgo(0))) ? `<button type="button" class="dc-x" data-ddel="${esc(r.id)}" aria-label="${esc(T('លុប', 'Delete'))}">✕</button>` : ''}</div>`).join('') || `<p class="muted">${T('មិនទាន់មានការស្កេន', 'No scans yet for this day')}</p>`}</div>
+          <button type="button" class="btn big" id="dcGo">⇄ ${T('ប្រៀបធៀបជាមួយកម្មវិធី', 'Compare with app')} (${esc(dmy(DC.day).slice(0, 5).replace('-', '/'))})</button>
+          ${DC.err ? `<p class="bad">⚠️ ${esc(DC.err)}</p>` : ''}
+        </section>
+        <section class="card dc-res">
+          <h3>${T('លទ្ធផល', 'Result')}${res ? ` · ${esc(dmy(DC.cmp))}` : ''} <span class="dc-sp"></span><span class="fb-seg"><button type="button" data-dby="all" class="${DC.by === 'all' ? 'on' : ''}">${T('អ្នកទាំងអស់', 'Everyone')}</button><button type="button" data-dby="me" class="${DC.by === 'me' ? 'on' : ''}">${T('ខ្ញុំ', 'Me')}</button></span></h3>
+          ${!res ? `<p class="muted">${T('ស្កេនក្រដាសទាំងអស់ រួចចុច ⇄ ប្រៀបធៀប', 'Scan all the papers, then press ⇄ Compare.')}</p>` : `
+          <div class="dc-kpis">${kpi('ok', T('ត្រូវគ្នា', 'Matched'), 'ok')}${kpi('paper', T('មានតែក្រដាស', 'Paper only'), 'warn')}${kpi('app', T('មានតែក្នុងកម្មវិធី', 'App only'), 'warn')}${kpi('typo', T('វាយខុស?', 'Typo?'), 'warn')}${kpi('day', T('ថ្ងៃខុសគ្នា', 'Other day'), 'warn')}${kpi('rep', T('ស្កេនម្តងទៀត', 'Repeat'), 'bad')}</div>
+          ${res.some(x => x.st !== 'ok') ? '' : `<p class="ok">✓ ${T('ទាំងអស់ត្រូវគ្នា', 'Everything matches')}</p>`}
+          <div class="dc-tbl"><table class="tbl"><thead><tr><th>${T('ស្ថានភាព', 'Status')}</th><th>${T('លេខក្រដាស', 'Paper no.')}</th><th>${T('ឯកសារយោងក្នុងកម្មវិធី', 'App ref.')}</th><th>${T('ប្រភេទ', 'Type')}</th><th>${T('ទីតាំង', 'Bin')}</th><th class="num">${T('ចំនួន', 'Qty')}</th><th>${T('ដោយ', 'By')}</th><th data-nosort>${T('សកម្មភាព', 'Action')}</th></tr></thead>
+          <tbody>${shown.map(x => `<tr><td><span class="st ${DST[x.st][2]}">${T(DST[x.st][0], DST[x.st][1])}</span>${x.st === 'day' && x.date ? ` <span class="muted">${esc(dmy(x.date).slice(0, 5))}</span>` : ''}</td><td class="mono">${esc(x.paper || '—')}</td><td class="mono">${esc(x.ref || '—')}</td><td>${esc(x.type)}</td><td class="mono">${esc(x.bin)}</td><td class="num mono">${esc(x.qty)}</td><td>${esc(x.who)}</td><td>${act(x)}</td></tr>`).join('') || `<tr><td colspan="8" class="muted">${T('គ្មាន', 'Nothing')}</td></tr>`}</tbody></table></div>`}
+        </section>
+      </div>`);
+    pvWire('moves', moves);
+    const inp = $('#dcNum');
+    $('#dcForm').onsubmit = e => { e.preventDefault(); const v = inp.value; inp.value = ''; docAdd(v); setTimeout(() => { const n = $('#dcNum'); if (n) n.focus(); }, 0); };
+    if (!DC.dup && !DC.cam.on && matchMedia('(pointer: fine)').matches) inp.focus();
+    $('#dcCam').onclick = () => (DC.cam.on ? (stopDocCam(), docView()) : startDocCam());
+    if (DC.cam.on && DC.cam.stream && $('#dcVideo')) { $('#dcVideo').srcObject = DC.cam.stream; $('#dcVideo').play().catch(() => {}); }
+    if ($('#dcSkip')) { $('#dcSkip').onclick = () => { DC.dup = null; docView(); }; $('#dcKeep').onclick = () => { const n = DC.dup.num; DC.dup = null; docAdd(n, true); }; }
+    $('#dcDay').onchange = e => { DC.day = e.target.value || dAgo(0); docView(); };
+    $('#dcGo').onclick = () => { DC.cmp = DC.day; loadLedger('moves'); docView(); };
+    $$('[data-dby]').forEach(b => { b.onclick = () => { DC.by = b.dataset.dby; docView(); }; });
+    $$('[data-dst]').forEach(b => { b.onclick = () => { const k = b.dataset.dst; DC.st = DC.st.length === 1 && DC.st[0] === k ? [] : [k]; docView(); }; });
+    $$('[data-ddel]').forEach(b => { b.onclick = () => { const id = b.dataset.ddel, i = DC.rows.findIndex(r => r.id === id); if (i < 0) return; const r = DC.rows.splice(i, 1)[0]; docView();
+      if (!DEMO) SC.api('docDel', { id: id }).then(() => toast(T('បានលុប ', 'Deleted ') + r.number), e => { DC.rows.push(r); toast('⚠️ ' + errText(e)); docRedraw(); }); }; });
+    $$('[data-dref]').forEach(b => { b.onclick = () => docOpenMove(b.dataset.dref); });
+    $$('[data-dgo]').forEach(b => { b.onclick = () => { stopDocCam(); S.view = 'home'; S.bin = null; route(); }; });
+    $$('[data-dnote]').forEach(b => { b.onclick = () => { const ref = b.dataset.dnote, td = b.parentNode;
+      td.innerHTML = `<form class="dc-note"><input placeholder="${esc(T('មូលហេតុ (ឧ. ក្រដាសបាត់)', 'Reason (e.g. paper lost)'))}" maxlength="200"><button class="btn sm">💾</button></form>`;
+      const f = td.querySelector('form'); f.querySelector('input').focus();
+      f.onsubmit = e => { e.preventDefault(); const note = f.querySelector('input').value.trim(); if (!note) return;
+        const r = { id: 'n' + Date.now(), date: DC.cmp, time: docTime(), number: docNum(ref), by: (S.user && S.user.name) || '', email: me, flag: 'Note', note: note }; DC.rows.push(r); docView();
+        if (!DEMO) SC.api('docNote', { number: ref, note: note, date: DC.cmp }).then(x => { if (x && x.row) Object.assign(r, x.row); }, er => { DC.rows.splice(DC.rows.indexOf(r), 1); toast('⚠️ ' + errText(er)); docRedraw(); }); }; }; });
+    if ($('#dcExp')) $('#dcExp').onclick = () => download('document-check-' + DC.cmp + '.csv', [['Status', 'Paper no.', 'App ref.', 'Type', 'Bin', 'Qty', 'By', 'Movement date', 'Reason']]
+      .concat(shown.map(x => [DST[x.st][1], x.paper, x.ref, x.type, x.bin, x.qty, x.who, x.date, x.note || ''])));
   }
 
   window.SC_PAGES = { varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)

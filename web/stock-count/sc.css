@@ -704,3 +704,38 @@ th small.thd { display: block; font-size: 11px; font-weight: 400; opacity: .8; }
 .latenote{background:#fff4e0;color:#b45309;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0}
 input.late{border-color:#b45309!important;background:#fff4e0;color:#b45309;font-weight:700}
 .latemk{cursor:help}
+
+/* Document check (Kim, 7 Dec 2026) */
+.dc-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .dc-grid { grid-template-columns: 1fr; } }
+.dc-grid .card { min-width: 0; padding: 14px; display: grid; gap: 10px; }
+.dc-grid h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dc-sp { flex: 1; }
+.dc-in { display: flex; gap: 8px; flex-wrap: wrap; }
+.dc-in input { flex: 1 1 180px; min-width: 0; font-size: 18px; padding: 10px 12px; border: 2px solid var(--blue); border-radius: 10px; background: var(--bg); color: var(--ink); font-family: inherit; font-weight: 600; }
+.dc-hint { margin: 0; font-size: 12px; }
+.dc-cam { position: relative; border-radius: 12px; overflow: hidden; background: #111; aspect-ratio: 16 / 9; }
+.dc-cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dc-cam i { position: absolute; left: 12%; right: 12%; top: 38%; height: 24%; border: 2px solid #61cbf4; border-radius: 8px; }
+.dc-dup { background: var(--bad-bg); color: var(--bad); border: 2px solid var(--bad); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.dc-dup b { display: block; font-size: 16px; }
+.dc-dupb { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.dc-day { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dc-day input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.dc-list { border: 1px solid var(--line); border-radius: 10px; max-height: 46vh; overflow: auto; }
+.dc-li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.dc-li:last-child { border-bottom: 0; }
+.dc-li .muted { flex: 1; font-size: 12px; text-align: right; }
+.dc-li.rep { background: var(--bad-bg); }
+.dc-x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 4px 6px; }
+.dc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.dc-kpi { border: 0; border-radius: 10px; padding: 8px 10px; text-align: left; cursor: pointer; font: inherit; outline: 2px solid transparent; }
+.dc-kpi b { display: block; font-size: 22px; line-height: 1.1; }
+.dc-kpi span { font-size: 12px; }
+.dc-kpi.ok { background: var(--ok-bg); color: var(--ok); } .dc-kpi.warn { background: var(--warn-bg); color: var(--warn); } .dc-kpi.bad { background: var(--bad-bg); color: var(--bad); }
+.dc-kpi.on { outline-color: currentColor; }
+.dc-tbl { overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: 10px; }
+.dc-tbl th { position: sticky; top: 0; z-index: 1; }
+.st-rep { background: var(--bad-bg); color: var(--bad); }
+.dc-note { display: flex; gap: 6px; } .dc-note input { min-width: 140px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.dc-tbl td { white-space: nowrap; }

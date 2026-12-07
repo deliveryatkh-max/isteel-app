@@ -18,7 +18,7 @@
  * Pure rules (countedPcs, countedQty, statusOf, validateCount, accuracyPct, todayList) live in rules.gs.
  */
 
-const SH = { BIN: 'Bin Master', STK: 'Stock On Hand', CNT: 'Counts', SET: 'Settings', LED: 'Stock Ledger', PM: 'Product Master', VAR: 'Variance Log', VSN: 'Variance Snapshots', GI: 'GI Reconciliation' };
+const SH = { BIN: 'Bin Master', STK: 'Stock On Hand', CNT: 'Counts', SET: 'Settings', LED: 'Stock Ledger', PM: 'Product Master', VAR: 'Variance Log', VSN: 'Variance Snapshots', GI: 'GI Reconciliation', DOC: 'Doc Scans' };
 // Product Master = pipe materials with pieces per bundle and kg per piece (from Kim's Product Master file). It turns a count in
 // bundles / pieces into kg. Filled once from ProductMaster.gs when the tab is empty; after that the tab is edited by hand.
 const PM_COLS = ['Material', 'Description', 'Pipe Size', 'Pcs per Bundle', 'Kg per Pc', 'Source'];
@@ -84,6 +84,10 @@ function route_(action, p, user) {
     case 'reverse': return withLock_(() => reverse_(user, p));
     case 'giConfirm': return withLock_(() => giConfirm_(user, p));
     case 'giList': return giList_(user);
+    case 'docScan': return withLock_(() => docScan_(user, p));
+    case 'docList': return docList_(user);
+    case 'docDel': return withLock_(() => docDel_(user, p));
+    case 'docNote': return withLock_(() => docNote_(user, p));
     case 'mailPeople': return mailPeople_(user);
     case 'mailReport': return mailReport_(user, p);
     case 'mailDraft': return mailDraft_(user, p);
@@ -1496,6 +1500,52 @@ function giConfirm_(user, p) {
 function giList_(user) {
   counter_(user);
   return { rows: objs_(SH.GI, GI_COLS).slice(-20000).map(r => ({ key: r.Key, at: r['Confirmed At'], by: r['Confirmed By'], file: r['MB51 File'] })) };
+}
+
+// ---------------------------------------------------------------- Document check (Kim, 7 Dec 2026, mockup B https://claude.ai/artifact/KL1NcfJvmq1wmJ1j8BUzqv)
+// Staff scan the barcode of every SAP paper (DN, GR no.) with a USB scanner or the phone camera; the browser compares the scans
+// with the Reference of the day's Stock IN / OUT. A number scanned before (any day) is refused unless "keep" (saved with Flag Repeat).
+// A "Note" row explains an app movement that has no paper (Number = that reference).
+const DOC_COLS = ['Scan ID', 'Date', 'Time', 'Number', 'Scanned By', 'Email', 'Device', 'Flag', 'Note'];
+const docNum_ = v => String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '').replace(/^0+(?=\d)/, '');
+const docRow_ = r => ({ id: r['Scan ID'], date: String(r.Date), time: String(r.Time), number: String(r.Number), by: r['Scanned By'], email: r.Email, device: r.Device, flag: r.Flag, note: r.Note });
+function docScan_(user, p) {
+  const who = counter_(user), num = docNum_(p.number).slice(0, 60);
+  if (!num || num.length < 4) fail_('BAD', 'Not a document number.', 'មិនមែនជាលេខឯកសារ។');
+  const rows = objs_(SH.DOC, DOC_COLS), old = rows.filter(r => r.Flag !== 'Note' && docNum_(r.Number) === num);
+  if (old.length && !p.keep) return { repeat: docRow_(old[old.length - 1]) };
+  const now = new Date(), r = { 'Scan ID': txnId_('DS', now), Date: fmt_(now, 'yyyy-MM-dd'), Time: fmt_(now, 'HH:mm:ss'), Number: num, 'Scanned By': name_(who, user),
+    Email: user.email, Device: clip_(p.device, 20), Flag: old.length ? 'Repeat' : '', Note: clip_(p.note, 200) };
+  const sh = sheet_(SH.DOC, DOC_COLS);
+  const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(h => String(h).trim());
+  sh.getRange(sh.getLastRow() + 1, 1, 1, head.length).setNumberFormat('@').setValues([head.map(h => (r[h] == null ? '' : r[h]))]);
+  return { row: docRow_(r), repeatOf: old.length ? docRow_(old[old.length - 1]) : null };
+}
+function docList_(user) {
+  counter_(user);
+  return { rows: objs_(SH.DOC, DOC_COLS).slice(-30000).map(docRow_) };
+}
+// Delete a wrong scan: your own scan of today, or any scan for an admin.
+function docDel_(user, p) {
+  const who = counter_(user), sh = sheet_(SH.DOC, DOC_COLS), v = sh.getDataRange().getDisplayValues(), head = v[0].map(h => String(h).trim());
+  const ci = head.indexOf('Scan ID'), ce = head.indexOf('Email'), cd = head.indexOf('Date'), today = fmt_(new Date(), 'yyyy-MM-dd');
+  for (let i = v.length - 1; i >= 1; i--) {
+    if (v[i][ci] !== String(p.id || '')) continue;
+    if (!who.admin && (String(v[i][ce]).toLowerCase() !== user.email || v[i][cd] !== today)) fail_('DENIED', 'You can delete only your own scans of today.', 'អ្នកអាចលុបតែការស្កេនរបស់អ្នកថ្ងៃនេះប៉ុណ្ណោះ។');
+    sh.deleteRow(i + 1);
+    return { deleted: p.id };
+  }
+  fail_('BAD', 'Scan not found.', 'រកមិនឃើញ។');
+}
+function docNote_(user, p) {
+  const who = counter_(user), num = docNum_(p.number).slice(0, 60), note = clip_(p.note, 200);
+  if (!num || !note) fail_('BAD', 'Write the reason.', 'សូមសរសេរមូលហេតុ។');
+  const now = new Date(), r = { 'Scan ID': txnId_('DN', now), Date: clip_(p.date, 10) || fmt_(now, 'yyyy-MM-dd'), Time: fmt_(now, 'HH:mm:ss'), Number: num, 'Scanned By': name_(who, user),
+    Email: user.email, Device: '', Flag: 'Note', Note: note };
+  const sh = sheet_(SH.DOC, DOC_COLS);
+  const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(h => String(h).trim());
+  sh.getRange(sh.getLastRow() + 1, 1, 1, head.length).setNumberFormat('@').setValues([head.map(h => (r[h] == null ? '' : r[h]))]);
+  return { row: docRow_(r) };
 }
 
 // Writes the latest count into the Stock On Hand row of this line (Kim, 19 Nov): a new count REPLACES the old
