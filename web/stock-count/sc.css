@@ -774,3 +774,6 @@ input.late{border-color:#b45309!important;background:#fff4e0;color:#b45309;font-
 .fixf input[name=qty] { width: 110px; } .fixf input[name=ref] { width: 150px; }
 .fixf input.need { border-color: var(--bad); }
 .fixf b { flex-basis: 100%; }
+.mbused-b { text-align: center; margin: 6px 0 0; font-size: 12px; }
+.mbdet td { background: var(--bg); font-size: 12px; }
+.mbdetseg { margin-right: 6px; }
