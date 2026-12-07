@@ -144,7 +144,7 @@ function sapFileStore_(kind, date, bytes, name, modified) {
 // ---------------------------------------------------------------- SAP Inbox in Google Drive (Kim, 4 Dec 2026)
 // Anyone can drop the SAP exports (MB51 / MB52 / EWM, .xlsx .xls or .csv) in the Drive folder "SAP Inbox" (inside Stock Count
 // Photos). Every 10 minutes Google reads each file, keeps only the columns and SLocs the app uses, stores it like the PC sync
-// (small .csv.gz, one per date) and moves the original to the bin, so no PC is needed. Kind = MB51 / MB52 / EWM in the file
+// (small .csv.gz, one per date) and moves the original to the bin, so no PC is needed. Kind = MB51 / MB52 (or MB5B, same stock report: Kim 7 Dec) / EWM in the file
 // name; date = YYYY-MM-DD or DD-MM-YYYY in the name, else the day it was uploaded. A "Final" file wins over others of its date.
 const SAP_INBOX_KEEP = {
   mb51: /^(material|batch|reference|material document|purchase order|order|movement type|mvt.*|posting date|storage location|sloc|quantity|qty in unit of entry|base unit of measure|unit of entry|material description|time of entry|user name|movement type text|name 1|plant)$/i,
@@ -159,7 +159,7 @@ function sapInboxFolder_() {
   props.setProperty('SAP_INBOX_ID', f.getId());
   return f;
 }
-function sapInboxKind_(name) { const n = name.toUpperCase(); return /MB51/.test(n) ? 'mb51' : /MB52/.test(n) ? 'mb52' : /EWM/.test(n) ? 'ewm' : ''; }
+function sapInboxKind_(name) { const n = name.toUpperCase(); return /MB51/.test(n) ? 'mb51' : /MB52|MB5B/.test(n) ? 'mb52' : /EWM/.test(n) ? 'ewm' : ''; }
 function sapInboxDate_(name, up) {
   let m = name.match(/(20\d\d)[-_.](\d\d)[-_.](\d\d)/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
   m = name.match(/(\d\d)[-_.](\d\d)[-_.](20\d\d)/); if (m) return m[3] + '-' + m[2] + '-' + m[1];
