@@ -1588,7 +1588,12 @@ $('#ol').onclick=function(){if(!O){alert('Please open the report again from the 
  O.draft({to:to.get(),cc:cc.get(),subject:$('#subj').value,body:txt()}).then(function(r){var url=URL.createObjectURL(new Blob([r.eml],{type:'message/rfc822'}));setTimeout(function(){URL.revokeObjectURL(url)},600000);
   var link='<a href="'+url+'" download="'+r.name.replace(/"/g,'')+'.eml">'+K.dlEml+'</a>';
   function viaEml(){var a=document.createElement('a');a.href=url;a.download=r.name+'.eml';document.body.appendChild(a);a.click();a.remove();$('#olm').innerHTML=K.opening+' '+K.emlHint;done()}
-  if(r.helper&&navigator.clipboard){navigator.clipboard.writeText(r.clip).then(function(){location.href='isteel-outlook:draft';$('#olm').innerHTML=K.opening+' '+K.notOpen+' '+link;done()},viaEml)}else viaEml()},
+  if(!navigator.clipboard){viaEml();return}
+  // Kim, 7 Dec ("installed already"): the helper flag may be missing in this browser, so the helper is always tried first;
+  // when the page loses focus (Chrome's "Open helper?" prompt or Outlook) it worked, else the .eml is downloaded.
+  navigator.clipboard.writeText(r.clip).then(function(){var hit=false,f=function(){hit=true};window.addEventListener('blur',f);location.href='isteel-outlook:draft';$('#olm').innerHTML=K.opening+' '+K.notOpen+' '+link;
+   if(r.helper){done();return}
+   setTimeout(function(){window.removeEventListener('blur',f);if(hit){try{localStorage.setItem('ib_olhelper','1')}catch(e){}var h=document.querySelector('.olh');if(h)h.remove();done()}else viaEml()},2500)},viaEml)},
  function(e){done();$('#err').textContent='⚠️ '+String(e&&e.message||e)})};
 $('#pdf').onclick=function(){print()};
 $('#mail').onclick=function(){if(!O){alert('Please open the report again from the app.');return}$('#md').classList.add('on');$('#err').textContent='';
