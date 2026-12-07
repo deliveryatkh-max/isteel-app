@@ -2464,6 +2464,7 @@
     $('#tMore').innerHTML = `<div class="card soft mt"><div class="fgrid">
       ${(x.status === 'Open' && isAdmin()) || x.status === 'Done' ? f('ePlate', t('លេខឡាន', 'Truck No'), x.plate) : ''}${f('eCompany', t('ក្រុមហ៊ុនឡាន', 'Truck company'), x.company)}${f('eCustomer', t('អតិថិជន', 'Customer'), x.customer)}${f('eItem', t('ទំនិញ', 'Item'), x.item)}
       ${canEdit() || isAdmin() ? f('eDn', 'DN No (, )', (x.dns || []).join(', ')) : `<div class="field"><label class="f">DN No 🔒</label><div><input class="in locked" id="eDn" readonly value="${esc((x.dns || []).join(', '))}"></div></div>`}${f('eDriver', t('អ្នកបើកបរ', 'Driver'), x.driver)}${f('eLoad', t('កន្លែងផ្ទុក', 'Loading place'), x.load || '')}${f('eDest', t('គោលដៅ', 'Destination'), x.dest)}
+      ${isAdmin() || canEdit() ? `<div class="field"><label class="f">${t('ប្រភេទប័ណ្ណ', 'Ticket type')}</label><div><select class="in" id="eType"><option value="Out"${x.type === 'Out' ? ' selected' : ''}>${t('ដឹកទំនិញចេញ (Load)', 'Load (goods out)')}</option><option value="In"${x.type === 'In' ? ' selected' : ''}>${t('ទំនិញចូល (Unload)', 'Unload (goods in)')}</option>${x.type === 'Scrap' ? `<option value="Scrap" selected>Scrap</option>` : ''}</select></div></div>` : ''}
       ${f('eNote', t('កំណត់ចំណាំ', 'Note'), x.note)}${f('eWhy', t('មូលហេតុនៃការកែ', 'Reason for the change'), '')}</div>
       <div class="hint">${t('ទម្ងន់មិនអាចកែបានទេ។ ការកែទាំងអស់ត្រូវកត់ត្រាក្នុង Scale Log។', 'Weights cannot be changed here. Every change is written to the Scale Log.')}</div>
       <div class="btns mt"><button type="button" class="btn ok" id="eSave">💾 ${t('រក្សាទុក', 'Save')}</button></div></div>`;
@@ -2473,7 +2474,7 @@
     picker($('#eLoad'), { list: places, addNew: true, onPick: () => {} });
     $('#eSave').onclick = () => {
       const v = id => $(id).value.trim();
-      const nx = Object.assign({}, x, $('#ePlate') && v('#ePlate') ? { plate: fixPlate(v('#ePlate')) } : {}, { company: v('#eCompany'), customer: v('#eCustomer'), item: v('#eItem'), dns: khNum(v('#eDn')).split(/[\s,;]+/).filter(Boolean), driver: v('#eDriver'), dest: v('#eDest'), load: v('#eLoad'), note: v('#eNote'), reason: v('#eWhy') });
+      const nx = Object.assign({}, x, $('#ePlate') && v('#ePlate') ? { plate: fixPlate(v('#ePlate')) } : {}, { company: v('#eCompany'), customer: v('#eCustomer'), item: v('#eItem'), dns: khNum(v('#eDn')).split(/[\s,;]+/).filter(Boolean), driver: v('#eDriver'), dest: v('#eDest'), load: v('#eLoad'), note: v('#eNote'), reason: v('#eWhy') }, $('#eType') ? { type: $('#eType').value } : {});
       putTicket(nx);
       toast(t('បានរក្សាទុក', 'Saved'));
       renderTicket(key);
