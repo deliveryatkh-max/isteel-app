@@ -550,6 +550,11 @@
   // ------------------------------------------------------------------ digital stock card: In / Out / Transfer / history
   const SHOW_RECENT = false;   // Kim, 20 Nov 2026: hide "Recent activity" on the Scan screen (Movements has it all)
   const SHOW_TODAY_LIST = false;   // Kim, 20 Nov 2026: hide "Today's count list" on the Scan screen
+  // Late entry (Kim, 7 Dec 2026, mockup A): Admin or Reviewer may set a posting date up to 7 days back on Stock IN / OUT.
+  const lateOk = () => DEMO || !!(S.user && (S.user.lateOk || S.user.admin));
+  const ymd = d => d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  const today = () => ymd(new Date());
+  const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
   const HIDE_REF = false;   // Kim, 20 Nov 2026: shown again (set true to hide) Reference document (GR / PO, DN) on Stock IN / OUT for now
   const fmtQty = n => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));
   const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'r' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
@@ -945,6 +950,9 @@
           <div class="shortin" id="mShortIn" hidden><span class="muted" id="mShortStd"></span><div class="row"><input id="mSp" type="number" inputmode="numeric" min="1" placeholder="${T('ចំនួនរាយក្នុងបាច់នេះ', 'pcs in this bundle')}"><button type="button" class="btn ghost shrink" id="mSadd">+ ${T('បន្ថែម', 'add')}</button></div><div class="chips" id="mSl"></div></div></div>
         ${isTr ? `<label for="mTo">${T('ប្តូរទៅទីតាំង៖', 'Move to location:')}</label>
           <div class="row"><input id="mTo" type="text" autocapitalize="characters" autocomplete="off" class="need"><button type="button" class="btn ghost shrink" id="mToScan" title="Scan">📷</button></div>` : ''}
+        ${!isTr && lateOk() ? `<label for="mPost">📅 ${T('ថ្ងៃ Post', 'Posting date')} <span class="muted">(Admin / Reviewer)</span></label>
+          <input id="mPost" type="date" value="${today()}" min="${daysAgo(7)}" max="${today()}">
+          <p class="latenote" id="mLate" hidden>⚠️ ${T('បញ្ចូលយឺត៖ រក្សាទុកនៅថ្ងៃដែលបានជ្រើស ហើយស្តុកចាប់ពីថ្ងៃនោះត្រូវគណនាឡើងវិញ។ ឈ្មោះ និងម៉ោងពិតរបស់អ្នកត្រូវបានរក្សាទុក។', 'Late entry: saved on the chosen day and stock from that day on is recalculated. Your name and the real time are kept.')}</p>` : ''}
         ${isTr || HIDE_REF ? '' : `<label for="mRef">${isIn ? T('លេខឯកសារយោង (GR / PO)', 'Reference document (GR / PO)') : T('លេខ DN / ឯកសារយោង', 'Delivery note / reference')}</label>
         <div class="row"><input id="mRef" type="text" maxlength="60" autocomplete="off" class="need"><button type="button" class="btn ghost shrink" id="mRefScan" title="Scan">📷</button></div>`}
         <div class="live" id="mAfter"></div>
@@ -1083,6 +1091,7 @@
       refresh();
     }, (lines[0] || {}).batch || (products()[0] || {}).material);
     // Reference barcode (Kim, 14 Nov): scan the GR / PO / DN barcode instead of typing it.
+    if ($('#mPost')) $('#mPost').onchange = e => { const v = e.target.value; $('#mLate').hidden = !v || v === today(); e.target.classList.toggle('late', !!v && v !== today()); };
     if ($('#mRefScan')) $('#mRefScan').onclick = () => scanSheet(T('ស្កេនបាកូដឯកសារ', 'Scan the document barcode'), text => { $('#mRef').value = text; refresh(); }, isIn ? 'GR-2611-0042' : 'DN-2611-0188');
     if ($('#mToScan')) $('#mToScan').onclick = () => scanSheet(T('ស្កេនទីតាំងទៅ', 'Scan the destination bin'), text => { $('#mTo').value = text; refresh(); }, (DEMO_BINS.find(x => x.bin !== b.bin) || {}).bin);
     histBox($('#mRef'), isIn ? 'ref_in' : 'ref_out', refresh); histBox($('#mBatch'), 'batch', () => { m.batchUser = true; refresh(); }); histBox($('#mTo'), 'bin', refresh);
@@ -1113,6 +1122,7 @@
     if (isNew) { pl.desc = src.desc; pl.uom = src.uom; }
     if ($('#mBd').value || $('#mPc').value) { pl.bundles = Number($('#mBd').value) || 0; pl.pieces = Number($('#mPc').value) || 0; }
     if (isTr) pl.toBin = $('#mTo').value.trim();
+    if (!isTr && $('#mPost') && $('#mPost').value && $('#mPost').value !== today()) pl.postDate = $('#mPost').value;   // late entry (Kim, 7 Dec 2026)
     const action = isTr ? 'transfer' : 'move';
     const btn = $('#mSave'); btn.disabled = true; btn.textContent = T('កំពុងរក្សាទុក…', 'Saving…');
     let out, offline = false;

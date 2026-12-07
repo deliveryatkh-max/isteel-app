@@ -25,7 +25,7 @@ const PM_COLS = ['Material', 'Description', 'Pipe Size', 'Pcs per Bundle', 'Kg p
 // Stock Ledger = the digital stock card: one row per posted movement (In, Out, Transfer Out, Transfer In). Rows are never edited
 // or deleted by the app; a correction is a new movement. Book Qty in Stock On Hand is the running balance of each line.
 const LED_COLS = ['Txn ID', 'Date', 'Time', 'Type', 'Bin', 'Material', 'Description', 'Batch', 'SLOC', 'UoM', 'In', 'Out', 'Balance',
-  'Reference', 'Other Bin', 'Transfer ID', 'Remark', 'User', 'Request ID', 'Reverses'];
+  'Reference', 'Other Bin', 'Transfer ID', 'Remark', 'User', 'Request ID', 'Reverses', 'Entered At'];   // Entered At = real save time of a late entry
 // Bin Master = bin master data only (bin, warehouse, active). Stock On Hand = what is in each bin (from MB52): book qty per SKU, batch and SLOC.
 const BIN_COLS = ['Bin', 'Warehouse', 'Active', 'Last Count', 'Last Status'];
 const STK_COLS = ['Bin', 'Material', 'Description', 'Batch', 'SLOC', 'UoM', 'Pcs per Bundle', 'Book Qty',
@@ -1099,7 +1099,7 @@ function boot_(user) {
   const stock = stock_('').filter(l => !see || see(l.material, l.bin, l.sloc)), per = {};
   stock.forEach(l => { per[l.bin.toUpperCase()] = (per[l.bin.toUpperCase()] || 0) + 1; });
   const list = bins_().filter(b => !see || see.bin(b.bin)).map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 }));
-  return { user: { email: user.email, name: who.Name || user.email, admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), cats: who.cats || [], l2: who.l2 || [], l3: who.l3 || [], wh: who.wh || [],
+  return { user: { email: user.email, name: who.Name || user.email, admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cats: who.cats || [], l2: who.l2 || [], l3: who.l3 || [], wh: who.wh || [],
       slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol },
     today: todayList(list, st.listSize), bins: list, stock: stock, products: pmList_().filter(x => !see || see(x.material)), binCount: list.length, dash: dash_(stock.length, list.length, see) };
 }
@@ -1113,7 +1113,7 @@ function dash_(lines, bins, see) {
     transferToday: t.filter(r => r.Type === 'TRANSFER OUT').length, recent: led.slice(-10).reverse().map(ledRow_) };
 }
 const ledRow_ = r => ({ id: r['Txn ID'], date: r.Date, time: r.Time, type: r.Type, bin: r.Bin, material: r.Material, desc: r.Description, batch: r.Batch,
-  sloc: r.SLOC, uom: r.UoM, qtyIn: num_(r.In), qtyOut: num_(r.Out), balance: num_(r.Balance), reference: r.Reference, otherBin: r['Other Bin'], remark: r.Remark, user: r.User, reverses: r.Reverses || '', tid: r['Transfer ID'] || '' });
+  sloc: r.SLOC, uom: r.UoM, qtyIn: num_(r.In), qtyOut: num_(r.Out), balance: num_(r.Balance), reference: r.Reference, otherBin: r['Other Bin'], remark: r.Remark, user: r.User, reverses: r.Reverses || '', tid: r['Transfer ID'] || '', entered: r['Entered At'] || '' });
 
 // Movements screen: the newest 1,000 ledger rows, oldest first.
 // Stock as of a date (Kim, 1 Dec 2026): with p.from (yyyy-MM-dd) every row from that date on, so the phone can undo them.
@@ -1276,6 +1276,31 @@ function newLine_(who, bin, p) {
   return s;
 }
 
+// Late entry (Kim, 7 Dec 2026, mockup A https://claude.ai/artifact/9KBbcAAjTbZVCFg3VqvRiK): an Admin or Reviewer may give a
+// Stock IN / OUT a posting date up to LATE_DAYS back (a DN the team forgot to scan). The ledger row gets that Date, Time 23:59
+// (last of that day) and Entered At = the real save time; stock "as of" any day then counts it on the right day.
+const LATE_DAYS = 7;
+const lateOk_ = who => !!who && (!!who.admin || /review/i.test(String(who.role || '')));
+function lateDate_(who, p) {
+  const d = String(p.postDate || '').trim(), today = fmt_(new Date(), 'yyyy-MM-dd');
+  if (!d || d === today) return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) fail_('BAD', 'Posting date is not a date.');
+  if (!lateOk_(who)) fail_('DENIED', 'Only an Admin or Reviewer can change the posting date.', 'មានតែ Admin ឬ Reviewer ទេដែលអាចប្តូរថ្ងៃ Post បាន។');
+  if (d > today) fail_('BAD', 'Posting date cannot be in the future.', 'ថ្ងៃ Post មិនអាចនៅថ្ងៃខាងមុខបានទេ។');
+  if (d < fmt_(new Date(Date.now() - LATE_DAYS * 864e5), 'yyyy-MM-dd')) fail_('BAD', 'Posting date can be at most ' + LATE_DAYS + ' days back.', 'ថ្ងៃ Post អាចថយក្រោយបានត្រឹម ' + LATE_DAYS + ' ថ្ងៃ។');
+  return d;
+}
+// The lowest end-of-day balance of a line from day d to yesterday (today's balance minus the movements after each day).
+function lowSince_(s, bin, d) {
+  const key = lineKey_(Object.assign({}, s, { bin: bin })), net = {};
+  objs_(SH.LED, LED_COLS).forEach(r => { if (String(r.Date) <= d) return;
+    if (lineKey_({ bin: r.Bin, material: r.Material, batch: r.Batch, sloc: r.SLOC }) !== key) return;
+    net[r.Date] = (net[r.Date] || 0) + num_(r.In) - num_(r.Out); });
+  let bal = Number(s.book) || 0, low = bal;
+  Object.keys(net).sort().reverse().forEach(day => { bal -= net[day]; if (bal < low) low = bal; });   // balance at the end of the day before 'day'
+  return low;
+}
+
 // Stock IN or Stock OUT on one line of a bin. Reference document is optional (field hidden, Kim 20 Nov 2026).
 function move_(user, p) {
   const who = counter_(user);
@@ -1287,12 +1312,16 @@ function move_(user, p) {
   const b = activeBin_(p.bin);
   let s = findLine_(stock_(b.bin), b.bin, p);
   if (!s && type === 'OUT') fail_('NOLINE', 'This material and batch is not in this bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងនេះទេ។');
+  const late = lateDate_(who, p);
+  if (late && type === 'OUT' && lowSince_(s, b.bin, late) - Number(p.qty) < 0)
+    fail_('BAD', 'On ' + late + ' or a day after it this bin had less stock than that. Check the date and quantity.', 'នៅថ្ងៃ ' + late + ' ឬថ្ងៃក្រោយ ស្តុកក្នុងទីតាំងនេះតិចជាងចំនួននេះ។ សូមពិនិត្យថ្ងៃ និងចំនួន។');
   const pmU = s ? '' : ((pm_()[String(p.material || '').toUpperCase()] || {}).uom || '');
   const bad = moveOk(type, p.qty, s ? s.book : 0, s ? s.uom : (pmU || p.uom || 'PC'));
   if (bad) fail_('BAD', bad);
   if (!s) s = newLine_(who, b.bin, p);
   const qty = Number(p.qty), now = new Date(), id = txnId_(type === 'IN' ? 'IN' : 'OUT', now), balance = balanceAfter(type, qty, s.book);
-  ledgerAppend_([ledgerRow_(id, now, type, b.bin, s, qty, balance, { Reference: reference, Remark: clip_(p.remark, 200), User: name_(who, user), 'Request ID': clip_(p.requestId, 80) })]);
+  const lateCols = late ? { Date: late, Time: '23:59', 'Entered At': fmt_(now, 'yyyy-MM-dd HH:mm') } : {};
+  ledgerAppend_([ledgerRow_(id, now, type, b.bin, s, qty, balance, Object.assign({ Reference: reference, Remark: clip_(p.remark, 200), User: name_(who, user), 'Request ID': clip_(p.requestId, 80) }, lateCols))]);
   setBook_(sheet_(SH.STK, STK_COLS), s, balance);
   return { id: id, balance: balance, uom: s.uom };
 }
