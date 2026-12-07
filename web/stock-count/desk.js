@@ -458,7 +458,8 @@
   // ------------------------------------------------------------------ movements (the ledger)
   function moves() {
     wide(); loadLedger('moves');
-    if (vMode('moves') === 'doc') return docView();
+    if (vMode('moves') === 'doc') { if (DC.last !== 'doc') { DC.mode = 'scan'; DC.dup = null; } DC.last = 'doc'; return docView(); }
+    DC.last = vMode('moves');
     if (DC.cam.on) stopDocCam();
     if (vMode('moves') === 'mb51') return mb51View();
     const types = ['IN', 'OUT', 'TRANSFER OUT', 'TRANSFER IN', 'ADJUST'];
