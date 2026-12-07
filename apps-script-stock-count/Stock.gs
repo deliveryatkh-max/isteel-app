@@ -1448,6 +1448,10 @@ function editLine_(user, p) {
 function fixMove_(user, p) {
   const who = counter_(user), reason = clip_(p.reason, 200);
   if (!reason) fail_('BAD', 'Enter the reason.', 'សូមបញ្ចូលមូលហេតុ។');
+  // GI confirmed (Kim, 7 Dec): locked for everyone except admins.
+  const gk = clip_(p.giKey, 160).toUpperCase();
+  if (gk && !who.admin && objs_(SH.GI, GI_COLS).some(r => String(r.Key).toUpperCase() === gk && String(r['MB51 File'] || '').indexOf('CORRECTION | ') !== 0))
+    fail_('DENIED', 'GI is confirmed. Only an admin can edit this line.', 'GI បានបញ្ជាក់រួច។ មានតែអ្នកគ្រប់គ្រងទេដែលអាចកែ។');
   const qty = Number(p.qty);
   if (!(qty >= 0)) fail_('BAD', 'Quantity is not a number.', 'ចំនួនមិនត្រឹមត្រូវ។');
   const today = fmt_(new Date(), 'yyyy-MM-dd'), post = String(p.postDate || '') === today ? '' : String(p.postDate || '');
