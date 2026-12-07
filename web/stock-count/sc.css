@@ -762,3 +762,6 @@ input.late{border-color:#b45309!important;background:#fff4e0;color:#b45309;font-
 .dcs-go { width: 100%; }
 .dcs .dc-cam { aspect-ratio: 1 / 1; max-height: 60vh; width: 100%; }
 .dcs .dc-cam i { left: 10%; right: 10%; top: 10%; bottom: 10%; height: auto; border-width: 3px; border-radius: 14px; }
+.dc-tbl table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dc-tbl th { background: var(--card, #fff); text-align: left; font-weight: 700; padding: 8px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+.dc-tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
