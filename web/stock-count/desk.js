@@ -1482,7 +1482,7 @@ ${rptFoot('Physical Stock Count › SAP Check · ' + src, nowS)}`;
   // Shared by the A4 reports (Movements › MB51 and SAP check, Kim 5 Dec mockups): header, signatures, footer and the print page with ⬇ PDF + ✉ Send email.
   const RPT_CSS = `@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans Khmer",Arial,sans-serif;color:#14213d;font-size:10.5px}
 .hd{border-bottom:3px solid #011e41;margin-bottom:10px}.hd td{border:0;padding:0 0 8px;vertical-align:middle}.hd img{height:42px;margin-right:12px}.hd h1{font-size:18px;margin:0}.hd .i{text-align:right;line-height:1.5}
-table{width:100%;border-collapse:collapse}th{background:#011e41;color:#fff;text-align:left;padding:5px 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:4px 6px;border-bottom:1px solid #e5e9ef}.rp td{padding:1px 6px;line-height:1.25}
+table{width:100%;border-collapse:collapse;font-size:10.5px}td,th{font-size:inherit}th{background:#011e41;color:#fff;text-align:left;padding:5px 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:4px 6px;border-bottom:1px solid #e5e9ef}.rp td{padding:1px 6px;line-height:1.25}
 .rp tbody tr:nth-child(even){background:#f7f9fc}.r{text-align:right;white-space:nowrap}.m{font-family:monospace}.b{font-weight:700}.in{color:#15803d}.out{color:#dc2626}.ok{color:#15803d;font-weight:700}.bad{color:#c2410c;font-weight:700}.mu{color:#6b7280}
 tr.gh td{background:#dbe4ef;font-weight:800;color:#011e41;font-size:11.5px;padding-top:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.st td{background:#f1f5f9;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr.gt td{background:#e8f1fb;font-weight:800;border-top:2px solid #011e41;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}
 h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;background:#fff7ed;border-radius:6px;padding:6px 10px 6px 24px;margin:0;line-height:1.7;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1531,11 +1531,11 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
       people: () => (DEMO ? Promise.resolve([{ name: 'Demo Manager', email: 'manager@example.com' }, { name: 'Inventory', email: 'inventory@example.com' }]) : SC.api('mailPeople', {})),
       send: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
         return DEMO ? new Promise(ok => setTimeout(() => ok({ sent: p.to.length + p.cc.length, demo: true }), 600))
-          : SC.api('mailReport', Object.assign({}, p, { filename: o.title, html: `<html><head><meta charset="utf-8"><style>${o.css}</style></head><body>${o.report}</body></html>` })); },
+          : SC.api('mailReport', Object.assign({}, p, { filename: o.title, html: `<!doctype html><html><head><meta charset="utf-8"><style>${o.css}</style></head><body>${o.report}</body></html>` })); },
       // 📧 Open in Outlook (Kim, 7 Dec, same as Inbound): the server only makes the PDF; the draft opens in Outlook with it attached.
       draft: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
         return (DEMO ? Promise.resolve({ file: o.title + '.pdf', pdf: btoa('%PDF-1.4 demo') })
-          : SC.api('mailDraft', { filename: o.title, html: `<html><head><meta charset="utf-8"><style>${o.css}</style></head><body>${o.report}</body></html>` }).catch(e => {
+          : SC.api('mailDraft', { filename: o.title, html: `<!doctype html><html><head><meta charset="utf-8"><style>${o.css}</style></head><body>${o.report}</body></html>` }).catch(e => {
             throw /Unknown action/i.test(e.message || e) ? new Error(T('សូម Admin បិទភ្ជាប់ Stock.gs ថ្មី', 'Ask the admin to re-paste the new Stock.gs')) : e; }))
           .then(r => { const pdf = { name: r.file || o.title + '.pdf', b64: r.pdf }, html = rptMailHtml(o.bar, p.body), S = '\n#ISTEEL#\n';
             let helper = false; try { helper = localStorage.getItem('ib_olhelper') === '1'; } catch (e) { /* private window */ }
