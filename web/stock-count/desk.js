@@ -349,7 +349,7 @@
     const oneCd = cdSet.size === 1 ? Array.from(cdSet)[0] : '';
     // Kim, 3 Dec: header always shows the Last count date: "On hand (30/11)", or "On hand (26/11–30/11)" when the lines were counted on different days.
     const cdList = Array.from(cdSet).sort(), cdTxt = !cdList.length ? '' : oneCd ? dm(oneCd) : dm(cdList[0]) + '–' + dm(cdList[cdList.length - 1]);
-    const ohHead = `<th class="ohc">${T('ស្តុក', 'On hand')}${cdTxt ? ' (' + cdTxt + ')' : ''}</th>`;
+    const ohHead = `<th class="ohc">${T('ស្តុក', 'On hand')}${cdTxt ? `<small class="thd">${esc(cdTxt)}</small>` : ''}</th>`;
     const ohCell = (v, cd) => `<td class="num mono ohc">${v == null || v === '' ? '' : fmtQty(v) + (!oneCd && cd ? `<small>${esc(cd)}</small>` : '')}</td>`;
     const ohHeadCsv = 'On hand' + (cdTxt ? ' (' + cdTxt + ')' : '');
     // Kim, 4 Dec: small dd/mm under On hand (today, or the As-of date) and under Counted Qty (the count date(s)).
