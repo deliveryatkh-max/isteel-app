@@ -29,7 +29,23 @@ End Sub
 Sub Install()
   Dim k
   Folder home
+  ' Reinstall over an older copy (Kim, 7 Dec 2026: "Permission denied"): clear read-only and replace it
+  On Error Resume Next
+  If fso.FileExists(target) Then
+    fso.GetFile(target).Attributes = 0
+    fso.DeleteFile target, True
+  End If
+  Err.Clear
   fso.CopyFile WScript.ScriptFullName, target, True
+  If Err.Number <> 0 Then
+    Err.Clear
+    sh.Run "cmd /c copy /y """ & WScript.ScriptFullName & """ """ & target & """", 0, True
+  End If
+  On Error GoTo 0
+  If Not fso.FileExists(target) Then
+    MsgBox "Could not copy the helper to " & home & ". Close Outlook and try again.", 48, "iSteel"
+    Exit Sub
+  End If
   k = "HKCU\Software\Classes\" & PROTO & "\"
   sh.RegWrite k, "URL:iSteel Outlook helper", "REG_SZ"
   sh.RegWrite k & "URL Protocol", "", "REG_SZ"
