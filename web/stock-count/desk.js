@@ -876,18 +876,19 @@
     view(sapTabs() + (!res ? `
       <h2 class="ptitle">${T('នាំចូល SAP និងផ្ទៀងផ្ទាត់', 'SAP import and reconciliation')}</h2>
       <section class="card">
-        <div class="fbar"><label class="btn sm file">⬆ ${T('ជ្រើសឯកសារ Excel ឬ CSV ពី SAP', 'Choose SAP Excel or CSV file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>
+        <div class="fbar">${DEMO ? `<label class="btn sm file">⬆ ${T('ជ្រើសឯកសារ Excel ឬ CSV ពី SAP', 'Choose SAP Excel or CSV file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>` : ''}
           ${DEMO ? `<button type="button" class="btn ghost sm" data-sample="mb52">${T('គំរូ MB52', 'Sample MB52')}</button>
           <button type="button" class="btn ghost sm" data-sample="ewm">${T('គំរូ EWM (មានទីតាំង)', 'Sample EWM (with bins)')}</button>` : ''}</div>${sapPick()}
-        <details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
-          <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details>
+        ${DEMO ? `<details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
+          <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details>` : ''}
         ${R.error ? `<p class="bad">⚠️ ${esc(R.error)}</p>` : ''}
         ${R.rows.length ? `<p class="muted">📄 <b>${esc(R.name)}</b> · ${R.rows.length} ${T('ជួរ', 'rows')} · ${T('នាំចូលនៅ', 'snapshot')} ${esc(R.at)}${res && res.bad ? ` · <span class="bad">${res.bad} ${T('ជួរមិនអាចអាន', 'rows skipped (no material or quantity)')}</span>` : ''}</p>
           <div class="mapgrid">${FIELDS.map(f => `<label>${f[1]}${f[3] ? ' *' : ''}<select data-map="${f[0]}"${f[3] && R.map[f[0]] < 0 ? ' class="need"' : ''}><option value="-1">—</option>${R.headers.map((h, i) => `<option value="${i}"${R.map[f[0]] === i ? ' selected' : ''}>${esc(h)}</option>`).join('')}</select></label>`).join('')}</div>`
-        : `<p class="muted">${T('នាំចេញ MB52 ឬ EWM ពី SAP ជា Excel ឬ CSV រួចជ្រើសឯកសារនៅទីនេះ (Excel អានសន្លឹកទីមួយ)។ ', 'Export MB52 or EWM stock from SAP to Excel or CSV, then choose the file here (Excel: the first sheet is read) or paste the rows.')}</p>`}
+        : DEMO ? `<p class="muted">${T('នាំចេញ MB52 ឬ EWM ពី SAP ជា Excel ឬ CSV រួចជ្រើសឯកសារនៅទីនេះ (Excel អានសន្លឹកទីមួយ)។ ', 'Export MB52 or EWM stock from SAP to Excel or CSV, then choose the file here (Excel: the first sheet is read) or paste the rows.')}</p>`
+        : `<p class="muted">${T('ជ្រើសថ្ងៃស្តុក រួចចុច ប្រៀបធៀប។ អ្នកគ្រប់គ្នាប្រើឯកសារដូចគ្នាពី SAP Inbox។', 'Pick a stock date and press Compare. Everyone uses the same files from the SAP Inbox.')}</p>`}
       </section>
 ` : `
-      <div class="fb-wrap sapf">${FB.head('sapf', `<span class="sapbar"><label class="fb-btn fb-pri file">⬆ ${T('ជ្រើសឯកសារ SAP', 'Choose SAP file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>
+      <div class="fb-wrap sapf">${FB.head('sapf', `<span class="sapbar">${DEMO ? `<label class="fb-btn fb-pri file">⬆ ${T('ជ្រើសឯកសារ SAP', 'Choose SAP file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>` : ''}
           ${DEMO ? `<button type="button" class="fb-btn" data-sample="mb52">MB52</button><button type="button" class="fb-btn" data-sample="ewm">EWM</button>` : ''}
           <span class="muted sapinfo">${R.od ? T('ឯកសារ ' + OD_L[R.kind || 'mb52'] + ' ដែលបានប្រើ', OD_L[R.kind || 'mb52'] + ' file used') + ':' : '📄'} <b>${esc(R.od ? 'SAP-' + (R.kind || 'mb52') + '-' + R.fdate : R.name)}</b> · ${R.rows.length} ${T('ជួរ', 'rows')} · ${esc(R.at)}${res.bad ? ` · <span class="bad">${res.bad} ${T('ជួរមិនអាចអាន', 'rows skipped')}</span>` : ''}</span>
           <button type="button" class="fb-btn sapmapbtn${R.showMap ? ' on' : ''}" id="mapTog" title="${T('ផ្គូផ្គងជួរឈរ', 'Column mapping')}: ${mapTxt}">⚙ ${FIELDS.filter(f => R.map[f[0]] >= 0).length} ${T('ជួរឈររកឃើញ', 'columns found')} ✓</button></span>`,
@@ -896,8 +897,8 @@
         () => { PF.forEach(f => { SFV[f[0]] = ''; }); sq = ''; SR = ''; SBIN = []; SMAT = []; sap(); })}
       ${sapPick()}
       ${R.showMap || R.error ? `<section class="card sapmap">${R.error ? `<p class="bad">⚠️ ${esc(R.error)}</p>` : ''}${mapGrid()}
-        <details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
-          <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details></section>` : ''}
+        ${DEMO ? `<details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
+          <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details>` : ''}</section>` : ''}
       <div class="mbchips sapchips">
         <button type="button" class="mbchip" disabled><b>${list.length}</b> ${T('ប្រៀបធៀប', 'compared')}</button>
         <button type="button" class="mbchip in" disabled><b>${list.length - vars.length}</b> ${T('ត្រូវគ្នា', 'match')}</button>
@@ -930,7 +931,7 @@
       <p class="muted">${T('ខុសគ្នា = កាតស្តុក − SAP។ ទិន្នន័យ SAP មិនដែលសរសេរជាន់លើស្តុកក្នុងកាតស្តុកទេ។ ជួរខុសគ្នាត្រូវពិនិត្យដោយការរាប់។', 'Variance = Digital − SAP. SAP figures never overwrite the digital balance. A variance is checked with a count.')}</p>`));
     sapTabsBind();
     // Excel files too (Kim, 20 Nov): .xlsx / .xls read from the FIRST sheet, turned into CSV for the same import.
-    $('#sapFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
+    if ($('#sapFile')) $('#sapFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
       if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) {
         rd.onload = () => xlsxLib().then(X => { const wb = X.read(new Uint8Array(rd.result), { type: 'array' }); const sh = wb.Sheets[wb.SheetNames[0]];
           loadSap(f.name + ' · ' + wb.SheetNames[0], X.utils.sheet_to_csv(sh, { blankrows: false })); }, () => toast(T('មិនអាចអាន Excel បានទេ', 'Could not read the Excel file')));
@@ -1876,7 +1877,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const subRows = x => (MB.by === 'matbin' && x.agg ? Object.keys(x.bins).sort().map(b => `<tr class="mbsub"><td class="tk"></td>${'<td></td>'.repeat(9)}<td class="mono">↳ ${esc(b)}</td><td></td><td class="num mono">${sq(x.bins[b])}</td>${'<td></td>'.repeat(6)}</tr>`).join('') : '');
     view(`
       <div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), (res && can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + (res ? `<button type="button" class="fb-btn" id="dsmr">📄 ${T('របាយការណ៍ប្រចាំថ្ងៃ PDF', 'Daily report PDF')}</button>` : '')
-        + `<label class="fb-btn file" title="${esc(T('បម្រុង: នាំចូលឯកសារដោយដៃ', 'Backup: choose a file by hand'))}">⬆ ${T('នាំចូល MB51', 'Upload MB51')}<input type="file" id="mbFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden></label>` + (DEMO ? `<button type="button" class="fb-btn" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''),
+        // Kim, 7 Dec 2026: everyone uses the same files from the SAP Inbox, so no upload by hand (demo keeps it).
+        + (DEMO ? `<label class="fb-btn file" title="${esc(T('បម្រុង: នាំចូលឯកសារដោយដៃ', 'Backup: choose a file by hand'))}">⬆ ${T('នាំចូល MB51', 'Upload MB51')}<input type="file" id="mbFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" hidden></label>` : '') + (DEMO ? `<button type="button" class="fb-btn" id="mbSample">${T('គំរូ MB51', 'Sample MB51')}</button>` : ''),
         () => { Object.assign(F, { res: [], note: [], gi: [], doc: [], ref: [], user: [], mvt: [], wh: [], grp: [], grp2: [], sloc: [], atype: [], dfrom: '', dto: '', q: '' }); moves(); }, true)}
       ${FB.panel('moves', `<label class="fb-field fb-range">📅 ${T('ថ្ងៃ Post', 'Posting date')}<span><input type="date" id="mbdf" value="${esc(pf)}" max="${dAgo(0)}"><i>–</i><input type="date" id="mbdt" value="${esc(pt)}" max="${dAgo(0)}"></span></label>`
         + `<div class="fb-field">${T('រហ័ស', 'Quick')}<div class="fb-seg">${QK.map(o => `<button type="button" data-mbd="${o[0]}" class="${pf === o[2] && pt === o[3] ? 'on' : ''}">${o[1]}</button>`).join('')}</div></div>`
@@ -1903,7 +1905,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     if (res) setTimeout(fitRep, 0);
     if ($('#mbMore')) $('#mbMore').onclick = () => { MB.lim = (MB.lim || 300) + 1000; moves(); };
     if ($('#mbAllRows')) $('#mbAllRows').onclick = () => { MB.lim = 1e9; moves(); };
-    $('#mbFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
+    if ($('#mbFile')) $('#mbFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
       if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) {
         rd.onload = () => xlsxLib().then(X => { const wb = X.read(new Uint8Array(rd.result), { type: 'array', cellDates: true }); const sh = wb.Sheets[wb.SheetNames[0]];
           loadMb51(f.name, X.utils.sheet_to_json(sh, { header: 1, raw: true, defval: '' })); }, () => toast(T('មិនអាចអាន Excel បានទេ', 'Could not read the Excel file')));
