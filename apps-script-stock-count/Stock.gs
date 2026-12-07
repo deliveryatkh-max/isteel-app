@@ -88,6 +88,7 @@ function route_(action, p, user) {
     case 'docList': return docList_(user);
     case 'docDel': return withLock_(() => docDel_(user, p));
     case 'docNote': return withLock_(() => docNote_(user, p));
+    case 'docMark': return withLock_(() => docMark_(user, p));
     case 'mailPeople': return mailPeople_(user);
     case 'mailReport': return mailReport_(user, p);
     case 'mailDraft': return mailDraft_(user, p);
@@ -1541,6 +1542,22 @@ function docDel_(user, p) {
     return { deleted: p.id };
   }
   fail_('BAD', 'Scan not found.', 'រកមិនឃើញ។');
+}
+// Compare result per scan, written to the Doc Scans 'Result' column (Kim, 7 Dec): Matched / Paper only / Typo? / Other day / Repeat.
+function docMark_(user, p) {
+  counter_(user);
+  const marks = {}; (Array.isArray(p.marks) ? p.marks : []).forEach(m => { if (m && m.id) marks[String(m.id)] = clip_(m.result, 120); });
+  const sh = sheet_(SH.DOC, DOC_COLS), last = sh.getLastRow();
+  let head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(h => String(h).trim());
+  let cr = head.indexOf('Result');
+  if (cr < 0) { cr = head.length; sh.getRange(1, cr + 1).setValue('Result').setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff'); }
+  if (last < 2) return { marked: 0 };
+  const ids = sh.getRange(2, head.indexOf('Scan ID') + 1, last - 1, 1).getDisplayValues(), rg = sh.getRange(2, cr + 1, last - 1, 1), cur = rg.getDisplayValues();
+  const bg = rg.getBackgrounds(); let n = 0;
+  ids.forEach((r, i) => { const m = marks[r[0]]; if (m == null || cur[i][0] === m) return; cur[i][0] = m; n++;
+    bg[i][0] = /^Matched/.test(m) ? '#dcfce7' : /^Repeat/.test(m) ? '#fde2e2' : m ? '#fef3c7' : '#ffffff'; });
+  if (n) { rg.setNumberFormat('@').setValues(cur); rg.setBackgrounds(bg); }
+  return { marked: n };
 }
 function docNote_(user, p) {
   const who = counter_(user), num = docNum_(p.number).slice(0, 60), note = clip_(p.note, 200);
