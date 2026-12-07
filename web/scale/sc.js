@@ -2476,6 +2476,8 @@
       const v = id => $(id).value.trim();
       const nx = Object.assign({}, x, $('#ePlate') && v('#ePlate') ? { plate: fixPlate(v('#ePlate')) } : {}, { company: v('#eCompany'), customer: v('#eCustomer'), item: v('#eItem'), dns: khNum(v('#eDn')).split(/[\s,;]+/).filter(Boolean), driver: v('#eDriver'), dest: v('#eDest'), load: v('#eLoad'), note: v('#eNote'), reason: v('#eWhy') }, $('#eType') ? { type: $('#eType').value } : {});
       putTicket(nx);
+      // Changed to Unload on a truck still waiting: tell Inbound now, as the 1st weigh would have (Kim, 7 Dec 2026)
+      if (nx.type === 'In' && x.type !== 'In' && nx.status === 'Open') sendArrive({ no: nx.no, plate: nx.plate, company: nx.company, vessel: '', pos: [], kg: nx.w1, time: new Date().toTimeString().slice(0, 5) });
       toast(t('បានរក្សាទុក', 'Saved'));
       renderTicket(key);
     };
