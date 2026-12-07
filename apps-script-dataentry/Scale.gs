@@ -15,7 +15,7 @@
  */
 
 const SC = { TK: 'Scale Tickets', ITEM: 'Item List', LOG: 'Scale Log' };
-const SC_TK_COLS = ['Ticket No', 'Status', 'Truck No', 'Company', 'Customer', 'Item', 'Type', 'DN No', 'DN Count', 'Driver', 'Destination', 'Note',
+const SC_TK_COLS = ['Ticket No', 'Status', 'Truck No', 'Company', 'Customer', 'Item', 'Come to', 'DN No', 'DN Count', 'Driver', 'Destination', 'Note',
   '1st Weight (kg)', '1st Time', '1st Source', '2nd Weight (kg)', '2nd Time', '2nd Source', 'Gross (kg)', 'Tare (kg)', 'Net (kg)',
   'Warnings', 'PDF', 'Operator', 'Created At', 'Updated By', 'Updated At', 'Client ID', 'Loading Place', 'Tarpaulin', 'Scale Again', 'DN Kg', 'DN Total (kg)', 'DN Variance (kg)', 'Photo 1st', 'Photo 2nd', 'Empty Truck',
   'Billing Status', 'Billing By', 'Billing At', "Customer's DN #", 'Billing Unit Price', 'Billing UoM',
@@ -234,13 +234,25 @@ function scRows_() {
   if (sh.getMaxColumns() < SC_TK_COLS.length) sh.insertColumnsAfter(sh.getMaxColumns(), SC_TK_COLS.length - sh.getMaxColumns());
   if (sh.getRange(1, SC_TK_COLS.length).getValue() === '') sh.getRange(1, 28, 1, SC_TK_COLS.length - 27).setValues([SC_TK_COLS.slice(27)]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');
   const n = sh.getLastRow() - 1;
+  // Kim (7 Dec 2026): the Type column is now "Come to" and says Load / Unload (was Out / In). Done once, on the first read after this version.
+  if (sh.getRange(1, 7).getValue() === 'Type') {
+    if (n > 0) {
+      const g = sh.getRange(2, 7, n, 1), v = g.getValues().map(r => [SC_COME_[r[0]] || r[0]]);
+      g.setValues(v);
+    }
+    sh.getRange(1, 7).setValue('Come to');
+  }
   return { sh, rows: n > 0 ? sh.getRange(2, 1, n, SC_TK_COLS.length).getValues() : [] };
 }
+/** Sheet words for the ticket type: the app keeps In (unload) / Out (load); the sheet says Unload / Load. Old In / Out still read. */
+const SC_COME_ = { In: 'Unload', Out: 'Load' };
+const scTypeIn_ = v => ({ Load: 'Out', Unload: 'In' }[v] || v);
 function scObj_(r) {
   const o = {};
   ['no', 'status', 'plate', 'company', 'customer', 'item', 'type', 'dn', 'dnCount', 'driver', 'dest', 'note',
     'w1', 't1', 's1', 'w2', 't2', 's2', 'gross', 'tare', 'net', 'warn', 'pdf', 'op', 'created', 'updBy', 'upd', 'cid', 'load', 'tarp', 'again', 'dnkgTxt', 'dnTot', 'dnVar', 'ph1', 'ph2', 'empty1', 'bill', 'billBy', 'billAt', 'billDn', 'billPrice', 'billUom', 'missed1', 'appr', 'apprBy', 'apprAt']
     .forEach((k, i) => { o[k] = r[i] instanceof Date ? scTime_(r[i]) : r[i]; });
+  o.type = scTypeIn_(o.type);
   o.dns = String(o.dn || '').split(/[,\s]+/).filter(Boolean);
   o.again = scAgain_(o.again);
   o.dnkg = scDnKg_(o.dnkgTxt); delete o.dnkgTxt;
@@ -425,7 +437,7 @@ function scTatMonths_(p) {
     if (!a || !b || a < from || a > to) return;
     const m = Math.round((b - a) / 60000);
     if (!(m >= 0)) return;
-    const ty = ['In', 'Out', 'Scrap'].indexOf(r[6]) >= 0 ? r[6] : (Number(r[15]) > Number(r[12]) ? 'Out' : 'In');
+    const ty = ['In', 'Out', 'Scrap'].indexOf(scTypeIn_(r[6])) >= 0 ? scTypeIn_(r[6]) : (Number(r[15]) > Number(r[12]) ? 'Out' : 'In');
     const co = String(r[3] || '').trim();
     const k = [fmt_(a, 'yyyy-MM'), ty, co, co ? '' : String(r[2] || '')].join('|');
     const o = agg[k] || (agg[k] = [0, 0]); o[0]++; o[1] += m;
@@ -516,7 +528,7 @@ function scSave_(ops, user) {
     const dkText = dk ? uniq.filter(d => Number(dk[d]) > 0).map(d => d + ': ' + Math.round(Number(dk[d]))).join(', ') : (old ? String(old[31] || '') : '');
     const dkMap = scDnKg_(dkText), dkAll = uniq.length > 0 && uniq.every(d => dkMap[d] > 0);
     const dkTot = dkAll ? uniq.reduce((a, d) => a + dkMap[d], 0) : '', dkVar = dkAll && net !== '' ? net - dkTot : '';
-    const vals = [no, status, plate, clip_(p.company, 80), clip_(p.customer, 120), clip_(p.item, 80), ['In', 'Out', 'Scrap'].indexOf(p.type) >= 0 ? p.type : both ? (w1 > w2 ? 'In' : 'Out') : '',   // what the weigher ticked (load = Out, unload = In); weights only when nothing was ticked (Kim, 12 Nov 2026)
+    const vals = [no, status, plate, clip_(p.company, 80), clip_(p.customer, 120), clip_(p.item, 80), (t => SC_COME_[t] || t)(['In', 'Out', 'Scrap'].indexOf(p.type) >= 0 ? p.type : both ? (w1 > w2 ? 'In' : 'Out') : ''),   // what the weigher ticked (load = Out, unload = In); weights only when nothing was ticked (Kim, 12 Nov 2026)
       uniq.join(', '), uniq.length,
       clip_(p.driver, 80), clip_(p.dest, 300), clip_(p.note, 300),
       w1, date_(p.t1), w1 === '' ? '' : src('s1') || 'Scale', w2, date_(p.t2), w2 === '' ? '' : src('s2') || 'Scale', gross, tare, net,
