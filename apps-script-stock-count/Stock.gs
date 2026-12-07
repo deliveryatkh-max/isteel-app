@@ -82,6 +82,7 @@ function route_(action, p, user) {
     case 'varList': return varList_(user);
     case 'varUpdate': return withLock_(() => varUpdate_(user, p));
     case 'reverse': return withLock_(() => reverse_(user, p));
+    case 'fixMove': return withLock_(() => fixMove_(user, p));
     case 'giConfirm': return withLock_(() => giConfirm_(user, p));
     case 'giList': return giList_(user);
     case 'docScan': return withLock_(() => docScan_(user, p));
@@ -1436,6 +1437,21 @@ function editLine_(user, p) {
 // ---------------------------------------------------------------- fix a wrong movement (Kim, 27 Nov, question 2)
 // Reverse = a REVERSAL row that cancels the movement (both legs of a transfer); the old row is never changed or deleted.
 // Users fix only their own movements of today; admins and supervisors any. Undo within 5 minutes needs no reason.
+// Fix an app line from Movements › MB51 pop-up (Kim, 7 Dec): reverse the old IN/OUT (kept, with reason) and post the corrected one
+// (same bin / material / batch / posting date) in one go. Qty 0 = reverse only.
+function fixMove_(user, p) {
+  const who = counter_(user), reason = clip_(p.reason, 200);
+  if (!reason) fail_('BAD', 'Enter the reason.', 'សូមបញ្ចូលមូលហេតុ។');
+  const qty = Number(p.qty);
+  if (!(qty >= 0)) fail_('BAD', 'Quantity is not a number.', 'ចំនួនមិនត្រឹមត្រូវ។');
+  const today = fmt_(new Date(), 'yyyy-MM-dd'), post = String(p.postDate || '') === today ? '' : String(p.postDate || '');
+  if (qty > 0 && post) lateDate_(who, { postDate: post });   // check the date before anything is written
+  const rv = reverse_(user, { requestId: String(p.requestId || '') + '-r', id: p.id, reason: '✎ ' + reason });
+  if (!(qty > 0)) return { reversed: rv };
+  const mv = move_(user, { requestId: String(p.requestId || '') + '-m', type: p.type, bin: p.bin, material: p.material, batch: p.batch, sloc: p.sloc, uom: p.uom,
+    qty: qty, reference: p.reference, remark: '✎ ' + clip_(p.id, 60) + ' · ' + reason, postDate: post });
+  return { reversed: rv, moved: mv };
+}
 function reverse_(user, p) {
   const who = counter_(user), by = name_(who, user);
   const dup = posted_(p.requestId);

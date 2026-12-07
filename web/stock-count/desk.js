@@ -1367,6 +1367,37 @@
   }
   const MBR = { cor: ['កែការបញ្ចូលខុស មិនត្រូវការ SAP', 'Correction · not in SAP', 'st-cor'], bin: ['ផ្លាស់ទីតាំង មិនត្រូវការ SAP', 'Bin move · no SAP needed', 'st-match'], ok: ['ត្រូវគ្នា', 'Matched', 'st-match'], qty: ['ចំនួនខុស', 'Qty different', 'st-var'], sap: ['មានតែក្នុង SAP', 'Only in SAP', 'st-sap'], app: ['មានតែក្នុងកម្មវិធី', 'Only in app', 'st-digital'] };
   // Row detail (Kim, 27 Nov: "click row to see the detail of transaction"): every app movement and every MB51 line behind the row.
+  // Edit an app line from the MB51 pop-up (Kim, 7 Dec): the old line is reversed (kept) and the corrected one posted; qty 0 = reverse only.
+  const revdSet = () => new Set(D.ledger.map(r => r.reverses).filter(Boolean));
+  const fixable = r => /^(IN|OUT)$/.test(r.type) && !r.reverses && !revdSet().has(r.id);
+  function fixForm(bg, x, r, tr) {
+    const old = bg.querySelector('.fixrow'); if (old) old.remove();
+    const q0 = (Number(r.qtyIn) || 0) + (Number(r.qtyOut) || 0), row = document.createElement('tr'); row.className = 'fixrow';
+    row.innerHTML = `<td colspan="14"><form class="fixf"><b>✎ ${esc(r.id)} · ${esc(tLabel(r.type))} · ${esc(r.bin)}</b>
+      <label>${T('ឯកសារយោង', 'Reference')}<input name="ref" value="${esc(r.reference || '')}" maxlength="60"></label>
+      <label>${T('ចំនួន', 'Qty')} (${esc(r.uom)})<input name="qty" type="number" step="any" min="0" inputmode="decimal" value="${esc(q0)}"></label>
+      <label class="grow">${T('មូលហេតុ', 'Reason')} *<input name="why" maxlength="200" placeholder="${esc(T('ឧ. វាយចំនួនខុស', 'e.g. wrong qty typed'))}"></label>
+      <button class="btn sm" type="submit">💾 ${T('រក្សាទុក', 'Save')}</button><button class="btn sm ghost" type="button" data-cx>${T('បោះបង់', 'Cancel')}</button>
+      <span class="muted">${T('ចំនួន 0 = លុបចលនា (Reverse)', 'Qty 0 = remove the movement (reverse)')}</span></form></td>`;
+    tr.after(row);
+    const f = row.querySelector('form'); f.why.focus();
+    row.querySelector('[data-cx]').onclick = () => row.remove();
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const why = f.why.value.trim(), qty = Number(f.qty.value), ref = f.ref.value.trim();
+      if (!why) { f.why.classList.add('need'); return; }
+      if (!(qty >= 0)) { f.qty.classList.add('need'); return; }
+      if (qty === q0 && ref === String(r.reference || '')) { row.remove(); return; }
+      const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = T('កំពុងរក្សាទុក…', 'Saving…');
+      try {
+        if (DEMO) throw new Error(T('សាកល្បង: មិនរក្សាទុក', 'Demo: not saved'));
+        await SC.api('fixMove', { requestId: 'fx' + Date.now() + Math.random().toString(36).slice(2, 8), id: r.id, reason: why, type: r.type, bin: r.bin, material: r.material || x.material,
+          batch: r.batch, sloc: r.sloc, uom: r.uom, qty: qty, reference: ref, postDate: r.date });
+        toast('✓ ' + T('បានកែ', 'Fixed') + ' ' + r.id); D.at = 0; loadLedger(true);
+        bg.remove(); setTimeout(() => { if (S.view === 'moves') moves(); }, 50);
+      } catch (er) { toast('⚠️ ' + (/Unknown action/i.test(er.message || er) ? T('សូម Admin បិទភ្ជាប់ Stock.gs ថ្មី', 'Ask the admin to re-paste the new Stock.gs') : errText(er))); b.disabled = false; b.textContent = '💾 ' + T('រក្សាទុក', 'Save'); }
+    };
+  }
   function mbDetail(x) {
     const bg = document.createElement('div');
     bg.className = 'sheet-bg mbsheet-bg';
@@ -1376,8 +1407,8 @@
       <p class="muted">${T('ឯកសារយោង', 'Reference')} <b>${esc(x.ref || '—')}</b> · Batch <b>${esc(x.batch)}</b> · <span class="st ${MBR[x.res][2]}">${T(MBR[x.res][0], MBR[x.res][1])}</span>${x.note ? ` <span class="st st-var">${T('Batch ខុស', 'Batch different')} (MB51 ${esc(x.sbatch)})</span>` : ''}
         · ${T('កម្មវិធី', 'App')} <b>${x.appQty == null ? '—' : q(x.appQty)}</b> · MB51 <b>${x.sapQty == null ? '—' : q(x.sapQty)}</b> · ${T('ខុសគ្នា', 'Diff')} <b>${x.diff ? q(x.diff) : '0'}</b> ${esc(x.uom)}</p>
       <h4>📱 ${T('ចលនាក្នុងកម្មវិធី', 'App movements')} (${x.ar.length})</h4>
-      ${x.ar.length ? `<div class="scroll"><table class="rep"><thead><tr><th>${T('ថ្ងៃ', 'Date')}</th><th>${T('ម៉ោង', 'Time')}</th><th>${T('លេខ', 'Txn ID')}</th><th>${T('ប្រភេទ', 'Type')}</th><th>${T('ទីតាំង', 'Bin')}</th><th>Batch</th><th>SLoc</th><th class="num">${T('ចំនួន', 'Qty')}</th><th>UoM</th><th>${T('ឯកសារយោង', 'Reference')}</th><th>${T('អ្នកប្រើ', 'User')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th></tr></thead><tbody>
-        ${x.ar.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.time)}${r.entered ? ` <span class="latemk" title="${esc(T('បញ្ចូលយឺត', 'Late entry') + ' · ' + r.entered + ' · ' + (r.user || ''))}">🕘</span>` : ''}</td><td class="mono">${esc(r.id)}</td><td>${esc(tLabel(r.type))}</td><td class="mono">${esc(r.bin)}</td><td class="mono">${esc(r.batch)}</td><td>${esc(r.sloc)}</td><td class="num mono">${q(appQ(r))}</td><td>${esc(r.uom)}</td><td class="mono">${esc(r.reference)}</td><td>${esc(String(r.user || '').split('@')[0])}</td><td>${esc(r.remark || '')}</td></tr>`).join('')}</tbody></table></div>`
+      ${x.ar.length ? `<div class="scroll"><table class="rep"><thead><tr><th>${T('ថ្ងៃ', 'Date')}</th><th>${T('ម៉ោង', 'Time')}</th><th>${T('លេខ', 'Txn ID')}</th><th>${T('ប្រភេទ', 'Type')}</th><th>${T('ទីតាំង', 'Bin')}</th><th>Batch</th><th>SLoc</th><th class="num">${T('ចំនួន', 'Qty')}</th><th>UoM</th><th>${T('ឯកសារយោង', 'Reference')}</th><th>${T('អ្នកប្រើ', 'User')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th><th data-nosort></th></tr></thead><tbody>
+        ${x.ar.map((r, ri) => `<tr data-ari="${ri}"><td>${esc(r.date)}</td><td>${esc(r.time)}${r.entered ? ` <span class="latemk" title="${esc(T('បញ្ចូលយឺត', 'Late entry') + ' · ' + r.entered + ' · ' + (r.user || ''))}">🕘</span>` : ''}</td><td class="mono">${esc(r.id)}</td><td>${esc(tLabel(r.type))}</td><td class="mono">${esc(r.bin)}</td><td class="mono">${esc(r.batch)}</td><td>${esc(r.sloc)}</td><td class="num mono">${q(appQ(r))}</td><td>${esc(r.uom)}</td><td class="mono">${esc(r.reference)}</td><td>${esc(String(r.user || '').split('@')[0])}</td><td>${esc(r.remark || '')}</td><td>${fixable(r) ? `<button type="button" class="btn sm" data-fix="${ri}">✎ ${T('កែ', 'Edit')}</button>` : revdSet().has(r.id) ? `<span class="muted">↶ ${T('បានកែ', 'fixed')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`
         : `<p class="bad">${T('មិនមានក្នុងកម្មវិធី៖ គ្មាននរណាស្កេនចលនានេះទេ។', 'Not in the app: nobody scanned this movement.')}</p>`}
       <h4>🧾 MB51 (${x.sl.length})</h4>
       ${x.sl.length ? `<div class="scroll"><table class="rep"><thead><tr><th>${T('ថ្ងៃ Post', 'Posting date')}</th><th>${T('ម៉ោង', 'Time')}</th><th>Mat. doc</th><th>Mvt</th><th>${T('ប្រភេទ', 'Text')}</th><th>Batch</th><th>Plant</th><th>SLoc</th><th class="num">${T('ចំនួន', 'Qty')}</th><th>UoM</th><th>Reference</th><th>PO / Order</th><th>${T('អតិថិជន / អ្នកផ្គត់ផ្គង់', 'Customer / supplier')}</th><th>${T('អ្នកប្រើ SAP', 'SAP user')}</th></tr></thead><tbody>
@@ -1392,6 +1423,7 @@
     bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]')) shut(); };
     document.addEventListener('keydown', onKey);
     document.body.appendChild(bg);
+    bg.querySelectorAll('[data-fix]').forEach(b => { b.onclick = () => fixForm(bg, x, x.ar[Number(b.dataset.fix)], b.closest('tr')); });
     const sv = bg.querySelector('#mbWhySave');
     if (sv) sv.onclick = async () => {
       const reason = bg.querySelector('#mbRsn').value, remark = bg.querySelector('#mbRmk').value.trim();
