@@ -1525,17 +1525,42 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
       'Content-Type: application/pdf; name="' + pdf.name + '"', 'Content-Disposition: attachment; filename="' + pdf.name + '"', 'Content-Transfer-Encoding: base64', '', wrap(pdf.b64), '--' + k + '--', '']
       .filter((x, i) => x !== '' || i > 2).join('\r\n');
   }
+  // The PDF made on the server (email / Outlook) can't use the browser's page footer, so (Kim, 7 Dec) the report is cut into
+  // A4 pages here: the table header on every page, Source bottom-left and Printed + page n/N bottom-right of each page.
+  function srvHtml(o) {
+    const head = `<!doctype html><html><head><meta charset="utf-8"><style>${o.css}
+.pg{width:100%;height:186mm;border-collapse:collapse}.pg>tbody>tr>td{padding:0;border:0}.pg .rp td{white-space:nowrap}
+.pf td{border:0;padding:6px 0 0;font-size:9px;color:#6b7280}.pf .pr{color:#14213d}</style></head><body>`;
+    let root;
+    try { root = new DOMParser().parseFromString('<div id="r">' + o.report + '</div>', 'text/html').getElementById('r'); } catch (e) { root = null; }
+    const rp = root && root.querySelector('table.rp');
+    if (!rp || !o.foot) return head + o.report + '</body></html>';
+    const hd = root.querySelector('table.hd'), th = rp.querySelector('thead') ? rp.querySelector('thead').outerHTML : '';
+    const rows = Array.prototype.slice.call(rp.querySelectorAll('tbody > tr')).map(r => r.outerHTML);
+    let rest = '', restN = 0, after = false;
+    Array.prototype.slice.call(root.children).forEach(el => { if (el === rp) { after = true; return; } if (!after || el.classList.contains('ft')) return;
+      rest += el.outerHTML; restN += el.tagName === 'UL' ? el.children.length + 1 : el.classList.contains('sg') ? 6 : 2; });
+    const cap1 = 38, cap = 44, pages = [[]];
+    rows.forEach(r => { const pg = pages[pages.length - 1]; if (pg.length >= (pages.length === 1 ? cap1 : cap)) pages.push([r]); else pg.push(r); });
+    const lastCap = pages.length === 1 ? cap1 : cap, needNew = pages[pages.length - 1].length + restN > lastCap;
+    const N = pages.length + (needNew ? 1 : 0);
+    const foot = i => `<table class="pf"><tr><td>${esc(o.foot[0])}</td><td style="text-align:right"><span class="pr">${esc(o.foot[1])}</span> &nbsp; ${i}/${N}</td></tr></table>`;
+    const page = (i, inner) => `<table class="pg"${i < N ? ' style="page-break-after:always"' : ''}><tr><td style="vertical-align:top">${inner}</td></tr><tr><td style="vertical-align:bottom;height:24px">${foot(i)}</td></tr></table>`;
+    const out = pages.map((L, k) => page(k + 1, (k === 0 && hd ? hd.outerHTML : '') + `<table class="rp">${th}<tbody>${L.join('')}</tbody></table>` + (!needNew && k === pages.length - 1 ? rest : '')));
+    if (needNew) out.push(page(N, rest));
+    return head + out.join('') + '</body></html>';
+  }
   function rptWrite(w, o) {
     let last = {}; try { last = JSON.parse(localStorage.getItem('sc_dsmr_mail') || '{}'); } catch (e) { last = {}; }
     window.SC_DSMR = {
       people: () => (DEMO ? Promise.resolve([{ name: 'Demo Manager', email: 'manager@example.com' }, { name: 'Inventory', email: 'inventory@example.com' }]) : SC.api('mailPeople', {})),
       send: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
         return DEMO ? new Promise(ok => setTimeout(() => ok({ sent: p.to.length + p.cc.length, demo: true }), 600))
-          : SC.api('mailReport', Object.assign({}, p, { filename: o.title, html: `<!doctype html><html><head><meta charset="utf-8"><style>${o.css}</style></head><body>${o.report}</body></html>` })); },
+          : SC.api('mailReport', Object.assign({}, p, { filename: o.title, html: srvHtml(o) })); },
       // 📧 Open in Outlook (Kim, 7 Dec, same as Inbound): the server only makes the PDF; the draft opens in Outlook with it attached.
       draft: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
         return (DEMO ? Promise.resolve({ file: o.title + '.pdf', pdf: btoa('%PDF-1.4 demo') })
-          : SC.api('mailDraft', { filename: o.title, html: `<!doctype html><html><head><meta charset="utf-8"><style>${o.css}</style></head><body>${o.report}</body></html>` }).catch(e => {
+          : SC.api('mailDraft', { filename: o.title, html: srvHtml(o) }).catch(e => {
             throw /Unknown action/i.test(e.message || e) ? new Error(T('សូម Admin បិទភ្ជាប់ Stock.gs ថ្មី', 'Ask the admin to re-paste the new Stock.gs')) : e; }))
           .then(r => { const pdf = { name: r.file || o.title + '.pdf', b64: r.pdf }, html = rptMailHtml(o.bar, p.body), S = '\n#ISTEEL#\n';
             let helper = false; try { helper = localStorage.getItem('ib_olhelper') === '1'; } catch (e) { /* private window */ }
