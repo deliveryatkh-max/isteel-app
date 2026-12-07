@@ -509,8 +509,10 @@ function whRead_() {
   const sh = mdOf_(SH.WH) || ss_().getSheetByName(SH.WH);
   if (!sh || sh.getLastRow() < 2) return null;
   const v = sh.getRange(1, 1, sh.getLastRow(), Math.max(2, sh.getLastColumn())).getDisplayValues().map(r => r.map(x => String(x).trim()));
-  const iEnt = v[0].findIndex(h => /^entr/i.test(h));
-  return { iEnt: iEnt, rows: v.slice(1) };
+  // The header may not be in row 1 (master file has a blank first row): look in the first 5 rows.
+  let h = 0, iEnt = -1;
+  for (let i = 0; i < Math.min(5, v.length) && iEnt < 0; i++) { iEnt = v[i].findIndex(x => /^entr/i.test(x)); if (iEnt >= 0) h = i; }
+  return { iEnt: iEnt, rows: v.slice(iEnt >= 0 ? h + 1 : 1) };
 }
 function warehouses_() {
   const w = whRows_();
