@@ -941,9 +941,10 @@
     if (!R.rows.length && !R.want) odAuto('sap', ['mb52', 'ewm'], sapUse, sapRedraw);
     // Stock date (Kim, 5 Dec mockup): pick a day or a Quick button, Compare takes that day's MB52 / EWM from Report Source Data.
     const sapGoTo = d => { if (!d || DEMO) return; R.want = d; R.miss = '';
-      // A day not in the list kept since the page opened: ask the server again (a file may have come into the SAP Inbox since).
+      // Always the server's current list (Kim, 7 Dec): a file put in the SAP Inbox after the page opened, or a newer file
+      // for the same day, must be used, never the list or file this browser kept from before.
       const kOf = () => ['mb52', 'ewm'].find(x => odDays(x).some(f => f.date === d));
-      (OD.info ? Promise.resolve(OD.info) : odInfo()).then(() => (kOf() ? 0 : odInfo())).then(() => { const k = kOf();
+      odInfo().catch(() => OD.info).then(() => { const k = kOf();
         if (k) return odLoad(k, sapUse, sapRedraw, d);
         R.miss = d; sapRedraw(); }, e => { OD.err = errText(e); sapRedraw(); }); };
     if ($('#sapGo')) $('#sapGo').onclick = () => sapGoTo($('#sapD').value);
