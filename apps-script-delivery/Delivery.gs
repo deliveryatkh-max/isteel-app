@@ -90,6 +90,7 @@ function route_(action, p, user) {
     case 'search': return search_(p);
     case 'history': return history_(p);
     case 'deleteEntry': need_(user, 'supervisor'); return deleteEntry_(p, user);
+    case 'undoEnd': return undoEnd_(p, user);
     case 'correct': fail_('DENIED', 'Changing a recorded time is turned off.', 'មិនអនុញ្ញាតឲ្យកែម៉ោងដែលបានកត់ត្រាទេ។');   // Kim, 12 Oct 2026
     case 'users': need_(user, 'admin'); return usersList_();
     case 'setUser': need_(user, 'admin'); return setUser_(p, user);
@@ -1227,6 +1228,22 @@ function deleteEntry_(p, user) {
     }
     return { ok: true, tripLeft: !!(meta ? rowsWhere_('trip', [r.trip]).length : true) };
   });
+}
+
+/**
+ * Undo the last End Loading (Kim, 7 Dec 2026: someone taps Finish by mistake). p = { tripId }. Anyone who may record End Loading can do it
+ * while the truck has not been weighed out; the row goes to Deleted Records like any deleted entry, so the kg and photos can be read back.
+ */
+function undoEnd_(p, user) {
+  const allowed = allowed_();
+  if (!canRecord(user.role, allowed[6], 6)) fail_('DENIED', 'Your role (' + (user.role || 'none') + ') cannot undo End Loading.', 'តួនាទីរបស់អ្នកមិនអាចត្រឡប់ ឡើងទំនិញរួចរាល់ វិញបានទេ។');
+  const tripId = String(p.tripId || '');
+  if (!tripId) fail_('BAD', 'The trip is needed.', 'ត្រូវការលេខជើងដឹក។');
+  const rows = rowsWhere_('trip', [tripId]).sort((a, b) => a.row - b.row);
+  if (rows.some(r => r.code === 7)) fail_('LOCKED', 'The truck has already gone out at the scale.', 'ឡានបានចេញពីជញ្ជីងរួចហើយ។');
+  const load = rows.filter(r => r.code >= 4 && r.code <= 6), last = load[load.length - 1];
+  if (!last || last.code !== 6) fail_('NOTHING', 'There is no finished loading to undo.', 'គ្មាន ឡើងទំនិញរួចរាល់ ដើម្បីត្រឡប់វិញទេ។');
+  return deleteEntry_({ row: last.row, key: last.key, reason: 'Undo End Loading by ' + user.email }, user);
 }
 
 // ---------------------------------------------------------------- Corrections (turned off 12 Oct 2026; kept for reference)

@@ -449,7 +449,7 @@ const afterDeliver = (dns: string[]) => (x: TripSummary): TripSummary => ({
 });
 
 function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
-  const { boot, ops } = useApp();
+  const { boot, ops, refreshOps } = useApp();
   const trip = p.trip;
   const ll = lastLoadOf(trip);
   const [again, setAgain] = useState(false);
@@ -465,6 +465,8 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   const [websling, setWebsling] = useState<'' | 'yes' | 'no'>('');
   const [scan, setScan] = useState(false);
   const [tried, setTried] = useState(false);
+  const [askEnd, setAskEnd] = useState(false);   // Kim (7 Dec 2026): confirm before End Loading
+  const [undoing, setUndoing] = useState(false);
   const st = useStep();
   const whOpts: Opt[] = useMemo(() => boot.warehouses.map(w => ({ value: w, label: w, sub: (boot.whNames || {})[w] || undefined })), [boot.warehouses]);
   const custOpts: Opt[] = useMemo(() => boot.customers.map(c => ({ value: c.id + '-' + c.name, label: c.name, sub: c.id })), [boot.customers]);
@@ -478,6 +480,15 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   const n = ll === 0 ? 2 : ll === 4 ? 3 : ll === 5 ? 4 : again ? 3 : 0;
   const base = { tripId: trip.id, truckType: p.truckType };
   const label = (k: number) => stepName(k) + ' · ' + trip.plate;
+  // Kim (7 Dec 2026): undo a Finish tapped by mistake, until the truck is weighed out.
+  const canUndo = !trip.gateOut && ll === 6 && boot.events.some(e => e.code === 6 && e.can);
+  async function undoEnd() {
+    setUndoing(true);
+    try { await api('undoEnd', { tripId: trip.id }); setDone(false); setAgain(false); toast('↩ ' + t('បានត្រឡប់វិញ', 'Undone') + ': ' + stepName(4)); await refreshOps(); }
+    catch (e: any) { toast('⚠️ ' + errText(e.message || String(e))); }
+    finally { setUndoing(false); }
+  }
+  const undoBtn = canUndo ? <button type="button" className="btn w-full mt-2" disabled={undoing} onClick={undoEnd}>{undoing ? '…' : '↩ ' + t('ត្រឡប់វិញ ឡើងទំនិញរួចរាល់ (ចុចខុស)', 'Undo Finish loading (tapped by mistake)')}</button> : null;
   // Kim (22 Nov 2026): a DN already on another trip is flagged as soon as it is typed or scanned, not at Record.
   // Kim (23 Nov 2026): one DN may have several pickups, so it is only a warning; anyone can still add it.
   const usedMsg = (d: string, ids: string[]) => t('DN ' + d + ' មាននៅលើជើងដឹក ' + ids.join(', ') + ' រួចហើយ។', 'DN ' + d + ' is already on trip ' + ids.join(', ') + '.');
@@ -522,6 +533,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
       <div className="waitline" data-wait="gateout">
         <span className="ok">✅ {t('ឡើងទំនិញរួចរាល់', 'Loading done')}</span>
         <span className="wait">⏳ {t('រង់ចាំថ្លឹងចេញនៅជញ្ជីង', 'Waiting for Gate Out at the scale')}<span className="dots"><i /><i /><i /></span></span>
+        {undoBtn}
       </div>
     );
     return (
@@ -531,6 +543,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
           <button type="button" className="btn" onClick={() => setAgain(true)}>🏭 {t('ឃ្លាំងបន្ទាប់', 'Next warehouse')}</button>
           <button type="button" className="btn-primary" onClick={() => setDone(true)}>✔ {t('រួចរាល់', 'Picking done')}</button>
         </div>
+        {undoBtn}
       </Section>
     );
   }
@@ -562,13 +575,28 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
       const add: TripDn[] = dns.map(dn => { const pl = planOf(dn); return { dn, cust: pl ? (pl.custId && pl.custName ? pl.custId + '-' + pl.custName : pl.custName || pl.custId) : '', leg: 'picked', kg: 0 }; });
       const ok = await st.save({ ...base, code: 5, wh: w, dns: dns.map(dn => ({ dn, ...(inPlan.has(dn) ? {} : custs[dn] || {}) })) }, label(3), clean ? afterStart(w, add) : undefined, clean ? trip : undefined);
       if (ok) setAgain(false);
-    } else await st.save({ ...base, code: 6, wh: trip.wh, kg: Number(kgIn), photos, websling: websling === 'yes' }, label(4), afterLoad(6), trip);
+    } else setAskEnd(true);   // End Loading: ask once more before it is saved
+  }
+  async function doEnd() {
+    setAskEnd(false);
+    await st.save({ ...base, code: 6, wh: trip.wh, kg: Number(kgIn), photos, websling: websling === 'yes' }, label(4), afterLoad(6), trip);
   }
   return (
     <Section icon={n === 2 ? '🏭' : n === 3 ? '🏗️' : '✅'} title={n === 2 ? '2. ' + t('តើអ្នកមកឡើងទំនិញឃ្លាំងមួយណា? សូមជ្រើសរើស', 'Which warehouse are you loading at? Please choose')
       : n === 3 ? '3. ' + (again ? t('ឃ្លាំងបន្ទាប់ដែលត្រូវចាប់ផ្តើមឡើងទំនិញ', 'Next warehouse to start loading') : t('តើអ្នកចាប់ផ្តើមឡើងទំនិញអោយ DN មួយណា?', 'Which DN are you starting to load?'))
       : n === 4 ? '4. ' + t('ទំងន់ទំនិញ រូបថត និង ខ្សែ Websling', 'Goods weight, photos and webbing slings') : stepName(n)}>
       {st.dialog}
+      {askEnd ? (
+        <Modal title={'✅ ' + t('បញ្ជាក់ ឡើងទំនិញរួចរាល់', 'Confirm Finish loading')} onClose={() => setAskEnd(false)}>
+          <p className="mt-0 font-bold">{trip.plate} · {trip.wh}</p>
+          <p className="muted">{trip.dns.filter(d => d.leg !== 'canceled').map(d => d.dn).join(', ') || '—'} · {kgIn} kg</p>
+          <p>{t('តើឡើងទំនិញរួចរាល់ពិតមែនទេ?', 'Is loading really finished at this warehouse?')}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn" onClick={() => setAskEnd(false)}>{t('មិនទាន់', 'Not yet')}</button>
+            <button type="button" className="btn-primary" onClick={doEnd}>✔ {t('បាទ/ចាស រួចរាល់', 'Yes, finished')}</button>
+          </div>
+        </Modal>
+      ) : null}
       {n === 2 || (n === 3 && again) ? (
         <Field icon="🏭" label={t('លេខកូដឃ្លាំង', 'Warehouse code')} required need={!!miss.wh} error={m.wh} id="wh">
           <Picker value={wh} options={whOpts} onChange={v => setWh(v)} bad={!!m.wh} placeholder={t('ជ្រើសឃ្លាំង', 'Choose the warehouse')} />
