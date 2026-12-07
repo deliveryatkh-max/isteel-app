@@ -250,6 +250,10 @@ ok(/not a Google Drive link/.test(set.rows.find(x => x && x[0] === 'PDF_TEMPLATE
   const recs = env.ss.getSheetByName('Receipts').rows, k = recs.findIndex((r, i) => i && JSON.parse(r[5]).warehouse === 'A1');
   const old = JSON.parse(recs[k][5]); delete old.site; recs[k][5] = JSON.stringify(old);
   eq(must(call('kim@x.com', 'boot', {})).receipts.find(r => r.id === old.id).site, 'WH IB', 'old receipt: warehouse from its entrance'); }
+// Master Warehouse tab has a blank first row and the header in row 2 (Kim, 7 Dec 2026)
+{ whTab.rows = [['', '', '', '', '', '', '', 'Building Material'], ['WH Group', 'Entrace Code', 'Warehouse Description', 'WH Supervisor'], ['WH IB', 'A1', 'Raw Materials'], ['WH IB', 'A1-3', 'Raw Materials 3'], ['WH OB', 'B1', 'Finished'], ['', '', 'x'], ['WH GVM', '', 'y']];
+  const mb = must(call('kim@x.com', 'boot', {}));
+  eq(mb.warehouses.map(w => w.site + '/' + w.code), ['WH IB/A1', 'WH IB/A1-3', 'WH OB/B1'], 'header found in row 2, blank entrances skipped'); }
 // ETA typed as text in the sheet (Kim, 2 Nov 2026: 31-Oct-2026)
 { plan.rows.push([9, 'M77', 'x', 'KMH1', 1020, 1000, 1, 1, '', 1, '5100077777', '', '', '31-Oct-2026', 'YW'], [10, 'M78', 'y', 'KMH1', 1020, 1000, 1, 1, '', 1, '5100077778', '', '', '02.11.2026', 'HS']);
   const pl = must(call('kim@x.com', 'boot', {})).plan;
