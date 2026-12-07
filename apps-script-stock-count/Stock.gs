@@ -802,7 +802,8 @@ function counterLookup_(user) {
   const list = k => (k >= 0 ? String(row[k] || '').split(',').map(x => x.trim()).filter(Boolean) : []);
   // Since 6 Dec 2026: Material Group L2 / L3 and WH Group (copied as "Inbound Warehouse"; All = every warehouse).
   const wh = list(cw);
-  return { Name: n >= 0 ? String(row[n]).trim() : user.email, admin: admin, role: role, supervisor: /supervisor/i.test(role), cats: list(cat),
+  const fn = ['Full Name', 'English Name', 'Name (English)'].map(c).find(i => i >= 0);   // Kim, 7 Dec: report "Prepared by" = full name in English
+  return { Name: n >= 0 ? String(row[n]).trim() : user.email, FullName: fn != null ? String(row[fn] || '').trim() : '', admin: admin, role: role, supervisor: /supervisor/i.test(role), cats: list(cat),
     l2: list(c2), l3: list(c3), wh: wh.indexOf('All') >= 0 ? [] : wh };
 }
 // null = sees everything; else (material, bin, sloc) → true when the person may see that line (Kim, 6 Dec 2026):
@@ -1116,7 +1117,7 @@ function boot_(user) {
   const stock = stock_('').filter(l => !see || see(l.material, l.bin, l.sloc)), per = {};
   stock.forEach(l => { per[l.bin.toUpperCase()] = (per[l.bin.toUpperCase()] || 0) + 1; });
   const list = bins_().filter(b => !see || see.bin(b.bin)).map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 }));
-  return { user: { email: user.email, name: who.Name || user.email, admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cats: who.cats || [], l2: who.l2 || [], l3: who.l3 || [], wh: who.wh || [],
+  return { user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cats: who.cats || [], l2: who.l2 || [], l3: who.l3 || [], wh: who.wh || [],
       slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol },
     today: todayList(list, st.listSize), bins: list, stock: stock, products: pmList_().filter(x => !see || see(x.material)), binCount: list.length, dash: dash_(stock.length, list.length, see) };
 }
