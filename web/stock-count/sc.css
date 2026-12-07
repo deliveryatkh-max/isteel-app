@@ -765,3 +765,12 @@ input.late{border-color:#b45309!important;background:#fff4e0;color:#b45309;font-
 .dc-tbl table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .dc-tbl th { background: var(--card, #fff); text-align: left; font-weight: 700; padding: 8px; border-bottom: 2px solid var(--line); white-space: nowrap; }
 .dc-tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+/* MB51 pop-up: edit an app line */
+.fixrow td { background: var(--warn-bg, #fef3c7); }
+.fixf { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; white-space: normal; }
+.fixf label { display: grid; gap: 2px; font-size: 12px; min-width: 0; }
+.fixf label.grow { flex: 1 1 200px; }
+.fixf input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--bg); color: var(--ink); min-width: 0; }
+.fixf input[name=qty] { width: 110px; } .fixf input[name=ref] { width: 150px; }
+.fixf input.need { border-color: var(--bad); }
+.fixf b { flex-basis: 100%; }
