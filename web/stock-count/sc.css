@@ -777,3 +777,4 @@ input.late{border-color:#b45309!important;background:#fff4e0;color:#b45309;font-
 .mbused-b { text-align: center; margin: 6px 0 0; font-size: 12px; }
 .mbdet td { background: var(--bg); font-size: 12px; }
 .mbdetseg { margin-right: 6px; }
+table.mbtbl td.refeq { background: #b6f5a8 !important; color: #14532d; font-weight: 700; }
