@@ -1285,7 +1285,7 @@
   function mbGroup(L) {
     const G = {}, out = [], add = (set, v) => String(v || '').split(', ').forEach(x => { if (x) set.add(x); });
     L.forEach(x => {
-      const k = nref(x.material) + '|' + x.uom;
+      const k = nref(x.material) + '|' + x.uom + '|' + x.atype;   // one row per type (Kim, 7 Dec)
       let g = G[k];
       if (!g) { g = G[k] = { key: 'P|' + k, agg: 1, lines: [], material: x.material, desc: x.desc, uom: x.uom, batch: '', ref: '', appQty: null, sapQty: null, diff: 0, bins: {}, ar: [], sl: [], grp: x.grp, grp2: x.grp2,
         S: { post: new Set(), doc: new Set(), mvt: new Set(), sloc: new Set(), wh: new Set(), users: new Set(), atype: new Set(), batch: new Set() }, when: '', day: '' }; out.push(g); }
@@ -1325,8 +1325,8 @@
     const ag = {};
     // Transfers (Kim, 30 Nov): one row for the OUT bin and one for the IN bin of each transfer (by Transfer ID), so both qtys show.
     app.forEach(r => { const tr = /^TRANSFER/.test(r.type), tin = r.type === 'TRANSFER IN';
-      const k = tr ? (tin ? 'TRI|' : 'TR|') + [nref(r.tid || r.id), nref(r.material), nref(r.batch)].join('|') : [nref(r.reference), nref(r.material), nref(r.batch)].join('|');
-      const g = ag[k] || (ag[k] = { tr: tr, tin: tin, ob: r.otherBin || '', ref: String((tr ? '' : r.reference) || ''), material: r.material, batch: r.batch, desc: r.desc, uom: String(r.uom || '').toUpperCase(), bins: new Set(), sloc: r.sloc, when: '', qty: 0, n: 0, ar: [] });
+      const k = tr ? (tin ? 'TRI|' : 'TR|') + [nref(r.tid || r.id), nref(r.material), nref(r.batch)].join('|') : [nref(r.reference), nref(r.material), nref(r.batch), r.type].join('|');   // one row per type (Kim, 7 Dec: "split movement type by row")
+      const g = ag[k] || (ag[k] = { tr: tr, tin: tin, ob: r.otherBin || '', ref: String((tr ? '' : r.reference) || ''), material: r.material, batch: r.batch, desc: r.desc, uom: String(r.uom || '').toUpperCase(), dir: r.type, bins: new Set(), sloc: r.sloc, when: '', qty: 0, n: 0, ar: [] });
       g.ar.push(r);
       g.qty = round3(g.qty + (Number(r.qtyIn) || 0) - (Number(r.qtyOut) || 0)); g.n++; if (r.bin) g.bins.add(r.bin);
       const w = (r.date || '') + ' ' + (r.time || ''); if (!g.when || w < g.when) g.when = w; });
@@ -1340,6 +1340,7 @@
       const g = ag[k], r0 = nref(g.ref), m0 = nref(g.material);
       let ids = r0 ? (ix[[r0, m0, nref(g.batch)].join('|')] || []).filter(i => !used.has(i)) : [], batchOk = true;
       if (!ids.length && r0) { ids = (ixm[r0 + '|' + m0] || []).filter(i => !used.has(i)); batchOk = false; }
+      if (!g.tr && ids.length) { const sg = ids.filter(i => g.dir === 'IN' ? sap[i].qty > 0 : sap[i].qty < 0); if (sg.length) ids = sg; }   // IN takes + lines, OUT takes - lines
       const base = { key: k, when: g.when, ref: g.tr ? String(g.ar[0].reference || g.ar[0].tid || '') : g.ref, material: g.material, batch: g.batch, desc: g.desc, uom: g.uom, bin: Array.from(g.bins).join(', ') + (g.tr && g.ob ? (g.tin ? ' ← ' : ' → ') + g.ob : ''), sloc: g.sloc, appQty: g.qty, ar: g.ar, sl: [] };
       if (!ids.length) { out.push(Object.assign(base, { sapQty: null, post: '', doc: '', mvt: '', diff: g.tr ? 0 : g.qty, res: g.tr ? 'bin' : 'app' })); return; }
       ids.forEach(i => used.add(i));
@@ -1347,13 +1348,13 @@
       // SLoc (Kim, 30 Nov: "why there is no sloc"): app lines often have no SLOC, so the matched MB51 line gives it.
       out.push(Object.assign(base, s, { sloc: g.sloc || s.ssloc, sl: ids.map(i => sap[i]), uom: g.uom || sap[ids[0]].uom, diff: diff, res: diff ? 'qty' : 'ok', note: batchOk ? '' : 'batch', sbatch: batchOk ? '' : s.sbatch }));
     });
+    // App type (Kim, 30 Nov): Stock IN / Stock OUT / Transfer from the app; for lines only in SAP, read from the movement type.
+    const sapType = r => (/^3[0-2]\d$/.test(String(r.mvt)) ? 'TRANSFER' : r.qty >= 0 ? 'IN' : 'OUT');
     const rest = {};
-    sap.forEach((r, i) => { if (used.has(i)) return; const k = [nref(r.ref || r.doc), nref(r.mat), nref(r.batch)].join('|'); (rest[k] = rest[k] || []).push(i); });
+    sap.forEach((r, i) => { if (used.has(i)) return; const k = [nref(r.ref || r.doc), nref(r.mat), nref(r.batch), sapType(r)].join('|'); (rest[k] = rest[k] || []).push(i); });
     Object.keys(rest).forEach(k => { const L = rest[k].map(i => sap[i]), s = sapInfo(rest[k]);
       const st = D.stock.find(l => nref(l.material) === nref(L[0].mat) && nref(l.batch) === nref(L[0].batch)) || D.stock.find(l => nref(l.material) === nref(L[0].mat));
       out.push(Object.assign(s, { key: k, ar: [], sl: L, when: '', ref: L[0].ref || L[0].doc, material: L[0].mat, batch: L[0].batch, desc: L[0].desc || (st && st.desc) || '', uom: L[0].uom, bin: '', sloc: L[0].sloc, appQty: null, diff: round3(-s.sapQty), res: 'sap' })); });
-    // App type (Kim, 30 Nov): Stock IN / Stock OUT / Transfer from the app; for lines only in SAP, read from the movement type.
-    const sapType = r => (/^3[0-2]\d$/.test(String(r.mvt)) ? 'TRANSFER' : r.qty >= 0 ? 'IN' : 'OUT');
     out.forEach(x => { x.atype = x.ar.length ? Array.from(new Set(x.ar.map(r => (/^TRANSFER/.test(r.type) ? 'TRANSFER' : r.type)))).join(', ') : Array.from(new Set(x.sl.map(sapType))).join(', ');
       x.atSap = !x.ar.length; x.day = String(x.post || '').split(', ')[0] || String(x.when || '').slice(0, 10);
       x.wh = x.bin ? whOf(x.bin.split(', ')[0]) : ''; x.grp = groupOf({ material: x.material, desc: x.desc }); x.grp2 = grp2Of(x.material);
