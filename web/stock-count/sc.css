@@ -739,3 +739,4 @@ input.late{border-color:#b45309!important;background:#fff4e0;color:#b45309;font-
 .st-rep { background: var(--bad-bg); color: var(--bad); }
 .dc-note { display: flex; gap: 6px; } .dc-note input { min-width: 140px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 .dc-tbl td { white-space: nowrap; }
+.doc-home { display: grid; gap: 6px; margin-top: 12px; } .doc-home p { margin: 0; font-size: 13px; } .doc-home .btn { background: var(--navy, #011e41); color: #fff; }

@@ -384,6 +384,8 @@
       ${S.dash ? `<div class="kpis"><div><b>${S.dash.bins}</b><span>${T('ទីតាំង', 'Bins')}</span></div><div><b>${S.dash.lines}</b><span>${T('ប្រភេទស្តុក', 'Stock lines')}</span></div>
         <div class="in"><b>${S.dash.inToday}</b><span>${T('ចូលថ្ងៃនេះ', 'IN today')}</span></div><div class="out"><b>${S.dash.outToday}</b><span>${T('ចេញថ្ងៃនេះ', 'OUT today')}</span></div>
         <div><b>${S.dash.transferToday}</b><span>${T('ផ្ទេរថ្ងៃនេះ', 'Transfers today')}</span></div></div>` : ''}
+      <section class="card doc-home"><button type="button" class="btn big" id="docBtn">📑 ${T('ពិនិត្យឯកសារ (DN / GR)', 'Document check (DN / GR)')}</button>
+        <p class="muted center">${T('ស្កេនក្រដាស DN / GR រួចប្រៀបធៀបជាមួយឯកសារយោងក្នុងកម្មវិធី', 'Scan the DN / GR papers and compare them with the references in the app')}</p></section>
       ${S.loadError ? `<div class="card err"><b>⚠️ ${T('ផ្ទុកទិន្នន័យមិនបាន', 'Could not load the data')}</b><p class="muted">${esc(S.loadError)}</p><button type="button" class="btn ghost" id="retry">${T('ព្យាយាមម្តងទៀត', 'Try again')}</button></div>` : ''}
       ${q.length ? `<div class="card"><span class="pill">${q.length} ${T('រង់ចាំផ្ញើ', 'waiting to send')}</span> <button type="button" class="btn ghost" id="sendQ">${T('ផ្ញើឥឡូវ', 'Send now')}</button></div>` : ''}
       ${SHOW_TODAY_LIST ? `<h2>${T('បញ្ជីរាប់ថ្ងៃនេះ', "Today's count list")} (${S.list.length})</h2>
@@ -395,6 +397,8 @@
     $('#goBin').onclick = go;
     $('#binIn').onkeydown = e => { if (e.key === 'Enter') go(); };
     $('#scanBtn').onclick = () => (scanner.on ? stopScan() : startScan());
+    // Kim, 7 Dec: Document check from the scan screen (opens Movements › 📑 Doc check).
+    $('#docBtn').onclick = () => { stopScan(); try { localStorage.setItem('sc_view_moves', 'doc'); } catch (e) { /* private */ } S.view = 'moves'; route(); };
     if ($('#photoBtn input')) $('#photoBtn input').onchange = scanPhoto;
     if ($('#sendQ')) $('#sendQ').onclick = () => flush().then(route);
     if ($('#retry')) $('#retry').onclick = () => { view('<div class="loading"><div class="skel"></div><div class="skel short"></div></div>'); boot(); };
