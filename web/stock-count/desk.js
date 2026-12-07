@@ -1527,9 +1527,9 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
   }
   // The PDF made on the server (email / Outlook) can't use the browser's page footer, so (Kim, 7 Dec) the report is cut into
   // A4 pages here: the table header on every page, Source bottom-left and Printed + page n/N bottom-right of each page.
-  function srvHtml(o) {
-    const head = `<!doctype html><html><head><meta charset="utf-8"><style>${o.css}
-.pg{width:100%;height:186mm;border-collapse:collapse}.pg>tbody>tr>td{padding:0;border:0}.pg .rp td{white-space:nowrap}
+  function srvHtml(o, por) {   // por: portrait (Kim, 7 Dec)
+    const head = `<!doctype html><html><head><meta charset="utf-8"><style>${por ? o.css.replace('size:A4 landscape', 'size:A4 portrait') : o.css}
+.pg{width:100%;height:${por ? 273 : 186}mm;border-collapse:collapse}.pg>tbody>tr>td{padding:0;border:0}.pg .rp td{white-space:nowrap}
 .pf td{border:0;padding:6px 0 0;font-size:9px;color:#6b7280}.pf .pr{color:#14213d}</style></head><body>`;
     let root;
     try { root = new DOMParser().parseFromString('<div id="r">' + o.report + '</div>', 'text/html').getElementById('r'); } catch (e) { root = null; }
@@ -1540,7 +1540,7 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
     let rest = '', restN = 0, after = false;
     Array.prototype.slice.call(root.children).forEach(el => { if (el === rp) { after = true; return; } if (!after || el.classList.contains('ft')) return;
       rest += el.outerHTML; restN += el.tagName === 'UL' ? el.children.length + 1 : el.classList.contains('sg') ? 6 : 2; });
-    const cap1 = 30, cap = 36, pages = [[]];
+    const cap1 = por ? 44 : 30, cap = por ? 52 : 36, pages = [[]];
     rows.forEach(r => { const pg = pages[pages.length - 1]; if (pg.length >= (pages.length === 1 ? cap1 : cap)) pages.push([r]); else pg.push(r); });
     const lastCap = pages.length === 1 ? cap1 : cap, needNew = pages[pages.length - 1].length + restN > lastCap;
     const N = pages.length + (needNew ? 1 : 0);
@@ -1556,11 +1556,11 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
       people: () => (DEMO ? Promise.resolve([{ name: 'Demo Manager', email: 'manager@example.com' }, { name: 'Inventory', email: 'inventory@example.com' }]) : SC.api('mailPeople', {})),
       send: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
         return DEMO ? new Promise(ok => setTimeout(() => ok({ sent: p.to.length + p.cc.length, demo: true }), 600))
-          : SC.api('mailReport', Object.assign({}, p, { filename: o.title, html: srvHtml(o) })); },
+          : SC.api('mailReport', Object.assign({}, p, { filename: o.title, html: srvHtml(o, p.orient === 'p') })); },
       // 📧 Open in Outlook (Kim, 7 Dec, same as Inbound): the server only makes the PDF; the draft opens in Outlook with it attached.
       draft: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
         return (DEMO ? Promise.resolve({ file: o.title + '.pdf', pdf: btoa('%PDF-1.4 demo') })
-          : SC.api('mailDraft', { filename: o.title, html: srvHtml(o) }).catch(e => {
+          : SC.api('mailDraft', { filename: o.title, html: srvHtml(o, p.orient === 'p') }).catch(e => {
             throw /Unknown action/i.test(e.message || e) ? new Error(T('សូម Admin បិទភ្ជាប់ Stock.gs ថ្មី', 'Ask the admin to re-paste the new Stock.gs')) : e; }))
           .then(r => { const pdf = { name: r.file || o.title + '.pdf', b64: r.pdf }, html = rptMailHtml(o.bar, p.body), S = '\n#ISTEEL#\n';
             let helper = false; try { helper = localStorage.getItem('ib_olhelper') === '1'; } catch (e) { /* private window */ }
@@ -1577,6 +1577,7 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
 <style>${o.css}
 body{background:#e9edf2}.page{background:#fff;max-width:1123px;margin:14px auto;padding:24px 28px;box-shadow:0 6px 24px rgba(0,0,0,.15)}
 .bar{position:sticky;top:0;z-index:5;background:#011e41;color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 16px}.bar b{font-size:14px}
+.seg{display:inline-flex;border-radius:10px;overflow:hidden}.seg button{border-radius:0!important;opacity:.75}.seg button.on{background:#61cbf4!important;opacity:1}
 .bar button,.md button{font:inherit;font-size:14px;font-weight:700;padding:9px 14px;border:0;border-radius:10px;cursor:pointer;background:#e5e9ef;color:#011e41}.bar .pri{background:#61cbf4}
 .md{position:fixed;inset:0;background:rgba(1,30,65,.45);display:none;align-items:flex-start;justify-content:center;padding:30px 12px;z-index:9;overflow:auto}.md.on{display:flex}
 .bx{background:#fff;border-radius:16px;width:100%;max-width:620px;padding:18px;display:flex;flex-direction:column;gap:10px;font-size:13px;box-shadow:0 16px 40px rgba(0,0,0,.3)}
@@ -1587,7 +1588,8 @@ body{background:#e9edf2}.page{background:#fff;max-width:1123px;margin:14px auto;
 .att2{border:1px dashed #b6c2d1;border-radius:8px;padding:8px 10px}.act{display:flex;justify-content:flex-end;gap:8px}.go{background:#16a34a!important;color:#fff!important}.er{color:#dc2626}
 ${pageFoot(o)}
 @media print{.sg{position:fixed;left:0;right:0;bottom:0;margin:0;background:#fff}.sgsp{display:table-footer-group}.sgsp td{height:56px;border:0;padding:0}.ft{display:none!important}.bar,.md{display:none!important}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}}</style></head><body>
-<div class="bar"><b>📄 ${esc(o.bar)}</b><span style="display:flex;gap:8px"><button type="button" id="pdf">⬇ PDF / 🖨</button><button type="button" class="pri" id="mail">✉ ${T('ផ្ញើអ៊ីមែល', 'Send email')}</button></span></div>
+<style id="oriS"></style>
+<div class="bar"><b>📄 ${esc(o.bar)}</b><span style="display:flex;gap:8px;flex-wrap:wrap"><span class="seg"><button type="button" id="oL">▭ ${T('ផ្តេក', 'Landscape')}</button><button type="button" id="oP">▯ ${T('បញ្ឈរ', 'Portrait')}</button></span><button type="button" id="pdf">⬇ PDF / 🖨</button><button type="button" class="pri" id="mail">✉ ${T('ផ្ញើអ៊ីមែល', 'Send email')}</button></span></div>
 <div class="page">${o.report}</div>
 <div class="md" id="md"><div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">✉ ${T('ផ្ញើរបាយការណ៍តាមអ៊ីមែល', 'Send report by email')}</b><button type="button" id="x">✕</button></div>
 <div><label>${K.to} <span class="er">*</span></label><div class="fld" id="fTo"><input list="ppl" placeholder="${esc(K.add)}"></div></div>
@@ -1606,11 +1608,15 @@ function box(id,list){var f=$(id),inp=f.querySelector('input'),v=list.slice();fu
 function add(){var s=inp.value.split(/[,;]/);inp.value='';s.forEach(function(x){if(!x.trim())return;var e=em(x);if(!e){$('#err').textContent=K.bad+': '+x;return}if(v.indexOf(e)<0)v.push(e)});draw()}
 inp.onkeydown=function(e){if(e.key==='Enter'||e.key===','||e.key===';'){e.preventDefault();add()}};inp.onchange=add;inp.onblur=add;f.onclick=function(){inp.focus()};draw();return{get:function(){add();return v},draw:draw}}
 var to=box('#fTo',L.to),cc=box('#fCc',L.cc);
+// Portrait or landscape (Kim, 7 Dec): the page view, the print / PDF and the emailed PDF follow it; remembered in this browser.
+var OR='l';try{OR=localStorage.getItem('sc_rpt_orient')||'l'}catch(e){}
+function setOr(v){OR=v;try{localStorage.setItem('sc_rpt_orient',v)}catch(e){}$('#oriS').textContent=v==='p'?'@page{size:A4 portrait}.page{max-width:794px}':'';$('#oL').className=v==='p'?'':'on';$('#oP').className=v==='p'?'on':''}
+$('#oL').onclick=function(){setOr('l')};$('#oP').onclick=function(){setOr('p')};setOr(OR);
 function txt(){return $('#msg').innerText.replace(/\\u00a0/g,' ').replace(/\\n{3,}/g,'\\n\\n').trim()}
 $('#msg').onpaste=function(e){e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text'))};
 $('#ol').onclick=function(){if(!O){alert('Please open the report again from the app.');return}var b=$('#ol');b.disabled=true;b.textContent=K.prep;$('#err').textContent='';$('#olm').innerHTML='';
  function done(){b.disabled=false;b.textContent='📧 '+K.ol}
- O.draft({to:to.get(),cc:cc.get(),subject:$('#subj').value,body:txt()}).then(function(r){var url=URL.createObjectURL(new Blob([r.eml],{type:'message/rfc822'}));setTimeout(function(){URL.revokeObjectURL(url)},600000);
+ O.draft({to:to.get(),cc:cc.get(),subject:$('#subj').value,body:txt(),orient:OR}).then(function(r){var url=URL.createObjectURL(new Blob([r.eml],{type:'message/rfc822'}));setTimeout(function(){URL.revokeObjectURL(url)},600000);
   var link='<a href="'+url+'" download="'+r.name.replace(/"/g,'')+'.eml">'+K.dlEml+'</a>';
   function viaEml(){var a=document.createElement('a');a.href=url;a.download=r.name+'.eml';document.body.appendChild(a);a.click();a.remove();$('#olm').innerHTML=K.opening+' '+K.emlHint;done()}
   if(!navigator.clipboard){viaEml();return}
@@ -1625,7 +1631,7 @@ $('#mail').onclick=function(){if(!O){alert('Please open the report again from th
  if(!P.length)O.people().then(function(r){P=r||[];$('#ppl').innerHTML=P.map(function(p){return '<option value="'+(p.name?p.name.replace(/"/g,'')+' <'+p.email+'>':p.email)+'">'}).join('');to.draw();cc.draw()},function(){})};
 $('#x').onclick=$('#cn').onclick=function(){$('#md').classList.remove('on')};
 $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').textContent=K.need;return}var b=$('#sd');b.disabled=true;b.textContent=K.sending;$('#err').textContent='';
- O.send({to:t,cc:c,subject:$('#subj').value,body:txt()}).then(function(r){b.textContent='✓ '+K.sent+(r&&r.sent?' ('+r.sent+')':'');setTimeout(function(){$('#md').classList.remove('on');b.disabled=false;b.textContent='📤 ${K.send}'},1500)},
+ O.send({to:t,cc:c,subject:$('#subj').value,body:txt(),orient:OR}).then(function(r){b.textContent='✓ '+K.sent+(r&&r.sent?' ('+r.sent+')':'');setTimeout(function(){$('#md').classList.remove('on');b.disabled=false;b.textContent='📤 ${K.send}'},1500)},
  function(e){b.disabled=false;b.textContent='📤 ${K.send}';$('#err').textContent='⚠️ '+String(e&&e.message||e)})};
 })();<\/script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700&display=swap" rel="stylesheet"></body></html>`);
