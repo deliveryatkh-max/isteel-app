@@ -749,3 +749,20 @@ test('record answers with the trip summary so the phone moves on at once', () =>
   const o = ok(e.call('ops', {}, WH)).trips.find(x => x.id === g.tripId);
   assert.deepEqual(r.trip, o);
 });
+
+test('undo End Loading (Kim, 7 Dec): the warehouse takes back a mistaken Finish until Gate Out', () => {
+  const e = env(); e.run('setup()');
+  const { tripId } = gateIn(e, 'TEST-0001');
+  step(e); ok(rec(e, LOGI, { code: 2, tripId, dns: [{ dn: 'DN-UNDO-1' }], confirm: ['DN_DUPLICATE', 'DN_NOT_IN_PLAN', 'PLAN_OTHER_TRUCK'] }));
+  step(e); ok(rec(e, LOGI, { code: 3, tripId }));
+  step(e); ok(rec(e, WH, { code: 4, tripId }));
+  step(e); ok(rec(e, WH, { code: 5, tripId }));
+  step(e); ok(rec(e, WH, { code: 6, tripId, wh: 'PNP1', kg: 3000, websling: false }));
+  const n = e.ss.getSheetByName('Time Log').rows.length;
+  ok(e.call('undoEnd', { tripId }, WH));
+  assert.strictEqual(e.ss.getSheetByName('Time Log').rows.length, n - 1);
+  assert.ok(/^NOTHING/.test(e.call('undoEnd', { tripId }, WH).error));   // nothing left to undo
+  step(e); ok(rec(e, WH, { code: 6, tripId, wh: 'PNP1', kg: 3100, websling: false }));   // can finish again
+  step(e); ok(rec(e, GUARD, { code: 7, tripId }));
+  assert.ok(/^LOCKED/.test(e.call('undoEnd', { tripId }, WH).error));   // weighed out: locked
+});
