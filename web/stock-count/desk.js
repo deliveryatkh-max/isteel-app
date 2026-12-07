@@ -901,7 +901,9 @@
     const sopts = f => Array.from(new Set(res.list.filter(x => pfOk(x, f)).map(x => pAt(x, f[0])).filter(Boolean))).sort();
     const vars = list.filter(x => x.status !== 'match');
     if (res) lastSap = { at: R.at, variances: res.list.filter(x => x.status !== 'match').length, name: R.name };
-    const shown = res ? (F.onlyVar ? vars : list) : [];
+    // Kim, 7 Dec: each chip filters the table: All / match / variances.
+    const sst = F.sapSt || (F.onlyVar ? 'var' : 'all');
+    const shown = res ? (sst === 'var' ? vars : sst === 'match' ? list.filter(x => x.status === 'match') : list) : [];
     const lvName = res ? res.level.map(k => FIELDS.find(f => f[0] === k)[1]).join(' + ') : '';
     const pct = x => (x.status === 'match' ? '' : x.sap ? (Math.round(x.variance / Math.abs(x.sap) * 1000) / 10) + '%' : x.digital ? '+100%' : '−100%');
     // Average variance % of the lines shown (Kim, 2 Dec), per unit: total variance ÷ total SAP.
@@ -946,9 +948,9 @@
         ${DEMO ? `<details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
           <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details>` : ''}</section>` : ''}
       <div class="mbchips sapchips">
-        <button type="button" class="mbchip" disabled><b>${list.length}</b> ${T('ប្រៀបធៀប', 'compared')}</button>
-        <button type="button" class="mbchip in" disabled><b>${list.length - vars.length}</b> ${T('ត្រូវគ្នា', 'match')}</button>
-        <button type="button" class="mbchip out${F.onlyVar ? ' on' : ''}" data-sc="var"><b>${vars.length}</b> ${T('ខុសគ្នា', 'variances')}</button>
+        <button type="button" class="mbchip${sst === 'all' ? ' on' : ''}" data-sst="all"><b>${list.length}</b> ${T('ទាំងអស់', 'All')} · ${T('ប្រៀបធៀប', 'compared')}</button>
+        <button type="button" class="mbchip in${sst === 'match' ? ' on' : ''}" data-sst="match"><b>${list.length - vars.length}</b> ${T('ត្រូវគ្នា', 'match')}</button>
+        <button type="button" class="mbchip out${sst === 'var' ? ' on' : ''}" data-sst="var"><b>${vars.length}</b> ${T('ខុសគ្នា', 'variances')}</button>
         <button type="button" class="mbchip warn${SR === '-' ? ' on' : ''}" data-sc="rsn"><b>${vars.filter(x => rsnOf(x)).length} / ${vars.length}</b> ${T('មានមូលហេតុ', 'reason')}</button>
         <button type="button" class="mbchip" disabled><b>${list.length ? Math.round((list.length - vars.length) / list.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button>
         ${(() => { const q = list.reduce((a, x) => a + Math.abs(Number(x.sap) || 0), 0), v = list.reduce((a, x) => a + (Number(x.variance) || 0), 0), d = q ? Math.round(v / q * 1000) / 10 : 0;
@@ -1001,11 +1003,12 @@
     if ($('#sapPdf')) $('#sapPdf').onclick = () => sapPdf(res, shown, { lv: lv, rsnOf: rsnOf, rmkOf: rmkOf, lvName: lvName });
     $$('[data-sample]').forEach(b => { b.onclick = () => loadSap(b.dataset.sample === 'mb52' ? 'MB52_sample.csv' : 'EWM_stock_sample.csv', toCsv(SAMPLE[b.dataset.sample]())); });
     if ($('#mapTog')) $('#mapTog').onclick = () => { R.showMap = !R.showMap; sap(); };
-    $$('[data-sc]').forEach(b => { b.onclick = () => { if (b.dataset.sc === 'var') F.onlyVar = !F.onlyVar; else SR = SR === '-' ? '' : '-'; sap(); }; });
+    $$('[data-sst]').forEach(b => { b.onclick = () => { F.sapSt = b.dataset.sst; F.onlyVar = F.sapSt === 'var'; sap(); }; });
+    $$('[data-sc]').forEach(b => { b.onclick = () => { SR = SR === '-' ? '' : '-'; sap(); }; });
     $$('[data-sfx]').forEach(b => { b.onclick = () => { const k = b.dataset.sfx; if (k === 'r') SR = ''; else if (k === 'q') sq = ''; else if (k === 'b') SBIN = []; else if (k === 'm') SMAT = []; else SFV[PF[k][0]] = ''; sap(); }; });
     if ($('#usePaste')) $('#usePaste').onclick = () => { const t = $('#sapPaste').value; if (t.trim()) loadSap(T('ទិន្នន័យបិទភ្ជាប់', 'Pasted data'), t); };
     $$('[data-map]').forEach(s => { s.onchange = () => { R.map[s.dataset.map] = Number(s.value); sap(); }; });
-    if ($('#onlyVar')) $('#onlyVar').onchange = e => { F.onlyVar = e.target.checked; sap(); };
+    if ($('#onlyVar')) $('#onlyVar').onchange = e => { F.onlyVar = e.target.checked; F.sapSt = F.onlyVar ? 'var' : 'all'; sap(); };
     PF.forEach((f, k) => { if ($('#sf' + k)) $('#sf' + k).onchange = e => { SFV[f[0]] = e.target.value; sap(); }; });
     if ($('#sq')) keep('#sq', v => { sq = v; sap(); });
     if (res) setTimeout(fitRep, 0);
