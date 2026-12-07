@@ -1516,9 +1516,14 @@ function docScan_(user, p) {
   if (old.length && !p.keep) return { repeat: docRow_(old[old.length - 1]) };
   const now = new Date(), r = { 'Scan ID': txnId_('DS', now), Date: fmt_(now, 'yyyy-MM-dd'), Time: fmt_(now, 'HH:mm:ss'), Number: num, 'Scanned By': name_(who, user),
     Email: user.email, Device: clip_(p.device, 20), Flag: old.length ? 'Repeat' : '', Note: clip_(p.note, 200) };
+  // A repeat is remarked in the sheet too (Kim, 7 Dec): Note says when / who scanned it first, row in red.
+  const first = old[0];
+  if (first && !r.Note) r.Note = 'Scanned before: ' + docRow_(first).date + ' ' + String(docRow_(first).time).slice(0, 5) + ' by ' + (first['Scanned By'] || '') + ' (' + (first['Scan ID'] || '') + ')' + (old.length > 1 ? ' · scan no. ' + (old.length + 1) : '');
   const sh = sheet_(SH.DOC, DOC_COLS);
   const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(h => String(h).trim());
-  sh.getRange(sh.getLastRow() + 1, 1, 1, head.length).setNumberFormat('@').setValues([head.map(h => (r[h] == null ? '' : r[h]))]);
+  const rg = sh.getRange(sh.getLastRow() + 1, 1, 1, head.length);
+  rg.setNumberFormat('@').setValues([head.map(h => (r[h] == null ? '' : r[h]))]);
+  if (old.length) rg.setBackground('#fde2e2').setFontColor('#b91c1c');
   return { row: docRow_(r), repeatOf: old.length ? docRow_(old[old.length - 1]) : null };
 }
 function docList_(user) {
