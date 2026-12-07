@@ -741,14 +741,18 @@ input.late{border-color:#b45309!important;background:#fff4e0;color:#b45309;font-
 .dc-tbl td { white-space: nowrap; }
 .doc-home { display: grid; gap: 6px; margin-top: 12px; } .doc-home p { margin: 0; font-size: 13px; } .doc-home .btn { background: var(--navy, #011e41); color: #fff; }
 /* Document check — simple scan screen (mockup A, 7 Dec) */
-.dcs { max-width: 560px; margin: 0 auto; display: grid; gap: 12px; }
+.dcs { width: 100%; max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; box-sizing: border-box; min-width: 0; }
+.dcs > * { min-width: 0; }
 .dcs-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--navy, #011e41); color: #fff; border-radius: 12px; padding: 10px 12px; font-size: 16px; }
 .dcs-top .btn { color: #fff; border-color: rgba(255,255,255,.4); background: transparent; }
 .dcs-cnt { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dcs-big { font-size: 48px; font-weight: 800; line-height: 1; }
 .dcs-in { display: flex; gap: 8px; }
-.dcs-in input { flex: 1; min-width: 0; font-size: 20px; padding: 14px; border: 3px solid var(--navy, #011e41); border-radius: 12px; background: var(--bg); color: var(--ink); font-family: inherit; font-weight: 700; }
-.dcs-in .btn { min-width: 56px; font-size: 20px; }
+.dcs-in input { flex: 1 1 0; width: 0; min-width: 0; text-overflow: ellipsis; font-size: 20px; padding: 14px; border: 3px solid var(--navy, #011e41); border-radius: 12px; background: var(--bg); color: var(--ink); font-family: inherit; font-weight: 700; }
+.dcs-in .btn { flex: none; min-width: 56px; font-size: 20px; }
+.dcs-cnt .btn { flex: none; }
+.dcs-top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dcs-top .btn { flex: none; }
 .dcs-list { display: grid; gap: 6px; max-height: 52vh; overflow: auto; }
 .dcs-li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card, var(--bg)); font-size: 15px; }
 .dcs-li .muted { margin-left: auto; font-size: 12px; white-space: nowrap; }
