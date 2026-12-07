@@ -93,7 +93,7 @@
   };
   // Saved copies of the read calls (Kim, 4 Dec: "check all the data loading in every screen to make it faster"): each
   // screen opens at once from the last copy kept in this browser (IndexedDB), and the fresh data follows behind.
-  const RC = {}, RC_ACT = /^(ledger|products|varList|giList|sapCheck|sapFiles|mbCompare)$/;
+  const RC = {}, RC_ACT = /^(ledger|products|varList|giList|sapCheck|sapFiles|mbCompare|docList)$/;
   let rcDb = null;
   const rcWho = () => String((S.user && (S.user.email || S.user.id || S.user.name)) || '');
   const rcKey = (a, p) => rcWho() + '|' + a + ':' + JSON.stringify(p || {});
@@ -1445,7 +1445,7 @@
   }
 
   // Shared with desk.js (dashboard, stock list, movements, count review, SAP reconciliation).
-  window.SC = { api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin,
+  window.SC = { api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
     DEMO: DEMO, dAgo: dAgo, demo: DEMO ? { bins: DEMO_BINS, stock: DEMO_STOCK, ledger: DEMO_LEDGER, counts: DEMO_COUNTS, log: demoLog, binList: demoBinList } : null };
 
   // ------------------------------------------------------------------ start
