@@ -1384,7 +1384,7 @@
     row.querySelector('[data-cx]').onclick = () => row.remove();
     f.onsubmit = async e => {
       e.preventDefault();
-      const why = f.why.value.trim(), qty = Number(f.qty.value), ref = f.ref.value.trim();
+      const why = f.why.value.trim(), qty = Number(f.qty.value), ref = SC.refFix(f.ref.value);
       if (!why) { f.why.classList.add('need'); return; }
       if (!(qty >= 0)) { f.qty.classList.add('need'); return; }
       if (qty === q0 && ref === String(r.reference || '')) { row.remove(); return; }
