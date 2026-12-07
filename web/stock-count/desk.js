@@ -458,8 +458,7 @@
   // ------------------------------------------------------------------ movements (the ledger)
   function moves() {
     wide(); loadLedger('moves');
-    if (vMode('moves') === 'doc') { if (DC.last !== 'doc') { DC.mode = 'scan'; DC.dup = null; } DC.last = 'doc'; return docView(); }
-    DC.last = vMode('moves');
+    if (vMode('moves') === 'doc') return docView();
     if (DC.cam.on) stopDocCam();
     if (vMode('moves') === 'mb51') return mb51View();
     const types = ['IN', 'OUT', 'TRANSFER OUT', 'TRANSFER IN', 'ADJUST'];
@@ -2046,7 +2045,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     if (!DC.rows) { const c = SC.cget('docList', {}); if (c) DC.rows = c.rows || []; }
     DC.busy = true;
     SC.api('docList', {}).then(r => { DC.rows = (r && r.rows) || []; DC.err = ''; }, e => { DC.err = /Unknown action/i.test(e.message || e) ? T('សូម Admin បិទភ្ជាប់ Stock.gs ថ្មី', 'Ask the admin to re-paste the new Stock.gs') : errText(e); })
-      .then(() => { DC.busy = false; DC.at = Date.now(); if (S.view === 'moves' && vMode('moves') === 'doc') docRedraw(); });
+      .then(() => { DC.busy = false; DC.at = Date.now(); docRedraw(); });
   }
   const docNum = v => String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '').replace(/^0+(?=\d)/, '');
   const docTime = () => new Date().toTimeString().slice(0, 8);
@@ -2060,7 +2059,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const num = docNum(raw); if (!num) return;
     if (num.length < 4) { toast(T('លេខខ្លីពេក', 'Number too short')); beep(false); return; }
     const rows = DC.rows || [], old = rows.filter(r => r.flag !== 'Note' && docNum(r.number) === num);
-    if (old.length && !keepIt) { if (DC.mode !== 'report') keepIt = true; else { DC.dup = { num: num, old: old[old.length - 1] }; beep(false); docRedraw(); return; } }
+    if (old.length && !keepIt) { if (S.view === 'docscan') keepIt = true; else { DC.dup = { num: num, old: old[old.length - 1] }; beep(false); docRedraw(); return; } }
     const tmp = { id: 'tmp' + Date.now() + Math.random(), date: dAgo(0), time: docTime(), number: num, by: (S.user && S.user.name) || '', email: (S.user && S.user.email) || '', flag: old.length ? 'Repeat' : '', note: '', pending: !DEMO };
     rows.push(tmp); DC.rows = rows; DC.dup = null; if (!quiet) beep(!old.length);
     if (DC.day !== dAgo(0)) DC.day = dAgo(0);
@@ -2068,13 +2067,13 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     if (DEMO) { tmp.pending = false; return; }
     // Saved one after another in the background (a pasted list = many scans).
     const send = keep => SC.api('docScan', { number: num, keep: !!keep, device: DC.cam.on ? 'camera' : 'scanner' });
-    DC.chain = (DC.chain || Promise.resolve()).catch(() => {}).then(() => send(keepIt).then(r => (r && r.repeat && DC.mode !== 'report') ? (tmp.flag = 'Repeat', beep(false), send(true)) : r)).then(r => {
+    DC.chain = (DC.chain || Promise.resolve()).catch(() => {}).then(() => send(keepIt).then(r => (r && r.repeat && S.view === 'docscan') ? (tmp.flag = 'Repeat', beep(false), send(true)) : r)).then(r => {
       const i = DC.rows.indexOf(tmp);
       if (r && r.repeat) { if (i >= 0) DC.rows.splice(i, 1); DC.dup = { num: num, old: r.repeat }; beep(false); }
       else if (r && r.row && i >= 0) DC.rows[i] = r.row;
     }, e => { const i = DC.rows.indexOf(tmp); if (i >= 0) DC.rows.splice(i, 1);
       toast('⚠️ ' + num + ': ' + (/Unknown action/i.test(e.message || e) ? T('សូម Admin បិទភ្ជាប់ Stock.gs ថ្មី', 'Ask the admin to re-paste the new Stock.gs') : errText(e))); })
-      .then(() => { if (S.view === 'moves' && vMode('moves') === 'doc') docRedraw(); });
+      .then(() => { docRedraw(); });
   }
   function docCompare(day) {
     const scans = (DC.rows || []).filter(r => r.date === day && r.flag !== 'Note' && (DC.by === 'all' || String(r.email).toLowerCase() === String((S.user && S.user.email) || '').toLowerCase()));
@@ -2121,7 +2120,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       tick();
     } catch (e) { stopDocCam(); toast(T('បើកកាមេរ៉ាមិនបាន', 'Could not open the camera')); docRedraw(); }
   }
-  function docRedraw() { if (S.view === 'moves' && vMode('moves') === 'doc') docView(); }
+  // The scan screen is its own page (view 'docscan', from the home button); Movements › Doc check shows the report.
+  function docRedraw() { if (S.view === 'docscan') docScanView(); else if (S.view === 'moves' && vMode('moves') === 'doc') docView(); }
   // Simple scan screen (Kim's mockup A, 7 Dec): count, one box (scan / type / paste a column), newest first, Finish = compare.
   function docSplit(t) { return String(t || '').split(/[\r\n\t,;]+/).map(x => x.trim()).filter(Boolean); }
   function docScanView() {
@@ -2150,12 +2150,11 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     $('#dcCam').onclick = () => (DC.cam.on ? (stopDocCam(), docView()) : startDocCam());
     if (DC.cam.on && DC.cam.stream && $('#dcVideo')) { $('#dcVideo').srcObject = DC.cam.stream; $('#dcVideo').play().catch(() => {}); }
     $('#dcsClose').onclick = () => { stopDocCam(); S.view = 'home'; S.bin = null; route(); };
-    $('#dcsGo').onclick = () => { stopDocCam(); DC.mode = 'report'; DC.day = DC.cmp = td; DC.st = []; docView(); };
+    $('#dcsGo').onclick = () => { stopDocCam(); DC.day = DC.cmp = td; DC.st = []; try { localStorage.setItem('sc_view_moves', 'doc'); } catch (e) { /* private */ } S.view = 'moves'; route(); };
     $$('[data-ddel]').forEach(b => { b.onclick = () => { const id = b.dataset.ddel, i = DC.rows.findIndex(r => r.id === id); if (i < 0) return; const r = DC.rows.splice(i, 1)[0]; docView();
       if (!DEMO) SC.api('docDel', { id: id }).then(() => toast(T('បានលុប ', 'Deleted ') + r.number), e => { DC.rows.push(r); toast('⚠️ ' + errText(e)); docRedraw(); }); }; });
   }
   function docView() {
-    if (DC.mode !== 'report') return docScanView();
     loadLedger('moves'); loadDocs();
     const me = String((S.user && S.user.email) || '').toLowerCase(), admin = !!(S.user && S.user.admin);
     const today = (DC.rows || []).filter(r => r.date === DC.day && r.flag !== 'Note').slice().reverse();
@@ -2199,7 +2198,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     if ($('#dcSkip')) { $('#dcSkip').onclick = () => { DC.dup = null; docView(); }; $('#dcKeep').onclick = () => { const n = DC.dup.num; DC.dup = null; docAdd(n, true); }; }
     $('#dcDay').onchange = e => { DC.day = e.target.value || dAgo(0); docView(); };
     $('#dcGo').onclick = () => { DC.cmp = DC.day; loadLedger('moves'); docView(); };
-    $('#dcScanMode').onclick = () => { stopDocCam(); DC.mode = 'scan'; DC.dup = null; docView(); };
+    $('#dcScanMode').onclick = () => { stopDocCam(); DC.dup = null; S.view = 'docscan'; route(); };
     $$('[data-dby]').forEach(b => { b.onclick = () => { DC.by = b.dataset.dby; docView(); }; });
     $$('[data-dst]').forEach(b => { b.onclick = () => { const k = b.dataset.dst; DC.st = DC.st.length === 1 && DC.st[0] === k ? [] : [k]; docView(); }; });
     $$('[data-ddel]').forEach(b => { b.onclick = () => { const id = b.dataset.ddel, i = DC.rows.findIndex(r => r.id === id); if (i < 0) return; const r = DC.rows.splice(i, 1)[0]; docView();
@@ -2216,7 +2215,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       .concat(shown.map(x => [DST[x.st][1], x.paper, x.ref, x.type, x.bin, x.qty, x.who, x.date, x.note || ''])));
   }
 
-  window.SC_DOCSCAN = () => { DC.mode = 'scan'; DC.dup = null; };
-  window.SC_PAGES = { varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)
+  // Movements must open on its normal tabs (Kim, 7 Dec): an old 'doc' choice from the home button is cleared on load.
+  try { if (localStorage.getItem('sc_view_moves') === 'doc') localStorage.setItem('sc_view_moves', 'table'); } catch (e) { /* private */ }
+  window.SC_PAGES = { docscan: () => { DC.dup = null; docScanView(); }, varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)
   route();
 })();
