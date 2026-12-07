@@ -832,3 +832,10 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .tkc-no { background: #dc2626; } .tkc-yes { background: #16a34a; }
 .tkpop { max-width: 460px; } .tkpop h3 { margin: 0 0 2px; }
 @media (min-width: 900px) { .tkpop { border-radius: 16px; } }
+
+.tkpick { position: relative; }
+.tklist { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; max-height: 240px; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-top: 2px; box-shadow: 0 6px 18px rgba(0,0,0,.15); }
+.tklist button { display: block; width: 100%; text-align: left; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.tklist button:hover { background: var(--bg); }
+.tklist small { color: var(--muted); }
+.tklist p { margin: 8px 12px; }
