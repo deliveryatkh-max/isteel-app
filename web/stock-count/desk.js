@@ -1494,16 +1494,59 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
   // source bottom-left, Printed + page n/N bottom-right (CSS page margin boxes, Chrome / Edge).
   const cssStr = v => '"' + String(v || '').replace(/["\\]/g, '').replace(/[\r\n]+/g, ' ') + '"';
   const pageFoot = o => (o.foot ? `@page{@top-left{content:""}@top-center{content:""}@top-right{content:${cssStr(o.title)};font:9px Arial,sans-serif;color:#6b7280}@bottom-left{content:${cssStr(o.foot[0])};font:9px Arial,sans-serif;color:#6b7280}@bottom-center{content:""}@bottom-right{content:${cssStr(o.foot[1] + '   ')} counter(page) "/" counter(pages);font:9px Arial,sans-serif;color:#14213d}}` : '');
+  // Email message helpers (Kim, 7 Dec): headings ("Summary", "Needs attention") in bold; Outlook body like Inbound (banner, "- Label: value" table).
+  const mailHead = (L, i) => { const l = String(L[i] || '').trim(); if (!l || l.length > 40 || /^[-•]/.test(l) || /,$/.test(l)) return false;
+    for (let j = i + 1; j < L.length; j++) { const n = String(L[j]).trim(); if (n) return /^[-•]\s/.test(n); } return false; };
+  const mailEdHtml = text => { const L = String(text || '').split(/\r?\n/); return L.map((l, i) => (mailHead(L, i) ? '<b>' + esc(l) + '</b>' : esc(l))).join('<br>'); };
+  function rptMailHtml(title, text) {
+    const font = 'font-family:Arial,sans-serif;', cell = 'padding:5px 10px;border:1px solid #d6dee8;font-size:13px;' + font, out = [];
+    let rows = [], para = [];
+    const flushRows = () => { if (rows.length) out.push('<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:4px 0 12px;min-width:420px">' + rows.join('') + '</table>'); rows = []; };
+    const flushPara = () => { if (para.length) out.push('<p style="margin:0 0 12px">' + para.join('<br>') + '</p>'); para = []; };
+    const L = String(text || '').split(/\r?\n/);
+    L.forEach((line, i) => { const m = line.match(/^\s*[-*•]\s+(.*)$/);
+      if (m) { flushPara(); const kv = m[1].match(/^([^:]{1,60}):\s*(.*)$/);
+        rows.push(kv ? `<tr><td bgcolor="#f2f5f9" style="${cell}background:#f2f5f9;font-weight:bold;white-space:nowrap">${esc(kv[1])}</td><td style="${cell}">${esc(kv[2])}</td></tr>` : `<tr><td colspan="2" style="${cell}">${esc(m[1])}</td></tr>`); }
+      else if (!line.trim()) { flushRows(); flushPara(); }
+      else if (mailHead(L, i)) { flushRows(); flushPara(); out.push(`<p style="margin:0 0 4px;font-weight:bold">${esc(line.trim().replace(/:$/, ''))}</p>`); }
+      else { flushRows(); para.push(esc(line)); } });
+    flushRows(); flushPara();
+    const banner = `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:14px"><tr><td bgcolor="#011e41" style="background:#011e41;padding:12px 16px;${font}color:#ffffff"><div style="font-size:12px;color:#c9d3e0">ISI STEEL · Stock Count</div><div style="font-size:18px;font-weight:bold;color:#ffffff">${esc(title)}</div></td></tr></table>`;
+    return `<div style="${font}font-size:14px;line-height:1.5;color:#011e41;max-width:680px">${banner}${out.join('')}</div><br>`;
+  }
+  // An unsent e-mail file (same as Inbound): Outlook opens it as a draft with the PDF attached.
+  function rptEml(to, cc, subject, body, pdf, html) {
+    const b64 = str => btoa(unescape(encodeURIComponent(str))), wrap = x => x.replace(/.{1,76}/g, '$&\r\n');
+    const k = 'isteel-' + Date.now().toString(36), a = k + '-alt';
+    return ['To: ' + to.join(', '), cc.length ? 'Cc: ' + cc.join(', ') : '', 'Subject: =?UTF-8?B?' + b64(subject) + '?=', 'X-Unsent: 1', 'MIME-Version: 1.0',
+      'Content-Type: multipart/mixed; boundary="' + k + '"', '', '--' + k, 'Content-Type: multipart/alternative; boundary="' + a + '"', '', '--' + a,
+      'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(b64(body)), '--' + a,
+      'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(b64('<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>' + html + '</body></html>')), '--' + a + '--', '--' + k,
+      'Content-Type: application/pdf; name="' + pdf.name + '"', 'Content-Disposition: attachment; filename="' + pdf.name + '"', 'Content-Transfer-Encoding: base64', '', wrap(pdf.b64), '--' + k + '--', '']
+      .filter((x, i) => x !== '' || i > 2).join('\r\n');
+  }
   function rptWrite(w, o) {
     let last = {}; try { last = JSON.parse(localStorage.getItem('sc_dsmr_mail') || '{}'); } catch (e) { last = {}; }
     window.SC_DSMR = {
       people: () => (DEMO ? Promise.resolve([{ name: 'Demo Manager', email: 'manager@example.com' }, { name: 'Inventory', email: 'inventory@example.com' }]) : SC.api('mailPeople', {})),
       send: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
         return DEMO ? new Promise(ok => setTimeout(() => ok({ sent: p.to.length + p.cc.length, demo: true }), 600))
-          : SC.api('mailReport', Object.assign({}, p, { filename: o.title, html: `<html><head><meta charset="utf-8"><style>${o.css}</style></head><body>${o.report}</body></html>` })); } };
+          : SC.api('mailReport', Object.assign({}, p, { filename: o.title, html: `<html><head><meta charset="utf-8"><style>${o.css}</style></head><body>${o.report}</body></html>` })); },
+      // 📧 Open in Outlook (Kim, 7 Dec, same as Inbound): the server only makes the PDF; the draft opens in Outlook with it attached.
+      draft: p => { try { localStorage.setItem('sc_dsmr_mail', JSON.stringify({ to: p.to, cc: p.cc })); } catch (e) { /* private window */ }
+        return (DEMO ? Promise.resolve({ file: o.title + '.pdf', pdf: btoa('%PDF-1.4 demo') })
+          : SC.api('mailDraft', { filename: o.title, html: `<html><head><meta charset="utf-8"><style>${o.css}</style></head><body>${o.report}</body></html>` }).catch(e => {
+            throw /Unknown action/i.test(e.message || e) ? new Error(T('សូម Admin បិទភ្ជាប់ Stock.gs ថ្មី', 'Ask the admin to re-paste the new Stock.gs')) : e; }))
+          .then(r => { const pdf = { name: r.file || o.title + '.pdf', b64: r.pdf }, html = rptMailHtml(o.bar, p.body), S = '\n#ISTEEL#\n';
+            let helper = false; try { helper = localStorage.getItem('ib_olhelper') === '1'; } catch (e) { /* private window */ }
+            return { helper: helper, name: pdf.name.replace(/\.pdf$/i, ''), clip: ['ISTEEL-DRAFT-1', p.to.join('; '), p.subject, pdf.name, pdf.b64, html, p.cc.join('; ')].join(S),
+              eml: rptEml(p.to, p.cc, p.subject, p.body, pdf, html) }; }); } };
+    let olHelper = false; try { olHelper = localStorage.getItem('ib_olhelper') === '1'; } catch (e) { /* private window */ }
     const K = { to: T('ទៅកាន់', 'To'), cc: 'CC', subj: T('ប្រធានបទ', 'Subject'), msg: T('សារ (កែបាន)', 'Message (you can edit)'), send: T('ផ្ញើ', 'Send'), cancel: T('បោះបង់', 'Cancel'),
       add: T('វាយឈ្មោះ ឬអ៊ីមែល រួចចុច Enter', 'Type a name or email, then Enter'), need: T('សូមបញ្ចូលអ៊ីមែលយ៉ាងហោចណាស់មួយ', 'Add at least one email in To'), sending: T('កំពុងផ្ញើ…', 'Sending…'),
-      sent: T('បានផ្ញើរួច', 'Sent'), bad: T('មិនស្គាល់', 'Not found') };
+      sent: T('បានផ្ញើរួច', 'Sent'), bad: T('មិនស្គាល់', 'Not found'), ol: T('បើកក្នុង Outlook', 'Open in Outlook'), prep: T('កំពុងរៀបចំ PDF… (10–20 វិនាទី)', 'Preparing the PDF… (10–20 s)'),
+      opening: T('កំពុងបើក Outlook…', 'Opening Outlook…'), notOpen: T('មិនបើកទេ?', 'Did not open?'), dlEml: T('ទាញយក .eml', 'Download the .eml'),
+      emlHint: T('បើ Outlook មិនបើកខ្លួនឯង៖ ចុចលើឯកសារ .eml នៅផ្នែកទាញយក រួចជ្រើស "Always open files of this type" (ធ្វើតែម្តង)', 'If Outlook does not open by itself: click the .eml file in the downloads, then pick "Always open files of this type" (one time only)') };
     w.document.open();
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(o.title)}</title>
 <style>${o.css}
@@ -1514,7 +1557,8 @@ body{background:#e9edf2}.page{background:#fff;max-width:1123px;margin:14px auto;
 .bx{background:#fff;border-radius:16px;width:100%;max-width:620px;padding:18px;display:flex;flex-direction:column;gap:10px;font-size:13px;box-shadow:0 16px 40px rgba(0,0,0,.3)}
 .bx label{color:#6b7280;display:block;margin-bottom:3px}.fld{border:1px solid #dde3ea;border-radius:8px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .fld input{border:0;outline:0;font:inherit;flex:1;min-width:160px;padding:3px}.chip{background:#e8f1fb;color:#011e41;border-radius:99px;padding:3px 10px;cursor:pointer}
-.bx input.t,.bx textarea{width:100%;font:inherit;border:1px solid #dde3ea;border-radius:8px;padding:8px 10px}.bx textarea{min-height:240px;line-height:1.5}
+.bx input.t,.bx .ed{width:100%;box-sizing:border-box;font:inherit;border:1px solid #dde3ea;border-radius:8px;padding:8px 10px}.bx .ed{min-height:240px;max-height:340px;overflow:auto;line-height:1.5;outline:0;white-space:pre-wrap}.bx .ed:focus{border-color:#011e41}
+.olh{color:#6b7280;font-size:12px}.olh a{color:#1d4ed8}.olm{font-size:12px;color:#15803d}.olm a{color:#1d4ed8}
 .att2{border:1px dashed #b6c2d1;border-radius:8px;padding:8px 10px}.act{display:flex;justify-content:flex-end;gap:8px}.go{background:#16a34a!important;color:#fff!important}.er{color:#dc2626}
 ${pageFoot(o)}
 @media print{.sg{position:fixed;left:0;right:0;bottom:0;margin:0;background:#fff}.sgsp{display:table-footer-group}.sgsp td{height:56px;border:0;padding:0}.ft{display:none!important}.bar,.md{display:none!important}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}}</style></head><body>
@@ -1525,10 +1569,11 @@ ${pageFoot(o)}
 <div><label>${K.cc}</label><div class="fld" id="fCc"><input list="ppl" placeholder="${esc(K.add)}"></div></div>
 <datalist id="ppl"></datalist>
 <div><label>${K.subj}</label><input class="t" id="subj" value="${esc(o.subj)}"></div>
-<div><label>${K.msg}</label><textarea id="msg">${esc(o.body)}</textarea></div>
+<div><label>${K.msg}</label><div class="ed" id="msg" contenteditable="true">${mailEdHtml(o.body)}</div></div>
 <div class="att2">📎 <b>${esc(o.title)}.pdf</b></div>
-<div class="er" id="err"></div>
-<div class="act"><button type="button" id="cn">${K.cancel}</button><button type="button" class="go" id="sd">📤 ${K.send}</button></div></div></div>
+${olHelper ? '' : `<div class="olh">⚡ <a href="../inbound/outlook-helper/" target="_blank" rel="noopener">${T('ដំឡើង Outlook helper ម្តង', 'Install the Outlook helper once')}</a> ${T('ដើម្បីបើក Outlook ភ្លាម ជាមួយ PDF (កុំព្យូទ័រ)', 'so Outlook opens straight away with the PDF (computer)')}</div>`}
+<div class="er" id="err"></div><div class="olm" id="olm"></div>
+<div class="act"><button type="button" id="ol">📧 ${K.ol}</button><button type="button" id="cn">${K.cancel}</button><button type="button" class="go" id="sd">📤 ${K.send}</button></div></div></div>
 <script>(function(){var O=window.opener&&window.opener.SC_DSMR,K=${JSON.stringify(K)},L=${JSON.stringify({ to: last.to || [], cc: last.cc || [] })},P=[],$=function(s){return document.querySelector(s)};
 function em(v){v=String(v).trim();var m=v.match(/<([^>]+)>/);if(m)return m[1].toLowerCase();if(v.indexOf('@')>0)return v.toLowerCase();var f=P.filter(function(p){return p.name&&p.name.toLowerCase()===v.toLowerCase()})[0]||P.filter(function(p){return p.name&&p.name.toLowerCase().indexOf(v.toLowerCase())>=0})[0];return f?f.email:''}
 function nm(e){var f=P.filter(function(p){return p.email===e})[0];return f&&f.name?f.name:e}
@@ -1536,12 +1581,21 @@ function box(id,list){var f=$(id),inp=f.querySelector('input'),v=list.slice();fu
 function add(){var s=inp.value.split(/[,;]/);inp.value='';s.forEach(function(x){if(!x.trim())return;var e=em(x);if(!e){$('#err').textContent=K.bad+': '+x;return}if(v.indexOf(e)<0)v.push(e)});draw()}
 inp.onkeydown=function(e){if(e.key==='Enter'||e.key===','||e.key===';'){e.preventDefault();add()}};inp.onchange=add;inp.onblur=add;f.onclick=function(){inp.focus()};draw();return{get:function(){add();return v},draw:draw}}
 var to=box('#fTo',L.to),cc=box('#fCc',L.cc);
+function txt(){return $('#msg').innerText.replace(/\\u00a0/g,' ').replace(/\\n{3,}/g,'\\n\\n').trim()}
+$('#msg').onpaste=function(e){e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text'))};
+$('#ol').onclick=function(){if(!O){alert('Please open the report again from the app.');return}var b=$('#ol');b.disabled=true;b.textContent=K.prep;$('#err').textContent='';$('#olm').innerHTML='';
+ function done(){b.disabled=false;b.textContent='📧 '+K.ol}
+ O.draft({to:to.get(),cc:cc.get(),subject:$('#subj').value,body:txt()}).then(function(r){var url=URL.createObjectURL(new Blob([r.eml],{type:'message/rfc822'}));setTimeout(function(){URL.revokeObjectURL(url)},600000);
+  var link='<a href="'+url+'" download="'+r.name.replace(/"/g,'')+'.eml">'+K.dlEml+'</a>';
+  function viaEml(){var a=document.createElement('a');a.href=url;a.download=r.name+'.eml';document.body.appendChild(a);a.click();a.remove();$('#olm').innerHTML=K.opening+' '+K.emlHint;done()}
+  if(r.helper&&navigator.clipboard){navigator.clipboard.writeText(r.clip).then(function(){location.href='isteel-outlook:draft';$('#olm').innerHTML=K.opening+' '+K.notOpen+' '+link;done()},viaEml)}else viaEml()},
+ function(e){done();$('#err').textContent='⚠️ '+String(e&&e.message||e)})};
 $('#pdf').onclick=function(){print()};
 $('#mail').onclick=function(){if(!O){alert('Please open the report again from the app.');return}$('#md').classList.add('on');$('#err').textContent='';
  if(!P.length)O.people().then(function(r){P=r||[];$('#ppl').innerHTML=P.map(function(p){return '<option value="'+(p.name?p.name.replace(/"/g,'')+' <'+p.email+'>':p.email)+'">'}).join('');to.draw();cc.draw()},function(){})};
 $('#x').onclick=$('#cn').onclick=function(){$('#md').classList.remove('on')};
 $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').textContent=K.need;return}var b=$('#sd');b.disabled=true;b.textContent=K.sending;$('#err').textContent='';
- O.send({to:t,cc:c,subject:$('#subj').value,body:$('#msg').value}).then(function(r){b.textContent='✓ '+K.sent+(r&&r.sent?' ('+r.sent+')':'');setTimeout(function(){$('#md').classList.remove('on');b.disabled=false;b.textContent='📤 ${K.send}'},1500)},
+ O.send({to:t,cc:c,subject:$('#subj').value,body:txt()}).then(function(r){b.textContent='✓ '+K.sent+(r&&r.sent?' ('+r.sent+')':'');setTimeout(function(){$('#md').classList.remove('on');b.disabled=false;b.textContent='📤 ${K.send}'},1500)},
  function(e){b.disabled=false;b.textContent='📤 ${K.send}';$('#err').textContent='⚠️ '+String(e&&e.message||e)})};
 })();<\/script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700&display=swap" rel="stylesheet"></body></html>`);

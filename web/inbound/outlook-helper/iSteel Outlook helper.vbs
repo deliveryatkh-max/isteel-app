@@ -120,7 +120,7 @@ Sub MakeDraft()
     MsgBox "No email from the iSteel app was found." & vbCrLf & "Click Open in Outlook in the app again.", 48, "iSteel"
     Exit Sub
   End If
-  p = Split(txt, vbLf & "#ISTEEL#" & vbLf)   ' 0 tag, 1 To, 2 Subject, 3 PDF name, 4 PDF base64, 5 HTML body
+  p = Split(txt, vbLf & "#ISTEEL#" & vbLf)   ' 0 tag, 1 To, 2 Subject, 3 PDF name, 4 PDF base64, 5 HTML body, 6 CC (optional)
   If UBound(p) < 5 Then
     MsgBox "The email from the iSteel app is incomplete. Click Open in Outlook again.", 48, "iSteel"
     Exit Sub
@@ -143,6 +143,7 @@ Sub MakeDraft()
   Set m = ol.CreateItem(0)
   m.To = p(1)
   m.Subject = p(2)
+  If UBound(p) >= 6 Then m.CC = p(6)
   If pdf <> "" Then m.Attachments.Add pdf
   m.Display
   ' Put the app's text above the user's Outlook signature

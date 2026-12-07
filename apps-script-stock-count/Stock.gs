@@ -86,6 +86,7 @@ function route_(action, p, user) {
     case 'giList': return giList_(user);
     case 'mailPeople': return mailPeople_(user);
     case 'mailReport': return mailReport_(user, p);
+    case 'mailDraft': return mailDraft_(user, p);
     case 'sapFiles': return sapFiles_(user, p);
     case 'sapCheck': return sapCheck_(user, p);
     case 'mbCompare': return mbCompare_(user, p);
@@ -607,19 +608,35 @@ function mailReport_(user, p) {
   if (to.length + cc.length > 30) fail_('BAD', 'Too many people (max 30).', 'ច្រើនពេក (អតិបរមា ៣០)។');
   if (MailApp.getRemainingDailyQuota() < to.length + cc.length) fail_('BUSY', 'The daily email limit is used up. Try tomorrow.', 'អស់កូតាអ៊ីមែលសម្រាប់ថ្ងៃនេះ។');
   const subject = clip_(p.subject, 200) || 'Daily Stock Movement Report';
-  const fname = (clip_(p.filename, 120) || 'Daily Stock Movement Report').replace(/[\\/:*?"<>|]/g, '-').replace(/\.pdf$/i, '') + '.pdf';
-  const html = String(p.html || '');
-  if (!html || html.length > 3000000) fail_('BAD', 'The report is empty or too big.', 'របាយការណ៍ទទេ ឬធំពេក។');
-  const pdf = Utilities.newBlob(html, 'text/html', 'report.html').getAs('application/pdf').setName(fname);
+  const pdf = reportPdf_(p);
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const lines = String(p.body || '').slice(0, 20000).split(/\r?\n/);
-  const bodyHtml = lines.map(l => (/^\s*[-•]\s+/.test(l) ? '&nbsp;&nbsp;• ' + esc(l.replace(/^\s*[-•]\s+/, '')) : /^[A-Z][A-Za-z ]{2,30}$/.test(l.trim()) ? '<b>' + esc(l) + '</b>' : esc(l))).join('<br>');
+  const bodyHtml = lines.map((l, i) => (/^\s*[-•]\s+/.test(l) ? '&nbsp;&nbsp;• ' + esc(l.replace(/^\s*[-•]\s+/, '')) : mailHead_(lines, i) ? '<b>' + esc(l) + '</b>' : esc(l))).join('<br>');
   const htmlBody = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#14213d;max-width:680px">'
     + '<div style="background:#011e41;color:#fff;padding:10px 14px;border-radius:8px 8px 0 0;font-weight:bold">ISI <span style="color:#61cbf4">STEEL</span> · Daily Stock Movement</div>'
     + '<div style="border:1px solid #dde3ea;border-top:0;border-radius:0 0 8px 8px;padding:14px;line-height:1.6">' + bodyHtml + '</div></div>';
   MailApp.sendEmail({ to: to.join(','), cc: cc.join(','), subject: subject, body: lines.join('\n'), htmlBody: htmlBody, attachments: [pdf],
     name: 'iSteel Stock Count (' + name_(who, user) + ')', replyTo: user.email });
-  return { sent: to.length + cc.length, file: fname };
+  return { sent: to.length + cc.length, file: pdf.getName() };
+}
+// A heading of the email message (Kim, 7 Dec: "Summary" and "Needs attention" in bold): a short line, not a "- " line, followed by "- " lines.
+function mailHead_(lines, i) {
+  const l = String(lines[i] || '').trim();
+  if (!l || l.length > 40 || /^[-•]/.test(l) || /,$/.test(l)) return false;
+  for (let j = i + 1; j < lines.length; j++) { const n = String(lines[j]).trim(); if (n) return /^[-•]\s/.test(n); }
+  return false;
+}
+function reportPdf_(p) {
+  const fname = (clip_(p.filename, 120) || 'Daily Stock Movement Report').replace(/[\\/:*?"<>|]/g, '-').replace(/\.pdf$/i, '') + '.pdf';
+  const html = String(p.html || '');
+  if (!html || html.length > 3000000) fail_('BAD', 'The report is empty or too big.', 'របាយការណ៍ទទេ ឬធំពេក។');
+  return Utilities.newBlob(html, 'text/html', 'report.html').getAs('application/pdf').setName(fname);
+}
+// Open in Outlook (Kim, 7 Dec, same as Inbound): only makes the PDF and hands it back; the browser opens the Outlook draft.
+function mailDraft_(user, p) {
+  counter_(user);
+  const pdf = reportPdf_(p);
+  return { file: pdf.getName(), pdf: Utilities.base64Encode(pdf.getBytes()) };
 }
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
