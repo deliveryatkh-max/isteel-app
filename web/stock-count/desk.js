@@ -2038,7 +2038,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // Scan the barcode of every SAP paper (DN, GR no.) with a USB scanner (types the number + Enter) or the phone camera, then
   // Compare: each scan vs the Reference of that day's Stock IN / OUT. Matched / Paper only / App only / Typo? / Other day / Repeat.
   // A number scanned before (any day) gives an alert: skip it, or keep both (saved with Flag Repeat). Scans live in the Doc Scans tab.
-  const DC = { rows: null, at: 0, busy: false, err: '', day: dAgo(0), cmp: '', by: 'all', st: [], cam: { on: false, stream: null, timer: 0, last: '', lastAt: 0 }, dup: null, q: [] };
+  const DC = { rows: null, at: 0, busy: false, err: '', day: dAgo(0), cmp: '', by: 'all', st: [], cam: { on: false, stream: null, timer: 0, last: '', lastAt: 0 }, dup: null, q: [], mode: 'scan', chain: null };
   if (DEMO) DC.rows = [];
   function loadDocs(force) {
     if (DEMO || DC.busy || (!force && Date.now() - DC.at < 30000)) return;
@@ -2055,17 +2055,19 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   function beep(ok) { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = ok ? 1200 : 300; g.gain.value = 0.08;
     o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + (ok ? 0.08 : 0.35)); } catch (e) { /* no audio */ } if (!ok && navigator.vibrate) navigator.vibrate([120, 60, 120]); }
   // One scan: a repeat (in the list already) asks first; else it shows at once and is saved in the background.
-  function docAdd(raw, keepIt) {
+  function docAdd(raw, keepIt, quiet) {
     const num = docNum(raw); if (!num) return;
     if (num.length < 4) { toast(T('លេខខ្លីពេក', 'Number too short')); beep(false); return; }
     const rows = DC.rows || [], old = rows.filter(r => r.flag !== 'Note' && docNum(r.number) === num);
-    if (old.length && !keepIt) { DC.dup = { num: num, old: old[old.length - 1] }; beep(false); docRedraw(); return; }
-    const tmp = { id: 'tmp' + Date.now() + Math.random(), date: dAgo(0), time: docTime(), number: num, by: (S.user && S.user.name) || '', email: (S.user && S.user.email) || '', flag: old.length ? 'Repeat' : '', note: '', pending: true };
-    rows.push(tmp); DC.rows = rows; DC.dup = null; beep(true);
+    if (old.length && !keepIt) { if (DC.mode !== 'report') keepIt = true; else { DC.dup = { num: num, old: old[old.length - 1] }; beep(false); docRedraw(); return; } }
+    const tmp = { id: 'tmp' + Date.now() + Math.random(), date: dAgo(0), time: docTime(), number: num, by: (S.user && S.user.name) || '', email: (S.user && S.user.email) || '', flag: old.length ? 'Repeat' : '', note: '', pending: !DEMO };
+    rows.push(tmp); DC.rows = rows; DC.dup = null; if (!quiet) beep(!old.length);
     if (DC.day !== dAgo(0)) DC.day = dAgo(0);
     docRedraw();
     if (DEMO) { tmp.pending = false; return; }
-    SC.api('docScan', { number: num, keep: !!keepIt, device: DC.cam.on ? 'camera' : 'scanner' }).then(r => {
+    // Saved one after another in the background (a pasted list = many scans).
+    const send = keep => SC.api('docScan', { number: num, keep: !!keep, device: DC.cam.on ? 'camera' : 'scanner' });
+    DC.chain = (DC.chain || Promise.resolve()).catch(() => {}).then(() => send(keepIt).then(r => (r && r.repeat && DC.mode !== 'report') ? (tmp.flag = 'Repeat', beep(false), send(true)) : r)).then(r => {
       const i = DC.rows.indexOf(tmp);
       if (r && r.repeat) { if (i >= 0) DC.rows.splice(i, 1); DC.dup = { num: num, old: r.repeat }; beep(false); }
       else if (r && r.row && i >= 0) DC.rows[i] = r.row;
@@ -2119,7 +2121,40 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     } catch (e) { stopDocCam(); toast(T('បើកកាមេរ៉ាមិនបាន', 'Could not open the camera')); docRedraw(); }
   }
   function docRedraw() { if (S.view === 'moves' && vMode('moves') === 'doc') docView(); }
+  // Simple scan screen (Kim's mockup A, 7 Dec): count, one box (scan / type / paste a column), newest first, Finish = compare.
+  function docSplit(t) { return String(t || '').split(/[\r\n\t,;]+/).map(x => x.trim()).filter(Boolean); }
+  function docScanView() {
+    loadLedger('moves'); loadDocs();
+    const td = dAgo(0), me = String((S.user && S.user.email) || '').toLowerCase(), admin = !!(S.user && S.user.admin);
+    const list = (DC.rows || []).filter(r => r.date === td && r.flag !== 'Note').slice().reverse();
+    const revd = new Set(D.ledger.map(r => r.reverses).filter(Boolean)), inApp = new Set();
+    D.ledger.forEach(r => { if ((r.type === 'IN' || r.type === 'OUT') && !r.reverses && !revd.has(r.id) && String(r.date) === td) { const k = docNum(r.reference); if (k) inApp.add(k); } });
+    const chip = r => r.flag === 'Repeat' ? `<span class="dcs-c bad">⛔ ${T('ស្កេនម្តងហើយ', 'Scanned before')}</span>`
+      : inApp.has(docNum(r.number)) ? `<span class="dcs-c ok">✓ ${T('មានក្នុងកម្មវិធី', 'In app')}</span>` : `<span class="dcs-c warn">${T('មិនទាន់មានក្នុងកម្មវិធី', 'Not in app yet')}</span>`;
+    view(`<div class="dcs">
+      <div class="dcs-top"><b>📑 ${T('ស្កេនឯកសារ', 'Scan documents')}</b><button type="button" class="btn ghost sm" id="dcsClose">✕ ${T('បិទ', 'Close')}</button></div>
+      <div class="dcs-cnt"><div><div class="dcs-big">${list.length}</div><div class="muted">${T('បានស្កេនថ្ងៃនេះ', 'scanned today')}</div></div>
+        <button type="button" class="btn ghost" id="dcCam">${DC.cam.on ? '✖ ' + T('បិទកាមេរ៉ា', 'Close camera') : '📷 ' + T('កាមេរ៉ា', 'Camera')}</button></div>
+      ${DC.cam.on ? `<div class="dc-cam"><video id="dcVideo" playsinline muted></video><i></i></div>` : ''}
+      <form id="dcForm" class="dcs-in" autocomplete="off"><input id="dcNum" inputmode="numeric" enterkeyhint="done" placeholder="${esc(T('ស្កេន វាយ ឬបិទភ្ជាប់ពី Excel', 'Scan, type or paste from Excel'))}"><button type="submit" class="btn">＋</button></form>
+      <div class="dcs-list">${list.map(r => `<div class="dcs-li${r.flag === 'Repeat' ? ' rep' : ''}"><b class="mono">${esc(r.number)}</b>${chip(r)}<span class="muted">${esc(String(r.time).slice(0, 5))}${r.pending ? ' ⏳' : ''}</span>${!r.pending && (admin || String(r.email).toLowerCase() === me) ? `<button type="button" class="dc-x" data-ddel="${esc(r.id)}" aria-label="${esc(T('លុប', 'Delete'))}">✕</button>` : ''}</div>`).join('') || `<p class="muted center">${T('មិនទាន់មានការស្កេនថ្ងៃនេះ', 'No scans yet today')}</p>`}</div>
+      ${DC.err ? `<p class="bad">⚠️ ${esc(DC.err)}</p>` : ''}
+      <button type="button" class="btn big dcs-go" id="dcsGo">✔ ${T('បញ្ចប់ និងប្រៀបធៀប', 'Finish & compare')}</button>
+    </div>`);
+    const inp = $('#dcNum'), refocus = () => setTimeout(() => { const n = $('#dcNum'); if (n) n.focus(); }, 0);
+    $('#dcForm').onsubmit = e => { e.preventDefault(); const L = docSplit(inp.value); inp.value = ''; L.forEach((v, i) => docAdd(v, false, i < L.length - 1)); refocus(); };
+    inp.onpaste = e => { const t = (e.clipboardData || window.clipboardData) ? (e.clipboardData || window.clipboardData).getData('text') : ''; const L = docSplit(t); if (L.length < 2) return;
+      e.preventDefault(); const n0 = (DC.rows || []).length; L.forEach((v, i) => docAdd(v, false, i < L.length - 1)); toast('✓ ' + ((DC.rows || []).length - n0) + ' ' + T('បានបន្ថែម', 'added')); refocus(); };
+    if (!DC.cam.on && matchMedia('(pointer: fine)').matches) inp.focus();
+    $('#dcCam').onclick = () => (DC.cam.on ? (stopDocCam(), docView()) : startDocCam());
+    if (DC.cam.on && DC.cam.stream && $('#dcVideo')) { $('#dcVideo').srcObject = DC.cam.stream; $('#dcVideo').play().catch(() => {}); }
+    $('#dcsClose').onclick = () => { stopDocCam(); S.view = 'home'; S.bin = null; route(); };
+    $('#dcsGo').onclick = () => { stopDocCam(); DC.mode = 'report'; DC.day = DC.cmp = td; DC.st = []; docView(); };
+    $$('[data-ddel]').forEach(b => { b.onclick = () => { const id = b.dataset.ddel, i = DC.rows.findIndex(r => r.id === id); if (i < 0) return; const r = DC.rows.splice(i, 1)[0]; docView();
+      if (!DEMO) SC.api('docDel', { id: id }).then(() => toast(T('បានលុប ', 'Deleted ') + r.number), e => { DC.rows.push(r); toast('⚠️ ' + errText(e)); docRedraw(); }); }; });
+  }
   function docView() {
+    if (DC.mode !== 'report') return docScanView();
     loadLedger('moves'); loadDocs();
     const me = String((S.user && S.user.email) || '').toLowerCase(), admin = !!(S.user && S.user.admin);
     const today = (DC.rows || []).filter(r => r.date === DC.day && r.flag !== 'Note').slice().reverse();
@@ -2134,7 +2169,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     view(`<div class="fb-wrap">${repHead('moves', '🔄 ' + T('ចលនាស្តុក (សៀវភៅប្រតិបត្តិការ)', 'Movements (stock ledger)'), res && can('export') ? `<button type="button" class="fb-btn" id="dcExp">${FB.xl} Excel</button>` : '', () => { DC.st = []; DC.by = 'all'; docView(); }, true)}</div>
       <div class="dc-grid">
         <section class="card dc-scan">
-          <h3>📑 ${T('ស្កេនឯកសារ (DN / GR)', 'Scan documents (DN / GR)')}</h3>
+          <h3>📑 ${T('ស្កេនឯកសារ (DN / GR)', 'Scan documents (DN / GR)')}<span class="dc-sp"></span><button type="button" class="btn sm" id="dcScanMode">📑 ${T('អេក្រង់ស្កេន', 'Scan screen')}</button></h3>
           <form id="dcForm" class="dc-in" autocomplete="off"><input id="dcNum" inputmode="numeric" placeholder="${esc(T('ស្កេន ឬវាយលេខ រួចចុច Enter', 'Scan or type a number, then Enter'))}" autofocus><button type="submit" class="btn">＋</button>
             <button type="button" class="btn ghost" id="dcCam">${DC.cam.on ? '✖ ' + T('បិទកាមេរ៉ា', 'Close camera') : '📷 ' + T('កាមេរ៉ា', 'Camera')}</button></form>
           <p class="muted dc-hint">⌨ ${T('USB scanner: ចុចក្នុងប្រអប់ រួចស្កេនម្តងមួយៗ', 'USB scanner: click in the box, then scan one paper after another')}</p>
@@ -2163,6 +2198,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     if ($('#dcSkip')) { $('#dcSkip').onclick = () => { DC.dup = null; docView(); }; $('#dcKeep').onclick = () => { const n = DC.dup.num; DC.dup = null; docAdd(n, true); }; }
     $('#dcDay').onchange = e => { DC.day = e.target.value || dAgo(0); docView(); };
     $('#dcGo').onclick = () => { DC.cmp = DC.day; loadLedger('moves'); docView(); };
+    $('#dcScanMode').onclick = () => { stopDocCam(); DC.mode = 'scan'; DC.dup = null; docView(); };
     $$('[data-dby]').forEach(b => { b.onclick = () => { DC.by = b.dataset.dby; docView(); }; });
     $$('[data-dst]').forEach(b => { b.onclick = () => { const k = b.dataset.dst; DC.st = DC.st.length === 1 && DC.st[0] === k ? [] : [k]; docView(); }; });
     $$('[data-ddel]').forEach(b => { b.onclick = () => { const id = b.dataset.ddel, i = DC.rows.findIndex(r => r.id === id); if (i < 0) return; const r = DC.rows.splice(i, 1)[0]; docView();
@@ -2179,6 +2215,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       .concat(shown.map(x => [DST[x.st][1], x.paper, x.ref, x.type, x.bin, x.qty, x.who, x.date, x.note || ''])));
   }
 
+  window.SC_DOCSCAN = () => { DC.mode = 'scan'; DC.dup = null; };
   window.SC_PAGES = { varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)
   route();
 })();

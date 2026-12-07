@@ -398,7 +398,7 @@
     $('#binIn').onkeydown = e => { if (e.key === 'Enter') go(); };
     $('#scanBtn').onclick = () => (scanner.on ? stopScan() : startScan());
     // Kim, 7 Dec: Document check from the scan screen (opens Movements › 📑 Doc check).
-    $('#docBtn').onclick = () => { stopScan(); try { localStorage.setItem('sc_view_moves', 'doc'); } catch (e) { /* private */ } S.view = 'moves'; route(); };
+    $('#docBtn').onclick = () => { stopScan(); if (window.SC_DOCSCAN) window.SC_DOCSCAN(); try { localStorage.setItem('sc_view_moves', 'doc'); } catch (e) { /* private */ } S.view = 'moves'; route(); };
     if ($('#photoBtn input')) $('#photoBtn input').onchange = scanPhoto;
     if ($('#sendQ')) $('#sendQ').onclick = () => flush().then(route);
     if ($('#retry')) $('#retry').onclick = () => { view('<div class="loading"><div class="skel"></div><div class="skel short"></div></div>'); boot(); };
