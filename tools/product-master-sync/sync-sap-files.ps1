@@ -15,7 +15,7 @@ $log = Join-Path $here 'sap-sync-log.txt'
 function Log($m) { Add-Content -Path $log -Value ("{0:yyyy-MM-dd HH:mm}  {1}" -f (Get-Date), $m) -Encoding UTF8 }
 $kinds = @(
   @{ kind = 'mb51'; folder = 'Material Movement Data MB51'; filter = '*MB51*'; daily = $true },
-  @{ kind = 'mb52'; folder = 'Stock Reports MB52'; filter = '*MB52*'; daily = $true },
+  @{ kind = 'mb52'; folder = 'Stock Reports MB52'; filter = '*MB5*'; daily = $true },
   @{ kind = 'ewm';  folder = 'EWM Stock Report'; filter = '*'; daily = $true }
 )
 $force = $args -contains '-force'
