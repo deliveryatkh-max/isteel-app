@@ -310,7 +310,8 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
       </div>
       {/* Kim (24 Nov 2026): once the driver part shows the stop card, the stops list repeats it: hidden. */}
       {office && trip.dns.length && !(trip.gateOut && !trip.closed && p.mode !== 'wh') ? <StopsCard trip={trip} /> : null}
-      <div id="stepform" className="scroll-mt-20">
+      {/* Kim (7 Dec 2026): the page reloads itself for a new app version; never while a step form is open (typed DNs, kg and photos live in the app, not in the boxes live.js checks). */}
+      <div id="stepform" className="scroll-mt-20" data-live-hold={trip.closed ? undefined : ""}>
       {trip.closed ? <Alert tone="ok">✅ {t('ជើងដឹកនេះបានបញ្ចប់', 'This trip is finished')}</Alert> : null}
       {/* Kim (24 Nov 2026): the driver's survey stays after the last Delivered closes the trip, until it is sent. */}
       {p.mode === 'wh' ? (trip.closed ? null : <WarehouseStep trip={trip} truckType={truckType} />)
