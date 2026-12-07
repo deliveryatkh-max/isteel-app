@@ -563,6 +563,7 @@
   const fmtQty = n => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));
   // SAP 8-digit references starting with 81 are 0081… in MB51 (Kim, 7 Dec): add the 00 by itself.
   const refFix = v => { const t = String(v == null ? '' : v).trim(); return /^81\d{6}$/.test(t) ? '00' + t : t; };
+  const refOk = v => /^(0081\d{6}|501\d{7})$/.test(refFix(v));
   const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'r' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
   const typeLabel = t => ({ IN: T('ចូលស្តុក', 'Stock IN'), OUT: T('ចេញស្តុក', 'Stock OUT'), TRANSFER: T('ផ្ទេរ', 'Transfer'),
     'TRANSFER OUT': T('ផ្ទេរចេញ', 'Transfer out'), 'TRANSFER IN': T('ផ្ទេរចូល', 'Transfer in'), ADJUST: T('កែតម្រូវ', 'Adjustment'), REVERSAL: T('បញ្ច្រាស', 'Reversal') }[t] || t);
@@ -1026,10 +1027,12 @@
       let bad = !u ? T('សូមជ្រើសរើសសម្ភារៈ', 'Choose the material') : q.bad ? q.bad : isIn && !$('#mBatch').value.trim() ? T('សូមបញ្ចូល ឬស្កេនលេខបាច់', 'Enter or scan the batch number') : moveBad(m.type, q.qty, u.book, u.uom);
       if (!bad && isTr) { const to = $('#mTo').value.trim().toUpperCase(); bad = !to ? T('ស្កេន ឬវាយទីតាំងទៅ', 'Scan or type the destination bin') : to === b.bin.toUpperCase() ? T('ទីតាំងទៅត្រូវខុសពីទីតាំងដើម', 'Destination must be a different bin') : ''; }
       if (!bad && !isTr && !HIDE_REF && !ref) bad = T('សូមបញ្ចូលលេខឯកសារយោង', 'Enter the reference document');
+      // Kim, 7 Dec: only 10-digit references, 0081… (81… gets 00 added) or 501….
+      if (!bad && !isTr && !HIDE_REF && ref && !refOk(ref)) bad = T('លេខឯកសារយោងត្រូវមាន ១០ ខ្ទង់ ចាប់ផ្តើម 0081 ឬ 501', 'Reference must be 10 digits starting with 0081 (or 81…) or 501');
       const empty = q.qty === '';
       if (isIn) { $('#mMat').classList.toggle('need', !m.pick); $('#mBatch').classList.toggle('need', !$('#mBatch').value.trim()); }
       if ($('#mTo')) $('#mTo').classList.toggle('need', !$('#mTo').value.trim());
-      if (!isTr && $('#mRef')) $('#mRef').classList.toggle('need', !ref);
+      if (!isTr && $('#mRef')) $('#mRef').classList.toggle('need', !ref || !refOk(ref));
       const after = u && !empty && isFinite(Number(q.qty)) ? round3(isIn ? u.book + Number(q.qty) : u.book - Number(q.qty)) : null;
       $('#mAfter').innerHTML = bad ? `<span class="need-text">${esc(bad)}</span>` : `${T('សមតុល្យក្រោយ', 'Balance after')}: <b>${fmtQty(after)} ${esc(u.uom)}</b>`;
       $('#mSave').disabled = !!bad;
@@ -1453,7 +1456,7 @@
   }
 
   // Shared with desk.js (dashboard, stock list, movements, count review, SAP reconciliation).
-  window.SC = { refFix: refFix, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
+  window.SC = { refFix: refFix, refOk: refOk, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
     DEMO: DEMO, dAgo: dAgo, demo: DEMO ? { bins: DEMO_BINS, stock: DEMO_STOCK, ledger: DEMO_LEDGER, counts: DEMO_COUNTS, log: demoLog, binList: demoBinList } : null };
 
   // ------------------------------------------------------------------ start
