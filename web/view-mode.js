@@ -23,7 +23,10 @@
   if (mode === 'mobile' && !inFrame && window === window.top && !phoneDevice) {
     const u = new URL(location.href);
     u.searchParams.set('vm', 'in');
-    document.write('<style>html,body{margin:0;height:100%;background:#0b1a2e}body{display:flex;justify-content:center;align-items:stretch}' +
+    // Transportation app, Kim 8 Dec 2026 (option A): light grey-blue around the phone frame; dark mode keeps the navy.
+    let ft = ''; try { ft = localStorage.getItem('fr_theme') || ''; } catch (e) { /* private window */ }
+    const outer = /\/delivery(\/|$)/.test(location.pathname) && (ft ? ft !== 'dark' : !matchMedia('(prefers-color-scheme: dark)').matches) ? '#e6ebf2' : '#0b1a2e';
+    document.write('<style>html,body{margin:0;height:100%;background:' + outer + '}body{display:flex;justify-content:center;align-items:stretch}' +
       // Transportation (Delivery) app, Kim 8 Dec 2026: exactly an iPhone 17 Pro Max (440 x 956 pt), centred; smaller windows shrink it.
       (/\/delivery(\/|$)/.test(location.pathname)
         ? '#vmFrame{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,100%);height:min(956px,100%);border:0;border-radius:28px;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.45)}</style>'
