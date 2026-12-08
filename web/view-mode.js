@@ -24,7 +24,10 @@
     const u = new URL(location.href);
     u.searchParams.set('vm', 'in');
     document.write('<style>html,body{margin:0;height:100%;background:#0b1a2e}body{display:flex;justify-content:center;align-items:stretch}' +
-      '#vmFrame{position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);width:min(430px,100%);height:100%;border:0;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.45)}</style>' +
+      // Transportation (Delivery) app, Kim 8 Dec 2026: exactly an iPhone 17 Pro Max (440 x 956 pt), centred; smaller windows shrink it.
+      (/\/delivery(\/|$)/.test(location.pathname)
+        ? '#vmFrame{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,100%);height:min(956px,100%);border:0;border-radius:28px;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.45)}</style>'
+        : '#vmFrame{position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);width:min(430px,100%);height:100%;border:0;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.45)}</style>') +
       '<iframe id="vmFrame" title="Phone view" src="' + u.href.replace(/"/g, '&quot;') + '"></iframe><plaintext hidden>');
     return;
   }
