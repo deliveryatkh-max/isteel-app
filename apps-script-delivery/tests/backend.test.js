@@ -672,6 +672,20 @@ test('loading queue: number at Gate In, same ticket keeps its number, call, stat
   assert.strictEqual(ok(e.call('qBoard', { k: l.boardKey }, null)).waiting.length, 2);
 });
 
+test('call any truck inside, even with no queue number (Kim, 8 Dec 2026)', () => {
+  const e = env(); e.run('setup()');
+  const g = ok(e.call('scaleGate', { kind: 'in', plate: 'TEST-0001', ticket: 'T0', kg: 9000 }, GUARD));
+  assert.strictEqual(g.q, null);
+  ok(e.call('qCall', { trip: g.tripId, plate: 'TEST-0001', driver: 'D', wh: 'PNP1' }, WH));
+  const l = ok(e.call('qList', {}, WH));
+  const r = l.rows.find(x => x.trip === g.tripId);
+  assert.ok(r && r.state === 'called' && r.wh === 'PNP1', JSON.stringify(l.rows));
+  ok(e.call('qCall', { trip: g.tripId, plate: 'TEST-0001', wh: 'PNP2' }, WH));
+  const l2 = ok(e.call('qList', {}, WH));
+  assert.strictEqual(l2.rows.filter(x => x.trip === g.tripId).length, 1, 'no second row');
+  assert.strictEqual(l2.rows.find(x => x.trip === g.tripId).wh, 'PNP2');
+});
+
 test('Scale Gate In needs a signed-in active user; old trips are untouched', () => {
   const e = env(); e.run('setup()');
   const r = e.call('scaleGate', { kind: 'in', plate: 'TEST-0002' }, 'google:nobody@test.kh');
