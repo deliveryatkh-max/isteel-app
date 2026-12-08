@@ -65,7 +65,7 @@ export function RecordPage() {
   const [remark, setRemark] = useState('');
   const [wh, setWh] = useState('');
   const [loadKg, setLoadKg] = useState('');
-  const [websling, setWebsling] = useState<'' | 'yes' | 'no'>('');
+  const [websling, setWebsling] = useState<'' | 'yes' | 'no' | 'some'>('');
   const [lines, setLines] = useState<DnLine[]>([]);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [delivered, setDelivered] = useState<Record<string, { kg: string; final: boolean }>>({});
@@ -197,7 +197,7 @@ export function RecordPage() {
         return code === 9 ? { dn, kg: Number(d.kg) || 0, final: d.final } : { dn };
       });
     }
-    if (code === 6) Object.assign(p, { wh, kg: Number(loadKg) || 0, websling: websling === 'yes', photo });
+    if (code === 6) Object.assign(p, { wh, kg: Number(loadKg) || 0, websling: websling === 'some' ? 'some' : websling === 'yes', photo });
     if (code === 9) Object.assign(p, { photos, signature, receiver: receiver.trim() });
     if (code === 8 || code === 11) p.photo = photo;
     const label = L(ev) + ' · ' + (code === 1 ? plate : trip ? trip.plate + ' ' + trip.id : '');
@@ -370,7 +370,7 @@ export function RecordPage() {
               <CalcButton value={loadKg} onChange={setLoadKg} title={t('ទំងន់ (kg)', 'Weight (kg)')} /></div>
           </Field>
           <Field icon="🪢" label={t('ប្រើ Websling?', 'Websling used?')} required error={miss.websling}>
-            <Segmented value={websling} onChange={setWebsling} options={[{ v: 'yes', km: '✅ ប្រើ', en: '✅ Yes' }, { v: 'no', km: '❌ មិនប្រើ', en: '❌ No' }]} />
+            <Segmented value={websling} onChange={setWebsling} options={[{ v: 'yes', km: '✅ ប្រើ', en: '✅ Yes' }, { v: 'no', km: '❌ មិនប្រើ', en: '❌ No' }, { v: 'some', km: '➗ ប្រើខ្លះ អត់ខ្លះ', en: '➗ Some yes, some no' }]} />
           </Field>
           <Field icon="📸" label={t('រូបថតទំនិញ', 'Goods photo')} required error={miss.photo}>
             <PhotoInput value={photo} onChange={setPhoto} />
