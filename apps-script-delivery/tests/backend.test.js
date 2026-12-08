@@ -686,6 +686,21 @@ test('call any truck inside, even with no queue number (Kim, 8 Dec 2026)', () =>
   assert.strictEqual(l2.rows.find(x => x.trip === g.tripId).wh, 'PNP2');
 });
 
+test('close trips that are not on the scale pending list (Kim, 8 Dec 2026)', () => {
+  const e = makeEnv(fixture(), { props: { SCALE_SHEET_ID: 'scale' }, books: { scale: { 'Scale Tickets': [['Ticket No', 'Status', 'Truck No'],
+    ['W1', 'Open', 'TEST-0001'], ['W2', 'Done', 'TEST-0002']] } } });
+  e.run('setup()');
+  const a = gateIn(e, 'TEST-0001');
+  step(e, 2); const b = gateIn(e, 'TEST-0002');
+  assert.match(e.call('staleList', {}, WH).error, /^DENIED/, 'admin only');
+  const l = ok(e.call('staleList', {}, ADMIN));
+  assert.deepStrictEqual(l.trips.map(x => x.id), [b.tripId]);
+  const c = ok(e.call('staleClose', {}, ADMIN));
+  assert.strictEqual(c.closed, 1);
+  assert.strictEqual(ok(e.call('staleList', {}, ADMIN)).trips.length, 0);
+  assert.strictEqual(ok(e.call('homeCount', {}, ADMIN)).waiting, 1, 'the truck still on the scale stays');
+});
+
 test('Scale Gate In needs a signed-in active user; old trips are untouched', () => {
   const e = env(); e.run('setup()');
   const r = e.call('scaleGate', { kind: 'in', plate: 'TEST-0002' }, 'google:nobody@test.kh');
