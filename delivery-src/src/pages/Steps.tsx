@@ -306,8 +306,8 @@ function DriverScan() {
 }
 
 function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
-  const { boot, ops, live, tick, refreshOps } = useApp();
-  const app = { refreshOps };
+  const { boot, ops, live, tick, refreshOps, patchTrip } = useApp();
+  const app = { refreshOps, release: (x: TripSummary | null) => { if (x && patchTrip) patchTrip(x, 'release'); } };
   const fromOps = openTrips(ops).find(x => x.id === p.id) || null;
   const [detail, setDetail] = useState<TripDetail | null>(null);
   const [err, setErr] = useState('');
@@ -320,7 +320,7 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
   // Kim (8 Dec 2026): on an open trip one tap goes straight back to the previous step's form (no reason asked).
   async function goBack() {
     setBacking(true);
-    try { await api('undoStep', { tripId: p.id }); toast('↩ ' + t('បានត្រឡប់ក្រោយមួយជំហាន', 'Went back one step')); await app.refreshOps(); setN(x => x + 1); }
+    try { await api('undoStep', { tripId: p.id }); toast('↩ ' + t('បានត្រឡប់ក្រោយមួយជំហាន', 'Went back one step')); app.release(trip); await app.refreshOps(); setN(x => x + 1); }
     catch (e: any) { toast('⚠️ ' + errText(e.message || String(e))); }
     finally { setBacking(false); }
   }
@@ -460,7 +460,7 @@ function CancelTrip(p: { trip: TripSummary; truckType: string; onClose: () => vo
 
 /** Edit previous step (Kim, 8 Dec 2026): the newest step goes back to be recorded again; the reason is kept in the audit log. */
 function BackStep(p: { trip: TripSummary; onClose: () => void; onDone: () => void }) {
-  const { refreshOps } = useApp();
+  const { refreshOps, patchTrip } = useApp();
   const [reason, setReason] = useState('');
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -470,7 +470,7 @@ function BackStep(p: { trip: TripSummary; onClose: () => void; onDone: () => voi
     setTried(true);
     if (bad) return;
     setBusy(true); setErr('');
-    try { await api('undoStep', { tripId: p.trip.id, reason: reason.trim() }); toast('↩ ' + t('បានត្រឡប់ក្រោយមួយជំហាន', 'Went back one step')); await refreshOps(); p.onDone(); }
+    try { await api('undoStep', { tripId: p.trip.id, reason: reason.trim() }); toast('↩ ' + t('បានត្រឡប់ក្រោយមួយជំហាន', 'Went back one step')); if (patchTrip) patchTrip(p.trip, 'release'); await refreshOps(); p.onDone(); }
     catch (e: any) { setErr(errText(e.message || String(e))); }
     finally { setBusy(false); }
   }
