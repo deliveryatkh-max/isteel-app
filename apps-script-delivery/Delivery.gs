@@ -840,8 +840,9 @@ function scaleGate_(p, user) {
   if (!plate || (kind !== 'in' && kind !== 'out')) fail_('BAD', 'Truck and in/out are needed.');
   const idx = tripsSheetIndex_();
   const done = { [STAGES.completed.kh]: 1, [STAGES.canceled.kh]: 1 };
-  const onSite = Object.keys(idx).filter(id => idx[id].plate === plate && idx[id].gateIn && !idx[id].gateOut && !done[idx[id].status]
-    && Date.now() - idx[id].gateIn < 3 * 86400000).sort((a, b) => idx[b].gateIn - idx[a].gateIn);
+  // No day limit (Kim, 8 Dec 2026): the newest open trip of the plate is the truck on the scale, however old its Gate In.
+  const onSite = Object.keys(idx).filter(id => idx[id].plate === plate && idx[id].gateIn && !idx[id].gateOut && !done[idx[id].status])
+    .sort((a, b) => idx[b].gateIn - idx[a].gateIn);
   const allowed = allowed_();
   const who = c => ({ email: user.email, recorder: String(allowed[c] || '').split('|')[0].trim(), scale: true });
   const kgTxt = n => (Number(n) ? Number(n).toLocaleString('en-US') + ' kg' : '');
