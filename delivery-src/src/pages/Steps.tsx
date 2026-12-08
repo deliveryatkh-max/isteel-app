@@ -1,7 +1,9 @@
 import { Fragment, useContext, useEffect, useMemo, useState } from 'react';
 import { api, store } from '../api';
 import { errText, fmtDateTime, fmtTime, kg as fmtKg, L, t, useLang, noId } from '../i18n';
-import { AppCtx, go, openTrips, useApp } from '../state';
+import { AppCtx, go, matches, openTrips, useApp } from '../state';
+import { TripCard } from '../components/TripCard';
+import { SearchScan } from '../components/SearchScan';
 import type { Label, TripDetail, TripDn, TripSummary } from '../types';
 import { Alert, Badge, Modal, Opt, PhotoInput, Picker, Segmented, Spinner, toast } from '../components/ui';
 import { Field, Section, scrollToMissing } from '../components/Form';
@@ -95,31 +97,26 @@ export function StepsPage(p: { tripId?: string; dn?: string }) {
 /** Warehouse: trucks that came in at the scale and have not gone out yet. */
 function WarehouseList() {
   const { ops, boot } = useApp();
+  const [q, setQ] = useState('');
   const [rm, setRm] = useState<TripSummary | null>(null);   // Admin removes a stale truck (Kim, 6 Dec 2026): Cancel trip with a reason
   if (!ops) return <Spinner />;
   const list = openTrips(ops).filter(x => x.gateIn && !x.gateOut).sort((a, b) => (b.gateIn || 0) - (a.gateIn || 0));
+  const active = ops.trips.filter(x => !x.closed && (!q.trim() || matches([x.id, x.plate, x.driver, x.dns.map(d => d.dn + ' ' + d.cust).join(' ')].join(' '), q)));
   return (
     <>
       <QueuePanel />
-      <h2 className="text-base font-bold m-0">{t('ឡាននៅក្នុងរោងចក្រ', 'Trucks inside')} ({list.length})</h2>
-      {!list.length ? <Alert tone="info">{t('គ្មានឡាននៅក្នុងទេ។ ឡានចូលពេលថ្លឹងលើកទី១។', 'No truck inside. A truck comes in at the 1st weigh.')}</Alert> : null}
-      {list.map(x => {
-        const ll = lastLoadOf(x);
-        const n = ll === 0 ? 2 : ll === 4 ? 3 : ll === 5 ? 4 : 5;
-        return (
-          <div key={x.id} className="flex items-center gap-2">
-          <button type="button" className="card flex-1 min-w-0 text-left flex items-center gap-3 cursor-pointer" onClick={() => go('/steps/' + encodeURIComponent(x.id))}>
-            {/* Kim's W1 A (23 Nov 2026): plate, time in, one status chip. */}
-            <span className="flex-1 shrink-0">
-              <b className="block text-[20px] font-extrabold tracking-wide whitespace-nowrap">{x.plate}</b>
-              <small className="muted">{t('ចូល ', 'In ') + fmtTime(x.gateIn)}</small>
-            </span>
-            <span className={'text-[12.5px] font-bold rounded-full px-2.5 py-1 whitespace-nowrap min-w-0 overflow-hidden text-ellipsis ' + (n === 5 ? 'bg-oksoft text-ok' : 'bg-warnsoft text-warn')}>{n === 5 ? t('រង់ចាំថ្លឹងចេញ', 'Wait Gate Out') : n === 2 ? t('រង់ចាំឃ្លាំង', 'Waiting for warehouse') : t('ជំហានបន្ទាប់៖ ', 'Next step: ') + stepName(n) + (x.wh ? ' · ' + x.wh : '')}</span>
-          </button>
-          {boot.isAdmin ? <button type="button" className="btn !text-bad" title={t('លុបចេញ', 'Remove')} onClick={() => setRm(x)}>✖</button> : null}
-          </div>
-        );
-      })}
+      {/* Kim (8 Dec 2026): the "Trucks inside" list is removed; the Active trips list (with search) takes its place. */}
+      <div className="flex items-center gap-2">
+        <h2 className="text-base font-bold m-0 flex-1">{t('ជើងដឹកកំពុងដំណើរការ', 'Active trips')} <span className="muted font-normal">· {active.length}</span></h2>
+      </div>
+      <SearchScan q={q} setQ={setQ} trips={ops.trips} />
+      {!active.length ? <Alert tone="info">{t('មិនមានជើងដឹក', 'No trips')}</Alert> : null}
+      {active.map(x => (
+        <div key={x.id} className="flex items-center gap-2">
+          <div className="flex-1 min-w-0"><TripCard trip={x} /></div>
+          {boot.isAdmin && x.gateIn && !x.gateOut ? <button type="button" className="btn !text-bad" title={t('លុបចេញ', 'Remove')} onClick={() => setRm(x)}>✖</button> : null}
+        </div>
+      ))}
       {rm ? <CancelTrip trip={rm} truckType={boot.plates.some(y => y.plate === rm.plate) ? 'isi' : 'rented'} onClose={() => setRm(null)} onDone={() => setRm(null)} /> : null}
       <NotWeighed list={list} />
     </>
