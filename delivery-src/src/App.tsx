@@ -199,7 +199,7 @@ function App({ lay }: { lay: ReturnType<typeof useLayout> }) {
 
   return (
     <AppCtx.Provider value={{ boot, ops, tick, live, refreshOps, patchTrip, setBusy }}>
-      <Header busy={busy} waiting={waiting} onOutbox={() => go('/more')} phoneView={phoneView} title={page === 'dn' ? t('តាមដាន DN', 'DN tracking') : t(...titles[tab])} sub={sub} />
+      <Header busy={busy} waiting={waiting} onOutbox={() => go('/more')} phoneView={phoneView} title={page === 'dn' ? t('តាមដាន DN', 'DN tracking') : isDriver && tab === 'record' ? t('ស្កេន DN', 'Scan DN') : t(...titles[tab])} sub={sub} />
       <div className="app-body">
         {err ? <div className="max-w-3xl mx-auto px-3 pt-3"><Alert tone="bad">{err}</Alert></div> : null}
         {body}
