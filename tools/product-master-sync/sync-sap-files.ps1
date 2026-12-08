@@ -46,11 +46,11 @@ function SendFile($kind, $file, $date) {
       $wb = $xl.Workbooks.Open($tmp, 0, $true)
       $ws = $wb.Worksheets.Item(1)
       # Kim, 3 Dec ("loading time is too long"): keep only the columns the app reads, so the file is several times smaller.
-      $keep = @{ mb51 = '^(material|batch|reference|material document|purchase order|order|movement type|mvt.*|posting date|storage location|sloc|quantity|qty in unit of entry|base unit of measure|unit of entry|material description|time of entry|user name|movement type text|name 1|plant)$';
+      $keep = @{ mb51 = '^(material|batch|reference|material document|purchase order|order|movement type|mvt.*|posting date|storage location|sloc|quantity|qty in unit of entry|base unit of measure|unit of entry|material description|time of entry|user name|movement type text|name 1|plant|material number|material document number|batch number|base unit|reference document|purchasing document|order number|entry time|entered by|debit credit indicator)$';
                  mb52 = '^(material|material description|plant|storage location|batch|unrestricted|base unit of measure|storage bin|material group.*|closing stock|opening stock|total receipt.*|total issue.*|from date|to date|special stock)$' }[$kind]
       if ($keep) {
         $ur0 = $ws.UsedRange; $hr = 0
-        for ($r = 1; $r -le [Math]::Min(15, $ur0.Rows.Count) -and -not $hr; $r++) { for ($c = 1; $c -le $ur0.Columns.Count; $c++) { if ("$($ur0.Cells.Item($r, $c).Value2)".Trim() -eq 'Material') { $hr = $r; break } } }
+        for ($r = 1; $r -le [Math]::Min(15, $ur0.Rows.Count) -and -not $hr; $r++) { for ($c = 1; $c -le $ur0.Columns.Count; $c++) { if ("$($ur0.Cells.Item($r, $c).Value2)".Trim() -match '(?i)^material( number)?$') { $hr = $r; break } } }
         if ($hr) { for ($c = $ur0.Columns.Count; $c -ge 1; $c--) { $h = "$($ur0.Cells.Item($hr, $c).Value2)".Trim(); if ($h -notmatch "(?i)$keep") { [void]$ur0.Columns.Item($c).EntireColumn.Delete() } } }
       }
       # Dates as yyyy-mm-dd and times as hh:mm:ss, so the CSV is the same on every PC (no dd/mm vs mm/dd mix-up).
@@ -74,7 +74,7 @@ function SendFile($kind, $file, $date) {
     $hi = -1; $si = -1
     for ($i = 0; $i -lt [Math]::Min(15, $lines.Count) -and $hi -lt 0; $i++) {
       $h = & $cells $lines[$i]
-      if ($h -contains 'Material') { $hi = $i; for ($c = 0; $c -lt $h.Count; $c++) { if ($h[$c] -match '(?i)^(storage location|sloc|s\.?loc)$') { $si = $c; break } } } }
+      if ($h -contains 'Material' -or $h -contains 'Material Number') { $hi = $i; for ($c = 0; $c -lt $h.Count; $c++) { if ($h[$c] -match '(?i)^(storage location|sloc|s\.?loc)$') { $si = $c; break } } } }
     if ($hi -ge 0 -and $si -ge 0) {
       $set = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
       foreach ($x in $slocs) { [void]$set.Add("$x") }
