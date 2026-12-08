@@ -478,6 +478,21 @@ test('one user list and one Role column for every app (Kim, 17 and 30 Oct 2026)'
   assert.strictEqual(JSON.stringify(e.ss.getSheetByName('User Manager').rows), um, 'User Manager untouched');
 });
 
+test('roles come straight from the master Employee List when it opens (Kim, 8 Dec 2026)', () => {
+  const H = ['Employee ID', 'Full Name', 'Khmer Name', 'Email', 'Role', 'Active', 'ដឹកជញ្ជូន'];
+  const FH = ['Email', 'Name', 'Role', 'Active', 'ដឹកជញ្ជូន'];
+  const e = makeEnv(fixture(), { props: { USERS_SHEET_ID: 'fuel', MASTER_SHEET_ID: 'master' }, books: {
+    master: { 'Employee List': [H,
+      ['1', 'A', 'Admin', 'admin@test.kh', 'Admin', 'Yes', true],
+      ['2', 'W', 'Wh', 'wh@test.kh, 2@id.isteel', 'Warehouse', 'Yes', true],
+      ['3', 'G', 'Guard', 'guard@test.kh', 'Security', 'Yes', false]] },
+    fuel: { Users: [FH, ['wh@test.kh', 'W', 'user', 'Yes', true], ['admin@test.kh', 'A', 'admin', 'Yes', true]] } } });
+  e.run('setup()');
+  assert.strictEqual(ok(e.call('boot', {}, WH)).user.roleKey, 'warehouse', 'master role wins over the stale Fuel copy');
+  assert.strictEqual(ok(e.call('boot', {}, ADMIN)).user.roleKey, 'admin');
+  assert.match(e.call('boot', {}, GUARD).error, /^NOACCESS/, 'ដឹកជញ្ជូន not ticked in the master');
+});
+
 test('old Delivery Role column still works for a plain user until it is merged (30 Oct 2026)', () => {
   const H = ['Email', 'Name', 'Role', 'Delivery Role', 'Active', 'ដឹកជញ្ជូន'];
   const e = makeEnv(fixture(), { props: { USERS_SHEET_ID: 'fuel' }, books: { fuel: { Users: [H,
