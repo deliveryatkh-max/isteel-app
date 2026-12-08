@@ -839,3 +839,13 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .tklist button:hover { background: var(--bg); }
 .tklist small { color: var(--muted); }
 .tklist p { margin: 8px 12px; }
+
+/* Variance investigations (Kim, 8 Dec) */
+.fb-btn.inv { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+.fb-btn.inv:disabled { opacity: .45; }
+.invtag { font-size: 11.5px; border-radius: 99px; padding: 2px 8px; font-weight: 600; background: #ede9fe; color: #6d28d9; white-space: nowrap; }
+.invtag.late { background: var(--bad-bg); color: var(--bad); }
+.invhome { border-color: #7c3aed; }
+.ivck { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
+.ivck label { display: flex !important; gap: 6px; align-items: center; font-weight: 400 !important; margin: 0 !important; }
+.ivck input { width: auto !important; }

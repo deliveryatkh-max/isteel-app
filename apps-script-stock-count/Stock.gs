@@ -91,6 +91,7 @@ function route_(action, p, user) {
     case 'docNote': return withLock_(() => docNote_(user, p));
     case 'docMark': return withLock_(() => docMark_(user, p));
     case 'taskPeople': return taskPeople_(user);
+    case 'invAssign': return withLock_(() => invAssign_(user, p));
     case 'taskAssign': return withLock_(() => taskAssign_(user, p));
     case 'taskList': return taskList_(user);
     case 'taskSeen': return withLock_(() => taskSeen_(user, p));
@@ -321,6 +322,7 @@ function sapAutoTick() {
   // MB51 (Kim, 3 Dec, mockup https://claude.ai/artifact/HxLrZFzitJRxSPmMeD8VCw): yesterday's app IN / OUT vs MB51.
   const m = mbFileFor_(d);
   if (m && JSON.parse(prop_('SAP_MCK_' + d) || '{}').fileId !== m.id) { try { withLock_(() => mbCheckRun_(d, 'Auto-check')); } catch (e) { console.log('MB51 check ' + d + ': ' + e.message); } }
+  try { invRemind_(); } catch (e) { console.log('investigation reminder: ' + e.message); }
   sapCatchUp_(200000);
 }
 // Background catch-up (Kim, 4 Dec: "check at the background without user click, for all dates"): every day of the last 8
@@ -1037,7 +1039,8 @@ function productTable_(user) {
 // SAP check "Save variance": one row per variance case (material + batch [+ bin, SLOC]) in Variance Log, kept open until it is
 // resolved by hand or the next saved SAP file matches. Variance Snapshots = one row per saved SAP file (match rate history).
 const VAR_COLS = ['Case ID', 'First Seen', 'Last Seen', 'Times', 'Key', 'Bin', 'Material', 'Batch', 'SLOC', 'Description', 'UoM',
-  'Digital', 'SAP', 'Variance', 'Result', 'Reason', 'Remark', 'Owner', 'Status', 'Action', 'Resolved At', 'Updated By', 'Last Snapshot'];
+  'Digital', 'SAP', 'Variance', 'Result', 'Reason', 'Remark', 'Owner', 'Status', 'Action', 'Resolved At', 'Updated By', 'Last Snapshot',
+  'Due Date', 'Assignee Email', 'Assigned By', 'Assigner Email', 'Assigned At', 'Task Note'];
 const VSN_COLS = ['Snapshot ID', 'Saved At', 'File', 'Snapshot', 'Compared By', 'Lines', 'Match', 'Variances', 'Saved By'];
 const VAR_STATUS = ['Open', 'Investigating', 'Resolved'];
 const isResolved_ = s => /^resolved/i.test(String(s || ''));
@@ -1742,4 +1745,99 @@ function taskDoneBin_(user, bin, now) {
     if (!o['Seen At']) sh.getRange(row, c('Seen At') + 1).setNumberFormat('@').setValue(at);
     return true;
   });
+}
+
+// ---------------------------------------------------------------- Variance investigations (Kim, 8 Dec 2026)
+// Mockup https://claude.ai/artifact/3haENdDp4ZbuQX4DRJNhLD. Movements › MB51: an admin / supervisor ticks variance lines and
+// assigns an investigation to a person with a due date. Each line is a case in the Variance Log (Owner, Due Date, Assignee
+// Email ...). The person gets an email; the Stock Count Telegram group gets a message (bot = Script property
+// TELEGRAM_BOT_TOKEN, copied from the Fuel app; group = STOCK_TG_CHAT, set by running telegramConnect once).
+// Reminders (Kim OK'd): the day before the due date and every morning while overdue, to the assignee and the assigner.
+function invAssign_(user, p) {
+  const who = counter_(user);
+  if (!canAssign_(who)) fail_('DENIED', 'Only admins and supervisors can assign investigations.', 'មានតែអ្នកគ្រប់គ្រង និងប្រធានក្រុមទេ ដែលអាចចាត់តាំងការស៊ើបអង្កេត។');
+  const email = String(p.email || '').trim().toLowerCase(), person = taskPeople_(user).find(x => x.email === email);
+  if (!person) fail_('BAD', 'Pick a person who has Stock Count access.', 'សូមជ្រើសអ្នកដែលមានសិទ្ធិរាប់ស្តុក។');
+  const due = String(p.due || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) fail_('BAD', 'Choose the fix-by date.', 'សូមជ្រើសថ្ងៃត្រូវដោះស្រាយ។');
+  const rows = (Array.isArray(p.rows) ? p.rows : []).slice(0, 500);
+  if (!rows.length) fail_('BAD', 'Tick at least one variance line.', 'សូមធីកជួរខុសគ្នាយ៉ាងហោចណាស់មួយ។');
+  const by = name_(who, user), level = 'mb51';
+  varSaveCore_(by, { file: clip_(p.file, 120) || 'MB51', at: clip_(p.at, 40) || fmt_(new Date(), 'yyyy-MM-dd'), level: level, lines: rows.length, match: 0, matched: [], rows: rows });
+  const keys = {}; rows.forEach(r => { keys[level + ':' + String(r.key || '').toUpperCase()] = 1; });
+  const cases = objs_(SH.VAR, VAR_COLS), now = fmt_(new Date(), 'yyyy-MM-dd HH:mm'), mine = [];
+  cases.forEach(c => { if (!keys[c.Key] || isResolved_(c.Status)) return;
+    Object.assign(c, { Owner: person.name || email.split('@')[0], 'Assignee Email': email, 'Due Date': due, 'Assigned By': by, 'Assigner Email': user.email, 'Assigned At': now,
+      'Task Note': clip_(p.note, 300), Status: 'Open', 'Updated By': by });
+    mine.push(c); });
+  writeObjs_(SH.VAR, VAR_COLS, cases);
+  const sent = invNotify_(mine, 'new', { cc: p.cc ? user.email : '', email: !p.emailOff, tg: p.tg !== false });
+  return { n: mine.length, cases: mine, sent: sent };
+}
+const invEsc_ = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const invDm_ = d => String(d || '').slice(8, 10) + '-' + String(d || '').slice(5, 7) + '-' + String(d || '').slice(0, 4);
+// kind: 'new' | 'soon' | 'late'. list = cases of ONE assignee (new) or many (reminders are grouped by assignee here).
+function invNotify_(list, kind, o) {
+  o = o || {};
+  if (!list.length) return {};
+  const c0 = list[0], url = 'https://isteel-app.pages.dev/stock-count/';
+  const head = kind === 'new' ? 'Variance investigation' : kind === 'soon' ? 'Reminder: due tomorrow' : 'OVERDUE investigation';
+  const line = c => [c['Case ID'], c.Material, c.Description, c.Bin || c.SLOC, (num_(c.Variance) > 0 ? '+' : '') + c.Variance + ' ' + c.UoM, c.Result].filter(Boolean).join(' · ');
+  const out = { email: 0, tg: false };
+  if (o.email !== false && c0['Assignee Email'] && MailApp.getRemainingDailyQuota() > 2) {
+    const rows = list.map(c => '<tr><td style="padding:4px 8px;border-bottom:1px solid #dde3ea">' + invEsc_(c['Case ID']) + '</td><td style="padding:4px 8px;border-bottom:1px solid #dde3ea">' + invEsc_(c.Material) + ' ' + invEsc_(c.Description)
+      + '</td><td style="padding:4px 8px;border-bottom:1px solid #dde3ea;text-align:right">' + invEsc_((num_(c.Variance) > 0 ? '+' : '') + c.Variance + ' ' + c.UoM) + '</td><td style="padding:4px 8px;border-bottom:1px solid #dde3ea">' + invEsc_(c.Result) + '</td><td style="padding:4px 8px;border-bottom:1px solid #dde3ea">' + invEsc_(invDm_(c['Due Date'])) + '</td></tr>').join('');
+    const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#14213d;max-width:720px"><div style="background:#011e41;color:#fff;padding:10px 14px;border-radius:8px 8px 0 0;font-weight:bold">ISI <span style="color:#61cbf4">STEEL</span> · ' + invEsc_(head) + '</div>'
+      + '<div style="border:1px solid #dde3ea;border-top:0;border-radius:0 0 8px 8px;padding:14px;line-height:1.5"><p>' + invEsc_(c0.Owner) + ', ' + (kind === 'new' ? invEsc_(c0['Assigned By']) + ' assigned you <b>' + list.length + ' variance line' + (list.length > 1 ? 's' : '') + '</b> to investigate and fix.' : 'you still have <b>' + list.length + ' open investigation' + (list.length > 1 ? 's' : '') + '</b>.')
+      + '</p>' + (c0['Task Note'] && kind === 'new' ? '<p><i>' + invEsc_(c0['Task Note']) + '</i></p>' : '') + '<table style="border-collapse:collapse;font-size:13px"><tr><th align="left">Case</th><th align="left">Material</th><th>Variance</th><th align="left">Result</th><th align="left">Fix by</th></tr>' + rows + '</table>'
+      + '<p>When fixed: open the case in Stock Count › 📉 Variance history, choose Reason and Action, then Resolved.</p><p><a href="' + url + '">Open Stock Count</a></p></div></div>';
+    const cc = [o.cc, kind !== 'new' ? c0['Assigner Email'] : ''].filter(x => x && x !== c0['Assignee Email']).join(',');
+    try { MailApp.sendEmail({ to: c0['Assignee Email'], cc: cc, subject: 'Stock Count · ' + head + ' (' + list.length + ')', htmlBody: html, body: list.map(line).join('\n'), name: 'iSteel Stock Count' }); out.email = 1; } catch (e) { console.log('mail: ' + e.message); }
+  }
+  if (o.tg !== false) {
+    const ic = kind === 'new' ? '🔎' : kind === 'soon' ? '⏰' : '🚨';
+    const txt = ic + ' <b>' + invEsc_(head) + '</b>\n👤 ' + invEsc_(c0.Owner) + (kind === 'new' ? ' · from ' + invEsc_(c0['Assigned By']) : '') + ' · fix by <b>' + invEsc_(invDm_(c0['Due Date'])) + '</b>\n'
+      + list.slice(0, 15).map(c => '• ' + invEsc_(line(c))).join('\n') + (list.length > 15 ? '\n… +' + (list.length - 15) : '') + (c0['Task Note'] && kind === 'new' ? '\n📝 ' + invEsc_(c0['Task Note']) : '') + '\n<a href="' + url + '">Open Stock Count</a>';
+    out.tg = stockTg_(txt);
+  }
+  return out;
+}
+function stockTg_(text) {
+  const token = prop_('TELEGRAM_BOT_TOKEN'), chat = prop_('STOCK_TG_CHAT');
+  if (!token || !chat) return false;
+  try { const r = JSON.parse(UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'post', muteHttpExceptions: true,
+    payload: { chat_id: chat, text: String(text).slice(0, 4000), parse_mode: 'HTML', disable_web_page_preview: 'true' } }).getContentText() || '{}'); return !!r.ok; }
+  catch (e) { console.log('telegram: ' + e.message); return false; }
+}
+/** Run once from the editor (Kim, 8 Dec 2026): after adding @isifuelrefilling_bot to the stock group and sending any message
+ *  there (e.g. /start@isifuelrefilling_bot), this finds the group, saves STOCK_TG_CHAT and says hello in it.
+ *  Needs Script property TELEGRAM_BOT_TOKEN (copy it from the Fuel app's Script properties). */
+function telegramConnect() {
+  const token = prop_('TELEGRAM_BOT_TOKEN');
+  if (!token) throw new Error('Add TELEGRAM_BOT_TOKEN in Project Settings › Script properties first (copy it from the Fuel app).');
+  const api = (m, q) => JSON.parse(UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + m, { method: 'post', payload: q || {}, muteHttpExceptions: true }).getContentText() || '{}');
+  const me = api('getMe');
+  if (!me.ok) throw new Error('The bot token is not right: ' + (me.description || ''));
+  const up = api('getUpdates', { limit: '100' });
+  if (!up.ok) throw new Error(/webhook/i.test(up.description || '') ? 'This bot has a webhook, so it cannot list groups. Put the group id in Script property STOCK_TG_CHAT by hand.' : (up.description || 'getUpdates failed'));
+  let chat = null;
+  (up.result || []).forEach(u => { const m = u.message || u.my_chat_member || u.channel_post || u.edited_message; const c = m && m.chat;
+    if (c && (c.type === 'group' || c.type === 'supergroup')) chat = c; });   // the newest group wins
+  if (!chat) throw new Error('No group found. Send a message in the stock group (e.g. /start@' + me.result.username + '), then run telegramConnect again.');
+  PropertiesService.getScriptProperties().setProperty('STOCK_TG_CHAT', String(chat.id));
+  api('sendMessage', { chat_id: String(chat.id), parse_mode: 'HTML', text: '✅ <b>Stock Count · ការរាប់ស្តុក</b>\nក្រុមនេះនឹងទទួលការចាត់តាំងស៊ើបអង្កេតខុសគ្នា និងការរំលឹក។\nThis group will get variance investigations and reminders.' });
+  const msg = 'Connected to "' + chat.title + '" (' + chat.id + ').';
+  console.log(msg);
+  return msg;
+}
+// Once a day (from the hourly sapAutoTick): due tomorrow or overdue, grouped by assignee.
+function invRemind_() {
+  const props = PropertiesService.getScriptProperties(), today = fmt_(new Date(), 'yyyy-MM-dd');
+  if (props.getProperty('INV_REM_DAY') === today) return;
+  props.setProperty('INV_REM_DAY', today);
+  const tmr = fmt_(new Date(Date.now() + 864e5), 'yyyy-MM-dd'), by = {};
+  objs_(SH.VAR, VAR_COLS).forEach(c => { if (isResolved_(c.Status) || !c['Assignee Email'] || !/^\d{4}-\d{2}-\d{2}$/.test(c['Due Date'])) return;
+    const k = c['Due Date'] < today ? 'late' : c['Due Date'] === tmr ? 'soon' : ''; if (!k) return;
+    (by[k + '|' + c['Assignee Email']] = by[k + '|' + c['Assignee Email']] || []).push(c); });
+  Object.keys(by).forEach(k => invNotify_(by[k], k.split('|')[0], {}));
 }
