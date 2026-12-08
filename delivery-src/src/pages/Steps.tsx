@@ -437,6 +437,13 @@ function CancelTrip(p: { trip: TripSummary; truckType: string; onClose: () => vo
   );
 }
 
+/** Kim (8 Dec 2026, video): after Save the screen flipped back to the empty form for a few seconds, because the server
+ *  answered the next 'ops' from its cache (older than the save). Keep the saved trip on screen for 60 s, then let the server win. */
+function keepTrip(app: any, trip: TripSummary) {
+  app.patchTrip(trip, true);
+  setTimeout(() => app.patchTrip(trip, 'release'), 60000);
+}
+
 /** Steps whose instant save came back with a warning: the next try waits for the server (so the warning can be asked). */
 const askFirst = new Set<string>();
 
@@ -451,7 +458,7 @@ function useStep(link?: { t: string; k: string }, onSaved?: () => void, drv?: Dr
   const [saving, setSaving] = useState(false);
   const done = (r: any, label: string) => {
     toast('✅ ' + t('បានកត់ត្រា', 'Recorded') + ': ' + label);
-    if (app) { if (r.ok && r.data && r.data.trip && app.patchTrip) app.patchTrip(r.data.trip); app.refreshOps(); } else if (onSaved) onSaved();
+    if (app) { if (r.ok && r.data && r.data.trip && app.patchTrip) keepTrip(app, r.data.trip); app.refreshOps(); } else if (onSaved) onSaved();
   };
   async function save(payload: any, label: string, optimistic?: (trip: TripSummary) => TripSummary, trip?: TripSummary, onAnswer?: (data: any) => void): Promise<any> {
     const body = Object.assign({ v2: true }, payload, link || {});
@@ -466,7 +473,7 @@ function useStep(link?: { t: string; k: string }, onSaved?: () => void, drv?: Dr
         if (ok) { toast('✅ ' + t('បានកត់ត្រា', 'Recorded') + ': ' + label); if (r.ok && onAnswer) onAnswer(r.data || {}); }
         else if ('warnings' in r && r.warnings) { askFirst.add(key); toast('⚠️ ' + r.warnings.map(w => t(w.kh, w.en)).join(' ') + ' ' + t('សូមកត់ត្រាម្តងទៀត។', 'Please record again.')); }
         else toast('⚠️ ' + t('មិនបានកត់ត្រា', 'Not recorded') + ': ' + label + ('error' in r && r.error ? ' · ' + r.error : ''));
-        if (app) { if (ok && r.ok && r.data && r.data.trip) app.patchTrip!(r.data.trip); app.refreshOps(); } else drv!.settle!();
+        if (app) { if (ok && r.ok && r.data && r.data.trip) keepTrip(app, r.data.trip); app.refreshOps(); } else drv!.settle!();
       });
       return {};
     }
