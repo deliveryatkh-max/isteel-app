@@ -121,7 +121,15 @@ function App({ lay }: { lay: ReturnType<typeof useLayout> }) {
     // Kim (8 Dec 2026): no automatic refresh of the screen at all. Only unsent steps go out in the background;
     // the lists change when the user taps the ISI STEEL logo or Refresh.
     addEventListener('online', on);
-    const iv = setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) on(); }, 30000);
+    // Kim (8 Dec 2026, "ok"): list screens update quietly every 30 s. Never while a step form, dialog or text box is open,
+    // and the page itself is never reloaded.
+    const iv = setInterval(() => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      on();
+      const L = (window as any).LIVE;
+      if (document.querySelector('#stepform, dialog[open], [data-live-hold]') || (L && L.typing && L.typing())) return;
+      if (Date.now() - last.current > 25000) { last.current = Date.now(); refreshOps(); }
+    }, 30000);
     return () => { removeEventListener('online', on); clearInterval(iv); };
   }, []);
 
