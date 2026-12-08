@@ -94,104 +94,117 @@ export function StepsPage(p: { tripId?: string; dn?: string }) {
   );
 }
 
-/** Warehouse: trucks that came in at the scale and have not gone out yet. */
+type QRow = { row: number; date: string; no: number; plate: string; driver: string; trip?: string; issued: number; called: number; wh: string; state: 'waiting' | 'called' | 'done' | 'skipped' };
+type QData = { rows: QRow[]; boardKey: string; now: number };
+
+/**
+ * Warehouse board (Kim picked option 5, 8 Dec 2026): every truck inside (Gate In, no Gate Out) in one place with three tabs:
+ * No call yet / Called / Loading. 🔔 calls any truck to the warehouse picked on top (trucks with a queue number keep it: "Call next"
+ * takes the oldest numbered one). The driver's QR page and the TV board show called trucks. Lists update quietly every 30 s.
+ */
 function WarehouseList() {
   const { ops, boot } = useApp();
   const [q, setQ] = useState('');
-  const [called, setCalled] = useState<string[]>(qCalled);
-  useEffect(() => { const f = () => setCalled(qCalled.slice()); window.addEventListener('isi-q-rows', f); return () => window.removeEventListener('isi-q-rows', f); }, []);
-  // Call any truck inside, even one with no queue number (Kim, 8 Dec 2026): uses the warehouse picked in the Loading queue box.
-  const callTruck = (x: TripSummary) => {
-    const wh = store.get('q_wh') || '';
-    if (!wh) { toast(t('ជ្រើសរើសឃ្លាំងក្នុងជួរឡានជាមុន', 'Pick the warehouse in the Loading queue box first')); return; }
-    setCalled(c => c.concat(x.id));
-    api('qCall', { trip: x.id, plate: x.plate, driver: x.driver, wh }).then(() => { toast(x.plate + ' → ' + wh); window.dispatchEvent(new Event('isi-q-reload')); })
-      .catch((e: any) => { setCalled(c => c.filter(i => i !== x.id)); toast(errText(e.message || String(e))); });
-  };
-  const [rm, setRm] = useState<TripSummary | null>(null);   // Admin removes a stale truck (Kim, 6 Dec 2026): Cancel trip with a reason
-  if (!ops) return <Spinner />;
-  const list = openTrips(ops).filter(x => x.gateIn && !x.gateOut).sort((a, b) => (b.gateIn || 0) - (a.gateIn || 0));
-  const active = ops.trips.filter(x => !x.closed && (!q.trim() || matches([x.id, x.plate, x.driver, x.dns.map(d => d.dn + ' ' + d.cust).join(' ')].join(' '), q)));
-  return (
-    <>
-      <QueuePanel />
-      {/* Kim (8 Dec 2026): the "Trucks inside" list is removed; the Active trips list (with search) takes its place. */}
-      <div className="flex items-center gap-2">
-        <h2 className="text-base font-bold m-0 flex-1">{t('ជើងដឹកកំពុងដំណើរការ', 'Active trips')} <span className="muted font-normal">· {active.length}</span></h2>
-      </div>
-      <SearchScan q={q} setQ={setQ} trips={ops.trips} />
-      {!active.length ? <Alert tone="info">{t('មិនមានជើងដឹក', 'No trips')}</Alert> : null}
-      {active.map(x => (
-        <div key={x.id} className="flex items-center gap-2">
-          <div className="flex-1 min-w-0"><TripCard trip={x} /></div>
-          {x.gateIn && !x.gateOut && !x.closed && called.indexOf(x.id) < 0 ? <button type="button" className="btn" title={t('ហៅទៅឃ្លាំង', 'Call to warehouse')} onClick={() => callTruck(x)}>🔔</button> : null}
-          {boot.isAdmin && x.gateIn && !x.gateOut ? <button type="button" className="btn !text-bad" title={t('លុបចេញ', 'Remove')} onClick={() => setRm(x)}>✖</button> : null}
-        </div>
-      ))}
-      {rm ? <CancelTrip trip={rm} truckType={boot.plates.some(y => y.plate === rm.plate) ? 'isi' : 'rented'} onClose={() => setRm(null)} onDone={() => setRm(null)} /> : null}
-      <NotWeighed list={list} />
-    </>
-  );
-}
-
-type QRow = { row: number; date: string; no: number; plate: string; driver: string; trip?: string; issued: number; called: number; wh: string; state: 'waiting' | 'called' | 'done' | 'skipped' };
-
-/**
- * Loading queue (Kim, 3 Dec 2026): trucks get a number on the label printed at the scale. The warehouse calls the next truck
- * to its warehouse; the driver's QR page and the TV board then show it. "Call next" always takes the oldest waiting truck.
- */
-/** Trips already called to a warehouse (shared with the Active trips list so its 🔔 hides). */
-let qCalled: string[] = [];
-function QueuePanel() {
-  const { boot } = useApp();
-  const [d, setD] = useState<{ rows: QRow[]; boardKey: string; now: number } | null>(null);
+  const [tab, setTab] = useState<'new' | 'called' | 'load'>('new');
+  const [d, setD] = useState<QData | null>(null);
   const [err, setErr] = useState('');
   const [wh, setWh] = useState(() => store.get('q_wh') || '');
-  const load = () => api<{ rows: QRow[]; boardKey: string; now: number }>('qList', {}).then(x => { setD(x); setErr(''); qCalled = x.rows.filter(r => r.state === 'called' && r.trip).map(r => r.trip as string); window.dispatchEvent(new Event('isi-q-rows')); }).catch(e => setErr(errText(e.message || String(e))));
-  useEffect(() => { window.addEventListener('isi-q-reload', load); return () => window.removeEventListener('isi-q-reload', load); }, []);
+  const [rm, setRm] = useState<TripSummary | null>(null);   // Admin removes a stale truck (Kim, 6 Dec 2026): Cancel trip with a reason
+  const load = () => api<QData>('qList', {}).then(x => { setD(x); setErr(''); }).catch(e => setErr(errText(e.message || String(e))));
   useEffect(() => { load(); const i = setInterval(() => { const L = (window as any).LIVE; if (document.visibilityState === 'visible' && !(L && L.typing && L.typing())) load(); }, 30000); return () => clearInterval(i); }, []);
-  // Kim (8 Dec 2026): ✖ / call / ↩ were slow (two server round trips before the row moved). The row moves at once and the
-  // server is told in the background; a refusal or a lost connection puts the list back from the server.
-  const act = (p: Record<string, unknown>) => {
-    setD(o => (o ? { ...o, rows: o.rows.map(r => (r.row !== p.row ? r : p.skip ? { ...r, state: 'skipped' as const } : p.undo ? { ...r, state: 'waiting' as const, wh: '', called: 0 } : { ...r, state: 'called' as const, wh: String(p.wh || ''), called: Date.now() })) } : o));
-    api('qCall', p).catch((e: any) => { toast(errText(e.message || String(e))); load(); });
+  if (!ops) return <Spinner />;
+  const rows = d ? d.rows : [];
+  const now = d ? d.now : Date.now();
+  const inside = openTrips(ops).filter(x => x.gateIn && !x.gateOut);
+  const rowOf: Record<string, QRow> = {};
+  rows.forEach(r => { if (r.trip && (r.state === 'waiting' || r.state === 'called')) rowOf[r.trip] = r; });
+  const atWh = (x: TripSummary) => lastLoadOf(x) >= 4;               // arrived at a warehouse, loading or loaded
+  const match = (x: TripSummary) => !q.trim() || matches([x.id, x.plate, x.driver, x.dns.map(z => z.dn + ' ' + z.cust).join(' ')].join(' '), q);
+  const loading = inside.filter(x => atWh(x) && match(x)).sort((a, b) => (b.gateIn || 0) - (a.gateIn || 0));
+  const calledRows = rows.filter(r => r.state === 'called' && !inside.some(x => x.id === r.trip && atWh(x)) && (!q.trim() || matches(r.plate, q))).sort((a, b) => b.called - a.called);
+  const fresh = inside.filter(x => !atWh(x) && !(rowOf[x.id] && rowOf[x.id].state === 'called') && match(x))
+    .sort((a, b) => { const ra = rowOf[a.id], rb = rowOf[b.id]; if (ra && rb) return ra.issued - rb.issued; if (ra) return -1; if (rb) return 1; return (a.gateIn || 0) - (b.gateIn || 0); });
+  const mins = (ms: number) => { const m = Math.max(0, Math.round((now - ms) / 60000)); return m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min'; };
+  // The row moves at once; the server is told in the background (a refusal puts the list back from the server).
+  const send = (p: Record<string, unknown>, apply: (rs: QRow[]) => QRow[]) => {
+    setD(o => (o ? { ...o, rows: apply(o.rows) } : o));
+    api('qCall', p).then(() => load()).catch((e: any) => { toast(errText(e.message || String(e))); load(); });
   };
-  if (err && !d) return <Alert tone="warn">{t('ជួរឡានត្រូវការ Delivery.gs ថ្មី។', 'The queue needs the new Delivery.gs.')} {err}</Alert>;
-  if (!d) return null;
-  const waiting = d.rows.filter(r => r.state === 'waiting').sort((a, b) => a.issued - b.issued);
-  const called = d.rows.filter(r => r.state === 'called').sort((a, b) => b.called - a.called);
-  const mins = (ms: number) => { const m = Math.max(0, Math.round((d.now - ms) / 60000)); return m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min'; };
+  const needWh = () => { if (!wh) { toast(t('ជ្រើសរើសឃ្លាំងជាមុន', 'Pick the warehouse first')); return true; } return false; };
+  const callTrip = (x: TripSummary) => {
+    if (needWh()) return;
+    const r = rowOf[x.id];
+    if (r) send({ row: r.row, wh }, rs => rs.map(z => (z.row === r.row ? { ...z, state: 'called' as const, wh, called: Date.now() } : z)));
+    else send({ trip: x.id, plate: x.plate, driver: x.driver, wh }, rs => rs.concat({ row: -1, date: '', no: 0, plate: x.plate, driver: x.driver, trip: x.id, issued: Date.now(), called: Date.now(), wh, state: 'called' }));
+  };
+  const undo = (r: QRow) => { if (r.row > 0) send({ row: r.row, undo: true }, rs => rs.map(z => (z.row === r.row ? { ...z, state: 'waiting' as const, wh: '', called: 0 } : z))); };
+  const skip = (r: QRow) => send({ row: r.row, skip: true }, rs => rs.map(z => (z.row === r.row ? { ...z, state: 'skipped' as const } : z)));
+  const nextNumbered = fresh.find(x => rowOf[x.id] && rowOf[x.id].state === 'waiting');
   const cfg = (window as any).DELIVERY_CONFIG || {};
-  const boardUrl = location.origin + location.pathname.replace(/[^/]*$/, '') + 'queue-board.html?k=' + d.boardKey;
-  const callRow = (r: QRow) => { if (!wh) { toast(t('ជ្រើសរើសឃ្លាំងជាមុន', 'Pick the warehouse first')); return; } act({ row: r.row, wh }); };
+  const boardUrl = d ? location.origin + location.pathname.replace(/[^/]*$/, '') + 'queue-board.html?k=' + d.boardKey : '';
+  const open = (id: string) => go('/steps/' + encodeURIComponent(id));
+  const Tab = (c: { id: 'new' | 'called' | 'load'; km: string; en: string; n: number }) => (
+    <button type="button" onClick={() => setTab(c.id)} className={'flex-1 rounded-[10px] py-2 px-1 text-[14px] font-extrabold border-0 cursor-pointer ' + (tab === c.id ? 'bg-brand text-onbrand' : 'bg-card muted')}>{t(c.km, c.en)} {c.n}</button>
+  );
   return (
-    <section className="card space-y-2">
-      <div className="flex items-center gap-2">
-        <b className="flex-1">🎫 {t('ជួរឡានឡើងទំនិញ', 'Loading queue')} ({waiting.length})</b>
-        <select className="in !w-auto font-bold" value={wh} onChange={e => { setWh(e.target.value); store.set('q_wh', e.target.value); }}>
-          <option value="">{t('ឃ្លាំងរបស់ខ្ញុំ…', 'My warehouse…')}</option>
-          {(boot.whEntr && boot.whEntr.length ? boot.whEntr : boot.warehouses).map(w => <option key={w} value={w}>{w}</option>)}
-        </select>
+    <>
+      <section className="card space-y-2">
+        <div className="flex items-center gap-2">
+          <b className="flex-1">🏭 {t('ឡាននៅក្នុងរោងចក្រ', 'Trucks inside')} · {inside.length}</b>
+          <select className="in !w-auto font-bold" value={wh} onChange={e => { setWh(e.target.value); store.set('q_wh', e.target.value); }}>
+            <option value="">{t('ឃ្លាំងរបស់ខ្ញុំ…', 'My warehouse…')}</option>
+            {(boot.whEntr && boot.whEntr.length ? boot.whEntr : boot.warehouses).map(w => <option key={w} value={w}>{w}</option>)}
+          </select>
+        </div>
+        {err && !d ? <Alert tone="warn">{t('ជួរឡានត្រូវការ Delivery.gs ថ្មី។', 'The queue needs the new Delivery.gs.')} {err}</Alert> : null}
+        {nextNumbered ? <button type="button" className="btn btn-primary w-full font-bold min-h-[48px]" onClick={() => callTrip(nextNumbered)}>📣 {t('ហៅបន្ទាប់', 'Call next')} · {rowOf[nextNumbered.id].no} · {nextNumbered.plate}</button> : null}
+      </section>
+      <div className="flex gap-1.5">
+        <Tab id="new" km="មិនទាន់ហៅ" en="No call yet" n={fresh.length} />
+        <Tab id="called" km="បានហៅ" en="Called" n={calledRows.length} />
+        <Tab id="load" km="កំពុងផ្ទុក" en="Loading" n={loading.length} />
       </div>
-      {waiting.length ? <button type="button" className="btn btn-primary w-full font-bold min-h-[48px]" onClick={() => callRow(waiting[0])}>📣 {t('ហៅបន្ទាប់', 'Call next')} · {waiting[0].no} · {waiting[0].plate}</button> : <small className="muted block">{t('គ្មានឡានរង់ចាំទេ។', 'No truck is waiting.')}</small>}
-      {waiting.map(r => (
-        <div key={r.row} className="flex items-center gap-2 border-t border-line pt-1">
-          <b className="w-10 text-[20px]">{r.no}</b>
-          <span className="flex-1 font-bold tracking-wide">{r.plate}<small className="muted block font-normal">{mins(r.issued)}</small></span>
-          <button type="button" className="btn" onClick={() => callRow(r)}>📣</button>
-          <button type="button" className="btn" title={t('លុប', 'Remove')} onClick={() => act({ row: r.row, skip: true })}>✖</button>
-        </div>
-      ))}
-      {called.length ? <b className="block mt-1">🟢 {t('បានហៅ', 'Called')}</b> : null}
-      {called.map(r => (
-        <div key={r.row} className="flex items-center gap-2 border-t border-line pt-1">
-          <b className="w-10 text-[20px]">{r.no}</b>
-          <span className="flex-1 font-bold tracking-wide">{r.plate}<small className="muted block font-normal">→ {r.wh} · {mins(r.called)}</small></span>
-          <button type="button" className="btn" onClick={() => act({ row: r.row, undo: true })}>↩</button>
-        </div>
-      ))}
-      {cfg.API_URL ? <a className="block text-[13px] muted" href={boardUrl} target="_blank" rel="noreferrer">📺 {t('បើកក្តារ TV', 'Open the TV board')}</a> : null}
-    </section>
+      <SearchScan q={q} setQ={setQ} trips={ops.trips} />
+      <section className="card !py-1">
+        {tab === 'new' ? (!fresh.length ? <p className="muted text-center py-4 m-0">{t('គ្មានឡានរង់ចាំការហៅទេ។', 'No truck is waiting for a call.')}</p> : fresh.map(x => {
+          const r = rowOf[x.id];
+          return (
+            <div key={x.id} className="flex items-center gap-2 border-b border-line last:border-0 py-2">
+              {r ? <b className="w-9 text-[20px]">{r.no}</b> : null}
+              <button type="button" className="flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer" onClick={() => open(x.id)}>
+                <b className="block text-[19px] font-extrabold tracking-wide">{x.plate}</b>
+                <small className="muted">{t('ចូល ', 'In ') + fmtTime(x.gateIn) + ' · ' + mins(x.gateIn || now)}{Number(x.round) > 1 ? ' · ' + t('ជើងទី ', 'Round ') + x.round : ''}</small>
+              </button>
+              <button type="button" className="btn" title={t('ហៅទៅឃ្លាំង', 'Call to warehouse')} onClick={() => callTrip(x)}>🔔</button>
+              {r ? <button type="button" className="btn" title={t('លុបចេញពីជួរ', 'Remove from queue')} onClick={() => skip(r)}>✖</button>
+                : boot.isAdmin ? <button type="button" className="btn !text-bad" title={t('លុបចេញ', 'Remove')} onClick={() => setRm(x)}>✖</button> : null}
+            </div>
+          );
+        })) : null}
+        {tab === 'called' ? (!calledRows.length ? <p className="muted text-center py-4 m-0">{t('មិនទាន់មានឡានត្រូវបានហៅទេ។', 'No truck called yet.')}</p> : calledRows.map(r => (
+          <div key={r.row + r.plate} className="flex items-center gap-2 border-b border-line last:border-0 py-2">
+            {r.no ? <b className="w-9 text-[20px]">{r.no}</b> : null}
+            <button type="button" className="flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer" onClick={() => r.trip && open(r.trip)}>
+              <b className="block text-[19px] font-extrabold tracking-wide">{r.plate}</b>
+              <small className="muted">→ {r.wh} · {mins(r.called)}</small>
+            </button>
+            <button type="button" className="btn" title={t('ដកការហៅ', 'Take back')} onClick={() => undo(r)}>↩</button>
+          </div>
+        ))) : null}
+        {tab === 'load' ? (!loading.length ? <p className="muted text-center py-4 m-0">{t('គ្មានឡានកំពុងផ្ទុកទេ។', 'No truck is loading.')}</p> : loading.map(x => {
+          const n = lastLoadOf(x) === 4 ? 3 : lastLoadOf(x) === 5 ? 4 : 5;
+          return (
+            <button key={x.id} type="button" className="w-full flex items-center gap-2 border-0 border-b border-line last:border-0 py-2 bg-transparent text-left cursor-pointer" onClick={() => open(x.id)}>
+              <span className="flex-1 min-w-0"><b className="block text-[19px] font-extrabold tracking-wide">{x.plate}</b><small className="muted">{t('ចូល ', 'In ') + fmtTime(x.gateIn)}{x.wh ? ' · ' + x.wh : ''}</small></span>
+              <span className={'text-[12.5px] font-bold rounded-full px-2.5 py-1 whitespace-nowrap ' + (n === 5 ? 'bg-oksoft text-ok' : 'bg-warnsoft text-warn')}>{n === 5 ? t('រង់ចាំថ្លឹងចេញ', 'Wait Gate Out') : stepName(n)}</span>
+            </button>
+          );
+        })) : null}
+        {cfg.API_URL && boardUrl ? <a className="block text-[13px] muted pt-2" href={boardUrl} target="_blank" rel="noreferrer">📺 {t('បើកក្តារ TV', 'Open the TV board')}</a> : null}
+      </section>
+      {rm ? <CancelTrip trip={rm} truckType={boot.plates.some(y => y.plate === rm.plate) ? 'isi' : 'rented'} onClose={() => setRm(null)} onDone={() => setRm(null)} /> : null}
+      <NotWeighed list={inside} />
+    </>
   );
 }
 
