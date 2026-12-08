@@ -122,6 +122,7 @@ const ACTIONS = {
   umMenus: umMenus_,
   umStock: umStock_,
   umPassword: umPassword_,
+  pwChange: pwChange_,
   umInfoReopen: umInfoReopen_,
   loginBgSave: loginBgSave_,
   usagePing: usagePing_,
@@ -202,7 +203,7 @@ function homeApps_(p, user) {
   ensureTelegramSettings_();
   ensureUserSync_();
   const out = {
-    user: { name: user.name, role: user.role, employeeId: user.employeeId || '' },
+    user: { name: user.name, role: user.role, employeeId: user.employeeId || '', mustPw: isIdLogin_(user.email) && pwMustChange_(String(user.email).slice(0, -ID_LOGIN.length)) },
     menusOff: user.menusOff || [],
     apps: HOME_APPS.map(a => a.key).filter(k => canUse_(user, k)),
   };
@@ -413,6 +414,10 @@ function pwCheck_(id, pw) {
   const k = v.indexOf('$');
   return pwHash_(pw, v.slice(0, k)) === v.slice(k + 1);
 }
+// First-login prompt (Kim, 8 Dec 2026): a password an admin set or reset is marked "must change"; the person changes it
+// from the home screen, and the mark goes away. The mark lives in Script Property PWNEW_<ID>.
+const pwNewKey_ = id => 'PWNEW_' + id;
+const pwMustChange_ = id => !!PropertiesService.getScriptProperties().getProperty(pwNewKey_(id));
 
 // Password column (Kim, 28 Nov 2026): Kim added "Password" to the master Employee List and wants the app to use it for
 // every employee. A filled cell is that person's password (it wins over a hash set before); a blank cell falls back to
@@ -596,17 +601,46 @@ function umPassword_(p, user) {
     const had = pwHas_(id) || (col >= 0 && String(m.values[i][col] || '').trim() !== '');
     if (p.off) {
       PropertiesService.getScriptProperties().deleteProperty('PWH_' + id);
+      PropertiesService.getScriptProperties().deleteProperty(pwNewKey_(id));
       if (col >= 0) { m.sh.getRange(i + 2, col + 1).setValue(''); m.values[i][col] = ''; }
       if (e0.emails.indexOf(login) >= 0) mDropEmail_(m, i, login);
     } else {
       // The Password column is the one place for passwords when it exists (Kim, 28 Nov); else the hash as before.
       if (col >= 0) { m.sh.getRange(i + 2, col + 1).setNumberFormat('@').setValue(pw); m.values[i][col] = pw; PropertiesService.getScriptProperties().deleteProperty('PWH_' + id); }
       else pwSet_(id, pw);
+      PropertiesService.getScriptProperties().setProperty(pwNewKey_(id), '1');   // the person changes it at the next visit
       if (e0.emails.indexOf(login) < 0) mEmails_(m, i, e0.emails.concat(login));
     }
     const e = mRow_(m, m.values[i], i);
     const what = p.off ? '🔑 Password sign-in removed' : had ? '🔑 Password changed' : '🔑 Password sign-in set';
     return { users: umUsersOfRow_(e), gone: p.off ? [login] : [], log: umLog_(user.name || user.email, login, displayName_(e), [what]) };
+  });
+}
+
+/** First-login prompt (Kim, 8 Dec 2026): the signed-in person changes their own password ({ old, pw }). */
+function pwChange_(p, user) {
+  if (!isIdLogin_(user.email)) throw new Error('Only Employee ID sign-in changes its password here. / ទីនេះប្តូរបានតែពាក្យសម្ងាត់ Employee ID។');
+  const id = String(user.email).slice(0, -ID_LOGIN.length);
+  const cache = CacheService.getScriptCache(), key = 'pwfail_' + id;
+  const fails = Number(cache.get(key) || 0);
+  if (fails >= PW_FAILS) throw new Error('Too many wrong tries. Wait 15 minutes. / ព្យាយាមខុសច្រើនដងពេក។ សូមរង់ចាំ ១៥ នាទី។');
+  const old = String(p.old || '').trim(), pw = pwRule_(String(p.pw || '').trim());
+  const sh = pwSheet_(id);
+  const good = !!old && (sh.pw ? pwSame_(old, sh.pw) : pwCheck_(id, old));
+  if (!good) {
+    cache.put(key, String(fails + 1), PW_LOCK_S);
+    throw new Error('Current password is wrong. / ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវ។');
+  }
+  cache.remove(key);
+  if (pwSame_(pw, old)) throw new Error('Choose a new password, not the same one. / សូមជ្រើសពាក្យសម្ងាត់ថ្មី មិនមែនដូចចាស់។');
+  return umRun_(m => {
+    const i = rowById_(m, id);
+    if (i < 0) throw new Error('Employee ID ' + id + ' is not in Employee & Approver.');
+    const col = m.col(PW_COL), props = PropertiesService.getScriptProperties();
+    if (col >= 0) { m.sh.getRange(i + 2, col + 1).setNumberFormat('@').setValue(pw); m.values[i][col] = pw; props.deleteProperty('PWH_' + id); }
+    else pwSet_(id, pw);
+    props.deleteProperty(pwNewKey_(id));
+    return { ok: true };
   });
 }
 
@@ -3777,6 +3811,7 @@ function umSave_(p, user) {
         const id = email.slice(0, -ID_LOGIN.length), col = m.col(PW_COL), i = rowById_(m, id);
         if (col >= 0 && i >= 0) { m.sh.getRange(i + 2, col + 1).setNumberFormat('@').setValue(String(p.password)); m.values[i][col] = String(p.password); }
         else pwSet_(id, p.password);
+        PropertiesService.getScriptProperties().setProperty(pwNewKey_(id), '1');
         o.log.push('🔑 Password sign-in set');
       }
       if (o.gone) PropertiesService.getScriptProperties().deleteProperty('PWH_' + email.slice(0, -ID_LOGIN.length));
