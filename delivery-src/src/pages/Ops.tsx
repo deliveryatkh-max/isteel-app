@@ -1,16 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { t, useLang } from '../i18n';
-import { go, matches, useApp } from '../state';
-import { TripCard } from '../components/TripCard';
-import { SearchScan } from '../components/SearchScan';
-import { Segmented, Spinner } from '../components/ui';
+import { go, useApp } from '../state';
+import { Segmented } from '../components/ui';
 
 /** Home / Operations: today's numbers and the trips still running. */
 export function OpsPage() {
   useLang();
   const { boot, ops } = useApp();
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<'active' | 'inside' | 'out' | 'today'>('active');
+  const filter = 'active' as 'active' | 'inside' | 'out' | 'today';
   const k = useMemo(() => {
     const trips = ops ? ops.trips : [];
     const today = ops ? ops.today : boot.today;
@@ -25,18 +22,8 @@ export function OpsPage() {
       completed: todays.filter(x => x.stage === 'completed').length,
     };
   }, [ops, boot.today]);
-  const list = useMemo(() => {
-    if (!ops) return [];
-    let l = ops.trips;
-    if (filter === 'active') l = l.filter(x => !x.closed);
-    if (filter === 'inside') l = l.filter(x => !x.closed && x.gateIn && !x.gateOut);
-    if (filter === 'out') l = l.filter(x => !x.closed && x.gateOut);
-    if (filter === 'today') l = l.filter(x => x.date === ops.today);
-    if (q.trim()) l = l.filter(x => matches([x.id, x.plate, x.driver, x.dns.map(d => d.dn + ' ' + d.cust).join(' ')].join(' '), q));
-    return l;
-  }, [ops, q, filter]);
   const Card = (c: { n: number | string; km: string; en: string; tone?: string; f?: typeof filter }) => (
-    <button type="button" onClick={() => c.f && setFilter(c.f)}
+    <button type="button" onClick={() => { /* numbers only */ }}
       className={'card !mb-0 !p-3 text-left ' + (c.f && filter === c.f ? '!border-accent' : '')} aria-pressed={c.f ? filter === c.f : undefined}>
       <div className={'text-[26px] font-bold leading-tight ' + (c.tone || 'text-brand')}>{c.n}</div>
       <div className="text-[13px] muted leading-snug">{t(c.km, c.en)}</div>
@@ -53,15 +40,7 @@ export function OpsPage() {
         <Card n={k.completed} km="បានបញ្ចប់ថ្ងៃនេះ" en="Completed today" tone="text-ok" />
         <Card n={k.canceled} km="លុបចោលថ្ងៃនេះ" en="Canceled today" tone="text-bad" />
       </div>
-      {/* Kim (22 Nov 2026): the "waiting longest" box and the DNs today cards are removed. */}
-      <div className="flex items-center gap-2 mb-2">
-        <h2 className="text-[15px] font-bold m-0 flex-1">
-          {{ active: t('ជើងដឹកកំពុងដំណើរការ', 'Active trips'), inside: t('នៅក្នុងរោងចក្រ', 'Inside the site'), out: t('ចេញដឹកហើយ', 'Out on delivery'), today: t('ជើងដឹកថ្ងៃនេះ', 'Trips today') }[filter]}
-          <span className="muted font-normal"> · {list.length}</span>
-        </h2>
-      </div>
-      <SearchScan q={q} setQ={setQ} trips={ops ? ops.trips : []} />
-      {!ops ? <Spinner /> : list.length ? list.map(x => <TripCard key={x.id} trip={x} />) : <p className="muted text-center py-6">{t('មិនមានជើងដឹក', 'No trips')}</p>}
+      {/* Kim (8 Dec 2026): the Active trips list and search moved to the Warehouse tab; Trips keeps the numbers only. */}
     </main>
   );
 }
