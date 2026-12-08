@@ -11,6 +11,7 @@ export type Boot = {
   complaintTypes?: string[]; canKpi?: boolean;
   /** Kim's 9-step flow (20 Nov 2026); missing when the Apps Script is older. */
   flow?: { n: number; code: number; by: string }[];
+  waitReasons?: { k: string; kh: string; en: string }[];
 };
 export type TripDn = { dn: string; cust: string; leg: string; kg: number; loadKg?: number };
 export type TripSummary = {
@@ -39,5 +40,6 @@ export type Complaint = {
 };
 export type SiteRating = { row: number; time: number; trip: string; wait: string; help: string; access: string; custDelay: boolean; remark: string; confirmedBy: string };
 export type CustRating = { time: number; trip: string; overall: number; polite: number; ontime: number; goods: number; comment: string };
-export type Ops = { trips: TripSummary[]; dnToday: Record<string, number>; today: string; serverNow: number };
+export type WaitInfo = { id: string; plate: string; wh: string; reason: string; remark: string; voice: string; started: number };
+export type Ops = { trips: TripSummary[]; dnToday: Record<string, number>; today: string; serverNow: number; waits?: Record<string, WaitInfo> };
 export type Warning = { code: string; en: string; kh: string; tripId?: string };

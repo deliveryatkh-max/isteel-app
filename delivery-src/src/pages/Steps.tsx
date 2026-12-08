@@ -1,5 +1,6 @@
 import { Fragment, useContext, useEffect, useMemo, useState } from 'react';
 import { api, store } from '../api';
+import { WaitBox } from './Waiting';
 import { errText, fmtDateTime, fmtTime, kg as fmtKg, L, t, useLang, noId } from '../i18n';
 import { AppCtx, go, matches, openTrips, useApp } from '../state';
 import { TripCard } from '../components/TripCard';
@@ -385,6 +386,7 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
         : <DriverSteps trip={trip} truckType={truckType} dn={p.dn} sites={detail ? detail.sites : undefined} />}
       </div>
       {canBack ? <button type="button" className="btn w-full" disabled={backing} onClick={() => (trip.closed ? setBack(true) : goBack())}>{backing ? '…' : '↩ ' + t('កែជំហានមុន', 'Edit previous step')}</button> : null}
+      <WaitBox trip={trip} />
       {office && detail ? (
         <div className="grid gap-2">
           <button type="button" className="btn w-full" onClick={() => setLinks(!links)}>🔗 {t('តំណតៃកុង / អតិថិជន', 'Driver / customer links')}</button>

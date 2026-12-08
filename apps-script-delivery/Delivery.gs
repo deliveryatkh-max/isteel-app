@@ -66,6 +66,9 @@ function doPost(e) {
     // Loading queue (Kim, 3 Dec 2026): drivers scan the QR on the queue label, the TV board shows who is next. Signed links, no sign-in.
     if (body.action === 'qStatus') return json_({ ok: true, data: queueStatus_(p) });
     if (body.action === 'qBoard') return json_({ ok: true, data: queueBoard_(p) });
+    // Waiting log (Kim, 8 Dec 2026): the driver scans the QR on the loading-area wall, types the truck number, picks the reason.
+    if (body.action === 'waitInfo') return json_({ ok: true, data: waitInfo_(p) });
+    if (body.action === 'waitSave') return json_({ ok: true, data: waitSave_(p) });
     // Home menu badge (Kim, 22 Nov 2026): trucks waiting at the warehouse (Gate In, no Gate Out yet), like the Fuel tile.
     if (body.action === 'homeCount') { const hu = authenticate_(body.token); const o = { ok: true, data: { waiting: hu.roleKey === 'driver' ? 0 : waitingTrucks_() } }; if (hu.session) o.session = hu.session; return json_(o); }
     const user = authenticate_(body.token);
@@ -92,6 +95,9 @@ function route_(action, p, user) {
     case 'deleteEntry': need_(user, 'supervisor'); return deleteEntry_(p, user);
     case 'undoEnd': return undoEnd_(p, user);
     case 'undoStep': return undoStep_(p, user);
+    case 'waitStart': return waitStart_(p, user);
+    case 'waitEnd': return waitEnd_(p, user);
+    case 'waitQr': need_(user, 'supervisor'); return waitQr_();
     case 'staleList': need_(user, 'admin'); return staleTrips_();
     case 'staleClose': need_(user, 'admin'); return staleClose_(p, user);
     case 'correct': fail_('DENIED', 'Changing a recorded time is turned off.', 'មិនអនុញ្ញាតឲ្យកែម៉ោងដែលបានកត់ត្រាទេ។');   // Kim, 12 Oct 2026
@@ -470,6 +476,7 @@ function boot_(user) {
     flow: FLOW,
     canCorrect: user.roleKey === 'admin' || user.roleKey === 'supervisor',
     isAdmin: user.roleKey === 'admin',
+    waitReasons: WAIT_REASONS,
     plates: m.plates, drivers: m.drivers, customers: m.customers, warehouses: m.warehouses, whNames: m.whNames || {}, whEntr: m.whEntr || [], plan: planList,
     stages: STAGES, dnStatuses: DN_STATUS, legs: LEG, today: today, serverNow: Date.now(),
     settings: { warnMin: set.INSIDE_WARN_MIN, lateMin: set.INSIDE_LATE_MIN, farKm: set.FAR_KM },
@@ -684,7 +691,7 @@ function ops_(p, user) {
     const touchedToday = i.legs.some(l => ymd_(new Date(l.time)) === today);
     if (touchedToday && dnCounts[i.status] != null) dnCounts[i.status]++;
   });
-  return { trips: trips, dnToday: dnCounts, today: today, serverNow: Date.now() };
+  return { trips: trips, dnToday: dnCounts, today: today, serverNow: Date.now(), waits: waitActive_() };
 }
 
 function tripDetail_(tripId, user) {
@@ -1103,6 +1110,7 @@ function saveEvent_(p, who) {
     if (code === 9) res.rate = newRows.map(r => ({ dn: r.dn, k: rateToken_(r.dn, tripId) }));
     if (code === 9) { try { res.notifiedDone = tgDelivered_(tripId, newRows, rowsWhere_('trip', [tripId])[0].plate, p.receiver); } catch (e) { console.error('tgDelivered: ' + e); } }   // Telegram: delivered + rating link
     if (code === 10 || code === 11) newRows.forEach(r => { try { PropertiesService.getScriptProperties().deleteProperty(tgMsgKey_(r.dn, tripId)); } catch (e) { /* none */ } });
+    if (code === 5) { try { waitEndFor_(tripId, plate, 'Start loading'); } catch (e) { console.error('wait end: ' + e); } }   // the waiting timer stops when loading starts
     if (code === 1 || code === 7) CacheService.getScriptCache().remove('home_waiting');   // home menu truck count
     if (code === 7) { try { res.notified = trackNotify_(tripId); } catch (e) { console.error('trackNotify: ' + e); } }   // live map link to the customer
     if (ref) cache.put('ref_' + ref, JSON.stringify(res), 21600);
@@ -1331,6 +1339,138 @@ function correct_(p, user) {
     }
     return { ok: true };
   });
+}
+
+// ---------------------------------------------------------------- Waiting log (Kim, 8 Dec 2026)
+/**
+ * Tab "Waiting Log": a truck that waits to load. Started by the driver (scans the QR on the loading-area wall, types the
+ * truck number, picks the reason) or by the warehouse / logistics on the trip page. It ends when Start Loading is recorded
+ * (or by hand). At 30 minutes Telegram tells Logistics once (checkDelays in Extras.gs calls waitAlerts_). The voice note goes to Drive.
+ */
+const W_COLS = ['Wait ID', 'Date', 'Warehouse', 'Truck No.', 'Trip', 'Reason', 'Remark', 'Voice', 'Started', 'Ended', 'Minutes', 'Source', 'By', 'Alerted'];
+const WAIT_ALERT_MIN = 30;
+const WAIT_REASONS = [
+  { k: 'manpower', kh: 'ខ្វះកម្លាំងពលកម្ម', en: 'Not enough manpower' },
+  { k: 'production', kh: 'ផលិតកម្មមិនទាន់រួច', en: 'Production is not complete' },
+  { k: 'queue', kh: 'ឡានរង់ចាំច្រើនក្នុងពេលតែមួយ', en: 'Many trucks queue at the same time' },
+  { k: 'defect', kh: 'កំពុងចរចាជាមួយ Sales ថាទទួលទំនិញខូចឬអត់', en: 'Negotiating with Sales whether to accept the defected goods' },
+  { k: 'sku', kh: 'SKU ច្រើនក្នុងជើង/DN តែមួយ', en: 'Many SKU in the same trip/DN' },
+  { k: 'broken', kh: 'ឡានខូចនៅកន្លែងឡើងទំនិញ', en: 'Broken truck at the loading area' },
+];
+function waitSheet_() {
+  let sh = ss_().getSheetByName('Waiting Log');
+  if (!sh) {
+    sh = ss_().insertSheet('Waiting Log');
+    sh.getRange(1, 1, 1, W_COLS.length).setValues([W_COLS]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 4, 2000, 1).setNumberFormat('@');
+  }
+  return sh;
+}
+function waitKey_(wh) { return b64url_(Utilities.computeHmacSha256Signature('wait|' + wh, linkSecret_())).slice(0, 16); }
+function waitReason_(k) { return WAIT_REASONS.filter(r => r.k === k)[0]; }
+/** Newest 1500 rows of the log as objects (row = sheet row). */
+function waitRows_() {
+  const sh = waitSheet_(), last = sh.getLastRow();
+  if (last < 2) return [];
+  const from = Math.max(2, last - 1499);
+  return sh.getRange(from, 1, last - from + 1, W_COLS.length).getValues().map((v, i) => ({
+    row: from + i, id: String(v[0]), wh: String(v[2]), plate: String(v[3]), trip: String(v[4]), reason: String(v[5]), remark: String(v[6]),
+    voice: String(v[7]), started: v[8] ? new Date(v[8]).getTime() : 0, ended: v[9] ? new Date(v[9]).getTime() : 0, alerted: !!v[13],
+  }));
+}
+/** Waits that are still running, by trip id (or "plate:<plate>" when the truck has no open trip). */
+function waitActive_() {
+  const out = {};
+  try {
+    waitRows_().filter(w => !w.ended).forEach(w => {
+      out[w.trip || 'plate:' + w.plate] = { id: w.id, plate: w.plate, wh: w.wh, reason: w.reason, remark: w.remark, voice: w.voice, started: w.started };
+    });
+  } catch (e) { console.error('waitActive: ' + e); }
+  return out;
+}
+function waitTripOf_(plate) {
+  const idx = tripsSheetIndex_();
+  const open = Object.keys(idx).filter(id => idx[id].plate === plate && idx[id].gateIn && !idx[id].gateOut
+    && idx[id].status !== STAGES.completed.kh && idx[id].status !== STAGES.canceled.kh).sort((a, b) => idx[b].gateIn - idx[a].gateIn);
+  return open[0] || '';
+}
+function saveVoice_(dataUrl, name) {
+  const m = String(dataUrl || '').match(/^data:(audio\/[a-z0-9.+-]+)(?:;[^,]*)?;base64,(.+)$/i);
+  if (!m) return '';
+  if (m[2].length > 2800000) fail_('BAD', 'The voice note is too long.', 'សំឡេងវែងពេក។');
+  const id = prop_('PHOTO_FOLDER_ID');
+  if (!id) fail_('SETUP', 'Run setup() once in Apps Script (photo folder).');
+  const ext = /mp4|aac/.test(m[1]) ? '.m4a' : /ogg/.test(m[1]) ? '.ogg' : /mpeg|mp3/.test(m[1]) ? '.mp3' : /wav/.test(m[1]) ? '.wav' : '.webm';
+  const blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1].split(';')[0], name + '_' + fmt_(now_(), 'yyyyMMdd_HHmmss') + ext);
+  return DriveApp.getFolderById(id).createFile(blob).getUrl();
+}
+/** Start a wait; the same truck already waiting keeps its wait (reason and remark are updated). */
+function waitBegin_(o) {
+  return withLock_(() => {
+    const plate = normPlate(o.plate);
+    if (!plate) fail_('BAD', 'Truck number is needed.', 'សូមវាយលេខឡាន។');
+    const r = waitReason_(o.reason);
+    if (!r) fail_('BAD', 'Choose the reason.', 'សូមជ្រើសមូលហេតុ។');
+    const tripId = o.tripId || waitTripOf_(plate);
+    const sh = waitSheet_(), cur = waitRows_().filter(w => !w.ended && (w.plate === plate || (tripId && w.trip === tripId)))[0];
+    const voice = o.voice ? saveVoice_(o.voice, 'wait_' + plate) : '';
+    if (cur) {
+      sh.getRange(cur.row, 6, 1, 3).setValues([[r.en, String(o.remark || '').slice(0, 500) || cur.remark, voice || cur.voice]]);
+      return { id: cur.id, started: cur.started, existed: true, tripId: cur.trip };
+    }
+    const at = now_(), id = 'W' + fmt_(at, 'yyMMddHHmmss') + String(Math.floor(Math.random() * 90) + 10);
+    const rowVals = [id, ymd_(at), String(o.wh || ''), plate, tripId, r.en, String(o.remark || '').slice(0, 500), voice, at, '', '', o.source || '', o.by || '', ''];
+    const n = sh.getLastRow() + 1;
+    plateText_(sh, n, 1, [4]);
+    sh.getRange(n, 1, 1, W_COLS.length).setValues([rowVals]);
+    return { id: id, started: at.getTime(), existed: false, tripId: tripId };
+  });
+}
+/** Stop the running wait of a trip / plate (Start Loading, or by hand). */
+function waitEndFor_(tripId, plate, how) {
+  const list = waitRows_().filter(w => !w.ended && ((tripId && w.trip === tripId) || (plate && w.plate === normPlate(plate))));
+  if (!list.length) return 0;
+  const sh = waitSheet_(), at = now_();
+  list.forEach(w => { sh.getRange(w.row, 10, 1, 2).setValues([[at, Math.max(0, Math.round((at.getTime() - w.started) / 60000))]]); });
+  return list.length;
+}
+function waitInfo_(p) {
+  const wh = String(p.w || '').trim();
+  if (!wh || waitKey_(wh) !== String(p.k || '')) fail_('LINK', 'This QR is not valid.', 'QR នេះមិនត្រឹមត្រូវទេ។');
+  return { wh: wh, reasons: WAIT_REASONS };
+}
+function waitSave_(p) {
+  const i = waitInfo_(p);
+  const res = waitBegin_({ wh: i.wh, plate: p.plate, reason: p.reason, remark: p.remark, voice: p.voice, source: 'Wall QR' });
+  return { ok: true, started: res.started, existed: res.existed, linked: !!res.tripId };
+}
+function waitStart_(p, user) {
+  if (['admin', 'supervisor', 'logistics', 'warehouse', 'driver'].indexOf(user.roleKey) < 0) fail_('DENIED', 'Your role (' + (user.role || 'none') + ') cannot record waiting.', 'តួនាទីរបស់អ្នកមិនអាចកត់ត្រាការរង់ចាំបានទេ។');
+  const tripId = String(p.tripId || '');
+  const rows = tripId ? rowsWhere_('trip', [tripId]) : [];
+  if (!rows.length) fail_('NOTFOUND', 'That trip was not found.', 'រកមិនឃើញជើងដឹកនោះទេ។');
+  const wh = String(p.wh || '') || (tripState(rows).wh || '');
+  const res = waitBegin_({ wh: wh, plate: rows[0].plate, tripId: tripId, reason: p.reason, remark: p.remark, voice: p.voice, source: 'App', by: user.email });
+  return { ok: true, started: res.started, existed: res.existed };
+}
+function waitEnd_(p, user) {
+  if (['admin', 'supervisor', 'logistics', 'warehouse'].indexOf(user.roleKey) < 0) fail_('DENIED', 'Your role (' + (user.role || 'none') + ') cannot stop waiting.', 'តួនាទីរបស់អ្នកមិនអាចបញ្ចប់ការរង់ចាំបានទេ។');
+  return { ok: true, ended: waitEndFor_(String(p.tripId || ''), '', 'Manual') };
+}
+/** The wall QR links, one per warehouse entrance code (print page in More). */
+function waitQr_() {
+  const m = master_(), codes = (m.whEntr && m.whEntr.length ? m.whEntr : m.warehouses).filter(Boolean).map(String);
+  return { list: Array.from(new Set(codes)).map(c => ({ wh: c, name: (m.whNames || {})[c] || '', k: waitKey_(c) })) };
+}
+/** Telegram once per wait that reached 30 minutes (called from checkDelays every 10 minutes). */
+function waitAlerts_() {
+  const sh = waitSheet_(), now = Date.now(), msgs = [];
+  waitRows_().filter(w => !w.ended && !w.alerted && now - w.started >= WAIT_ALERT_MIN * 60000).forEach(w => {
+    msgs.push('⏳ ' + w.plate + ' waiting ' + Math.round((now - w.started) / 60000) + ' min' + (w.wh ? ' at ' + w.wh : '') + ' · ' + w.reason + (w.remark ? ' · ' + w.remark : '') + (w.voice ? ' · 🎙 ' + w.voice : '') + (w.trip ? ' · trip ' + w.trip : ''));
+    sh.getRange(w.row, 14).setValue('Yes');
+  });
+  if (msgs.length) telegram_(msgs.join('\n'));
 }
 
 function audit_(email, action, key, trip, field, oldV, newV, reason) {

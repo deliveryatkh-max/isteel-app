@@ -426,6 +426,7 @@ function complaintResolve_(p, user) {
 // ---------------------------------------------------------------- delay alerts (time trigger every 10 minutes)
 function checkDelays() {
   try { syncPlanStatus(); } catch (e) { console.error('Plan STATUS: ' + e); }   // Kim (24 Nov 2026): every 10 minutes with this timer
+  try { waitAlerts_(); } catch (e) { console.error('Waiting alerts: ' + e); }   // Kim (8 Dec 2026): trucks waiting 30 min
   const s = settings_();
   if (!prop_('TELEGRAM_BOT_TOKEN') || !s.TELEGRAM_CHAT_ID) return;
   const rows = tailRows_(1500);

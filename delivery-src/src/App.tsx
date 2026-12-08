@@ -16,6 +16,7 @@ import { TripsPage } from './pages/Trips';
 import { DnPage, DnSearchPage } from './pages/Dn';
 import { MorePage, QualityPage, UsersPage } from './pages/Admin';
 import { JoinLinksPage } from './pages/JoinLinks';
+import { WaitQrPage } from './pages/Waiting';
 import { ComplaintsPage } from './components/Complaints';
 import { HOME, ordered, PhoneFrame, SideNav, useLayout } from './components/Nav';
 
@@ -187,6 +188,7 @@ function App({ lay }: { lay: ReturnType<typeof useLayout> }) {
   else if (page === 'quality' && boot.canCorrect) body = <QualityPage />;
   else if (page === 'users' && boot.isAdmin) body = <UsersPage />;
   else if (page === 'complaints') body = <ComplaintsPage />;
+  else if (page === 'waitqr' && OFFICE.indexOf(roleKey) >= 0) body = <WaitQrPage />;
   else if (page === 'joinlinks' && OFFICE.indexOf(roleKey) >= 0) body = <JoinLinksPage />;
   else if (page === 'report' && canReport) body = <ReportPage />;
   else if (page === 'gps' && boot.isAdmin) body = <GpsPage />;

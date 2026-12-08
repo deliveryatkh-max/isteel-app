@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="km">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#011e41">
+  <meta name="robots" content="noindex">
+  <title>ISI STEEL · រង់ចាំ</title>
+  <link rel="icon" type="image/png" href="../icons/favicon.png">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700;800&display=swap" rel="stylesheet">
+  <!-- Waiting at the warehouse (Kim, 8 Dec 2026): the driver scans the QR stuck on the wall, types the truck number and taps the reason. No sign-in; the link is signed for one warehouse. -->
+  <style>
+    :root { --bg: #eef2f7; --card: #fff; --text: #011e41; --muted: #546274; --ok: #067647; --warn: #b54708; --line: #c9d3df; color-scheme: light; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #06111f; --card: #0d1e32; --text: #e6eef7; --muted: #9cb0c6; --ok: #5cc98a; --warn: #f2a900; --line: #2b4259; color-scheme: dark; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.5 "Noto Sans Khmer", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    header { background: #011e41; color: #fff; padding: 14px 16px; padding-top: calc(14px + env(safe-area-inset-top)); font-weight: 800; }
+    main { max-width: 460px; margin: 0 auto; padding: 14px 16px 30px; }
+    .card { background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 1px 6px rgba(0,0,0,.1); margin-bottom: 12px; }
+    label { font-weight: 800; display: block; margin-bottom: 6px; }
+    input[type=text], textarea { width: 100%; font: inherit; font-size: 20px; padding: 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); text-transform: uppercase; }
+    textarea { font-size: 16px; text-transform: none; min-height: 64px; }
+    .r { display: block; width: 100%; text-align: left; font: inherit; font-weight: 700; background: var(--card); color: var(--text); border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-top: 8px; }
+    .r small { display: block; font-weight: 400; color: var(--muted); }
+    .r.on { border-color: var(--ok); background: rgba(6,118,71,.12); }
+    .go { width: 100%; font: inherit; font-weight: 800; font-size: 20px; padding: 16px; border: 0; border-radius: 14px; background: var(--ok); color: #fff; margin-top: 12px; }
+    .go:disabled { opacity: .5; }
+    .ok { text-align: center; font-weight: 800; font-size: 20px; }
+    .ok b { font-size: 44px; display: block; }
+    .muted { color: var(--muted); font-size: 14px; }
+    .err { color: #b3261e; font-weight: 700; margin-top: 8px; }
+    .opt { margin-top: 10px; }
+    .opt summary { color: var(--muted); font-weight: 700; cursor: pointer; }
+  </style>
+  <link rel="stylesheet" href="../isi-font.css?v=20261203e">
+</head>
+<body>
+  <header>⏳ ISI STEEL · រង់ចាំនៅឃ្លាំង · Waiting at warehouse</header>
+  <main id="m"><div class="card muted">កំពុងផ្ទុក… · Loading…</div></main>
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search), m = document.getElementById('m');
+      var wh = q.get('w') || '', key = q.get('k') || '', reasons = [], pick = '', voice = '', rec = null, chunks = [];
+      var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+      var clean = function (e) { return String(e || '').replace(/^[A-Z_]+:\s*/, '').split(' || ').reverse().join(' · '); };
+      function call(action, payload) {
+        return fetch((window.DELIVERY_CONFIG || {}).API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, payload: payload }) })
+          .then(function (r) { return r.json(); })
+          .then(function (j) { if (!j.ok) throw new Error(clean(j.error)); return j.data; });
+      }
+      function form() {
+        m.innerHTML = '<div class="card"><div class="muted">ឃ្លាំង · Warehouse <b>' + esc(wh) + '</b></div>' +
+          '<label for="pl" style="margin-top:8px">លេខឡាន · Truck number</label><input id="pl" type="text" autocomplete="off" autocapitalize="characters" placeholder="2A-1234">' +
+          '<label style="margin-top:14px">ហេតុអ្វីរង់ចាំ? · Why waiting?</label>' +
+          reasons.map(function (r) { return '<button class="r" data-k="' + esc(r.k) + '">' + esc(r.kh) + '<small>' + esc(r.en) + '</small></button>'; }).join('') +
+          '<details class="opt"><summary>＋ ចំណាំ / សំឡេង · Note / voice (optional)</summary><textarea id="rm" placeholder="ចំណាំ · Remark"></textarea>' +
+          '<button class="r" id="mic" type="button">🎙 ថតសំឡេង · Record voice</button></details>' +
+          '<div id="er" class="err"></div><button class="go" id="go" disabled>✓ រក្សាទុក · Save</button></div>';
+        var go = document.getElementById('go'), pl = document.getElementById('pl');
+        var chk = function () { go.disabled = !(pick && pl.value.trim().length >= 3); };
+        pl.addEventListener('input', chk);
+        [].forEach.call(m.querySelectorAll('.r[data-k]'), function (b) {
+          b.onclick = function () { pick = b.getAttribute('data-k'); [].forEach.call(m.querySelectorAll('.r[data-k]'), function (x) { x.classList.toggle('on', x === b); }); chk(); };
+        });
+        document.getElementById('mic').onclick = mic;
+        go.onclick = function () {
+          go.disabled = true; document.getElementById('er').textContent = '';
+          call('waitSave', { w: wh, k: key, plate: pl.value.trim().toUpperCase(), reason: pick, remark: document.getElementById('rm').value, voice: voice })
+            .then(function (d) { done(pl.value.trim().toUpperCase(), d); })
+            .catch(function (e) { document.getElementById('er').textContent = '⚠️ ' + e.message; go.disabled = false; });
+        };
+      }
+      function mic() {
+        var b = document.getElementById('mic');
+        if (rec) { rec.stop(); return; }
+        if (!navigator.mediaDevices || !window.MediaRecorder) { b.textContent = '⚠️ ទូរស័ព្ទនេះថតមិនបាន · Not supported'; return; }
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+          chunks = []; rec = new MediaRecorder(s);
+          rec.ondataavailable = function (e) { chunks.push(e.data); };
+          rec.onstop = function () {
+            s.getTracks().forEach(function (t) { t.stop(); }); rec = null;
+            var fr = new FileReader(); fr.onload = function () { voice = String(fr.result); b.textContent = '✅ បានថត · Recorded (ថតម្តងទៀត · again)'; }; fr.readAsDataURL(new Blob(chunks, { type: 'audio/webm' }));
+          };
+          rec.start(); b.textContent = '⏹ ចុចដើម្បីបញ្ឈប់ · Tap to stop';
+        }).catch(function () { b.textContent = '⚠️ មិនអនុញ្ញាតមីក្រូ · Mic blocked'; });
+      }
+      function done(plate, d) {
+        var t0 = Date.now(), mm = function (ms) { var s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); };
+        m.innerHTML = '<div class="card ok">✅ ' + (d && d.existed ? 'បានកត់ត្រារួចហើយ · Already recorded' : 'បានកត់ត្រា · Saved') + '<br>' + esc(plate) + '<b id="t">0:00</b><span class="muted">ឃ្លាំងនឹងដឹង · The warehouse has been told.<br>ការរង់ចាំឈប់ពេលចាប់ផ្តើមឡើងទំនិញ · It stops when loading starts.</span></div>';
+        setInterval(function () { document.getElementById('t').textContent = mm(Date.now() - t0); }, 1000);
+      }
+      if (!wh || !key) { m.innerHTML = '<div class="card err">⚠️ QR មិនត្រឹមត្រូវ · Invalid QR</div>'; return; }
+      call('waitInfo', { w: wh, k: key }).then(function (d) { reasons = d.reasons || []; form(); })
+        .catch(function (e) { m.innerHTML = '<div class="card err">⚠️ ' + esc(e.message) + '</div>'; });
+    })();
+  </script>
+</body>
+</html>

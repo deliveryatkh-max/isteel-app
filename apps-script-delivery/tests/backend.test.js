@@ -831,3 +831,25 @@ test('edit previous step: warehouse goes back only its own steps', () => {
   ok(e.call('undoStep', { tripId, reason: 'wrong code' }, WH));   // Arrival (code 2) is a warehouse step
   assert.ok(/^(LOCKED|NOTHING)/.test(e.call('undoStep', { tripId, reason: 'wrong code' }, WH).error), 'Gate In stays with the scale');
 });
+
+test('waiting log (Kim, 8 Dec): wall QR and the trip page start a wait, Start Loading or End stops it', () => {
+  const e = env(); e.run('setup()');
+  const { tripId } = gateIn(e, 'TEST-0001');
+  const key = e.run("waitKey_('A1')");
+  assert.ok(!e.call('waitInfo', { w: 'A1', k: 'bad' }, null).ok, 'wrong key refused');
+  ok(e.call('waitInfo', { w: 'A1', k: key }, null));
+  assert.ok(!e.call('waitSave', { w: 'A1', k: key, plate: 'TEST-0001', reason: 'nope' }, null).ok, 'reason must be on the list');
+  const s = ok(e.call('waitSave', { w: 'A1', k: key, plate: 'TEST-0001', reason: 'production', remark: 'SKU 12 still on the line' }, null));
+  assert.ok(s.linked && !s.existed);
+  let w = ok(e.call('ops', {}, WH)).waits;
+  assert.strictEqual(w[tripId].reason, 'Production is not complete');
+  const again = ok(e.call('waitSave', { w: 'A1', k: key, plate: 'TEST-0001', reason: 'manpower' }, null));
+  assert.ok(again.existed, 'same truck keeps its wait');
+  step(e, 45);
+  ok(e.call('waitEnd', { tripId }, WH));
+  assert.deepStrictEqual(ok(e.call('ops', {}, WH)).waits, {});
+  const row = e.ss.getSheetByName('Waiting Log').rows[1];
+  assert.strictEqual(row[10], 45, 'minutes');
+  assert.ok(!e.call('waitStart', { tripId, reason: 'queue' }, as('nobody@test.kh')).ok);
+  ok(e.call('waitStart', { tripId, reason: 'queue', remark: 'x' }, WH));
+});
