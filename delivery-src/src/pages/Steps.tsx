@@ -314,6 +314,7 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
   const [links, setLinks] = useState(false);
   const [n, setN] = useState(0);
   const [cancel, setCancel] = useState(false);
+  const [back, setBack] = useState(false);
   useEffect(() => {
     let on = true;
     api<TripDetail>('trip', { tripId: p.id }).then(x => { if (on) setDetail(x); }).catch(e => { if (on && !fromOps) setErr(errText(e.message)); });
@@ -324,6 +325,9 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
   if (!trip) return <Spinner />;
   const truckType = boot.plates.some(x => x.plate === trip.plate) ? 'isi' : 'rented';
   const office = OFFICE.indexOf(boot.user.roleKey) >= 0;
+  // Kim (8 Dec 2026): go back one step to redo it. Admin / Supervisor / Logistics while open; after the trip is completed only an admin.
+  const rk = boot.user.roleKey;
+  const canBack = (rk === 'admin' || rk === 'supervisor' || rk === 'logistics') && (!trip.closed || rk === 'admin') && tripDone(trip) >= 2;
   const canCancel = !trip.closed && office && boot.events.some(e => e.code === 10 && e.can);   // drivers and warehouse see only their step
   const done = tripDone(trip), cur = Math.min(done + 1, 9);
   // Kim (24 Nov 2026): say "Next step" so the chip is not read as the current status.
@@ -377,9 +381,11 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
           {links ? <TripSections d={detail} reload={() => setN(n + 1)} show="links" /> : null}
           <button type="button" className="btn w-full" onClick={() => setHist(!hist)}>🕒 {t('ប្រវត្តិ · រូបថត · ភស្តុតាង', 'History · photos · proof')}</button>
           {hist ? <TripSections d={detail} reload={() => setN(n + 1)} show="history" /> : null}
+          {canBack ? <button type="button" className="btn w-full" onClick={() => setBack(true)}>↩ {t('កែជំហានមុន', 'Edit previous step')}</button> : null}
           {canCancel ? <button type="button" className="btn w-full !text-bad" onClick={() => setCancel(true)}>🚫 {t('លុបចោលជើងដឹក', 'Cancel trip')}</button> : null}
         </div>
       ) : null}
+      {back ? <BackStep trip={trip} onClose={() => setBack(false)} onDone={() => { setBack(false); setN(n + 1); }} /> : null}
       {cancel ? <CancelTrip trip={trip} truckType={truckType} onClose={() => setCancel(false)} onDone={() => { setCancel(false); setN(n + 1); }} /> : null}
     </>
   );
@@ -438,6 +444,37 @@ function CancelTrip(p: { trip: TripSummary; truckType: string; onClose: () => vo
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="btn" onClick={p.onClose}>{t('ត្រលប់', 'Back')}</button>
         <button type="button" className="btn !bg-bad !border-bad !text-white" disabled={st.saving} onClick={go}>{st.saving ? '…' : '🚫 ' + t('លុបចោល', 'Cancel trip')}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Edit previous step (Kim, 8 Dec 2026): the newest step goes back to be recorded again; the reason is kept in the audit log. */
+function BackStep(p: { trip: TripSummary; onClose: () => void; onDone: () => void }) {
+  const { refreshOps } = useApp();
+  const [reason, setReason] = useState('');
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const bad = reason.trim().length < 3;
+  async function go() {
+    setTried(true);
+    if (bad) return;
+    setBusy(true); setErr('');
+    try { await api('undoStep', { tripId: p.trip.id, reason: reason.trim() }); toast('↩ ' + t('បានត្រឡប់ក្រោយមួយជំហាន', 'Went back one step')); await refreshOps(); p.onDone(); }
+    catch (e: any) { setErr(errText(e.message || String(e))); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Modal title={'↩ ' + t('កែជំហានមុន', 'Edit previous step')} onClose={p.onClose}>
+      <p className="mt-0">{p.trip.plate} · {p.trip.id}<br /><span className="muted text-[13px]">{t('ជំហានចុងក្រោយនឹងត្រូវលុប ហើយកត់ត្រាម្តងទៀត។', 'The latest step is removed so it can be recorded again.')}</span></p>
+      <Field icon="📝" label={t('មូលហេតុ', 'Reason')} required need={bad} error={tried && bad ? t('សូមសរសេរមូលហេតុ', 'Write the reason') : ''} id="breason">
+        <textarea className={'in min-h-[64px] ' + (tried && bad ? '!border-bad' : '')} value={reason} onChange={e => setReason(e.target.value)} />
+      </Field>
+      {err ? <Alert tone="bad">{err}</Alert> : null}
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="btn" onClick={p.onClose}>{t('ត្រលប់', 'Back')}</button>
+        <button type="button" className="btn-primary" disabled={busy} onClick={go}>{busy ? '…' : '↩ ' + t('កែជំហានមុន', 'Edit previous step')}</button>
       </div>
     </Modal>
   );

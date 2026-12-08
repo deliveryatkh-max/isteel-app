@@ -810,3 +810,16 @@ test('undo End Loading (Kim, 7 Dec): the warehouse takes back a mistaken Finish 
   step(e); ok(rec(e, GUARD, { code: 7, tripId }));
   assert.ok(/^LOCKED/.test(e.call('undoEnd', { tripId }, WH).error));   // weighed out: locked
 });
+
+test('edit previous step (Kim, 8 Dec): office roles go back one step with a reason; the scale rows stay', () => {
+  const e = env(); e.run('setup()');
+  const { tripId } = gateIn(e, 'TEST-0001');
+  step(e); ok(rec(e, LOGI, { code: 2, tripId, dns: [{ dn: 'DN-BACK-1' }], confirm: ['DN_DUPLICATE', 'DN_NOT_IN_PLAN', 'PLAN_OTHER_TRUCK'] }));
+  step(e); ok(rec(e, LOGI, { code: 3, tripId }));
+  assert.ok(/^DENIED/.test(e.call('undoStep', { tripId, reason: 'typo' }, WH).error), 'warehouse cannot go back');
+  assert.ok(/^BAD/.test(e.call('undoStep', { tripId, reason: '' }, LOGI).error), 'reason needed');
+  const n = e.ss.getSheetByName('Time Log').rows.length;
+  ok(e.call('undoStep', { tripId, reason: 'wrong warehouse' }, LOGI));
+  assert.strictEqual(e.ss.getSheetByName('Time Log').rows.length, n - 1);
+  step(e); ok(rec(e, LOGI, { code: 3, tripId }));   // records it again
+});
