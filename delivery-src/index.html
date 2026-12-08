@@ -19,7 +19,7 @@
   <script src="../vendor/qrcode.min.js" defer></script>
   <!-- Tapping the ISI STEEL logo refreshes the screen (Kim, 12 Oct 2026). -->
   <style>.isi-logo{cursor:pointer;-webkit-tap-highlight-color:transparent}</style>
-  <script>document.documentElement.setAttribute('data-no-reload', '1');</script>
+  <script>document.documentElement.setAttribute('data-fast-reload', '1');</script>
   <script>document.addEventListener('click', function (e) { var l = e.target && e.target.closest && e.target.closest('.isi-logo'); if (!l) return; e.preventDefault(); if (window.ISTEEL_REFRESH) window.ISTEEL_REFRESH(); else location.reload(); });</script>
 </head>
 <body>
