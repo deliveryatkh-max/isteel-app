@@ -194,3 +194,13 @@ body.nav-right .app-body { padding-right: 96px; }
 .nextdrop small { display: block; opacity: .9; font-size: 12.5px; }
 .nextdrop button { margin-left: auto; background: #fff; color: #b3120c; border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 800; white-space: nowrap; }
 @keyframes ndpulse { 0% { box-shadow: 0 0 0 0 rgba(229,35,27,.75); } 100% { box-shadow: 0 0 0 14px rgba(229,35,27,0); } }
+
+/* Status bar option A (Kim, 8 Dec 2026): numbered circles joined by lines. */
+.tripsegs.tripnums { align-items: center; gap: 0; margin-top: 12px; }
+.tripnums .nd { flex: none; width: 26px; height: 26px; border-radius: 50%; background: rgba(255,255,255,.2); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.tripnums .nd.d { background: #2ecc71; }
+.tripnums .nd.n { background: #61cbf4; color: #011e41; animation: ndRing 1.2s infinite; }
+.tripsegs.tripnums i.nl { flex: 1; height: 3px; border-radius: 0; background: rgba(255,255,255,.2); }
+.tripsegs.tripnums i.nl.d { background: #2ecc71; }
+@keyframes ndRing { 0% { box-shadow: 0 0 0 0 rgba(97,203,244,.8); } 100% { box-shadow: 0 0 0 10px rgba(97,203,244,0); } }
+@media (prefers-reduced-motion: reduce) { .tripnums .nd.n { animation: none; } }
