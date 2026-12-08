@@ -115,19 +115,11 @@ function App({ lay }: { lay: ReturnType<typeof useLayout> }) {
   const last = useRef(Date.now());
   useEffect(() => {
     const on = () => { flushOutbox(() => refreshOps()); };
-    // Back on screen after a while: fresh numbers straight away, without tapping anything.
-    const vis = () => { if (document.visibilityState === 'visible' && Date.now() - last.current > 20000) { last.current = Date.now(); refreshOps(); setLive(x => x + 1); on(); } };
+    // Kim (8 Dec 2026): no automatic refresh of the screen at all. Only unsent steps go out in the background;
+    // the lists change when the user taps the ISI STEEL logo or Refresh.
     addEventListener('online', on);
-    document.addEventListener('visibilitychange', vis);
-    // Live view (Kim, 12 Oct 2026: refresh in the background without clicking): every 30 s while the app is on screen
-    // the trips and counts reload, and an open trip or DN page reloads every minute.
-    let k = 0;
-    const iv = setInterval(() => {
-      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
-      on();
-      if (Date.now() - last.current > 25000) { last.current = Date.now(); refreshOps(); if (++k % 2 === 0) setLive(x => x + 1); }
-    }, 30000);
-    return () => { removeEventListener('online', on); document.removeEventListener('visibilitychange', vis); clearInterval(iv); };
+    const iv = setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) on(); }, 30000);
+    return () => { removeEventListener('online', on); clearInterval(iv); };
   }, []);
 
   const refresh = () => { load(); setTick(x => x + 1); toast(t('កំពុងផ្ទុកឡើងវិញ…', 'Refreshing…')); };
