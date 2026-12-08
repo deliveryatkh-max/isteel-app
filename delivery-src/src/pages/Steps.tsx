@@ -98,6 +98,16 @@ export function StepsPage(p: { tripId?: string; dn?: string }) {
 function WarehouseList() {
   const { ops, boot } = useApp();
   const [q, setQ] = useState('');
+  const [called, setCalled] = useState<string[]>(qCalled);
+  useEffect(() => { const f = () => setCalled(qCalled.slice()); window.addEventListener('isi-q-rows', f); return () => window.removeEventListener('isi-q-rows', f); }, []);
+  // Call any truck inside, even one with no queue number (Kim, 8 Dec 2026): uses the warehouse picked in the Loading queue box.
+  const callTruck = (x: TripSummary) => {
+    const wh = store.get('q_wh') || '';
+    if (!wh) { toast(t('ជ្រើសរើសឃ្លាំងក្នុងជួរឡានជាមុន', 'Pick the warehouse in the Loading queue box first')); return; }
+    setCalled(c => c.concat(x.id));
+    api('qCall', { trip: x.id, plate: x.plate, driver: x.driver, wh }).then(() => { toast(x.plate + ' → ' + wh); window.dispatchEvent(new Event('isi-q-reload')); })
+      .catch((e: any) => { setCalled(c => c.filter(i => i !== x.id)); toast(errText(e.message || String(e))); });
+  };
   const [rm, setRm] = useState<TripSummary | null>(null);   // Admin removes a stale truck (Kim, 6 Dec 2026): Cancel trip with a reason
   if (!ops) return <Spinner />;
   const list = openTrips(ops).filter(x => x.gateIn && !x.gateOut).sort((a, b) => (b.gateIn || 0) - (a.gateIn || 0));
@@ -114,6 +124,7 @@ function WarehouseList() {
       {active.map(x => (
         <div key={x.id} className="flex items-center gap-2">
           <div className="flex-1 min-w-0"><TripCard trip={x} /></div>
+          {x.gateIn && !x.gateOut && !x.closed && called.indexOf(x.id) < 0 ? <button type="button" className="btn" title={t('ហៅទៅឃ្លាំង', 'Call to warehouse')} onClick={() => callTruck(x)}>🔔</button> : null}
           {boot.isAdmin && x.gateIn && !x.gateOut ? <button type="button" className="btn !text-bad" title={t('លុបចេញ', 'Remove')} onClick={() => setRm(x)}>✖</button> : null}
         </div>
       ))}
@@ -123,18 +134,21 @@ function WarehouseList() {
   );
 }
 
-type QRow = { row: number; date: string; no: number; plate: string; driver: string; issued: number; called: number; wh: string; state: 'waiting' | 'called' | 'done' | 'skipped' };
+type QRow = { row: number; date: string; no: number; plate: string; driver: string; trip?: string; issued: number; called: number; wh: string; state: 'waiting' | 'called' | 'done' | 'skipped' };
 
 /**
  * Loading queue (Kim, 3 Dec 2026): trucks get a number on the label printed at the scale. The warehouse calls the next truck
  * to its warehouse; the driver's QR page and the TV board then show it. "Call next" always takes the oldest waiting truck.
  */
+/** Trips already called to a warehouse (shared with the Active trips list so its 🔔 hides). */
+let qCalled: string[] = [];
 function QueuePanel() {
   const { boot } = useApp();
   const [d, setD] = useState<{ rows: QRow[]; boardKey: string; now: number } | null>(null);
   const [err, setErr] = useState('');
   const [wh, setWh] = useState(() => store.get('q_wh') || '');
-  const load = () => api<{ rows: QRow[]; boardKey: string; now: number }>('qList', {}).then(x => { setD(x); setErr(''); }).catch(e => setErr(errText(e.message || String(e))));
+  const load = () => api<{ rows: QRow[]; boardKey: string; now: number }>('qList', {}).then(x => { setD(x); setErr(''); qCalled = x.rows.filter(r => r.state === 'called' && r.trip).map(r => r.trip as string); window.dispatchEvent(new Event('isi-q-rows')); }).catch(e => setErr(errText(e.message || String(e))));
+  useEffect(() => { window.addEventListener('isi-q-reload', load); return () => window.removeEventListener('isi-q-reload', load); }, []);
   useEffect(() => { load(); const i = setInterval(() => { const L = (window as any).LIVE; if (document.visibilityState === 'visible' && !(L && L.typing && L.typing())) load(); }, 30000); return () => clearInterval(i); }, []);
   // Kim (8 Dec 2026): ✖ / call / ↩ were slow (two server round trips before the row moved). The row moves at once and the
   // server is told in the background; a refusal or a lost connection puts the list back from the server.

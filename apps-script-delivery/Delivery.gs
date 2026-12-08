@@ -1511,7 +1511,29 @@ function queueList_(user) {
 }
 /** p = { row, wh } call a waiting truck to a warehouse; { row, undo: true } puts it back; { row, skip: true } removes it (left, no show). */
 function queueCall_(p, user) {
-  const sh = queueSheet_(), row = Number(p.row);
+  const sh = queueSheet_();
+  let row = Number(p.row);
+  // Call any truck inside (Kim, 8 Dec 2026): a truck without a queue number (ISI own, unload) gets a row, called at once.
+  if (!row && p.trip) {
+    const trip = text_(p.trip), wh0 = String(p.wh || '').slice(0, 40).trim();
+    if (!wh0) fail_('BAD', 'Pick the warehouse.', 'សូមជ្រើសរើសឃ្លាំង។');
+    row = withLock_(() => {
+      const n = sh.getLastRow() - 1, today = ymd_(now_());
+      const v = n > 0 ? sh.getRange(2, 1, n, Q_COLS.length).getValues() : [];
+      let max = 0, hit = 0;
+      v.forEach((r, i) => {
+        if (text_(r[0]).slice(0, 10) !== today) return;
+        max = Math.max(max, Number(r[1]) || 0);
+        if (text_(r[5]) === trip) hit = i + 2;
+      });
+      if (hit) return hit;
+      const at = now_(), plate = normPlate(p.plate);
+      sh.getRange(sh.getLastRow() + 1, 1, 1, Q_COLS.length).setValues([[today, max + 1, plate, String(p.driver || '').slice(0, 80), '', trip, at, '', '', '']]);
+      sh.getRange(sh.getLastRow(), 3).setNumberFormat('@').setValue(plate);
+      sh.getRange(sh.getLastRow(), 1).setNumberFormat('@').setValue(today);
+      return sh.getLastRow();
+    });
+  }
   if (!row || row < 2 || row > sh.getLastRow()) fail_('BAD', 'Truck not found in the queue.');
   const v = sh.getRange(row, 1, 1, Q_COLS.length).getValues()[0];
   if (p.skip) { sh.getRange(row, 10).setValue('Skipped'); return { ok: true }; }
