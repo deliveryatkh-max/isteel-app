@@ -1799,8 +1799,10 @@ function invNotify_(list, kind, o) {
   }
   if (o.tg !== false) {
     const ic = kind === 'new' ? '🔎' : kind === 'soon' ? '⏰' : '🚨';
-    const txt = ic + ' <b>' + invEsc_(head) + '</b>\n👤 ' + invEsc_(c0.Owner) + (kind === 'new' ? ' · from ' + invEsc_(c0['Assigned By']) : '') + ' · fix by <b>' + invEsc_(invDm_(c0['Due Date'])) + '</b>\n'
-      + list.slice(0, 15).map(c => '• ' + invEsc_(line(c))).join('\n') + (list.length > 15 ? '\n… +' + (list.length - 15) : '') + (c0['Task Note'] && kind === 'new' ? '\n📝 ' + invEsc_(c0['Task Note']) : '') + '\n<a href="' + url + '">Open Stock Count</a>';
+    // Telegram layout (Kim, 8 Dec): • VC-… = +2800 KG · Only in SAP
+    const tgLine = c => c['Case ID'] + ' = ' + (num_(c.Variance) > 0 ? '+' : '') + c.Variance + ' ' + c.UoM + (c.Result ? ' · ' + c.Result : '');
+    const txt = ic + ' ' + invEsc_(head) + '\n👤 ' + invEsc_(c0.Owner) + (kind === 'new' ? ' · from ' + invEsc_(c0['Assigned By']) : '') + ' · fix by ' + invEsc_(invDm_(c0['Due Date'])) + '\n'
+      + list.slice(0, 15).map(c => '• ' + invEsc_(tgLine(c))).join('\n') + (list.length > 15 ? '\n… +' + (list.length - 15) : '') + (c0['Task Note'] && kind === 'new' ? '\n📝 ' + invEsc_(c0['Task Note']) : '') + '\n<a href="' + url + '">Open Stock Count</a>';
     out.tg = stockTg_(txt);
   }
   return out;
