@@ -766,8 +766,11 @@
     if (AC.run) return; AC.run = true; sap();
     SC.api('sapCheckRun', date ? { date: date } : {}).then(r => { AC.data = r || {}; if (AC.data.date) ckCache.mb52[AC.data.date] = AC.data; toast(T('បានពិនិត្យរួច', 'Check done')); }, e => toast(errText(e))).then(() => { AC.run = false; if (S.view === 'sap') sap(); });
   }
-  const sapTabs = () => (1 ? '' : `<div class="mbchips sapmode"><button type="button" class="mbchip${AC.mode === 'auto' ? ' on' : ''}" data-sapmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${AC.mode === 'file' ? ' on' : ''}" data-sapmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
-  const sapTabsBind = () => { $$('[data-sapmode]').forEach(b => { b.onclick = () => { AC.mode = b.dataset.sapmode; sap(); }; }); };
+  // Auto-check tabs stay hidden; admins reach Setup (SLocs kept, hour, compare by) from a button (Kim, 8 Dec).
+  const sapTabs = () => (1 ? (AC.mode === 'auto' ? `<div class="mbchips sapmode"><button type="button" class="mbchip" data-sapmode="file">← ${T('ពិនិត្យ SAP', 'SAP check')}</button></div>`
+    : isAdm() ? `<div class="mbchips sapmode"><button type="button" class="mbchip" data-sapset="1">⚙ ${T('កំណត់ SLoc', 'Setup · SLocs')}</button></div>` : '') : `<div class="mbchips sapmode"><button type="button" class="mbchip${AC.mode === 'auto' ? ' on' : ''}" data-sapmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${AC.mode === 'file' ? ' on' : ''}" data-sapmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
+  const sapTabsBind = () => { $$('[data-sapmode]').forEach(b => { b.onclick = () => { AC.mode = b.dataset.sapmode; sap(); }; });
+    $$('[data-sapset]').forEach(b => { b.onclick = () => { AC.mode = 'auto'; AC.setup = true; sap(); }; }); };
   const dm2 = d => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '');
   function sapAuto() {
     wide();
