@@ -136,7 +136,7 @@ function QueuePanel() {
   const [wh, setWh] = useState(() => store.get('q_wh') || '');
   const [busy, setBusy] = useState(false);
   const load = () => api<{ rows: QRow[]; boardKey: string; now: number }>('qList', {}).then(x => { setD(x); setErr(''); }).catch(e => setErr(errText(e.message || String(e))));
-  useEffect(() => { load(); }, []);   // Kim (8 Dec 2026): no automatic refresh
+  useEffect(() => { load(); const i = setInterval(() => { const L = (window as any).LIVE; if (document.visibilityState === 'visible' && !(L && L.typing && L.typing())) load(); }, 30000); return () => clearInterval(i); }, []);
   const act = async (p: Record<string, unknown>) => {
     setBusy(true);
     try { await api('qCall', p); await load(); } catch (e: any) { toast(errText(e.message || String(e))); } finally { setBusy(false); }
