@@ -101,8 +101,46 @@
         <p>${t('សូមស្នើអ្នកគ្រប់គ្រងឲ្យធីកកម្មវិធីសម្រាប់អ្នក។', 'Ask the admin to tick your apps in the Users sheet.')}</p>
         <button class="btn" id="retry">${t('ព្យាយាមម្តងទៀត', 'Try again')}</button></div>`;
     fitGrid();
+    askPassword(d);
     document.querySelectorAll('[data-soon]').forEach(b => b.onclick = () => toast(b.dataset.soon + ' · ' + t('មកដល់ឆាប់ៗ', 'Coming soon')));
     if ($('#retry')) $('#retry').onclick = load;
+  }
+
+  // First login (Kim, 8 Dec 2026): a password the admin set asks the person to change it. "Later" hides it for this visit only.
+  let pwDone = false;
+  function askPassword(d) {
+    if (pwDone || !(d.user && d.user.mustPw) || document.getElementById('pwp')) return;
+    try { if (sessionStorage.getItem('pw_later') === '1') return; } catch (e) { /* storage blocked: ask again */ }
+    const box = document.createElement('div');
+    box.id = 'pwp'; box.className = 'pwp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.innerHTML = `<form class="pwp-box" id="pwpForm">
+      <h2>🔑 ${t('ប្តូរពាក្យសម្ងាត់', 'Change your password')}</h2>
+      <p>${t('ពាក្យសម្ងាត់នេះត្រូវបានកំណត់ដោយ Admin។ សូមប្តូរទៅជាពាក្យសម្ងាត់ផ្ទាល់ខ្លួន។', 'Your password was set by the admin. Please change it to one only you know.')}</p>
+      <label>${t('ពាក្យសម្ងាត់បច្ចុប្បន្ន', 'Current password')}<input type="password" id="pwpOld" autocomplete="current-password" required></label>
+      <label>${t('ពាក្យសម្ងាត់ថ្មី (យ៉ាងតិច ៦ តួ)', 'New password (at least 6 characters)')}<input type="password" id="pwpNew" autocomplete="new-password" minlength="6" maxlength="64" required></label>
+      <label>${t('បញ្ជាក់ពាក្យសម្ងាត់ថ្មី', 'Confirm new password')}<input type="password" id="pwpNew2" autocomplete="new-password" minlength="6" maxlength="64" required></label>
+      <p class="pwp-err" id="pwpErr" hidden></p>
+      <div class="pwp-btns">
+        <button type="button" class="btn" id="pwpLater">${t('ពេលក្រោយ', 'Later')}</button>
+        <button type="submit" class="btn ok" id="pwpGo">${t('ប្តូរ', 'Change')}</button>
+      </div></form>`;
+    document.body.appendChild(box);
+    const err = box.querySelector('#pwpErr'), go = box.querySelector('#pwpGo');
+    box.querySelector('#pwpLater').onclick = () => { try { sessionStorage.setItem('pw_later', '1'); } catch (e) { /* ignore */ } box.remove(); };
+    box.querySelector('#pwpForm').onsubmit = async e => {
+      e.preventDefault();
+      const o = box.querySelector('#pwpOld').value, n = box.querySelector('#pwpNew').value, n2 = box.querySelector('#pwpNew2').value;
+      if (n !== n2) { err.textContent = t('ពាក្យសម្ងាត់ថ្មីទាំងពីរមិនដូចគ្នា', 'The two new passwords do not match'); err.hidden = false; return; }
+      go.disabled = true; err.hidden = true;
+      try {
+        await api('pwChange', { old: o, pw: n });
+        pwDone = true; box.remove();
+        toast(t('បានប្តូរពាក្យសម្ងាត់', 'Password changed'));
+      } catch (ex) {
+        err.textContent = ex.message; err.hidden = false; go.disabled = false;
+      }
+    };
+    box.querySelector('#pwpOld').focus();
   }
 
   // On a phone every tile fits on one screen: the tiles grow or shrink with the screen height,
