@@ -269,8 +269,34 @@ const yes_ = v => v === true || /^(yes|true|y|1)$/i.test(String(v).trim());
 const JOB_OF = { admin: 'Admin', supervisor: 'Supervisor', reviewer: 'Supervisor', logistics: 'Logistics', warehouse: 'Warehouse', security: 'Security', driver: 'Driver' };
 const jobOf_ = role => JOB_OF[String(role || '').trim().toLowerCase()] || '';
 
+/** People from the master "Employee List" tab (one row per employee, Gmails / pseudo-emails comma separated), or null. */
+function masterUsers_() {
+  const sh = mdTab_('Employee List');
+  if (!sh) return null;
+  const t = tableOf_(sh);
+  const c = name => t.head.indexOf(name);
+  const e = c('Email'), r = c('Role'), a = c('Active'), tr = c(TRANSPORT_COL);
+  if (e < 0 || r < 0) return null;
+  const kh = c('Khmer Name'), fn = c('Full Name'), an = c('App Name'), ph = c('Phone');
+  const out = [];
+  t.rows.forEach(x => {
+    const name = text_(x[an < 0 ? -1 : an]) || text_(x[kh < 0 ? -1 : kh]) || text_(x[fn < 0 ? -1 : fn]);
+    const fuelAdmin = /admin/i.test(text_(x[r]));
+    const role = jobOf_(x[r]);
+    String(x[e] == null ? '' : x[e]).split(/[,;\s]+/).map(v => v.trim().toLowerCase()).filter(Boolean).forEach(email => {
+      out.push({ email: email, name: name, role: role, phone: ph < 0 ? '' : text_(x[ph]).replace(/\.0+$/, ''),
+        ok: (a < 0 || yes_(x[a])) && (tr < 0 || yes_(x[tr]) || fuelAdmin), active: a < 0 || yes_(x[a]) });
+    });
+  });
+  return out;
+}
+
 /** Everyone in the user list (with or without Delivery access), for sign-in and the Users screen. */
 function users_() {
+  // Kim (8 Dec 2026): one master file. Roles and access are read straight from the master Employee List, so a change
+  // shows at once and no longer waits for the copy into the Fuel "Users" tab. The Fuel tab stays as the fallback.
+  const m = masterUsers_();
+  if (m) return m;
   const fuel = usersSheet_();
   if (!fuel) {
     const t = table_(SH.USERS);
