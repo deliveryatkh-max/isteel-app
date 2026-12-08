@@ -1119,6 +1119,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
   }
   // Camera scan of a barcode or QR code (3PL DN, Kim 15 Nov 2026), same as the Incident app: Android uses the built-in
   // BarcodeDetector, other phones load the zxing reader. The number can always be typed instead.
+  const HINTS = () => new Map([[3, true], [2, [3, 1, 6, 5, 7, 10]]]);   // TRY_HARDER + only Code128, Code39, EAN, ITF and QR (no Codabar/Code93 false reads)
   function scanCode(onCode) {
     let stream = null, stopped = false, timer = 0, ctrl = null;
     const bg = document.createElement('div');
@@ -1131,7 +1132,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
         <label class="btn ghost scanphoto">📷 ${esc(t('ថតរូបបាកូដ (iPhone)', 'Take a photo of the code (iPhone)'))}<input type="file" accept="image/*" capture="environment" hidden></label></div>`;
     const video = bg.querySelector('video'), msg = bg.querySelector('#scanMsg');
     const close = () => { stopped = true; clearTimeout(timer); if (ctrl) try { ctrl.stop(); } catch (e) { /* already stopped */ } if (stream) stream.getTracks().forEach(x => x.stop()); bg.classList.remove('open'); setTimeout(() => bg.remove(), 200); };
-    const done = code => { if (stopped || !code) return; code = String(code).trim(); close(); onCode(code); };
+    const done = code => { if (stopped || !code) return; code = String(code).trim(); if (!/^[\x21-\x7E]{3,}$/.test(code)) return; close(); onCode(code); };   // iPhone reader sometimes gives junk like ,\3·4: ignore it and keep scanning
     bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]')) close(); };
     // iPhone fallback: the phone's own camera (autofocus, full resolution), then read the code from the photo
     bg.querySelector('.scanphoto input').onchange = async e => {
@@ -1141,7 +1142,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       try {
         if ('BarcodeDetector' in window) { const r = await new window.BarcodeDetector().detect(await createImageBitmap(f)); if (r && r[0]) return done(r[0].rawValue); }
         const z = await import('../vendor/zxing-browser.min.js');
-        const r = await new z.BrowserMultiFormatReader(new Map([[3, true]])).decodeFromImageUrl(url);
+        const r = await new z.BrowserMultiFormatReader(HINTS()).decodeFromImageUrl(url);
         if (r) return done(r.getText());
       } catch (er) { /* not found */ } finally { URL.revokeObjectURL(url); }
       msg.textContent = t('រកមិនឃើញបាកូដ។ ថតម្តងទៀត ឲ្យជិត និងច្បាស់។', 'No code found. Take it again, closer and sharp.');
@@ -1163,7 +1164,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
           const z = await import('../vendor/zxing-browser.min.js');
           if (stopped) return;
           // iPhone: back camera at full HD and TRY_HARDER (hint 3), small 1D barcodes need both
-          ctrl = await new z.BrowserMultiFormatReader(new Map([[3, true]]), { delayBetweenScanAttempts: 100 })
+          ctrl = await new z.BrowserMultiFormatReader(HINTS(), { delayBetweenScanAttempts: 100 })
             .decodeFromConstraints({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }, video, r => { if (r) done(r.getText()); });
           if (stopped) ctrl.stop();
         }
