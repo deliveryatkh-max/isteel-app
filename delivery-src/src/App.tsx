@@ -27,7 +27,7 @@ const TABS: Tab[] = [
   HOME,
   { id: 'ops', icon: '🚚', km: 'ជើងដឹក', en: 'Trips' },
   { id: 'scan', icon: '🔍', km: 'ស្កេន', en: 'Scan' },
-  { id: 'record', icon: '➕', km: 'កត់ត្រា', en: 'Record' },
+  { id: 'record', icon: '🏭', km: 'ឃ្លាំង', en: 'Warehouse' },
   { id: 'more', icon: '☰', km: 'ផ្សេងៗ', en: 'More' },
 ];
 // Kim's 9-step flow (20 Nov 2026): Record opens the new Steps screen. Drivers see only their own truck (opened by scanning a DN),
@@ -36,6 +36,9 @@ const TABS: Tab[] = [
 const REPORT_TAB: Tab = { id: 'report', icon: '📊', km: 'របាយការណ៍', en: 'Report', big: true };
 const OFFICE_TABS: Tab[] = TABS.map(x => (x.id === 'scan' ? REPORT_TAB : x));
 const DRIVER_TABS: Tab[] = [HOME, { id: 'record', icon: '🔍', km: 'ស្កេន DN', en: 'Scan DN' }, { id: 'more', icon: '☰', km: 'ផ្សេងៗ', en: 'More' }];
+// Kim (8 Dec 2026): role Warehouse sees only the Warehouse tab (trucks to load + active trips); role Driver only Scan DN.
+const WH_TABS: Tab[] = [HOME, { id: 'record', icon: '🏭', km: 'ឃ្លាំង', en: 'Warehouse' }];
+const WH_PAGES = ['', 'record', 'steps', 'trip'];
 const OLD_FORM = false;
 export const OFFICE = ['admin', 'supervisor', 'logistics'];
 const DRIVER_PAGES = ['', 'record', 'steps', 'more', 'complaints'];
@@ -145,18 +148,20 @@ function App({ lay }: { lay: ReturnType<typeof useLayout> }) {
   const isDriver = roleKey === 'driver';
   let page = route.path[0] || '';
   if (isDriver && DRIVER_PAGES.indexOf(page) < 0) page = 'steps';
-  if (page === '' && (isDriver || roleKey === 'warehouse')) page = 'steps';
+  const isWh = roleKey === 'warehouse';
+  if (isWh && WH_PAGES.indexOf(page) < 0) page = 'steps';
+  if (page === '' && (isDriver || isWh)) page = 'steps';
   // Menus unticked for this person in 👥 Users › 🔐 Menus (Kim, 6 Dec 2026): hidden from the bar, and a hidden page opens the first one left.
   const menuOff = (id: string) => { try { const M = (window as any).MENUS; return !!(M && M.isOff('transport', id)); } catch { return false; } };
   const PAGE_OF: Record<string, string> = { ops: 'trips', scan: 'scan', record: 'record', report: 'report', more: 'more' };
   if (menuOff(TAB_OF[page] || 'ops')) {
-    const left = (isDriver ? DRIVER_TABS : (roleKey === 'admin' || roleKey === 'supervisor') ? OFFICE_TABS : TABS).find(x => x.id !== 'home' && !menuOff(x.id) && (x.id !== 'more' || boot.isAdmin));
+    const left = (isDriver ? DRIVER_TABS : isWh ? WH_TABS : (roleKey === 'admin' || roleKey === 'supervisor') ? OFFICE_TABS : TABS).find(x => x.id !== 'home' && !menuOff(x.id) && (x.id !== 'more' || boot.isAdmin));
     if (left) page = PAGE_OF[left.id] === 'trips' ? '' : PAGE_OF[left.id];
   }
-  const tab = TAB_OF[page] || 'ops';
+  const tab = isWh ? 'record' : TAB_OF[page] || 'ops';
   // Kim (24 Nov 2026): 📊 Report only for Admin and Supervisor, ☰ More only for Admin. The ⏳ waiting icon still opens More.
   const canReport = roleKey === 'admin' || roleKey === 'supervisor';
-  const tabs = (isDriver ? DRIVER_TABS : canReport ? OFFICE_TABS : TABS).filter(x => (x.id !== 'more' || boot.isAdmin) && (x.id === 'home' || !menuOff(x.id)));
+  const tabs = (isDriver ? DRIVER_TABS : isWh ? WH_TABS : canReport ? OFFICE_TABS : TABS).filter(x => (x.id !== 'more' || boot.isAdmin) && (x.id === 'home' || !menuOff(x.id)));
   const navOrder = canReport ? lay.prefs.order.map(id => (id === 'scan' ? 'report' : id)) : lay.prefs.order;   // a saved order keeps Report where Scan was
   let body;
   if (page === 'scan') body = <ScanPage key={route.path.join('/')} dn={route.path[1]} />;
@@ -180,7 +185,7 @@ function App({ lay }: { lay: ReturnType<typeof useLayout> }) {
   else if (page === 'dashboard' && boot.canKpi) body = <DashboardPage />;
   else body = <OpsPage />;
   const titles: Record<string, [string, string]> = {
-    ops: ['ជើងដឹក', 'Trips'], scan: ['ស្កេន DN', 'Scan DN'], report: ['របាយការណ៍', 'Report'], record: ['កត់ត្រាដំណើរ', 'Record journey'], more: ['ផ្សេងៗ', 'More'],
+    ops: ['ជើងដឹក', 'Trips'], scan: ['ស្កេន DN', 'Scan DN'], report: ['របាយការណ៍', 'Report'], record: ['ឃ្លាំង', 'Warehouse'], more: ['ផ្សេងៗ', 'More'],
   };
   const sub = page === 'trip' ? route.path[1] : page === 'dn' && route.path[1] ? 'DN ' + route.path[1] : page === 'quality' ? t('គុណភាពទិន្នន័យ', 'Data quality') : page === 'users' ? t('អ្នកប្រើប្រាស់', 'Users') : page === 'complaints' ? t('បណ្តឹង', 'Complaints') : page === 'dashboard' ? 'Dashboard' : page === 'gps' ? t('ចលនាឡាន (GPS ទូរស័ព្ទ)', 'Truck movement (phone GPS)') : page === 'joinlinks' ? t('តំណភ្ជាប់ Telegram អតិថិជន', 'Customer join links') : t('ដំណើរដឹកជញ្ជូន', 'Delivery journey');
 
