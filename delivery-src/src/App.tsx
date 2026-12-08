@@ -26,7 +26,7 @@ import { HOME, ordered, PhoneFrame, SideNav, useLayout } from './components/Nav'
 const TABS: Tab[] = [
   HOME,
   { id: 'ops', icon: '🚚', km: 'ជើងដឹក', en: 'Trips' },
-  { id: 'scan', icon: '📷', km: 'ស្កេន', en: 'Scan', big: true },
+  { id: 'scan', icon: '🔍', km: 'ស្កេន', en: 'Scan', big: true },
   { id: 'record', icon: '➕', km: 'កត់ត្រា', en: 'Record' },
   { id: 'more', icon: '☰', km: 'ផ្សេងៗ', en: 'More' },
 ];
@@ -35,7 +35,7 @@ const TABS: Tab[] = [
 // Kim (24 Nov 2026): office roles get 📊 Report in place of Scan (Scan / DN search moved to More).
 const REPORT_TAB: Tab = { id: 'report', icon: '📊', km: 'របាយការណ៍', en: 'Report', big: true };
 const OFFICE_TABS: Tab[] = TABS.map(x => (x.id === 'scan' ? REPORT_TAB : x));
-const DRIVER_TABS: Tab[] = [HOME, { id: 'record', icon: '📷', km: 'ស្កេន DN', en: 'Scan DN', big: true }, { id: 'more', icon: '☰', km: 'ផ្សេងៗ', en: 'More' }];
+const DRIVER_TABS: Tab[] = [HOME, { id: 'record', icon: '🔍', km: 'ស្កេន DN', en: 'Scan DN', big: true }, { id: 'more', icon: '☰', km: 'ផ្សេងៗ', en: 'More' }];
 const OLD_FORM = false;
 export const OFFICE = ['admin', 'supervisor', 'logistics'];
 const DRIVER_PAGES = ['', 'record', 'steps', 'more', 'complaints'];
