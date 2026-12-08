@@ -91,6 +91,7 @@ function route_(action, p, user) {
     case 'history': return history_(p);
     case 'deleteEntry': need_(user, 'supervisor'); return deleteEntry_(p, user);
     case 'undoEnd': return undoEnd_(p, user);
+    case 'undoStep': return undoStep_(p, user);
     case 'staleList': need_(user, 'admin'); return staleTrips_();
     case 'staleClose': need_(user, 'admin'); return staleClose_(p, user);
     case 'correct': fail_('DENIED', 'Changing a recorded time is turned off.', 'មិនអនុញ្ញាតឲ្យកែម៉ោងដែលបានកត់ត្រាទេ។');   // Kim, 12 Oct 2026
@@ -1272,6 +1273,29 @@ function undoEnd_(p, user) {
   const load = rows.filter(r => r.code >= 4 && r.code <= 6), last = load[load.length - 1];
   if (!last || last.code !== 6) fail_('NOTHING', 'There is no finished loading to undo.', 'គ្មាន ឡើងទំនិញរួចរាល់ ដើម្បីត្រឡប់វិញទេ។');
   return deleteEntry_({ row: last.row, key: last.key, reason: 'Undo End Loading by ' + user.email }, user);
+}
+
+/**
+ * Edit previous step (Kim, 8 Dec 2026). p = { tripId, reason }. Takes the trip back one step: the newest step row goes to Deleted Records
+ * (with who and why) and the people who may record that step do it again. Who: admin / supervisor / logistics while the trip is open;
+ * once the trip is completed only an admin. Gate In and Gate Out come from the scale, so they cannot be undone here.
+ */
+function undoStep_(p, user) {
+  const tripId = String(p.tripId || '');
+  if (!tripId) fail_('BAD', 'The trip is needed.', 'ត្រូវការលេខជើងដឹក។');
+  const reason = String(p.reason || '').trim();
+  if (reason.length < 3) fail_('BAD', 'Write the reason for going back.', 'សូមសរសេរមូលហេតុនៃការត្រឡប់ក្រោយ។');
+  const rk = user.roleKey;
+  if (!(rk === 'admin' || rk === 'supervisor' || rk === 'logistics')) fail_('DENIED', 'Your role (' + (user.role || 'none') + ') cannot go back a step.', 'តួនាទីរបស់អ្នកមិនអាចត្រឡប់ក្រោយបានទេ។');
+  const rows = rowsWhere_('trip', [tripId]).sort((a, b) => a.row - b.row);
+  if (!rows.length) fail_('NOTFOUND', 'That trip was not found.', 'រកមិនឃើញជើងដឹកនោះទេ។');
+  const dns = Array.from(new Set(rows.map(x => x.dn).filter(Boolean)));
+  const st = tripState(rows, dns.length ? doneSet_(dnsInfo_(dns, rowsWhere_('dn', dns), plan_())) : {});
+  if (st.closed && rk !== 'admin') fail_('LOCKED', 'This trip is completed. Only an admin can change it.', 'ជើងដឹកនេះបានបញ្ចប់ហើយ។ មានតែ Admin ទេដែលអាចកែបាន។');
+  const last = rows[rows.length - 1];
+  if (last.code === 1 || last.code === 7) fail_('LOCKED', 'Gate In and Gate Out come from the scale. Fix them at the scale.', 'ចូល/ចេញថ្លឹង មកពីជញ្ជីង។ សូមកែនៅជញ្ជីង។');
+  if (rows.length < 2) fail_('NOTHING', 'There is no step to go back to.', 'គ្មានជំហានដើម្បីត្រឡប់ក្រោយទេ។');
+  return deleteEntry_({ row: last.row, key: last.key, reason: 'Back one step by ' + user.email + ': ' + reason }, user);
 }
 
 // ---------------------------------------------------------------- Corrections (turned off 12 Oct 2026; kept for reference)
