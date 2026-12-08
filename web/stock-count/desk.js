@@ -2053,7 +2053,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const xopt = linked(L, XP), fkey = { users: 'user' };
     const uq = f => withSel(xopt(fkey[f] || f, x => x[f]), F[fkey[f] || f]);
     const st = (key, val, opts) => { const set = xopt(key, val); return opts.filter(o => set.has(o[0]) || asArr(F[key]).indexOf(o[0]) >= 0); };
-    const rows = L.filter(x => inSel(F.res, x.res) && inSel(F.note, x.note || '-') && inSel(F.gi, giOf(x) ? 'gi' : '-') && split(x.doc, F.doc) && inSel(F.ref, x.ref) && split(x.users, F.user) && (!F.mvt.length || String(x.mvt).split(', ').some(m => F.mvt.indexOf(m) >= 0)) && inSel(F.wh, x.wh) && inSel(F.grp, x.grp) && inSel(F.grp2, x.grp2 || '-') && inSel(F.sloc, x.sloc || '-') && split(x.atype, F.atype) && (!F.dfrom || x.day >= F.dfrom) && (!F.dto || (x.day && x.day <= F.dto))
+    const rows = L.filter(x => (!MB.only || MB.only.has(String(x.key).toUpperCase())) && inSel(F.res, x.res) && inSel(F.note, x.note || '-') && inSel(F.gi, giOf(x) ? 'gi' : '-') && split(x.doc, F.doc) && inSel(F.ref, x.ref) && split(x.users, F.user) && (!F.mvt.length || String(x.mvt).split(', ').some(m => F.mvt.indexOf(m) >= 0)) && inSel(F.wh, x.wh) && inSel(F.grp, x.grp) && inSel(F.grp2, x.grp2 || '-') && inSel(F.sloc, x.sloc || '-') && split(x.atype, F.atype) && (!F.dfrom || x.day >= F.dfrom) && (!F.dto || (x.day && x.day <= F.dto))
       && hit(F.q, [x.ref, x.doc, x.material, x.desc, x.batch, x.bin]));
     const cnt = k => L.filter(x => x.res === k).length;
     const sumU = f => { const u = {}; rows.forEach(x => { if (x[f] == null) return; u[x.uom] = (u[x.uom] || 0) + Number(x[f]); }); return Object.keys(u).sort().map(k => `${fmtQty(round3(u[k]))} ${esc(k)}`).join('<br>') || '0'; };
@@ -2096,6 +2096,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
         ['sap', T('មានតែក្នុង SAP', 'Only in SAP'), cnt('sap'), cnt('sap') ? 'out' : ''], ['app', T('មានតែក្នុងកម្មវិធី', 'Only in app'), cnt('app'), cnt('app') ? 'out' : ''], ['', T('ត្រូវគ្នា', 'match'), (L.length ? Math.round(cnt('ok') / L.length * 100) : 0) + '%', ''],
         ['', T('ខុសគ្នា %', 'Different %'), (difPct > 0 ? '+' : difPct < 0 ? '−' : '') + Math.abs(difPct) + '%', difPct ? 'out' : ''],
         ['gi', T('បាន GI', 'GI confirmed'), L.filter(giOf).length, 'in']].map(c => `<button type="button" class="mbchip ${c[3]}${c[0] && (c[0] === 'gi' ? F.gi.length === 1 && F.gi[0] === 'gi' : F.res.length === 1 && F.res[0] === c[0]) ? ' on' : ''}"${c[0] ? ` data-chip="${c[0]}"` : ' disabled'}><b>${c[2]}</b> ${c[1]}</button>`).join('')}
+        ${MB.only ? `<span class="invonly">🔎 ${T('បង្ហាញតែជួរដែលបានចាត់តាំង', 'Showing only the assigned lines')} (${rows.length}) <button type="button" class="fb-btn" id="invAll">${T('បង្ហាញទាំងអស់', 'Show all')}</button></span>` : ''}
         <span class="mbacts">${byP ? `<span class="fb-seg mbdetseg"><button type="button" data-mbdet="0" class="${MB.det ? '' : 'on'}">${T('សង្ខេប', 'Summary')}</button><button type="button" data-mbdet="1" class="${MB.det ? 'on' : ''}">${T('តាមឯកសារយោង', 'By reference')}</button></span>` : ''}${canInv() ? `<button type="button" class="fb-btn inv" id="invBtn"${invPick().length ? '' : ' disabled'}>🔎 ${T('ចាត់តាំងស៊ើបអង្កេត', 'Assign Investigation')} (<span id="invN">${invPick().length}</span>)</button>` : ''}<button type="button" class="fb-btn pri" id="giBtn"${MB.tick.size ? '' : ' disabled'}>✔ Confirm GI (${MB.tick.size})</button><button type="button" class="fb-btn" id="corBtn"${MB.tick.size ? '' : ' disabled'} title="${esc(T('ចលនាក្នុងកម្មវិធីសម្រាប់កែការបញ្ចូលខុស (មិនមានក្នុង SAP)', 'App movements made only to fix a wrong input (not in SAP)'))}">✎ ${T('កែការបញ្ចូលខុស', 'Mark as correction')}</button><button type="button" class="fb-btn" data-tcopen>⚙️ ${T('ជួរឈរ', 'Columns')}</button></span></div>
       <section class="screp"><table class="rep mbtbl"><thead><tr><th class="tk"><input type="checkbox" id="mbAll" aria-label="${T('ធីកទាំងអស់', 'Tick all')}"${rows.some(x => keysOf(x).length) && rows.filter(x => keysOf(x).length).every(ticked) ? ' checked' : ''}></th><th>${T('ថ្ងៃក្នុងកម្មវិធី', 'Date app')}</th><th>${T('ថ្ងៃ Post', 'Posting date')}</th><th>${T('ប្រភេទក្នុងកម្មវិធី', 'App type')}</th><th>Ref. App</th><th>Ref. MB51</th><th>Mat. doc</th><th>Mvt</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>Batch</th><th>${T('ទីតាំង', 'Bin')}</th><th>SLoc</th><th class="num">${T('ចំនួនកម្មវិធី', 'App qty')}</th><th class="num">${T('ចំនួន MB51', 'MB51 qty')}</th><th class="num">${T('ខុសគ្នា', 'Diff')}</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>GI Status</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th></tr></thead><tbody>
         ${rows.slice(0, MB.lim || 300).map((x, i) => `<tr class="go" data-mbi="${i}"><td class="tk">${x.res === 'cor' ? '<span class="muted">✎</span>' : giOf(x) ? '<span class="muted">✓</span>' : keysOf(x).length ? `<input type="checkbox" data-tk="${i}"${ticked(x) ? ' checked' : ''}>` : ''}</td><td>${esc(dmy(String(x.when).slice(0, 10)))}</td><td>${esc(x.agg && x.post.split(', ').length > 2 ? x.post.split(', ')[0] + ' … ' + x.post.split(', ').pop() : x.post)}</td><td>${atPill(x)}</td><td class="mono${!x.agg && refEq(x) ? ' refeq' : ''}">${esc(x.agg ? x.lines.length + ' ' + T('ជួរ', 'lines') : refApp(x))}</td><td class="mono${!x.agg && refEq(x) ? ' refeq' : ''}">${esc(x.agg ? (n => n ? n + ' refs' : '')(refSap(x) ? refSap(x).split(', ').length : 0) : refSap(x))}</td><td class="mono">${esc(x.agg ? (x.doc ? x.doc.split(', ').length + ' docs' : '') : x.doc)}</td><td>${esc(x.mvt)}</td><td class="mono">${esc(x.material)}</td><td>${esc(x.desc)}</td><td class="mono">${esc(x.batch)}</td><td class="mono">${esc(x.bin)}</td><td>${esc(x.sloc)}</td>
@@ -2139,6 +2140,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     $('#mbAll').onchange = e => { rows.forEach(x => keysOf(x).forEach(k => (e.target.checked ? MB.tick.add(k) : MB.tick.delete(k)))); $$('[data-tk]').forEach(cb => { cb.checked = e.target.checked; }); tkUpd(); };
     $('#giBtn').onclick = () => giConfirm(LL.filter(x => MB.tick.has(x.key) && !giLine(x) && x.res !== 'cor'));
     if ($('#invBtn')) $('#invBtn').onclick = () => invForm(invPick(), res);
+    if ($('#invAll')) $('#invAll').onclick = () => { MB.only = null; moves(); };
     if ($('#corBtn')) $('#corBtn').onclick = () => giConfirm(LL.filter(x => MB.tick.has(x.key) && !giLine(x) && x.res !== 'cor'), true);
     $$('[data-chip]').forEach(b => { b.onclick = () => { const c = b.dataset.chip, on = b.classList.contains('on');
       if (c === 'gi') F.gi = on ? [] : ['gi']; else F.res = on ? [] : [c]; moves(); }; });
@@ -2439,6 +2441,30 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       } catch (e) { go.disabled = false; go.textContent = '🔎 ' + T('ចាត់តាំង និងជូនដំណឹង', 'Assign & notify'); toast(errText(e)); }
     };
   }
+  // Open Movements › MB51 on the given cases only (Telegram / email link ?inv=VC-..,VC-..&from=&to=, or a Home tap), Kim 8 Dec.
+  const atRange = v => { const m = String(v || '').match(/(\d{4}-\d{2}-\d{2})\D+(\d{4}-\d{2}-\d{2})/) || String(v || '').match(/(\d{4}-\d{2}-\d{2})/); return m ? [m[1], m[2] || m[1]] : null; };
+  function invOpen(ids, from, to) {
+    const want = {}; ids.forEach(i => { want[String(i).trim()] = 1; });
+    const go = () => {
+      const cs = VR.cases.filter(c => want[c['Case ID']]);
+      if (!cs.length) { toast(T('រកមិនឃើញការស៊ើបអង្កេតនេះ', 'Investigation not found')); return; }
+      cs.forEach(c => { const r = atRange(c['Last Seen']) || atRange(c['First Seen']); if (r) { if (!from || r[0] < from) from = r[0]; if (!to || r[1] > to) to = r[1]; } });
+      MB.only = new Set(cs.map(c => String(c.Key).replace(/^mb51:/i, '').toUpperCase()));
+      MB.by = 'line'; Object.keys(MB.F).forEach(k => { MB.F[k] = Array.isArray(MB.F[k]) ? [] : ''; });
+      try { localStorage.setItem('sc_view_moves', 'mb51'); } catch (e) { /* private */ }
+      S.view = 'moves'; S.bin = null; route(); window.scrollTo(0, 0);
+      if (from && to) mbRange(from, to);
+    };
+    if (VR.cases.some(c => want[c['Case ID']])) return go();
+    loadVar('__none', true); const w = setInterval(() => { if (!VR.busy) { clearInterval(w); go(); } }, 300);
+  }
+  (() => {
+    let q = null; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    const ids = String((q && q.get('inv')) || '').split(',').filter(Boolean); if (!ids.length) return;
+    const from = q.get('from') || '', to = q.get('to') || '';
+    try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* old browser */ }
+    let n = 0; const w = setInterval(() => { if ((DEMO || (S.user && S.user.email)) || ++n > 120) { clearInterval(w); if (n <= 120) invOpen(ids, from, to); } }, 250);
+  })();
   // Home: my open investigations.
   function invHome() {
     const box = document.getElementById('invHome'); if (!box) return;
@@ -2448,8 +2474,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const late = mine.filter(c => c['Due Date'] < today).length;
     box.innerHTML = `<section class="card tkhome invhome"><h2>🔎 ${T('អ្នកមានការស៊ើបអង្កេត ' + mine.length, 'You have ' + mine.length + ' variance investigation' + (mine.length > 1 ? 's' : ''))}${late ? `<span class="tklate">${late} ${T('ហួសថ្ងៃ', 'late')}</span>` : ''}</h2>
       ${mine.slice(0, 20).map(c => `<button type="button" class="tkrow" data-ivc="${esc(c['Case ID'])}"><span><b class="mono">${esc(c.Material)}</b> ${esc(c.Description || '')}<small>${esc(c.Result || '')} · ${esc((num(c.Variance) > 0 ? '+' : '') + c.Variance)} ${esc(c.UoM || '')} · ${T('ពី', 'From')} ${esc(c['Assigned By'] || '')}${c['Task Note'] ? ' · ' + esc(c['Task Note']) : ''}</small></span><span class="tkdue${c['Due Date'] < today ? ' late' : c['Due Date'] <= dAgo(-1) ? ' today' : ''}">${c['Due Date'] < today ? T('ហួស', 'Late') + ' ' + esc(dmy2(c['Due Date'])) : esc(dmy2(c['Due Date']))}</span></button>`).join('')}
-      <p class="muted tkdone">${T('ចុចដើម្បីបើកក្នុង 📉 ប្រវត្តិខុសគ្នា៖ ជ្រើសមូលហេតុ និងសកម្មភាព រួចបិទ (Resolved)។', 'Tap to open in 📉 Variance history: choose Reason and Action, then Resolved.')}</p></section>`;
-    box.querySelectorAll('[data-ivc]').forEach(b => { b.onclick = () => { VF.st = 'open'; VF.q = b.dataset.ivc; S.view = 'varhist'; route(); }; });
+      <p class="muted tkdone">${T('ចុចដើម្បីបើកក្នុង 📉 ប្រវត្តិខុសគ្នា៖ ជ្រើសមូលហេតុ និងសកម្មភាព រួចបិទ (Resolved)។', 'Tap to see the lines in Movements › MB51. When fixed, choose Reason and Action in 📉 Variance history, then Resolved.')}</p></section>`;
+    box.querySelectorAll('[data-ivc]').forEach(b => { b.onclick = () => invOpen([b.dataset.ivc]); });
   }
   const num = v => Number(String(v == null ? '' : v).replace(/,/g, '')) || 0;
   window.SC_TASKS = { home: () => { tkHome(); tkLoad(); invHome(); if (!DEMO && !VR.busy && Date.now() - VR.at > 60000) { loadVar('__none'); const w = setInterval(() => { if (!VR.busy) { clearInterval(w); invHome(); } }, 500); } } };
