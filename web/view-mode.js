@@ -8,6 +8,20 @@
  * Back ‹ and Forward › buttons left of ⚙️ on every screen of every app (Kim, 17 Nov 2026).
  */
 (function () {
+  // 3 screens (Kim, 8 Dec 2026, Admin on a PC, Transportation app): each of the three frames is named isteel_scr1..3 and keeps its own
+  // sign-in, so the frames can show different people or different apps side by side. Screen 1 starts from the main sign-in.
+  if (/^isteel_scr[123]$/.test(window.name)) {
+    try {
+      const P = window.name + '_', own = { fr_id_token: 1, steel_me: 1 }, SP = Storage.prototype, g = SP.getItem, st = SP.setItem, rm = SP.removeItem;
+      const k = (o, key) => (o === window.localStorage && own[key] ? P + key : key);
+      if (window.name === 'isteel_scr1' && g.call(localStorage, P + 'fr_id_token') == null) {
+        ['fr_id_token', 'steel_me'].forEach(x => { const v = g.call(localStorage, x); if (v != null) st.call(localStorage, P + x, v); });
+      }
+      SP.getItem = function (key) { return g.call(this, k(this, key)); };
+      SP.setItem = function (key, v) { return st.call(this, k(this, key), v); };
+      SP.removeItem = function (key) { return rm.call(this, k(this, key)); };
+    } catch (e) { /* storage blocked */ }
+  }
   const KEY = 'isteel_view';
   const ROOT = new URL('./', document.currentScript ? document.currentScript.src : location.href).href;   // the home menu
   const get = () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
@@ -15,12 +29,27 @@
   const mode = get();
   // Inside the phone frame: also true after moving to another app inside it (that page has no ?vm=in), so the
   // 🖥️ button reloads the whole window and not only the frame (Kim, 14 Nov 2026: "switch back to desktop doesn't work").
-  const inFrame = (() => { try { return window !== window.top && !!window.top.document.getElementById('vmFrame'); } catch (e) { return false; } })();
+  const inFrame = (() => { try { return window !== window.top && !!window.top.document.querySelector('.vmf'); } catch (e) { return false; } })();
   // Phones and tablets (touch screen up to tablet size): the computer look widens the page instead of framing it.
   const phoneDevice = Math.min(screen.width, screen.height) < 1100 && matchMedia('(pointer: coarse)').matches;
 
+  const isDelivery = /\/delivery(\/|$)/.test(location.pathname);
+  const isAdmin = (() => { try { return /admin/i.test((JSON.parse(localStorage.getItem('steel_me') || 'null') || {}).role || ''); } catch (e) { return false; } })();
+  const canTri = isDelivery && isAdmin && !phoneDevice;
+  // 3 screens: three phone frames side by side (needs a window about 1000px wide); a narrower window shows the single frame.
+  if (mode === 'tri' && canTri && !inFrame && window === window.top && window.innerWidth >= 1000) {
+    const u = new URL(location.href);
+    u.searchParams.set('vm', 'in');
+    let ft3 = ''; try { ft3 = localStorage.getItem('fr_theme') || ''; } catch (e) { /* private window */ }
+    const outer3 = (ft3 ? ft3 !== 'dark' : !matchMedia('(prefers-color-scheme: dark)').matches) ? '#e6ebf2' : '#0b1a2e';
+    const pages = ['', '#/record', '#/scan'];
+    document.write('<style>html,body{margin:0;height:100%;background:' + outer3 + '}body{display:flex;justify-content:center;align-items:center;gap:20px}' +
+      '.vmf{flex:none;width:min(440px,calc((100vw - 100px) / 3));height:min(956px,calc(100vh - 32px));border:0;border-radius:24px;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.45)}</style>' +
+      pages.map((h, i) => '<iframe class="vmf" id="vmFrame' + (i + 1) + '" name="isteel_scr' + (i + 1) + '" title="Screen ' + (i + 1) + '" src="' + (u.href.replace(/#.*$/, '') + h).replace(/"/g, '&quot;') + '"></iframe>').join('') + '<plaintext hidden>');
+    return;
+  }
   // Phone look on a computer: the rest of this page is not run; a frame loads the same page at phone width.
-  if (mode === 'mobile' && !inFrame && window === window.top && !phoneDevice) {
+  if ((mode === 'mobile' || mode === 'tri') && !inFrame && window === window.top && !phoneDevice) {
     const u = new URL(location.href);
     u.searchParams.set('vm', 'in');
     // Transportation app, Kim 8 Dec 2026 (option A): light grey-blue around the phone frame; dark mode keeps the navy.
@@ -31,7 +60,7 @@
       (/\/delivery(\/|$)/.test(location.pathname)
         ? '#vmFrame{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,100%);height:min(956px,100%);border:0;border-radius:28px;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.45)}</style>'
         : '#vmFrame{position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);width:min(430px,100%);height:100%;border:0;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.45)}</style>') +
-      '<iframe id="vmFrame" title="Phone view" src="' + u.href.replace(/"/g, '&quot;') + '"></iframe><plaintext hidden>');
+      '<iframe class="vmf" id="vmFrame" title="Phone view" src="' + u.href.replace(/"/g, '&quot;') + '"></iframe><plaintext hidden>');
     return;
   }
   // Computer look on a phone.
@@ -65,9 +94,10 @@
     document.head.appendChild(st);
     const w = document.createElement('span');
     w.className = 'vm-sw'; w.id = 'vmSw'; w.setAttribute('role', 'group');
-    const ph = looksPhone();
+    const tri = inFrame && mode === 'tri', ph = looksPhone() && !tri;
     w.innerHTML = '<button type="button" data-vm="mobile" class="' + (ph ? 'on' : '') + '" title="ទូរស័ព្ទ · Phone view" aria-label="Phone view" aria-pressed="' + ph + '">📱</button>' +
-      '<button type="button" data-vm="desktop" class="' + (ph ? '' : 'on') + '" title="កុំព្យូទ័រ · Computer view" aria-label="Computer view" aria-pressed="' + !ph + '">🖥️</button>';
+      (canTri ? '<button type="button" data-vm="tri" class="' + (tri ? 'on' : '') + '" title="អេក្រង់ ៣ · 3 screens (Admin)" aria-label="3 screens" aria-pressed="' + tri + '">📱×3</button>' : '') +
+      '<button type="button" data-vm="desktop" class="' + ((ph || tri) ? '' : 'on') + '" title="កុំព្យូទ័រ · Computer view" aria-label="Computer view" aria-pressed="' + !(ph || tri) + '">🖥️</button>';
     w.onclick = e => { const b = e.target.closest('[data-vm]'); if (b && !b.classList.contains('on')) pick(b.dataset.vm); };
     lang.parentNode.insertBefore(w, lang.nextSibling);
     buildMenu(lang, w);
