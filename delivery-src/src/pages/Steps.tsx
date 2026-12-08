@@ -341,8 +341,14 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
               <span className="block">{trip.id}</span>
             </span>
           </div>
-          <div className="tripsegs" data-bar={done}>
-            {Array.from({ length: 9 }, (_, i) => <i key={i} className={i < done ? 'd' : i === done ? 'n' : ''} title={stepName(i + 1)} />)}
+          {/* Kim (8 Dec 2026, option A): numbered circles, green tick when done, the next step pulses. */}
+          <div className="tripsegs tripnums" data-bar={done}>
+            {Array.from({ length: 9 }, (_, i) => (
+              <Fragment key={i}>
+                {i ? <i className={'nl' + (i <= done ? ' d' : '')} /> : null}
+                <span className={'nd' + (i < done ? ' d' : i === done ? ' n' : '')} title={stepName(i + 1)}>{i < done ? '✓' : i + 1}</span>
+              </Fragment>
+            ))}
           </div>
         </div>
         <div className="flex items-center justify-between gap-2 muted text-[12.5px]">
