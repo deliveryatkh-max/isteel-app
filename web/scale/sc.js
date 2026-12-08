@@ -160,6 +160,9 @@
       if (F.cid !== x.cid || F.dns.length) return;
       if (!d.ready) { toast('⏳ ' + t('ឃ្លាំងមិនទាន់ឡើងទំនិញរួច។ សូមវាយ DN និង kg ដោយដៃ។', 'Loading is not finished yet. Type the DN and kg.')); return; }
       const list = (d.dns || []).filter(z => z && z.dn && !dnUsedBy(z.dn));
+      // Kim (8 Dec 2026, "still not show dn"): say why when a Delivery DN is not filled in (it is already on another ticket).
+      const used = (d.dns || []).filter(z => z && z.dn && dnUsedBy(z.dn));
+      if (used.length) toast('⚠️ ' + t('DN នេះមាននៅលើសំបុត្រផ្សេងរួចហើយ៖ ', 'Already on another ticket, not filled in: ') + used.map(z => { const u = dnUsedBy(z.dn); return z.dn + (u && u.no ? ' (' + u.no + ')' : ''); }).join(', '));
       if (!list.length) return;
       F.dns = list.map(z => z.dn);
       F.dnkg = {};
