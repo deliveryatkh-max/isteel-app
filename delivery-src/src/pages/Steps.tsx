@@ -134,12 +134,13 @@ function QueuePanel() {
   const [d, setD] = useState<{ rows: QRow[]; boardKey: string; now: number } | null>(null);
   const [err, setErr] = useState('');
   const [wh, setWh] = useState(() => store.get('q_wh') || '');
-  const [busy, setBusy] = useState(false);
   const load = () => api<{ rows: QRow[]; boardKey: string; now: number }>('qList', {}).then(x => { setD(x); setErr(''); }).catch(e => setErr(errText(e.message || String(e))));
   useEffect(() => { load(); const i = setInterval(() => { const L = (window as any).LIVE; if (document.visibilityState === 'visible' && !(L && L.typing && L.typing())) load(); }, 30000); return () => clearInterval(i); }, []);
-  const act = async (p: Record<string, unknown>) => {
-    setBusy(true);
-    try { await api('qCall', p); await load(); } catch (e: any) { toast(errText(e.message || String(e))); } finally { setBusy(false); }
+  // Kim (8 Dec 2026): ✖ / call / ↩ were slow (two server round trips before the row moved). The row moves at once and the
+  // server is told in the background; a refusal or a lost connection puts the list back from the server.
+  const act = (p: Record<string, unknown>) => {
+    setD(o => (o ? { ...o, rows: o.rows.map(r => (r.row !== p.row ? r : p.skip ? { ...r, state: 'skipped' as const } : p.undo ? { ...r, state: 'waiting' as const, wh: '', called: 0 } : { ...r, state: 'called' as const, wh: String(p.wh || ''), called: Date.now() })) } : o));
+    api('qCall', p).catch((e: any) => { toast(errText(e.message || String(e))); load(); });
   };
   if (err && !d) return <Alert tone="warn">{t('ជួរឡានត្រូវការ Delivery.gs ថ្មី។', 'The queue needs the new Delivery.gs.')} {err}</Alert>;
   if (!d) return null;
@@ -158,13 +159,13 @@ function QueuePanel() {
           {(boot.whEntr && boot.whEntr.length ? boot.whEntr : boot.warehouses).map(w => <option key={w} value={w}>{w}</option>)}
         </select>
       </div>
-      {waiting.length ? <button type="button" className="btn btn-primary w-full font-bold min-h-[48px]" disabled={busy} onClick={() => callRow(waiting[0])}>📣 {t('ហៅបន្ទាប់', 'Call next')} · {waiting[0].no} · {waiting[0].plate}</button> : <small className="muted block">{t('គ្មានឡានរង់ចាំទេ។', 'No truck is waiting.')}</small>}
+      {waiting.length ? <button type="button" className="btn btn-primary w-full font-bold min-h-[48px]" onClick={() => callRow(waiting[0])}>📣 {t('ហៅបន្ទាប់', 'Call next')} · {waiting[0].no} · {waiting[0].plate}</button> : <small className="muted block">{t('គ្មានឡានរង់ចាំទេ។', 'No truck is waiting.')}</small>}
       {waiting.map(r => (
         <div key={r.row} className="flex items-center gap-2 border-t border-line pt-1">
           <b className="w-10 text-[20px]">{r.no}</b>
           <span className="flex-1 font-bold tracking-wide">{r.plate}<small className="muted block font-normal">{mins(r.issued)}</small></span>
-          <button type="button" className="btn" disabled={busy} onClick={() => callRow(r)}>📣</button>
-          <button type="button" className="btn" disabled={busy} title={t('លុប', 'Remove')} onClick={() => act({ row: r.row, skip: true })}>✖</button>
+          <button type="button" className="btn" onClick={() => callRow(r)}>📣</button>
+          <button type="button" className="btn" title={t('លុប', 'Remove')} onClick={() => act({ row: r.row, skip: true })}>✖</button>
         </div>
       ))}
       {called.length ? <b className="block mt-1">🟢 {t('បានហៅ', 'Called')}</b> : null}
@@ -172,7 +173,7 @@ function QueuePanel() {
         <div key={r.row} className="flex items-center gap-2 border-t border-line pt-1">
           <b className="w-10 text-[20px]">{r.no}</b>
           <span className="flex-1 font-bold tracking-wide">{r.plate}<small className="muted block font-normal">→ {r.wh} · {mins(r.called)}</small></span>
-          <button type="button" className="btn" disabled={busy} onClick={() => act({ row: r.row, undo: true })}>↩</button>
+          <button type="button" className="btn" onClick={() => act({ row: r.row, undo: true })}>↩</button>
         </div>
       ))}
       {cfg.API_URL ? <a className="block text-[13px] muted" href={boardUrl} target="_blank" rel="noreferrer">📺 {t('បើកក្តារ TV', 'Open the TV board')}</a> : null}
