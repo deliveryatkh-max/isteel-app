@@ -55,7 +55,7 @@ export function BottomNav(p: { tabs: Tab[]; active: string; onTab: (id: string) 
         </button>
       ) : (
         <button key={x.id} type="button" className={item + (p.active === x.id ? ' text-brand' : ' text-muted')} onClick={() => p.onTab(x.id)} aria-current={p.active === x.id}>
-          <span className="text-[19px] leading-[22px]">{x.icon}</span><b className="font-semibold truncate max-w-full">{t(x.km, x.en)}</b>
+          {x.icon ? <span className="text-[19px] leading-[22px]">{x.icon}</span> : null}<b className={'font-semibold truncate max-w-full' + (x.icon ? '' : ' text-[14px]')}>{t(x.km, x.en)}</b>
         </button>
       ))}
     </nav>

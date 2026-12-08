@@ -47,7 +47,7 @@ export function ordered(items: NavItem[], order: string[]) {
 }
 
 function Icon(p: { x: NavItem }) {
-  return p.x.id === 'home' ? <img src="../icons/home.svg" alt="" width={22} height={22} /> : <span className="text-[19px] leading-[22px]">{p.x.icon}</span>;
+  return p.x.id === 'home' ? <img src="../icons/home.svg" alt="" width={22} height={22} /> : p.x.icon ? <span className="text-[19px] leading-[22px]">{p.x.icon}</span> : null;
 }
 
 /** The side menu on a computer. ✏️ (or holding a button) starts edit mode: drag a button, or tap one and then its new place. */
