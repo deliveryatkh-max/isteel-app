@@ -202,10 +202,13 @@
   // reloads itself when they differ: on the logo tap, back on screen after 2+ minutes, and every 5 minutes.
   const tags = list => list.filter(u => /\?v=/.test(u) && !/^https?:/.test(u));
   function mine() { return tags([].map.call(document.querySelectorAll('script[src],link[href]'), el => el.getAttribute('src') || el.getAttribute('href'))); }
+  const fast = () => document.documentElement.hasAttribute('data-fast-reload');   // Delivery: look for a new version every minute
   let checking = false, lastCheck = 0;
   function checkVersion() {
-    // Delivery app (Kim, 8 Dec 2026): never reload the page by itself, even with nothing typed.
+    // Delivery app (Kim, 8 Dec 2026): reloads by itself again, but never while a step form is open (photos, signature and kg live
+    // in the app, not in text boxes), so nothing being entered is lost; the next check tries again.
     if (checking || !navigator.onLine || /[?&]demo/.test(location.search) || document.documentElement.hasAttribute('data-no-reload')) return;
+    if (document.getElementById('stepform')) return;
     checking = true; lastCheck = Date.now();
     fetch(location.pathname + '?nosw=1', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(html => {
       const have = mine(), site = tags((html.match(/(?:src|href)="[^"]+"/g) || []).map(a => a.replace(/^(?:src|href)="|"$/g, '')));
@@ -217,9 +220,9 @@
   let hidAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') { hidAt = Date.now(); return; }
-    if (hidAt && Date.now() - hidAt > 2 * 60 * 1000) checkVersion();
+    if (hidAt && Date.now() - hidAt > (fast() ? 15000 : 2 * 60 * 1000)) checkVersion();
   });
-  setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 5 * 60 * 1000) checkVersion(); }, 60000);
+  setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > (fast() ? 55000 : 5 * 60 * 1000)) checkVersion(); }, 30000);
 
   window.LIVE = { start, keep, typing, mark, checkVersion };
 })();
