@@ -131,7 +131,7 @@ function sapFileStore_(kind, date, bytes, name, modified) {
   const trash = id => { if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* already gone */ } } };
   const pk = 'SAP_F_' + kind + '_' + date;
   const old = JSON.parse(props.getProperty(pk) || '{}');
-  const f = folder.createFile(Utilities.newBlob(bytes, 'application/gzip', 'SAP-' + kind + '-' + date + '.csv.gz'));
+  const f = sapSub_(kind).createFile(Utilities.newBlob(bytes, 'application/gzip', 'SAP-' + kind + '-' + date + '.csv.gz'));
   trash(old.id);
   const meta = { id: f.getId(), date: date, file: String(body.file || '').slice(0, 200), modified: String(body.modified || ''), at: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), size: bytes.length };
   props.setProperty(pk, JSON.stringify(meta));
@@ -162,6 +162,18 @@ const SAP_INBOX_KEEP = {
   mb51: /^(material|batch|reference|material document|purchase order|order|movement type|mvt.*|posting date|storage location|sloc|quantity|qty in unit of entry|base unit of measure|unit of entry|material description|time of entry|user name|movement type text|name 1|plant)$/i,
   mb52: /^(material|material description|plant|storage location|batch|unrestricted|base unit of measure|storage bin|material group.*|closing stock|opening stock|total receipt.*|total issue.*|from date|to date|special stock)$/i
 };
+// Kim, 8 Dec 2026: stored files go in sub-folders of Stock Count Photos ("MB51 …" for MB51 files and MB51 checks, "MB52 …"
+// for MB52 / MB5B files and SAP checks, "EWM …"). Files are opened by id, so files moved by hand keep working.
+function sapSub_(kind) {
+  const props = PropertiesService.getScriptProperties(), pk = 'SAP_SUB_' + kind, id = props.getProperty(pk);
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* found again below */ } }
+  const parent = DriveApp.getFolderById(props.getProperty('SC_FOLDER_ID')), pre = kind.toUpperCase();
+  const it = parent.getFolders(); let f = null;
+  while (it.hasNext()) { const x = it.next(); if (String(x.getName()).toUpperCase().indexOf(pre) === 0) { f = x; break; } }
+  if (!f) f = parent.createFolder(pre === 'MB51' ? 'MB51 - Material Movement Report' : pre === 'MB52' ? 'MB52 - Stock On Hand Report' : pre + ' - Stock by Bin');
+  props.setProperty(pk, f.getId());
+  return f;
+}
 function sapInboxFolder_() {
   const props = PropertiesService.getScriptProperties();
   const id = props.getProperty('SAP_INBOX_ID');
@@ -388,7 +400,7 @@ function sapCheckRun_(d, by) {
   const props = PropertiesService.getScriptProperties();
   const folder = DriveApp.getFolderById(props.getProperty('SC_FOLDER_ID'));
   const old = JSON.parse(props.getProperty('SAP_CHK_' + d) || '{}');
-  const jf = folder.createFile(Utilities.newBlob(JSON.stringify({ rows: list.map(x => ({ m: x.material, s: x.sloc, d: x.desc, u: x.uom, a: x.digital, p: x.sap, v: x.variance, st: x.status, n: x.isNew ? 1 : 0 })) }), 'application/json', 'SAP-check-' + d + '.json'));
+  const jf = sapSub_('mb52').createFile(Utilities.newBlob(JSON.stringify({ rows: list.map(x => ({ m: x.material, s: x.sloc, d: x.desc, u: x.uom, a: x.digital, p: x.sap, v: x.variance, st: x.status, n: x.isNew ? 1 : 0 })) }), 'application/json', 'SAP-check-' + d + '.json'));
   const trash = id => { if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* gone */ } } };
   trash(old.jsonId);
   const sum = { date: d, at: fmt_(new Date(), 'yyyy-MM-dd HH:mm'), by: by, fileId: meta.id, file: meta.file, jsonId: jf.getId(), lines: list.length, match: list.length - vars.length,
@@ -488,7 +500,7 @@ function mbCheckRun_(d, by) {
     rows: bad.map(x => ({ key: x.k, bin: x.bin, material: x.m, batch: x.b, sloc: x.s, desc: x.d, uom: x.u, digital: x.a, sap: x.p, variance: x.v, status: RL[x.r] })) });
   const props = PropertiesService.getScriptProperties(), folder = DriveApp.getFolderById(props.getProperty('SC_FOLDER_ID'));
   const old = JSON.parse(props.getProperty('SAP_MCK_' + d) || '{}');
-  const jf = folder.createFile(Utilities.newBlob(JSON.stringify({ rows: out }), 'application/json', 'MB51-check-' + d + '.json'));
+  const jf = sapSub_('mb51').createFile(Utilities.newBlob(JSON.stringify({ rows: out }), 'application/json', 'MB51-check-' + d + '.json'));
   const trash = id => { if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* gone */ } } };
   trash(old.jsonId);
   const cnt = r => out.filter(x => x.r === r).length;
