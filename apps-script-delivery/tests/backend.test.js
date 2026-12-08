@@ -816,10 +816,18 @@ test('edit previous step (Kim, 8 Dec): office roles go back one step with a reas
   const { tripId } = gateIn(e, 'TEST-0001');
   step(e); ok(rec(e, LOGI, { code: 2, tripId, dns: [{ dn: 'DN-BACK-1' }], confirm: ['DN_DUPLICATE', 'DN_NOT_IN_PLAN', 'PLAN_OTHER_TRUCK'] }));
   step(e); ok(rec(e, LOGI, { code: 3, tripId }));
-  assert.ok(/^DENIED/.test(e.call('undoStep', { tripId, reason: 'typo' }, WH).error), 'warehouse cannot go back');
+  ok(e.call('undoStep', { tripId, reason: 'typo' }, WH)); step(e); ok(rec(e, LOGI, { code: 3, tripId }));
   assert.ok(/^BAD/.test(e.call('undoStep', { tripId, reason: '' }, LOGI).error), 'reason needed');
   const n = e.ss.getSheetByName('Time Log').rows.length;
   ok(e.call('undoStep', { tripId, reason: 'wrong warehouse' }, LOGI));
   assert.strictEqual(e.ss.getSheetByName('Time Log').rows.length, n - 1);
   step(e); ok(rec(e, LOGI, { code: 3, tripId }));   // records it again
+});
+
+test('edit previous step: warehouse goes back only its own steps', () => {
+  const e = env(); e.run('setup()');
+  const { tripId } = gateIn(e, 'TEST-0001');
+  step(e); ok(rec(e, LOGI, { code: 2, tripId, dns: [{ dn: 'DN-BACK-2' }], confirm: ['DN_DUPLICATE', 'DN_NOT_IN_PLAN', 'PLAN_OTHER_TRUCK'] }));
+  ok(e.call('undoStep', { tripId, reason: 'wrong code' }, WH));   // Arrival (code 2) is a warehouse step
+  assert.ok(/^(LOCKED|NOTHING)/.test(e.call('undoStep', { tripId, reason: 'wrong code' }, WH).error), 'Gate In stays with the scale');
 });
