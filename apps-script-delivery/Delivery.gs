@@ -1035,7 +1035,7 @@ function saveEvent_(p, who) {
       if (code === 6 && p.v2) put(row, 'kg', Number(p.kg) || '');
       if (code === 5 && photoUrl) put(row, 'goodsPhoto', photoUrl);
       if (code === 6 && !p.v2) put(row, 'wh', String(p.wh || ''));
-      if (code === 6) put(row, 'websling', p.websling === true ? 'ប្រើ' : p.websling === false ? 'មិនប្រើ' : '');
+      if (code === 6) put(row, 'websling', p.websling === true ? 'ប្រើ' : p.websling === false ? 'មិនប្រើ' : p.websling === 'some' ? 'ប្រើខ្លះ អត់ខ្លះ' : '');
       if (code === 6 && p.kg && !p.v2) put(row, 'kg', Number(p.kg) || '');
       if (code === 1 && photoUrl) put(row, 'truckPhoto', photoUrl);
       if (code === 6 && photoUrl) put(row, 'goodsPhoto', photoUrl);
@@ -1132,7 +1132,7 @@ function requiredFields_(code, p, dns, plate, plan) {
   if (code === 6) {
     if (!String(p.wh || '').trim()) miss('Choose the warehouse.', 'សូមជ្រើសរើសឃ្លាំង។');
     if (!(Number(p.kg) > 0)) miss('Type the loaded weight (kg).', 'សូមវាយទំងន់ទំនិញ (kg)។');
-    if (p.websling !== true && p.websling !== false) miss('Choose whether a websling was used.', 'សូមជ្រើស ប្រើ ឬមិនប្រើ Websling។');
+    if (p.websling !== true && p.websling !== false && p.websling !== 'some') miss('Choose whether a websling was used.', 'សូមជ្រើស ប្រើ ឬមិនប្រើ Websling។');
   }
   if (code === 9) {
     dns.forEach(d => { if (!(Number(d.kg) > 0)) miss('Type the delivered weight (kg) of DN ' + d.dn + '.', 'សូមវាយទំងន់ដែលប្រគល់ (kg) របស់ DN ' + d.dn + '។'); });

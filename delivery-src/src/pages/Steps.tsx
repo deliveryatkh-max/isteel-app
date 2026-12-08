@@ -569,7 +569,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   const [custs, setCusts] = useState<Record<string, { custId: string; custName: string }>>({});
   const [kgIn, setKgIn] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
-  const [websling, setWebsling] = useState<'' | 'yes' | 'no'>('');
+  const [websling, setWebsling] = useState<'' | 'yes' | 'no' | 'some'>('');
   const [scan, setScan] = useState(false);
   const [tried, setTried] = useState(false);
   const [askEnd, setAskEnd] = useState(false);   // Kim (7 Dec 2026): confirm before End Loading
@@ -686,7 +686,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   }
   async function doEnd() {
     setAskEnd(false);
-    await st.save({ ...base, code: 6, wh: trip.wh, kg: Number(kgIn), photos, websling: websling === 'yes' }, label(4), afterLoad(6), trip);
+    await st.save({ ...base, code: 6, wh: trip.wh, kg: Number(kgIn), photos, websling: websling === 'some' ? 'some' : websling === 'yes' }, label(4), afterLoad(6), trip);
   }
   return (
     <Section icon={n === 2 ? '🏭' : n === 3 ? '🏗️' : '✅'} title={n === 2 ? '2. ' + t('តើអ្នកមកឡើងទំនិញឃ្លាំងមួយណា? សូមជ្រើសរើស', 'Which warehouse are you loading at? Please choose')
@@ -747,7 +747,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
             <MultiPhoto value={photos} onChange={setPhotos} />
           </Field>
         <Field icon="🪢" label={t('ប្រើ Websling?', 'Websling used?')} required need={!!miss.websling} error={m.websling} id="websling">
-          <Segmented value={websling} onChange={setWebsling} options={[{ v: 'yes', km: 'ប្រើ', en: 'Yes' }, { v: 'no', km: 'មិនប្រើ', en: 'No' }]} />
+          <Segmented value={websling} onChange={setWebsling} options={[{ v: 'yes', km: 'ប្រើ', en: 'Yes' }, { v: 'no', km: 'មិនប្រើ', en: 'No' }, { v: 'some', km: 'ប្រើខ្លះ អត់ខ្លះ', en: 'Some yes, some no' }]} />
         </Field>
       </>) : null}
       {st.error ? <Alert tone="bad">{st.error}</Alert> : null}
