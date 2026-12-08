@@ -204,7 +204,8 @@
   function mine() { return tags([].map.call(document.querySelectorAll('script[src],link[href]'), el => el.getAttribute('src') || el.getAttribute('href'))); }
   let checking = false, lastCheck = 0;
   function checkVersion() {
-    if (checking || !navigator.onLine || /[?&]demo/.test(location.search)) return;
+    // Delivery app (Kim, 8 Dec 2026): never reload the page by itself, even with nothing typed.
+    if (checking || !navigator.onLine || /[?&]demo/.test(location.search) || document.documentElement.hasAttribute('data-no-reload')) return;
     checking = true; lastCheck = Date.now();
     fetch(location.pathname + '?nosw=1', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(html => {
       const have = mine(), site = tags((html.match(/(?:src|href)="[^"]+"/g) || []).map(a => a.replace(/^(?:src|href)="|"$/g, '')));
