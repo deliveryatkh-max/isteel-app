@@ -756,7 +756,17 @@ export function DriverSteps(p: { trip: TripSummary; truckType: string; dn?: stri
       {scan ? <Scanner onCode={pick} onClose={() => setScan(false)} /> : null}
     </div>
   );
+  // Kim (8 Dec 2026, option C): a red pulsing banner names the next drop; Go opens that stop.
+  const nextStop = !trip.closed ? stops.find(x => x.step && x !== sp) : undefined;
   return <>
+    {nextStop ? (
+      <div className="nextdrop" role="alert">
+        <span>🔔</span>
+        <span className="min-w-0"><b>{t('កន្លែងទំលាក់បន្ទាប់៖ ', 'Next drop: ') + (nextStop.cust ? nextStop.cust.replace(/^\d+-/, '') : 'DN ' + nextStop.dns[0].dn)}</b>
+          <small>{nextStop.dns.map(d => d.dn).join(', ')}{nextStop.kg ? ' · ' + fmtKg(nextStop.kg) : ''}</small></span>
+        <button type="button" onClick={() => { setScanErr(''); setCur(nextStop.dns[0].dn); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>▶ {t('ទៅ', 'Go')}</button>
+      </div>
+    ) : null}
     {!trip.closed ? <GpsShare tripId={trip.id} link={p.link ? { t: p.link.t, k: p.link.k } : undefined} /> : null}
     {sp && !trip.closed ? <StopStep key={sp.key + sp.dns.map(d => d.dn + d.leg).join()} trip={trip} truckType={p.truckType} stop={sp} open link={p.link} onRate={o => { setRate(o); setSiteRated(false); }} site={sp.dns.map(d => (p.sites || {})[d.dn]).filter(Boolean)[0] || ''} /> : null}
     {after}
