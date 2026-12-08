@@ -327,7 +327,7 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
   const office = OFFICE.indexOf(boot.user.roleKey) >= 0;
   // Kim (8 Dec 2026): go back one step to redo it. Admin / Supervisor / Logistics while open; after the trip is completed only an admin.
   const rk = boot.user.roleKey;
-  const canBack = (rk === 'admin' || rk === 'supervisor' || rk === 'logistics') && (!trip.closed || rk === 'admin') && tripDone(trip) >= 2;
+  const canBack = (rk === 'admin' || rk === 'supervisor' || rk === 'logistics' || rk === 'warehouse' || rk === 'driver') && (!trip.closed || rk === 'admin') && tripDone(trip) >= 2;
   const canCancel = !trip.closed && office && boot.events.some(e => e.code === 10 && e.can);   // drivers and warehouse see only their step
   const done = tripDone(trip), cur = Math.min(done + 1, 9);
   // Kim (24 Nov 2026): say "Next step" so the chip is not read as the current status.
@@ -375,13 +375,13 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
       {p.mode === 'wh' ? (trip.closed ? null : <WarehouseStep trip={trip} truckType={truckType} />)
         : <DriverSteps trip={trip} truckType={truckType} dn={p.dn} sites={detail ? detail.sites : undefined} />}
       </div>
+      {canBack ? <button type="button" className="btn w-full" onClick={() => setBack(true)}>↩ {t('កែជំហានមុន', 'Edit previous step')}</button> : null}
       {office && detail ? (
         <div className="grid gap-2">
           <button type="button" className="btn w-full" onClick={() => setLinks(!links)}>🔗 {t('តំណតៃកុង / អតិថិជន', 'Driver / customer links')}</button>
           {links ? <TripSections d={detail} reload={() => setN(n + 1)} show="links" /> : null}
           <button type="button" className="btn w-full" onClick={() => setHist(!hist)}>🕒 {t('ប្រវត្តិ · រូបថត · ភស្តុតាង', 'History · photos · proof')}</button>
           {hist ? <TripSections d={detail} reload={() => setN(n + 1)} show="history" /> : null}
-          {canBack ? <button type="button" className="btn w-full" onClick={() => setBack(true)}>↩ {t('កែជំហានមុន', 'Edit previous step')}</button> : null}
           {canCancel ? <button type="button" className="btn w-full !text-bad" onClick={() => setCancel(true)}>🚫 {t('លុបចោលជើងដឹក', 'Cancel trip')}</button> : null}
         </div>
       ) : null}

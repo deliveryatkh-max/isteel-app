@@ -1277,7 +1277,7 @@ function undoEnd_(p, user) {
 
 /**
  * Edit previous step (Kim, 8 Dec 2026). p = { tripId, reason }. Takes the trip back one step: the newest step row goes to Deleted Records
- * (with who and why) and the people who may record that step do it again. Who: admin / supervisor / logistics while the trip is open;
+ * (with who and why) and the people who may record that step do it again. Who: admin / supervisor / logistics while the trip is open (warehouse and driver: their own steps only);
  * once the trip is completed only an admin. Gate In and Gate Out come from the scale, so they cannot be undone here.
  */
 function undoStep_(p, user) {
@@ -1286,7 +1286,7 @@ function undoStep_(p, user) {
   const reason = String(p.reason || '').trim();
   if (reason.length < 3) fail_('BAD', 'Write the reason for going back.', 'សូមសរសេរមូលហេតុនៃការត្រឡប់ក្រោយ។');
   const rk = user.roleKey;
-  if (!(rk === 'admin' || rk === 'supervisor' || rk === 'logistics')) fail_('DENIED', 'Your role (' + (user.role || 'none') + ') cannot go back a step.', 'តួនាទីរបស់អ្នកមិនអាចត្រឡប់ក្រោយបានទេ។');
+  if (!(rk === 'admin' || rk === 'supervisor' || rk === 'logistics' || rk === 'warehouse' || rk === 'driver')) fail_('DENIED', 'Your role (' + (user.role || 'none') + ') cannot go back a step.', 'តួនាទីរបស់អ្នកមិនអាចត្រឡប់ក្រោយបានទេ។');
   const rows = rowsWhere_('trip', [tripId]).sort((a, b) => a.row - b.row);
   if (!rows.length) fail_('NOTFOUND', 'That trip was not found.', 'រកមិនឃើញជើងដឹកនោះទេ។');
   const dns = Array.from(new Set(rows.map(x => x.dn).filter(Boolean)));
@@ -1294,6 +1294,9 @@ function undoStep_(p, user) {
   if (st.closed && rk !== 'admin') fail_('LOCKED', 'This trip is completed. Only an admin can change it.', 'ជើងដឹកនេះបានបញ្ចប់ហើយ។ មានតែ Admin ទេដែលអាចកែបាន។');
   const last = rows[rows.length - 1];
   if (last.code === 1 || last.code === 7) fail_('LOCKED', 'Gate In and Gate Out come from the scale. Fix them at the scale.', 'ចូល/ចេញថ្លឹង មកពីជញ្ជីង។ សូមកែនៅជញ្ជីង។');
+  // Warehouse and driver only take back their own kind of step (warehouse 2-6, driver 8, 9, 11, 12, 13).
+  if (rk === 'warehouse' && !(last.code >= 2 && last.code <= 6)) fail_('DENIED', 'The latest step is not a warehouse step.', 'ជំហានចុងក្រោយមិនមែនជាជំហានរបស់ឃ្លាំងទេ។');
+  if (rk === 'driver' && [8, 9, 11, 12, 13].indexOf(last.code) < 0) fail_('DENIED', 'The latest step is not a driver step.', 'ជំហានចុងក្រោយមិនមែនជាជំហានរបស់អ្នកបើកបរទេ។');
   if (rows.length < 2) fail_('NOTHING', 'There is no step to go back to.', 'គ្មានជំហានដើម្បីត្រឡប់ក្រោយទេ។');
   return deleteEntry_({ row: last.row, key: last.key, reason: 'Back one step by ' + user.email + ': ' + reason }, user);
 }
