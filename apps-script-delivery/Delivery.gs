@@ -91,6 +91,8 @@ function route_(action, p, user) {
     case 'history': return history_(p);
     case 'deleteEntry': need_(user, 'supervisor'); return deleteEntry_(p, user);
     case 'undoEnd': return undoEnd_(p, user);
+    case 'staleList': need_(user, 'admin'); return staleTrips_();
+    case 'staleClose': need_(user, 'admin'); return staleClose_(p, user);
     case 'correct': fail_('DENIED', 'Changing a recorded time is turned off.', 'មិនអនុញ្ញាតឲ្យកែម៉ោងដែលបានកត់ត្រាទេ។');   // Kim, 12 Oct 2026
     case 'users': need_(user, 'admin'); return usersList_();
     case 'setUser': need_(user, 'admin'); return setUser_(p, user);
@@ -1544,6 +1546,42 @@ function queueCall_(p, user) {
   sh.getRange(row, 10).setValue('');
   return { ok: true, no: Number(v[1]), plate: normPlate(v[2]) };
 }
+// ---------------------------------------------------------------- Clean-up: trips the scale no longer has (Kim, 8 Dec 2026)
+const SCALE_SHEET_DEFAULT = '16Nbz8jK_OdfhQmm_NioVxzzNH6Gpo-qakWZOzBnZ_wc';   // SSK-WEIGHT-SCALE-DATA (SCALE_SHEET_ID property overrides)
+/** Plates that have a scale ticket still Open (on site, waiting for the 2nd weigh). */
+function scaleOpenPlates_() {
+  const sh = SpreadsheetApp.openById(prop_('SCALE_SHEET_ID') || SCALE_SHEET_DEFAULT).getSheetByName('Scale Tickets');
+  if (!sh) throw new Error('SSK-WEIGHT-SCALE-DATA has no "Scale Tickets" tab.');
+  const t = tableOf_(sh);
+  const iS = t.head.indexOf('Status'), iP = t.head.indexOf('Truck No');
+  if (iS < 0 || iP < 0) throw new Error('"Scale Tickets" needs the headers Status and Truck No.');
+  const out = {};
+  t.rows.forEach(r => { if (text_(r[iS]) === 'Open' && r[iP]) out[normPlate(r[iP])] = 1; });
+  return out;
+}
+/** Trucks inside the Delivery app (Gate In, no Gate Out, not completed/canceled) whose plate is not on the scale's Open list. */
+function staleTrips_() {
+  const open = scaleOpenPlates_();
+  const idx = tripsSheetIndex_();
+  const done = {}; done[STAGES.completed.kh] = 1; done[STAGES.canceled.kh] = 1;
+  const inside = Object.keys(idx).filter(id => idx[id].gateIn && !idx[id].gateOut && !done[idx[id].status]);
+  const stale = inside.filter(id => !open[idx[id].plate]).sort((a, b) => idx[a].gateIn - idx[b].gateIn);
+  return { inside: inside.length, scaleOpen: Object.keys(open).length, trips: stale.map(id => ({ id: id, plate: idx[id].plate, gateIn: idx[id].gateIn })) };
+}
+/** Cancels every stale trip (the list is worked out again here, so the phone cannot name other trips). Each is a normal Cancel with a remark. */
+function staleClose_(p, user) {
+  const open = scaleOpenPlates_();
+  if (!Object.keys(open).length) fail_('SETUP', 'The scale list came back empty, so nothing was closed.');
+  const list = staleTrips_().trips.slice(0, 80);
+  let n = 0;
+  list.forEach(x => {
+    record_({ code: 10, tripId: x.id, remark: 'Not on the scale pending list (clean-up ' + ymd_(now_()) + ')', ref: 'stale_' + x.id }, user);
+    n++;
+  });
+  try { CacheService.getScriptCache().remove('home_waiting'); } catch (e) { /* cache only */ }
+  return { closed: n, plates: list.map(x => x.plate) };
+}
+
 /** Driver page (QR on the label): position in line, or the warehouse that called the truck. */
 function queueStatus_(p) {
   const date = String(p.d || ''), no = Number(p.n);

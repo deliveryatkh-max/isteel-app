@@ -103,13 +103,25 @@ type QData = { rows: QRow[]; boardKey: string; now: number };
  * takes the oldest numbered one). The driver's QR page and the TV board show called trucks. Lists update quietly every 30 s.
  */
 function WarehouseList() {
-  const { ops, boot } = useApp();
+  const { ops, boot, refreshOps } = useApp();
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<'new' | 'called' | 'load'>('new');
   const [d, setD] = useState<QData | null>(null);
   const [err, setErr] = useState('');
   const [wh, setWh] = useState(() => store.get('q_wh') || '');
   const [rm, setRm] = useState<TripSummary | null>(null);   // Admin removes a stale truck (Kim, 6 Dec 2026): Cancel trip with a reason
+  // Admin clean-up (Kim, 8 Dec 2026): trips still inside here but not on the scale's Open list are closed together.
+  const [stale, setStale] = useState<{ id: string; plate: string }[]>([]);
+  const [staleAsk, setStaleAsk] = useState(false);
+  const [staleBusy, setStaleBusy] = useState(false);
+  const loadStale = () => { if (boot.isAdmin) api<{ trips: { id: string; plate: string }[] }>('staleList', {}).then(x => setStale(x.trips || [])).catch(() => setStale([])); };
+  useEffect(() => { loadStale(); }, []);
+  const closeStale = async () => {
+    setStaleBusy(true);
+    try { const r = await api<{ closed: number }>('staleClose', {}); toast('✅ ' + r.closed + ' ' + t('ជើងត្រូវបានបិទ', 'trips closed')); setStaleAsk(false); setStale([]); refreshOps(); }
+    catch (e: any) { toast(errText(e.message || String(e))); }
+    finally { setStaleBusy(false); }
+  };
   const load = () => api<QData>('qList', {}).then(x => { setD(x); setErr(''); }).catch(e => setErr(errText(e.message || String(e))));
   useEffect(() => { load(); const i = setInterval(() => { const L = (window as any).LIVE; if (document.visibilityState === 'visible' && !(L && L.typing && L.typing())) load(); }, 30000); return () => clearInterval(i); }, []);
   if (!ops) return <Spinner />;
@@ -200,9 +212,20 @@ function WarehouseList() {
             </button>
           );
         })) : null}
+        {tab === 'new' && boot.isAdmin && stale.length ? <button type="button" className="btn w-full mt-2 !text-bad" onClick={() => setStaleAsk(true)}>🧹 {t('បិទឡាន ' + stale.length + ' ដែលមិននៅក្នុងជញ្ជីង', 'Close ' + stale.length + ' trucks not on the scale')}</button> : null}
         {cfg.API_URL && boardUrl ? <a className="block text-[13px] muted pt-2" href={boardUrl} target="_blank" rel="noreferrer">📺 {t('បើកក្តារ TV', 'Open the TV board')}</a> : null}
       </section>
       {rm ? <CancelTrip trip={rm} truckType={boot.plates.some(y => y.plate === rm.plate) ? 'isi' : 'rented'} onClose={() => setRm(null)} onDone={() => setRm(null)} /> : null}
+      {staleAsk ? (
+        <Modal title={'🧹 ' + t('បិទជើងដែលមិននៅក្នុងជញ្ជីង', 'Close trips not on the scale')} onClose={() => setStaleAsk(false)}>
+          <p className="mt-0">{t('ជើងទាំងនេះនៅក្នុងកម្មវិធីនេះ ប៉ុន្តែមិនមាននៅក្នុងបញ្ជីរង់ចាំថ្លឹងលើកទី២ នៃជញ្ជីងទេ។ ពួកវានឹងត្រូវលុបចោល (មានកំណត់ត្រា)។', 'These trips are inside here but not on the scale waiting list. They will be canceled (kept in the log).')}</p>
+          <p className="font-bold">{stale.map(x => x.plate).join(', ')}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn" onClick={() => setStaleAsk(false)}>{t('ត្រលប់', 'Back')}</button>
+            <button type="button" className="btn !bg-bad !border-bad !text-white" disabled={staleBusy} onClick={closeStale}>{staleBusy ? '…' : '🧹 ' + t('បិទទាំងអស់', 'Close all')}</button>
+          </div>
+        </Modal>
+      ) : null}
       <NotWeighed list={inside} />
     </>
   );
