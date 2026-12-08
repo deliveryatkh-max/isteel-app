@@ -1283,14 +1283,16 @@ function undoEnd_(p, user) {
 function undoStep_(p, user) {
   const tripId = String(p.tripId || '');
   if (!tripId) fail_('BAD', 'The trip is needed.', 'ត្រូវការលេខជើងដឹក។');
-  const reason = String(p.reason || '').trim();
-  if (reason.length < 3) fail_('BAD', 'Write the reason for going back.', 'សូមសរសេរមូលហេតុនៃការត្រឡប់ក្រោយ។');
+  let reason = String(p.reason || '').trim();
   const rk = user.roleKey;
   if (!(rk === 'admin' || rk === 'supervisor' || rk === 'logistics' || rk === 'warehouse' || rk === 'driver')) fail_('DENIED', 'Your role (' + (user.role || 'none') + ') cannot go back a step.', 'តួនាទីរបស់អ្នកមិនអាចត្រឡប់ក្រោយបានទេ។');
   const rows = rowsWhere_('trip', [tripId]).sort((a, b) => a.row - b.row);
   if (!rows.length) fail_('NOTFOUND', 'That trip was not found.', 'រកមិនឃើញជើងដឹកនោះទេ។');
   const dns = Array.from(new Set(rows.map(x => x.dn).filter(Boolean)));
   const st = tripState(rows, dns.length ? doneSet_(dnsInfo_(dns, rowsWhere_('dn', dns), plan_())) : {});
+  // No reason is asked while the trip is open (Kim, 8 Dec 2026); a completed trip (admin only) needs one.
+  if (st.closed && reason.length < 3) fail_('BAD', 'Write the reason for changing a completed trip.', 'សូមសរសេរមូលហេតុនៃការកែជើងដឹកដែលបានបញ្ចប់។');
+  if (!reason) reason = 'Back one step';
   if (st.closed && rk !== 'admin') fail_('LOCKED', 'This trip is completed. Only an admin can change it.', 'ជើងដឹកនេះបានបញ្ចប់ហើយ។ មានតែ Admin ទេដែលអាចកែបាន។');
   const last = rows[rows.length - 1];
   if (last.code === 1 || last.code === 7) fail_('LOCKED', 'Gate In and Gate Out come from the scale. Fix them at the scale.', 'ចូល/ចេញថ្លឹង មកពីជញ្ជីង។ សូមកែនៅជញ្ជីង។');

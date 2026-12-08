@@ -306,7 +306,8 @@ function DriverScan() {
 }
 
 function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
-  const { boot, ops, live, tick } = useApp();
+  const { boot, ops, live, tick, refreshOps } = useApp();
+  const app = { refreshOps };
   const fromOps = openTrips(ops).find(x => x.id === p.id) || null;
   const [detail, setDetail] = useState<TripDetail | null>(null);
   const [err, setErr] = useState('');
@@ -315,6 +316,14 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
   const [n, setN] = useState(0);
   const [cancel, setCancel] = useState(false);
   const [back, setBack] = useState(false);
+  const [backing, setBacking] = useState(false);
+  // Kim (8 Dec 2026): on an open trip one tap goes straight back to the previous step's form (no reason asked).
+  async function goBack() {
+    setBacking(true);
+    try { await api('undoStep', { tripId: p.id }); toast('↩ ' + t('បានត្រឡប់ក្រោយមួយជំហាន', 'Went back one step')); await app.refreshOps(); setN(x => x + 1); }
+    catch (e: any) { toast('⚠️ ' + errText(e.message || String(e))); }
+    finally { setBacking(false); }
+  }
   useEffect(() => {
     let on = true;
     api<TripDetail>('trip', { tripId: p.id }).then(x => { if (on) setDetail(x); }).catch(e => { if (on && !fromOps) setErr(errText(e.message)); });
@@ -375,7 +384,7 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
       {p.mode === 'wh' ? (trip.closed ? null : <WarehouseStep trip={trip} truckType={truckType} />)
         : <DriverSteps trip={trip} truckType={truckType} dn={p.dn} sites={detail ? detail.sites : undefined} />}
       </div>
-      {canBack ? <button type="button" className="btn w-full" onClick={() => setBack(true)}>↩ {t('កែជំហានមុន', 'Edit previous step')}</button> : null}
+      {canBack ? <button type="button" className="btn w-full" disabled={backing} onClick={() => (trip.closed ? setBack(true) : goBack())}>{backing ? '…' : '↩ ' + t('កែជំហានមុន', 'Edit previous step')}</button> : null}
       {office && detail ? (
         <div className="grid gap-2">
           <button type="button" className="btn w-full" onClick={() => setLinks(!links)}>🔗 {t('តំណតៃកុង / អតិថិជន', 'Driver / customer links')}</button>
