@@ -1780,7 +1780,10 @@ const invDm_ = d => String(d || '').slice(8, 10) + '-' + String(d || '').slice(5
 function invNotify_(list, kind, o) {
   o = o || {};
   if (!list.length) return {};
-  const c0 = list[0], url = 'https://isteel-app.pages.dev/stock-count/';
+  // The link opens Movements › MB51 on exactly these cases (Kim, 8 Dec).
+  const rg = list.map(c => String(c['Last Seen'] || c['First Seen'] || '').match(/\d{4}-\d{2}-\d{2}/g) || []).reduce((a, m) => a.concat(m), []).sort();
+  const c0 = list[0], url = 'https://isteel-app.pages.dev/stock-count/?inv=' + encodeURIComponent(list.slice(0, 60).map(c => c['Case ID']).join(','))
+    + (rg.length ? '&from=' + rg[0] + '&to=' + rg[rg.length - 1] : '');
   const head = kind === 'new' ? 'Variance investigation' : kind === 'soon' ? 'Reminder: due tomorrow' : 'OVERDUE investigation';
   const line = c => [c['Case ID'], c.Material, c.Description, c.Bin || c.SLOC, (num_(c.Variance) > 0 ? '+' : '') + c.Variance + ' ' + c.UoM, c.Result].filter(Boolean).join(' · ');
   const out = { email: 0, tg: false };
