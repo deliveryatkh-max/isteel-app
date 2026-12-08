@@ -216,8 +216,30 @@ function sapInboxGrid_(file) {
     }));
   } finally { try { DriveApp.getFileById(tid).setTrashed(true); } catch (e) { /* gone */ } }
 }
+// Kim, 8 Dec 2026: new SAP MB51 template ("Material Number", "Debit Credit Indicator", title rows above the header, all plants).
+// It is turned into the old layout, so every reader works the same: Material without the leading zeros, issue (H) = minus and
+// receipt (S) = plus (the new file shows issues as plus), Entry Time 094011 = 09:40:11. An old-layout file comes back unchanged.
+const MB51_NEW_ = { 'material number': 'Material', 'material document number': 'Material Document', 'batch number': 'Batch', 'base unit': 'Base Unit of Measure',
+  'reference document': 'Reference', 'purchasing document': 'Purchase order', 'order number': 'Order', 'entry time': 'Time of entry', 'entered by': 'User name' };
+function mb51Norm_(grid) {
+  const hi = grid.findIndex(r => r.some(c => /^material number$/i.test(String(c == null ? '' : c).trim())));
+  if (hi < 0) return grid;
+  const lc = grid[hi].map(c => String(c == null ? '' : c).trim().toLowerCase());
+  if (lc.indexOf('material') >= 0) return grid;
+  const im = lc.indexOf('material number'), iq = lc.indexOf('quantity'), idc = lc.indexOf('debit credit indicator'), it = lc.indexOf('entry time');
+  const head = grid[hi].map((h, i) => MB51_NEW_[lc[i]] || String(h == null ? '' : h).trim());
+  return [head].concat(grid.slice(hi + 1).map(r => {
+    const o = r.slice();
+    if (im >= 0) o[im] = String(o[im] == null ? '' : o[im]).trim().replace(/^0+(?=\d)/, '');
+    if (iq >= 0 && idc >= 0) { const q = Number(String(o[iq] == null ? '' : o[iq]).replace(/[,\s-]/g, '')), dc = String(o[idc] || '').trim().toUpperCase();
+      if (isFinite(q) && (dc === 'H' || dc === 'S')) o[iq] = String(dc === 'H' ? -q : q); }
+    if (it >= 0) { const s = String(o[it] == null ? '' : o[it]).trim(); if (/^\d{5,6}$/.test(s)) { const p = ('0' + s).slice(-6); o[it] = p.slice(0, 2) + ':' + p.slice(2, 4) + ':' + p.slice(4); } }
+    return o;
+  }));
+}
 // Same trim as the PC sync: only the columns the app reads, only the kept SLocs.
 function sapInboxCsv_(kind, grid) {
+  if (kind === 'mb51') grid = mb51Norm_(grid);
   let hi = grid.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())));
   if (hi < 0) throw new Error('No "Material" column found.');
   const head = grid[hi].map(c => String(c).trim()), re = SAP_INBOX_KEEP[kind];
@@ -434,7 +456,7 @@ function mbCheckRun_(d, by) {
   if (!meta) fail_('BAD', 'No MB51 file for ' + d + ' yet.', 'មិនទាន់មានឯកសារ MB51 សម្រាប់ថ្ងៃ ' + d + '។');
   const st = sapSetupGet_(), keep = sapKeep_(st), set = {};
   keep.forEach(x => { set[String(x).toUpperCase()] = 1; });
-  const grid = Utilities.parseCsv(Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^﻿/, ''));
+  const grid = mb51Norm_(Utilities.parseCsv(Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^﻿/, '')));
   const hr = grid.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())) && r.some(c => /quantity|qty/i.test(String(c))));
   if (hr < 0) fail_('BAD', 'The MB51 file has no Material and Quantity columns.');
   const H = grid[hr].map(h => String(h).trim()), col = function () { for (let i = 0; i < arguments.length; i++) { const j = H.findIndex(h => arguments[i].test(h)); if (j >= 0) return j; } return -1; };
@@ -517,7 +539,7 @@ function mbCheckRun_(d, by) {
 // Pick a stored MB51 file + a day + Compare by (Product / Product + Bin, switched in the browser). Google reads the file and the
 // ledger and sends back one small line per material (app IN / OUT, MB51 IN / OUT, app bins). Nothing is saved; no auto-check.
 function mbRead_(meta) {
-  const grid = Utilities.parseCsv(Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^﻿/, ''));
+  const grid = mb51Norm_(Utilities.parseCsv(Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^﻿/, '')));
   const hr = grid.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())) && r.some(c => /quantity|qty/i.test(String(c))));
   if (hr < 0) fail_('BAD', 'The MB51 file has no Material and Quantity columns.');
   const H = grid[hr].map(h => String(h).trim()), col = function () { for (let i = 0; i < arguments.length; i++) { const j = H.findIndex(h => arguments[i].test(h)); if (j >= 0) return j; } return -1; };

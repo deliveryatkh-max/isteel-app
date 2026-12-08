@@ -1277,7 +1277,29 @@
       const dd = us ? m[3] : m[1], mm = us ? m[1] : m[3]; return `${y}-${('0' + mm).slice(-2)}-${('0' + dd).slice(-2)}`; }   // SAP dd.mm.yyyy; Excel m/d/yyyy
     return s.slice(0, 10);
   };
+  // Kim, 8 Dec 2026: new SAP MB51 template ("Material Number", "Debit Credit Indicator", title rows above the header, all plants).
+  // It is turned into the old layout, so every reader works the same: Material without the leading zeros, issue (H) = minus and
+  // receipt (S) = plus (the new file shows issues as plus), Entry Time 094011 = 09:40:11. An old-layout file comes back unchanged.
+  const MBNEW = { 'material number': 'Material', 'material document number': 'Material Document', 'batch number': 'Batch', 'base unit': 'Base Unit of Measure',
+    'reference document': 'Reference', 'purchasing document': 'Purchase order', 'order number': 'Order', 'entry time': 'Time of entry', 'entered by': 'User name' };
+  function mbNorm(grid) {
+    const hi = grid.findIndex(r => r.some(c => /^material number$/i.test(String(c == null ? '' : c).trim())));
+    if (hi < 0) return grid;
+    const lc = grid[hi].map(c => String(c == null ? '' : c).trim().toLowerCase());
+    if (lc.indexOf('material') >= 0) return grid;
+    const im = lc.indexOf('material number'), iq = lc.indexOf('quantity'), idc = lc.indexOf('debit credit indicator'), it = lc.indexOf('entry time');
+    const head = grid[hi].map((h, i) => MBNEW[lc[i]] || String(h == null ? '' : h).trim());
+    return [head].concat(grid.slice(hi + 1).map(r => {
+      const o = r.slice();
+      if (im >= 0) o[im] = String(o[im] == null ? '' : o[im]).trim().replace(/^0+(?=\d)/, '');
+      if (iq >= 0 && idc >= 0) { const q = Number(String(o[iq] == null ? '' : o[iq]).replace(/[,\s-]/g, '')), dc = String(o[idc] || '').trim().toUpperCase();
+        if (isFinite(q) && (dc === 'H' || dc === 'S')) o[iq] = String(dc === 'H' ? -q : q); }
+      if (it >= 0) { const s = String(o[it] == null ? '' : o[it]).trim(); if (/^\d{5,6}$/.test(s)) { const p = ('0' + s).slice(-6); o[it] = p.slice(0, 2) + ':' + p.slice(2, 4) + ':' + p.slice(4); } }
+      return o;
+    }));
+  }
   function mbParse(grid) {
+    grid = mbNorm(grid);
     let hr = grid.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())) && r.some(c => /quantity|qty/i.test(String(c))));
     if (hr < 0) return null;
     const H = grid[hr].map(h => String(h).trim()), col = (...res) => { for (const re of res) { const i = H.findIndex(h => re.test(h)); if (i >= 0) return i; } return -1; };
