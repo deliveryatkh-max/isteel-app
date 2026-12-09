@@ -255,12 +255,27 @@ function sapInboxCsv_(kind, grid) {
 }
 // Runs every 10 minutes (trigger made by authorize / Setup save). Stops after ~4 minutes; the rest wait for the next run.
 function sapInboxTick() {
-  const t0 = Date.now(), folder = sapInboxFolder_(), it = folder.getFiles(), log = [];
-  while (it.hasNext() && Date.now() - t0 < 240000) {
+  const t0 = Date.now(), log = sapInboxRun_(240000);
+  try { sapCatchUp_(Math.max(0, 300000 - (Date.now() - t0))); } catch (e) { console.log('catch-up: ' + e.message); }
+  return log;
+}
+// Kim, 9 Dec 2026: a file dropped in the Inbox is read within a minute. This light trigger only reads new Inbox files (no
+// catch-up); a file that failed is not tried again until it changes, so a bad file never eats Google's daily run time.
+function sapInboxQuick() { return sapInboxRun_(50000); }
+function sapInboxRun_(budget) {
+  // A flag (not the script lock, which people's saves use) so the 1-minute and 10-minute runs never read the same file twice.
+  const cache = CacheService.getScriptCache();
+  if (cache.get('sapInboxRun')) return [];
+  cache.put('sapInboxRun', '1', Math.ceil(budget / 1000) + 120);
+  try {
+  const t0 = Date.now(), folder = sapInboxFolder_(), it = folder.getFiles(), log = [], props = PropertiesService.getScriptProperties();
+  while (it.hasNext() && Date.now() - t0 < budget) {
     const f = it.next(), name = f.getName(), kind = sapInboxKind_(name);
     // Old temp copies (before 4 Dec fix) landed in the Inbox and were read again ("tmp tmp ..."): trash them.
     if (/^tmp /i.test(name) && f.getMimeType() === MimeType.GOOGLE_SHEETS) { try { f.setTrashed(true); } catch (e) { /* not ours */ } continue; }
-    if (!kind || !/\.(xlsx|xlsm|xls|csv)$/i.test(name) || f.getMimeType() === MimeType.GOOGLE_SHEETS) continue;   // not an SAP export: left alone
+    if (!kind || !/\.(xlsx|xlsm|xls|csv)$/i.test(name) || /^~\$/.test(name) || f.getMimeType() === MimeType.GOOGLE_SHEETS) continue;   // not an SAP export (or an Excel ~$ temp file): left alone
+    const badK = 'SAP_INBOX_BAD_' + f.getId(), stamp = String(f.getLastUpdated().getTime());
+    if (props.getProperty(badK) === stamp) continue;   // failed before and not changed since
     try {
       const date = sapInboxDate_(name, f.getLastUpdated());
       const old = JSON.parse(prop_('SAP_F_' + kind + '_' + date) || '{}');
@@ -270,12 +285,13 @@ function sapInboxTick() {
         withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(f.getLastUpdated(), 'yyyy-MM-dd HH:mm')));
       }
       f.setTrashed(true);
+      props.deleteProperty(badK);
       log.push('OK ' + name);
-    } catch (e) { log.push('ERROR ' + name + ': ' + e.message); PropertiesService.getScriptProperties().setProperty('SAP_INBOX_ERR', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + ' ' + name + ': ' + e.message); }
+    } catch (e) { log.push('ERROR ' + name + ': ' + e.message); props.setProperty(badK, stamp); props.setProperty('SAP_INBOX_ERR', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + ' ' + name + ': ' + e.message); }
   }
   if (log.length) console.log(log.join('\n'));
-  try { sapCatchUp_(Math.max(0, 300000 - (Date.now() - t0))); } catch (e) { console.log('catch-up: ' + e.message); }
   return log;
+  } finally { cache.remove('sapInboxRun'); }
 }
 // out[kind] = the newest file's details; out.days[kind] = every kept stock date; p.kind (+ p.date) = out.file with that file's
 // gzip CSV in base64 (unzipped in the browser).
@@ -321,6 +337,8 @@ function sapTrigger_() {
   ScriptApp.newTrigger('sapAutoTick').timeBased().everyHours(1).create();
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'sapInboxTick').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('sapInboxTick').timeBased().everyMinutes(10).create();
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'sapInboxQuick').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('sapInboxQuick').timeBased().everyMinutes(1).create();
   sapInboxFolder_();
 }
 function sapSetupSave_(user, p) {
