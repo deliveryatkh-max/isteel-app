@@ -279,7 +279,7 @@
       <div><b>${t('អនុម័តដោយ', 'Approved by')}</b><input class="mp-in" id="sApp" value="${esc(sign.apprName)}"><input class="mp-in" id="sAppP" value="${esc(sign.apprPos)}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div></div>`;
     show(`<div class="oa-top oa-noprint">${backBtn('mBack')}<h2>🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</h2></div>
       ${missing ? `<div class="alert warn oa-noprint">${t('បញ្ជីបុគ្គលិកមិនទាន់មាន Company, Hired Date, Job Rank ទេ (ជួរចុងក្រោយ)។ បំពេញក្នុង Master Data › Employee List។', 'Employee List has no Company, Hired Date or Job Rank yet (last columns). Fill them in Master Data › Employee List.')}</div>` : ''}
-      <div class="oa-btns oa-noprint" style="margin-bottom:10px"><button type="button" class="btn ok" id="pPrint">🖨 ${t('បោះពុម្ព / PDF', 'Print / PDF')}</button><button type="button" class="btn" id="pXl">⬇ Excel</button></div>
+      <div class="oa-btns oa-noprint" style="margin-bottom:10px"><button type="button" class="btn ok" id="pPrint">🖨 ${t('បោះពុម្ព / PDF', 'Print / PDF')}</button><button type="button" class="btn" id="pXl">⬇ Excel</button><button type="button" class="btn" id="pEdit">✏️ ${t('កែរបាយការណ៍', 'Edit report')}</button></div>
       <div class="mp-sheet">
         <h3 class="mp-t">ISI STEEL Co., Ltd.</h3><div class="mp-t2">${esc(title)}</div>
         <div class="oa-tw"><table class="oa-t mp-tab" data-nosort>
@@ -301,12 +301,40 @@
     $('#mBack').onclick = () => renderCheck();
     $('#pPrint').onclick = () => window.print();
     $('#pXl').onclick = excel;
+    $('#pEdit').onclick = () => editReport(d.cycle.name);
     const keep = () => {
       const g = id => ($('#' + id) ? $('#' + id).value.trim() : '');
       sign = { prep: g('sPrep'), checkName: g('sChk'), checkPos: g('sChkP'), apprName: g('sApp'), apprPos: g('sAppP') };
       set(SIGN, JSON.stringify(sign));
     };
     $$('.mp-in').forEach(el => el.oninput = () => { keep(); const twin = $('#' + (el.id.startsWith('s2') ? 's' + el.id.slice(2) : 's2' + el.id.slice(1))); if (twin) twin.value = el.value; });
+  }
+  // Editable report in its own page (Kim, 9 Dec 2026): like the Stock report, pick landscape or portrait, click any text to edit it, then print / PDF.
+  function editReport(name) {
+    const w = window.open('', '_blank');
+    if (!w) { toast(t('សូមអនុញ្ញាត pop-up', 'Please allow pop-ups')); return; }
+    const clone = $$('.mp-sheet').map(el => { const c = el.cloneNode(true); c.querySelectorAll('input').forEach(i => { const sp = document.createElement('div'); sp.className = 'mp-in'; sp.textContent = i.value || i.placeholder || ''; i.replaceWith(sp); }); return c.outerHTML; }).join('');
+    const css = '*{box-sizing:border-box}body{margin:0;background:#e9edf2;font-family:"Noto Sans Khmer",Arial,sans-serif;color:#000}'
+      + '.bar{position:sticky;top:0;z-index:5;background:#011e41;color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 16px}'
+      + '.bar button,.bar select{font:inherit;font-size:14px;font-weight:700;padding:8px 12px;border:0;border-radius:10px;cursor:pointer;background:#e5e9ef;color:#011e41}.bar .on{background:#61cbf4}'
+      + '.page{background:#fff;max-width:1123px;margin:14px auto;padding:24px 28px;box-shadow:0 6px 24px rgba(0,0,0,.15)}'
+      + '.mp-sheet{padding:0;margin:0 0 30px}.mp-t{text-align:center;margin:0;font-size:16px}.mp-t2{text-align:center;margin:2px 0 10px;font-weight:700}'
+      + '.mp-tab{width:100%;border-collapse:collapse;font-size:var(--fs,11px)}.mp-tab th,.mp-tab td{border:1px solid #444;padding:3px 5px;background:#fff;white-space:nowrap}.mp-tab th{background:#f2f2f2;text-align:center}.mp-tab .n{text-align:right}.mp-tab tfoot td{font-weight:700}'
+      + '.oa-tw{overflow:auto}.mp-sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:36px;text-align:center}.mp-sign>div{display:flex;flex-direction:column;gap:4px}.mp-in{border-bottom:1px dotted #888;text-align:center;padding:2px;min-height:18px}.mp-sign span{font-size:11px;margin-top:6px}'
+      + '[contenteditable]:focus{outline:2px solid #61cbf4}'
+      + '@media print{.bar{display:none}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}.mp-break{page-break-before:always}}';
+    const js = "(function(){var $=function(s){return document.querySelector(s)};var OR='l';try{OR=localStorage.getItem('ot_rpt_orient')||'l'}catch(e){}"
+      + "function setOr(v){OR=v;try{localStorage.setItem('ot_rpt_orient',v)}catch(e){}$('#oriS').textContent=v==='p'?'@page{size:A4 portrait;margin:10mm}.page{max-width:794px}':'@page{size:A4 landscape;margin:10mm}';$('#oL').className=v==='p'?'':'on';$('#oP').className=v==='p'?'on':''}"
+      + "$('#oL').onclick=function(){setOr('l')};$('#oP').onclick=function(){setOr('p')};setOr(OR);"
+      + "$('#fs').onchange=function(){document.body.style.setProperty('--fs',this.value+'px')};"
+      + "$('#b').onmousedown=function(e){e.preventDefault();document.execCommand('bold')};"
+      + "$('#pg').onpaste=function(e){e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text'))};"
+      + "$('#pdf').onclick=function(){print()};})();";
+    w.document.open();
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OT ' + esc(name) + '</title><style>' + css + '</style><style id="oriS"></style><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700&display=swap" rel="stylesheet"></head><body>'
+      + '<div class="bar"><b>✏️ ' + t('កែរបាយការណ៍ OT', 'Edit OT report') + ' · ' + t('ចុចលើអក្សរដើម្បីកែ', 'click any text to edit') + '</b><span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="oL">▭ ' + t('ផ្តេក', 'Landscape') + '</button><button type="button" id="oP">▯ ' + t('បញ្ឈរ', 'Portrait') + '</button><select id="fs"><option value="9">9 px</option><option value="10">10 px</option><option value="11" selected>11 px</option><option value="12">12 px</option><option value="13">13 px</option></select><button type="button" id="b">B</button><button type="button" id="pdf">⬇ PDF / 🖨</button></span></div>'
+      + '<div class="page" id="pg" contenteditable="true">' + clone + '</div><script>' + js + '</' + 'script></body></html>');
+    w.document.close();
   }
   function needXlsx() {
     if (window.XLSX) return Promise.resolve();
