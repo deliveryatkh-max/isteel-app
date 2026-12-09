@@ -209,7 +209,7 @@ function homeApps_(p, user) {
   ensureTelegramSettings_();
   ensureUserSync_();
   const out = {
-    user: { name: user.name, role: user.role, job: user.job || '', employeeId: user.employeeId || '', mustPw: isIdLogin_(user.email) && pwMustChange_(String(user.email).slice(0, -ID_LOGIN.length)) },
+    user: { name: user.name, role: user.role, job: user.job || '', dept: user.dept || '', employeeId: user.employeeId || '', mustPw: isIdLogin_(user.email) && pwMustChange_(String(user.email).slice(0, -ID_LOGIN.length)) },
     menusOff: user.menusOff || [],
     apps: HOME_APPS.map(a => a.key).filter(k => canUse_(user, k)),
   };
@@ -4505,8 +4505,10 @@ const otaYmd_ = d => d instanceof Date && !isNaN(d) ? Utilities.formatDate(d, Se
 
 /** Every OT request (compact rows), plus the public holidays and OT rates the payroll split needs. */
 /** Admin, or Role = supervisor: may read the OT Dashboard and Report (not Setting, not fixes). Kim, 9 Dec 2026. */
+/** Admin or HR (Department Human Resources / HR): all people. Everyone else who can open the report sees their own team only. */
+function otSeeAll_(user) { return isAdmin_(user) || /^(hr|human resources?)\b/i.test(String(user.dept || '').trim()); }
 function needOtView_(user) {
-  if (!isAdmin_(user) && user.job !== 'supervisor') throw new Error('NOACCESS: Admins and Supervisors only. / សម្រាប់តែ Admin និង Supervisor ប៉ុណ្ណោះ។');
+  if (!otSeeAll_(user) && user.job !== 'supervisor') throw new Error('NOACCESS: Admins, HR and Supervisors only. / សម្រាប់តែ Admin និង Supervisor ប៉ុណ្ណោះ។');
 }
 function otAdmin_(p, user) {
   needOtView_(user);
@@ -4529,10 +4531,17 @@ function otAdmin_(p, user) {
       String(g('reqId') || ''), String(g('dept') || '').trim(), String(g('shift') || '').trim(), String(g('rejectReason') || '').trim(),
       String(who.fn || '').trim(), String(who.section || '').trim()]);
   }
+  // Admin and HR see everyone; a supervisor sees only the people under them (Kim, 10 Dec 2026).
+  let out = rows;
+  if (!otSeeAll_(user)) {
+    const emps = otmEmployees_(), w = otmWho_({}, user, emps), ids = {};
+    w.team.forEach(e => { ids[String(e.id).trim()] = true; });
+    out = rows.filter(r => ids[String(r[2]).trim()]);
+  }
   const set = otaSettingTab_(ss);
   return {
     cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason', 'fn', 'section'],
-    rows, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), workDays: otaWorkDays_(ss), shiftDays: otaShiftDays_(),
+    rows: out, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), workDays: otaWorkDays_(ss), shiftDays: otaShiftDays_(),
   };
 }
 
