@@ -383,6 +383,8 @@
     ['ALLOW_OVERNIGHT', 'OT ឆ្លងយប់', 'Overnight OT', 'ម៉ោងចប់មុនម៉ោងចាប់ផ្តើម = ព្រឹកបន្ទាប់', 'End before start = next morning', 'yes'],
     ['SITE_LATLONG', 'ទីតាំង GPS ឃ្លាំង', 'Site GPS', 'ឧ. 11.5564, 104.9282 · ទទេ = មិនពិនិត្យ', 'e.g. 11.5564, 104.9282 · blank = no check', 'text'],
     ['SITE_RADIUS_M', 'ចម្ងាយពីឃ្លាំង (ម៉ែត្រ)', 'Distance from site (m)', 'ទូរស័ព្ទត្រូវនៅក្នុងចម្ងាយនេះ', 'The phone must be within this distance', 'num'],
+    ['UNPLANNED_OT', 'បុគ្គលិកក្រៅផែនការ OT', 'Staff not in the OT plan', 'Allow = ស្នើបាន · Tag = ស្នើបាន ដាក់ស្លាក Unplanned · Block = មិនឲ្យស្នើ', 'Allow = can request · Tag = can request, marked Unplanned · Block = cannot request', 'plan'],
+    ['PLAN_TOL_MIN', 'នាទីអត់ឱនពីផែនការ', 'Plan tolerance (minutes)', 'ខុសគ្នាមិនលើសនេះ ចាត់ជាត្រូវ · ទទេ = 15', 'Difference up to this still matches · blank = 15', 'num'],
     ['REMIND_AFTER_H', 'រំលឹកអ្នកអនុម័តក្រោយ (ម៉ោង)', 'Remind approver after (h)', 'Telegram រំលឹកម្តង បើនៅរង់ចាំ · ទទេ = បិទ', 'One Telegram reminder if still waiting · blank = off', 'num'],
   ];
   function renderSetting() {
@@ -416,6 +418,7 @@
     const input = r => {
       const val = v[r[0]] == null ? '' : v[r[0]];
       if (r[5] === 'mode') return `<select class="in" data-rule="${r[0]}">${['Auto', 'Manual'].map(o => `<option${/^manual/i.test(val) === (o === 'Manual') ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+      if (r[5] === 'plan') return `<select class="in" data-rule="${r[0]}">${[['Allow', t('Allow · អនុញ្ញាត', 'Allow')], ['Tag', t('Tag · ដាក់ស្លាក Unplanned', 'Tag as Unplanned')], ['Block', t('Block · មិនអនុញ្ញាត', 'Block')]].map(o => `<option value="${o[0]}"${(String(val || 'Allow').toLowerCase() === o[0].toLowerCase()) ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`;
       if (r[5] === 'days') {
         const on = String(val || 'Mon,Tue,Wed,Thu,Fri,Sat').split(/[,\s]+/).map(x => x.slice(0, 3).toLowerCase());
         return `<div class="oa-days" data-rule="${r[0]}">${[['Mon', 'ច័ន្ទ'], ['Tue', 'អង្គារ'], ['Wed', 'ពុធ'], ['Thu', 'ព្រហ'], ['Fri', 'សុក្រ'], ['Sat', 'សៅរ៍'], ['Sun', 'អាទិត្យ']].map(d => `<label class="oa-day"><input type="checkbox" value="${d[0]}"${on.indexOf(d[0].toLowerCase()) >= 0 ? ' checked' : ''}><span>${t(d[1], d[0])}</span></label>`).join('')}</div>`;

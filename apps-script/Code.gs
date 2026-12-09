@@ -138,6 +138,9 @@ const ACTIONS = {
   otMonth: otMonth_,
   otMonthConfirm: otMonthConfirm_,
   otMonthDecide: otmDecide_,
+  otPlanInit: otPlanInit_,
+  otPlanSave: otPlanSave_,
+  otPlanCompare: otPlanCompare_,
   otMonthCheck: otMonthCheck_,
   otMonthSheet: otMonthSheet_,
   otFix: otFix_,
@@ -4381,6 +4384,8 @@ const OTA_RULES = {
   SITE_LATLONG: 'Site GPS as "lat, long". Blank = no location check.',
   SITE_RADIUS_M: 'How close to the site (metres) the phone must be when SITE_LATLONG is set.',
   REMIND_AFTER_H: 'Remind the line manager on Telegram once when a request is still Pending after this many hours. Blank = off.',
+  UNPLANNED_OT: 'Staff who are not in the supervisor\'s OT plan for that date: Allow = request as usual, Tag = request is marked Unplanned, Block = cannot request.',
+  PLAN_TOL_MIN: 'Minutes of difference between plan and actual OT that still count as a match. Blank = 15.',
   WORKING_DAYS: 'Working days of the week, e.g. Mon,Tue,Wed,Thu,Fri (or Mon-Fri). Other days count as weekend rate (2X). Blank = Mon-Sat.',
 };
 const OTA_DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -4653,6 +4658,7 @@ function otaSaveRules_(ss, values) {
     if (!(k in OTA_RULES)) return;
     let val = String(values[k] == null ? '' : values[k]).trim();
     if (k === 'DATE_TIME_MODE') val = /^manual/i.test(val) ? 'Manual' : 'Auto';
+    else if (k === 'UNPLANNED_OT') val = /^block/i.test(val) ? 'Block' : /^tag/i.test(val) ? 'Tag' : 'Allow';
     else if (k === 'ALLOW_OVERNIGHT') val = /^(no|n|false|0)$/i.test(val) ? 'No' : 'Yes';
     else if (k === 'WORKING_DAYS') { const w = otaDays_(val); if (val && !w.length) throw new Error('Working days must look like Mon-Fri. / ថ្ងៃធ្វើការត្រូវតែដូចជា Mon-Fri។'); val = w.map(n => OTA_DAYN[n]).join(','); }
     else if (k === 'SITE_LATLONG') { if (val && !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(val)) throw new Error('Site GPS must look like 11.5564, 104.9282.'); }
@@ -4976,6 +4982,134 @@ function otmWho_(p, user, emps) {
     });
   }
   return { name, team, mine };
+}
+
+// ---------------------------------------------------------------------------------------------
+// OT plan (Kim, 9 Dec 2026): before the OT day a Supervisor lists who will work OT, from when to when, and why.
+// The plan is the base to compare with the actual requests. Tab "OT Plan" in SSK_OT_DATA (created on first save).
+// Staff who are not in the plan: admin setting UNPLANNED_OT (Allow / Tag / Block), checked by OT.gs when they submit.
+// ---------------------------------------------------------------------------------------------
+const OTP_COLS = ['Plan ID', 'Date', 'Employee ID', 'Name', 'From', 'To', 'Reason', 'Planned By', 'Planned At', 'Status'];
+function otpHm_(s) {
+  const m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(String(s || ''));
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  return +m[1] * 60 + +m[2];
+}
+const otpTxt_ = mins => String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
+const otpHours_ = (a, b) => Math.round(((b <= a ? b + 1440 : b) - a) / 60 * 100) / 100;
+function otpTab_(ss, create) {
+  let sh = ss.getSheetByName('OT Plan');
+  if (!sh && create) {
+    sh = ss.insertSheet('OT Plan');
+    sh.getRange(1, 1, 1, OTP_COLS.length).setValues([OTP_COLS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 2, sh.getMaxRows() - 1, 1).setNumberFormat('@');
+    sh.getRange(2, 5, sh.getMaxRows() - 1, 2).setNumberFormat('@');
+  }
+  return sh;
+}
+function otpAllowed_(user) {
+  if (!(isAdmin_(user) || user.job === 'supervisor')) throw new Error('NOACCESS: Only Supervisors plan OT. / មានតែ Supervisor ទេដែលគ្រោង OT។');
+}
+function otpTeam_(p, user) {
+  const emps = otmEmployees_();
+  const w = otmWho_(p, user, emps);
+  let team = w.team;
+  if (!team.length && isAdmin_(user)) team = emps.list.filter(e => !isVacancy_(e.full));
+  return team.map(e => ({ id: e.id, name: e.full, kh: e.kh })).sort((a, b) => a.name.localeCompare(b.name));
+}
+function otpRead_(ss, from, to) {
+  const sh = otpTab_(ss, false);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const v = sh.getRange(2, 1, sh.getLastRow() - 1, OTP_COLS.length).getDisplayValues();
+  const out = [];
+  v.forEach((r, i) => {
+    if (!r[0] || r[9] !== 'Active' || r[1] < from || r[1] > to) return;
+    out.push({ row: i + 2, planId: r[0], date: r[1], id: otId_(r[2]), name: r[3], from: r[4], to: r[5], reason: r[6], by: r[7] });
+  });
+  return out;
+}
+function otPlanInit_(p, user) {
+  otpAllowed_(user);
+  const ss = otSS_();
+  const team = otpTeam_(p, user);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? p.date : otaYmd_(new Date(Date.now() + 86400000));
+  const ids = {}; team.forEach(e => { ids[e.id] = 1; });
+  const plans = otpRead_(ss, date, date).filter(r => ids[r.id]);
+  const rn = ss.getSheetByName('OT Reason');
+  const reasons = rn && rn.getLastRow() > 1 ? rn.getRange(2, 1, rn.getLastRow() - 1, 1).getDisplayValues().map(r => String(r[0]).trim()).filter(Boolean) : [];
+  return { team, date, plans, reasons };
+}
+function otPlanSave_(p, user) {
+  otpAllowed_(user);
+  const date = String(p.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('INVALID: Please choose the OT date. / សូមជ្រើសថ្ងៃ OT។');
+  const today = otaYmd_(new Date());
+  if (date < today) throw new Error('INVALID: The plan date cannot be in the past. / ថ្ងៃគ្រោងមិនអាចជាថ្ងៃកន្លងទៅទេ។');
+  const reason = String(p.reason || '').trim();
+  if (reason.replace(/\s/g, '').length < 3) throw new Error('INVALID: Please write the reason, at least 3 letters. / សូមសរសេរមូលហេតុ យ៉ាងតិច ៣ តួអក្សរ។');
+  const team = otpTeam_(p, user), byId = {};
+  team.forEach(e => { byId[e.id] = e; });
+  const rows = Array.isArray(p.rows) ? p.rows : [];
+  const clean = [], seen = {};
+  rows.forEach(r => {
+    const id = otId_(r.id), a = otpHm_(r.from), b = otpHm_(r.to);
+    if (!byId[id]) throw new Error('INVALID: ' + id + ' is not in your team. / ' + id + ' មិនមែនក្នុងក្រុមរបស់អ្នកទេ។');
+    if (a == null || b == null || a === b) throw new Error('INVALID: Please check the times of ' + byId[id].name + '. / សូមពិនិត្យម៉ោងរបស់ ' + byId[id].name + '។');
+    if (seen[id]) throw new Error('INVALID: ' + byId[id].name + ' is listed twice. / ' + byId[id].name + ' ត្រូវបានបញ្ចូលពីរដង។');
+    seen[id] = 1; clean.push({ id, name: byId[id].name, from: otpTxt_(a), to: otpTxt_(b) });
+  });
+  if (!clean.length) throw new Error('INVALID: Add at least one person. / សូមបន្ថែមយ៉ាងតិចម្នាក់។');
+  const ss = otSS_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = otpTab_(ss, true);
+    // The new list replaces this team's earlier plan for that date (earlier rows stay, marked Cancelled).
+    if (sh.getLastRow() > 1) {
+      const v = sh.getRange(2, 1, sh.getLastRow() - 1, OTP_COLS.length).getDisplayValues();
+      v.forEach((r, i) => { if (r[9] === 'Active' && r[1] === date && byId[otId_(r[2])]) sh.getRange(i + 2, 10).setValue('Cancelled'); });
+    }
+    const now = new Date(), stamp = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+    const base = 'PL-' + date.replace(/-/g, '').slice(2) + '-';
+    const out = clean.map((r, i) => [base + String(sh.getLastRow() + i).padStart(3, '0'), date, r.id, r.name, r.from, r.to, reason, user.name || user.email, stamp, 'Active']);
+    const at = sh.getLastRow() + 1;
+    sh.getRange(at, 1, out.length, OTP_COLS.length).setNumberFormat('@').setValues(out);
+    otaLog_(ss, '', 'PLAN', user, date + ': ' + clean.map(r => r.id + ' ' + r.from + '-' + r.to).join(', ') + ' · ' + reason);
+  } finally { lock.releaseLock(); }
+  return otPlanInit_({ date, manager: p.manager }, user);
+}
+/** Plan against the actual OT requests, per person and day, for the team and a date range (default today). */
+function otPlanCompare_(p, user) {
+  otpAllowed_(user);
+  const ss = otSS_();
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(String(p.from || '')) ? p.from : otaYmd_(new Date());
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(String(p.to || '')) ? p.to : from;
+  const team = otpTeam_(p, user), byId = {};
+  team.forEach(e => { byId[e.id] = e; });
+  const tolRow = ss.getSheetByName('OT App Settings');
+  let tol = 15, unp = 'Allow';
+  if (tolRow && tolRow.getLastRow() > 1) tolRow.getRange(2, 1, tolRow.getLastRow() - 1, 2).getDisplayValues().forEach(r => {
+    if (String(r[0]).trim() === 'PLAN_TOL_MIN' && r[1] !== '' && !isNaN(+r[1])) tol = +r[1];
+    if (String(r[0]).trim() === 'UNPLANNED_OT' && r[1]) unp = String(r[1]).trim();
+  });
+  const plans = otpRead_(ss, from, to).filter(r => byId[r.id]);
+  const hol = otmHol_(ss);
+  const act = otmRows_(ss, from, to, hol).filter(r => byId[r.id] && (r.counts || r.waits));
+  const map = {};
+  const get = (id, date, name) => { const k = id + '|' + date; return map[k] || (map[k] = { id, name, date, plan: 0, from: '', to: '', reason: '', actual: 0, rows: 0 }); };
+  plans.forEach(r => { const x = get(r.id, r.date, r.name), a = otpHm_(r.from), b = otpHm_(r.to); x.plan += otpHours_(a, b); x.from = x.from || r.from; x.to = r.to; x.reason = r.reason; });
+  act.forEach(r => { const x = get(r.id, r.date, r.name || (byId[r.id] || {}).name); x.actual += r.hours; x.rows++; });
+  const list = Object.keys(map).map(k => {
+    const x = map[k];
+    x.plan = Math.round(x.plan * 100) / 100; x.actual = Math.round(x.actual * 100) / 100;
+    x.state = !x.plan ? 'unplanned' : !x.rows ? 'none' : Math.abs(x.actual - x.plan) * 60 <= tol ? 'match' : x.actual > x.plan ? 'more' : 'less';
+    x.diff = Math.round((x.actual - x.plan) * 100) / 100;
+    return x;
+  }).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  const sum = f => Math.round(list.reduce((n, x) => n + x[f], 0) * 100) / 100;
+  const count = s => list.filter(x => x.state === s).length;
+  return { from, to, tol, unplannedMode: unp, list, planHours: sum('plan'), actualHours: sum('actual'), counts: { match: count('match'), more: count('more'), less: count('less'), none: count('none'), unplanned: count('unplanned') } };
 }
 
 /** What the menu needs: is this person a line manager, and the cycles. */
