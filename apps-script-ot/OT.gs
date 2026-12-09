@@ -62,6 +62,8 @@ const SETTING_ROWS = [
   ['SITE_LATLONG', '', 'Site GPS as "lat, long" (e.g. 11.5564, 104.9282). Blank = no location check.'],
   ['SITE_RADIUS_M', '100', 'How close to the site (metres) the phone must be when SITE_LATLONG is set.'],
   ['REMIND_AFTER_H', '', 'Remind the line manager on Telegram once when a request is still Pending after this many hours. Blank = off.'],
+  ['UNPLANNED_OT', 'Allow', 'Staff who are not in the supervisor\'s OT plan for that date (tab OT Plan). Allow = request as usual. Tag = request is saved with the note Unplanned. Block = cannot request.'],
+  ['PLAN_TOL_MIN', '15', 'Minutes of difference between the plan and the request that still count as the same OT.'],
   ['WORKING_DAYS', 'Mon,Tue,Wed,Thu,Fri,Sat', 'Working days of the week, e.g. Mon,Tue,Wed,Thu,Fri. Other days count as weekend rate (2X). Blank = Mon-Sat.'],
 ];
 
@@ -93,6 +95,7 @@ function doPost(e) {
       case 'dept': return json_({ ok: true, data: deptPublic_(p.code) });
       case 'submit': return json_({ ok: true, data: submit_(p) });
       case 'cancel': return json_({ ok: true, data: cancel_(p) });
+      case 'plan': return json_({ ok: true, data: planFor_(p) });
       case 'status': return json_({ ok: true, data: statusFor_(p) });
       case 'summary': return json_({ ok: true, data: summary_(p) });
       case 'signup': return json_({ ok: true, data: signupStart_(p) });
@@ -205,6 +208,8 @@ function settings_() {
     overnight: !/^(no|n|false|0)$/i.test(out.ALLOW_OVERNIGHT || 'Yes'),
     site: ll ? { lat: +ll[1], lng: +ll[2], radius: num('SITE_RADIUS_M') || 100 } : null,
     remindH: num('REMIND_AFTER_H'),
+    unplanned: /^block/i.test(out.UNPLANNED_OT || '') ? 'block' : /^tag/i.test(out.UNPLANNED_OT || '') ? 'tag' : 'allow',
+    planTol: num('PLAN_TOL_MIN') == null ? 15 : num('PLAN_TOL_MIN'),
     workDays: workDays_(out.WORKING_DAYS),
   };
 }
@@ -733,6 +738,35 @@ function saveKhmerName_(emp, kh) {
   } catch (e) { console.error('Khmer name save failed: ' + e); }
 }
 
+// ---------------------------------------------------------------- OT plan (Kim, 9 Dec 2026)
+// The Supervisor lists who will work OT on a date (tab "OT Plan", written by the main app). Here the plan is only read:
+// the form shows it, and the admin setting UNPLANNED_OT decides what happens to staff who are not in it.
+function planRows_(id, date) {
+  const sh = ss_().getSheetByName('OT Plan');
+  if (!sh || sh.getLastRow() < 2) return [];
+  const out = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, 10).getDisplayValues().forEach(r => {
+    if (r[9] === 'Active' && r[1] === date && idText_(r[2]) === id) out.push({ from: r[4], to: r[5], reason: r[6], by: r[7] });
+  });
+  return out;
+}
+function planFor_(p) {
+  const id = idText_(p.id), date = String(p.date || '');
+  if (!/^[A-Za-z0-9-]{1,20}$/.test(id) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { rows: [], mode: settings_().unplanned };
+  return { rows: planRows_(id, date), mode: settings_().unplanned };
+}
+/** { block, note }: block = refuse the request, note = text saved with it. */
+function planCheck_(id, v, cfg) {
+  const rows = planRows_(id, v.date);
+  if (!rows.length) {
+    if (cfg.unplanned === 'block') return { block: true };
+    return { note: cfg.unplanned === 'tag' ? 'Unplanned' : '' };
+  }
+  const a = rows.map(r => ({ s: minutesOf_(r.from), e: minutesOf_(r.to) })).filter(r => r.s != null && r.e != null);
+  const inside = a.some(r => v.s >= r.s - cfg.planTol && v.e <= (r.e <= r.s ? r.e + 1440 : r.e) + cfg.planTol);
+  return { note: inside ? '' : 'Over plan (plan ' + rows.map(r => r.from + '-' + r.to).join(', ') + ')' };
+}
+
 function submit_(p) {
   const key = String(p.key || '');
   if (!/^[A-Za-z0-9-]{12,64}$/.test(key)) fail_('INVALID', 'Please reload the page and try again.');
@@ -776,6 +810,8 @@ function submit_(p) {
     const clash = TEST_IDS.indexOf(String(id)) >= 0 ? null : findOverlap_(ds, id, v);   // test people may send as many requests as they like (Kim, 29 Nov)
     if (clash) fail_('DUPLICATE_OT', 'You already have OT on this date from ' + clash.from + ' to ' + clash.to + (clash.reqId ? ' (' + clash.reqId + ')' : '') + '.');
 
+    const pl = planCheck_(id, v, cfg);
+    if (pl.block) fail_('NOPLAN', 'Your supervisor has not planned OT for you on this date. Ask the supervisor to add you to the plan.');
     const reqId = newRequestId_(ds);
     const now = new Date();
     let kh = emp.kh || khmerFromHistory_()[emp.id] || '';
@@ -809,7 +845,7 @@ function submit_(p) {
     put('reqId', reqId);
     put('status', route.ok ? STATUS.PENDING : STATUS.FOLLOW);
     put('approver', emp.manager);
-    put('note', route.ok ? '' : route.msg);
+    put('note', [route.ok ? '' : route.msg, pl.note].filter(Boolean).join(' · '));
     put('dept', dept);
     put('shift', shift ? shift.name : '');
 

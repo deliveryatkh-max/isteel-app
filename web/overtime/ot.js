@@ -22,6 +22,7 @@
   const ERR_KM = {
     NOTFOUND: 'រកមិនឃើញលេខកាតបុគ្គលិកនេះទេ។ សូមពិនិត្យម្តងទៀត។',
     DUPLICATE: 'លេខកាតនេះមានច្រើនជាងមួយក្នុងបញ្ជីបុគ្គលិក។ សូមទាក់ទង HR។',
+    NOPLAN: 'អ្នកគ្រប់គ្រងមិនទាន់គ្រោង OT ឲ្យអ្នកនៅថ្ងៃនេះទេ។ សូមសុំឲ្យគាត់បន្ថែមអ្នកក្នុងផែនការ។',
     NET: 'មិនអាចភ្ជាប់អ៊ីនធឺណិត។ សូមព្យាយាមម្តងទៀត។',
     BUSY: 'ប្រព័ន្ធកំពុងរវល់។ សូមព្យាយាមម្តងទៀត។',
     LIMIT: 'សំណើច្រើនពេកសម្រាប់លេខកាតនេះ។ សូមរង់ចាំបន្តិច។',
@@ -555,7 +556,27 @@
   }
 
   // ---------- OT date: public holiday from the Setting sheet ----------
-  function dayHtml(ymd, withDate) {
+  // Supervisor's OT plan for this person and date (Kim, 9 Dec 2026): a small chip under the date, fetched once per person and day.
+  const planCache = {};
+  function planChip(ymd, withDate) {
+    const e = state.emp;
+    if (!e || !e.id || !ymd) return '';
+    const k = e.id + '|' + ymd, c = planCache[k];
+    if (c === undefined) {
+      planCache[k] = null;
+      api('plan', { id: e.id, date: ymd }).then(d => { planCache[k] = d; }).catch(() => { delete planCache[k]; }).then(() => {
+        const el = $('#dayInfo'); if (el && planCache[k]) el.innerHTML = dayHtml(ymd, withDate);
+      });
+      return '';
+    }
+    if (!c) return '';
+    if (c.rows.length) return ` <span class="tm-chip ok">${t('នៅក្នុងផែនការ', 'In the plan')} ${c.rows.map(r => esc(r.from) + '–' + esc(r.to)).join(', ')}</span>`;
+    if (c.mode === 'block') return ` <span class="tm-chip bad">${t('មិនមានក្នុងផែនការ OT', 'Not in the OT plan')}</span>`;
+    if (c.mode === 'tag') return ` <span class="tm-chip warn">${t('មិនមានក្នុងផែនការ', 'Not in the plan')}</span>`;
+    return '';
+  }
+  function dayHtml(ymd, withDate) { return dayHtml0(ymd, withDate) + planChip(ymd, withDate); }
+  function dayHtml0(ymd, withDate) {
     if (!ymd) return '';
     const lead = withDate ? `<b class="longdate">${esc(fmtLong(ymd))}</b> ` : '';
     const h = ((cfg || {}).holidays || []).find(x => x.date === ymd);
@@ -895,6 +916,8 @@
     if (window.OT_ADMIN) OT_ADMIN.tiles($('.menu2'), { back: renderMenu, onMenu: () => state.tab === 'menu', onAdmin: () => state.tab === 'admin',
       enter: fn => { stopSignupPoll(); state.tab = 'admin'; paintTabs(); redraw = fn; } });
     // Monthly cycle: manager summary, HR check and print-out (Kim, 29 Nov 2026)
+    if (window.OT_PLAN) OT_PLAN.tiles($('.menu2'), { back: renderMenu, onMenu: () => state.tab === 'menu', onAdmin: () => state.tab === 'admin',
+      enter: fn => { stopSignupPoll(); state.tab = 'admin'; paintTabs(); redraw = fn; } });
     if (window.OT_MONTH) OT_MONTH.tiles($('.menu2'), { back: renderMenu, onMenu: () => state.tab === 'menu', onAdmin: () => state.tab === 'admin',
       enter: fn => { stopSignupPoll(); state.tab = 'admin'; paintTabs(); redraw = fn; } });
     // Sidebar groups (Kim, 29 Nov 2026): each tile belongs to one group; the sidebar shows the group chosen
@@ -903,8 +926,8 @@
     applyGroups();
   }
   let menuObs = null;
-  const GROUP_OF = ['mOt', 'mSign', 'mMine', 'mInfo', 'mTeam', 'mMonth', 'mDash', 'mReport', 'mSetting', 'mCheck'];
-  const GROUP_NO = { mOt: 1, mSign: 1, mMine: 1, mInfo: 1, mTeam: 2, mMonth: 2, mDash: 2, mReport: 2, mSetting: 3, mCheck: 4 };
+  const GROUP_OF = ['mOt', 'mSign', 'mMine', 'mInfo', 'mTeam', 'mPlan', 'mMonth', 'mDash', 'mReport', 'mSetting', 'mCheck'];
+  const GROUP_NO = { mOt: 1, mSign: 1, mMine: 1, mInfo: 1, mTeam: 2, mPlan: 2, mMonth: 2, mDash: 2, mReport: 2, mSetting: 3, mCheck: 4 };
   function applyGroups() {
     const box = $('.menu2'); if (!box) return;
     const have = {};
