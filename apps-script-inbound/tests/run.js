@@ -342,7 +342,8 @@ ok(/not a Google Drive link/.test(set.rows.find(x => x && x[0] === 'PDF_TEMPLATE
   ok(must(call('sok@x.com', 'boot', {})).arrivals.some(x => x.no === 'WB-LD'), 'unload truck is listed');
   must(call('nobody@x.com', 'scaleArrive', { no: 'WB-LD', cancel: true }));
   ok(!must(call('sok@x.com', 'boot', {})).arrivals.some(x => x.no === 'WB-LD'), 'truck changed to Load leaves the list');
-  ok(must(call('nobody@x.com', 'scaleArrive', { no: 'WB-L2', plate: '3E9999', type: 'Out', kg: 1 })).skipped, 'a Load ticket is never listed');
+  must(call('nobody@x.com', 'scaleArrive', { no: 'WB-L2', plate: '3E9999', type: 'Out', kg: 1 }));
+  eq(must(call('sok@x.com', 'boot', {})).arrivals.filter(x => x.no === 'WB-L2').map(x => x.remark), ['Outbound'], 'a Load truck is listed as Outbound');
   plan.rows.push([6, 1300000003, 'COIL W', 'KMH1', 1020, 15000, 15, 1, '', 1, 5100088888, 'IN 8', 'V-1', eta, 'Vessel Co', '', '', 'MV HAI PHONG 08']);
   const ed = [{ po: '5100088888', material: '1300000003', arrQty: 5000 }];
   eq(must(call('sok@x.com', 'save', { receipt: { id: r.id, itemsEdit: true, items: ed } })).items.map(i => i.material), ['1300000002'], 'user cannot add/delete rows');

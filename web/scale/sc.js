@@ -1149,8 +1149,8 @@
       ms ? { missed1: 'Yes', appr: 'Pending', empty1: F.type === 'In' ? 'No' : 'Yes', note: [F.note, ms.note].filter(Boolean).join(' · ') } : {});
     keepPhoto(tk.cid, 1, tk.plate + ' · 1st ' + kg(tk.w1) + ' kg');   // webcam photo (Kim, 10 Nov 2026)
     putTicket(tk);
-    if (tk.type === 'In') { const v = (VESSELS || []).find(x => x.vessel === F.vessel);
-      sendArrive({ no: tk.no, type: 'In', plate: tk.plate, company: tk.company, vessel: F.vessel === NO_VES ? '' : F.vessel, pos: v ? v.pos.map(o => o.po) : [], kg: tk.w1, time: new Date().toTimeString().slice(0, 5) }); }
+    { const v = tk.type === 'In' ? (VESSELS || []).find(x => x.vessel === F.vessel) : null;   // every 1st-weigh truck goes to Inbound with a remark Inbound / Outbound (Kim, 9 Dec 2026)
+      sendArrive({ no: tk.no, type: tk.type || 'Out', plate: tk.plate, company: tk.company, vessel: tk.type === 'In' && F.vessel !== NO_VES ? F.vessel : '', pos: v ? v.pos.map(o => o.po) : [], kg: tk.w1, time: new Date().toTimeString().slice(0, 5) }); }
     if (tk.type === 'Out') sendGate({ id: tk.no + '_in', kind: 'in', plate: tk.plate, driver: tk.driver || '', company: tk.company || '', ticket: tk.no, kg: tk.w1 });
     MANUAL = null; LASTDONE = '';
     if (ms) {   // straight to the 2nd weigh of this ticket: the truck is still on the scale
@@ -1269,7 +1269,7 @@
     PENDING = null; MANUAL = null;
     keepPhoto(tk.cid, 2, tk.plate + ' · 2nd ' + kg(tk.w2) + ' kg · Net ' + kg(tk.net) + ' kg');
     putTicket(tk);
-    if (sel.type === 'In' && tk.type !== 'In') sendArrive({ no: tk.no, cancel: true });   // it was ticked Unload at the 1st weigh but loaded: off the Inbound list (Kim, 6 Dec 2026)
+    if (sel.type !== tk.type) sendArrive({ no: tk.no, type: tk.type, plate: tk.plate, company: tk.company, kg: tk.w1 });   // ticked another way at the 2nd weigh: only the Remark changes (Kim, 9 Dec 2026)
     if (tk.type === 'Out') sendGate({ id: tk.no + '_out', kind: 'out', plate: tk.plate, ticket: tk.no, kg: tk.w2, net: tk.net, dns: (tk.dns || []).slice() });
     LASTDONE = tk.cid;
     F = EMPTY_F(); keepForm();
@@ -2524,7 +2524,7 @@
       const nx = Object.assign({}, x, $('#ePlate') && v('#ePlate') ? { plate: fixPlate(v('#ePlate')) } : {}, { company: v('#eCompany'), customer: v('#eCustomer'), item: v('#eItem'), dns: khNum(v('#eDn')).split(/[\s,;]+/).filter(Boolean), driver: v('#eDriver'), dest: v('#eDest'), load: v('#eLoad'), note: v('#eNote'), reason: v('#eWhy') }, $('#eType') ? { type: $('#eType').value } : {});
       putTicket(nx);
       // Changed to Unload on a truck still waiting: tell Inbound now, as the 1st weigh would have (Kim, 7 Dec 2026)
-      if (nx.type === 'In' && x.type !== 'In' && nx.status === 'Open') sendArrive({ no: nx.no, plate: nx.plate, company: nx.company, vessel: '', pos: [], kg: nx.w1, time: new Date().toTimeString().slice(0, 5) });
+      if (nx.type !== x.type && nx.status === 'Open') sendArrive({ no: nx.no, type: nx.type, plate: nx.plate, company: nx.company, vessel: '', pos: [], kg: nx.w1, time: new Date().toTimeString().slice(0, 5) });
       toast(t('បានរក្សាទុក', 'Saved'));
       renderTicket(key);
     };
