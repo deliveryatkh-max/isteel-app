@@ -111,9 +111,16 @@
   // ---------- Working shift (picked by the employee; it can change every month) ----------
   // The list comes from the "Working Shift" tab. The last pick is remembered per Employee ID on this phone.
   const shiftList = () => ((cfg || {}).shifts || []);
+  // A shift typed in the Employee List (matching a Working Shift name) is picked automatically and locked.
+  function fixedShift() {
+    const e = state.emp, nm = e && String(e.shift || '').trim().toLowerCase();
+    return nm ? shiftList().find(x => x.name.toLowerCase() === nm) || null : null;
+  }
   function myShift() {
     const list = shiftList(), emp = state.emp;
     if (!list.length) return null;
+    const fixed = fixedShift();
+    if (fixed) return fixed;
     const saved = emp ? getJ(K.shift, {})[emp.id] : state.shiftPick;
     const name = state.shiftPick || saved || (emp && emp.shift) || '';
     return list.find(x => x.name.toLowerCase() === String(name).toLowerCase()) || suggestShift();
@@ -126,7 +133,7 @@
   }
   function shiftWarn(sh) {
     const sg = suggestShift();
-    if (!sh || !sg || sg.name === sh.name) return '';
+    if (!sh || !sg || sg.name === sh.name || fixedShift()) return '';
     return `<div class="msg-warn" role="alert" style="background:#fff4d6;color:#7a5200;border:1px solid #f0c75e;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px">⚠️ ${t('ម៉ោងឥឡូវនេះសមនឹងវេន ' + esc(sg.name) + ' ជាង។ សូមពិនិត្យវេនរបស់អ្នក។', 'The time now fits shift ' + esc(sg.name) + ' better. Please check your shift.')} <button type="button" class="link" id="shiftSwitch" data-shift="${esc(sg.name)}">${t('ប្តូរទៅ ', 'Switch to ')}${esc(sg.name)}</button></div>`;
   }
   function chooseShift(name) {
@@ -236,7 +243,7 @@
     const reasons = (c.reasons || []).map(r => r.replace(/[.…]+$/, '').trim()).filter(Boolean);
     const coded = reasons.some(r => /^OT\d{2}\s*-/.test(r));   // the fixed list OT01 to OT16: no free "Other", OT16 asks for details
     const detail = coded && /^OT16\b/.test(d.pick || '');
-    const shifts = shiftList(), sh = myShift(), sg0 = suggestShift();
+    const shifts = shiftList(), sh = myShift(), sg0 = fixedShift() ? null : suggestShift(), lock = !!fixedShift();
 
     $('#view').innerHTML = `
       <form id="form" novalidate autocomplete="off">
@@ -260,9 +267,9 @@
         <section class="card">
           <h2><span class="n">2</span>${t('ព័ត៌មានថែមម៉ោង', 'OT details')}</h2>
           ${shifts.length ? `<div class="field">
-            <label class="f" id="shiftLbl">${t('វេនការងាររបស់អ្នក', 'Your shift')} <span class="req">*</span></label>
+            <label class="f" id="shiftLbl">${t('វេនការងាររបស់អ្នក', 'Your shift')} ${lock ? '🔒' : '<span class="req">*</span>'}</label>
             <div class="shifts" role="radiogroup" aria-labelledby="shiftLbl">
-              ${shifts.map(x => `<button type="button" class="shiftbtn${sh && sh.name === x.name ? ' on' : ''}" role="radio" aria-checked="${sh && sh.name === x.name}" data-shift="${esc(x.name)}"><b>${esc(x.name)}</b><small>${esc(kmTimes(x.time))}</small>${sg0 && sg0.name === x.name ? `<i style="font-size:10px;font-style:normal;color:#0a7d3b">${t('ណែនាំ', 'Suggested')}</i>` : ''}</button>`).join('')}
+              ${shifts.map(x => `<button type="button" class="shiftbtn${sh && sh.name === x.name ? ' on' : ''}"${lock ? ' disabled style="opacity:' + (sh && sh.name === x.name ? '.85' : '.4') + ';cursor:not-allowed"' : ''} role="radio" aria-checked="${sh && sh.name === x.name}" data-shift="${esc(x.name)}"><b>${esc(x.name)}</b><small>${esc(kmTimes(x.time))}</small>${sg0 && sg0.name === x.name ? `<i style="font-size:10px;font-style:normal;color:#0a7d3b">${t('ណែនាំ', 'Suggested')}</i>` : ''}</button>`).join('')}
             </div><div id="shiftWarn">${shiftWarn(sh)}</div>
           </div>` : ''}
           ${auto ? `<div class="field">
