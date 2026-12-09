@@ -59,38 +59,16 @@
       });
       window.scrollTo(0, m.y || 0);
     }
-    // Each tab keeps its real screen (Kim, 10 Dec 2026): the page's own nodes are kept while you are on another tab and put back
-    // as they were (sub-screens, lists, typed text), with their buttons still working. A tab you never opened is opened normally.
-    var STASH = {};
-    function view() { return document.getElementById('view') || document.querySelector('main'); }
-    function curTab() { return items().filter(function (x) { return x.classList.contains('on'); })[0]; }
-    function leave() {
-      var cur = curTab(), v = view(); if (!cur || !v) return;
-      STASH[label(cur)] = { nodes: Array.prototype.slice.call(v.childNodes), y: window.scrollY, hash: location.hash };
-      snap(label(cur));
-    }
-    function back(k, el) {
-      var st = STASH[k], v = view(); if (!st || !v) return false;
-      leave();
-      v.replaceChildren.apply(v, st.nodes);
-      items().forEach(function (x) { x.classList.remove('on'); });
-      el.classList.add('on');
-      try { history.replaceState(null, '', st.hash || location.pathname + location.search); } catch (e) { /* file */ }
-      window.scrollTo(0, st.y || 0);
-      delete STASH[k];
-      return true;
-    }
     function go(el, k) {
-      if (back(k, el)) return;
-      leave();
+      var cur = items().filter(function (x) { return x.classList.contains('on'); })[0];
+      if (cur) snap(label(cur));
       el.click();
       [250, 800, 1800].forEach(function (ms) { setTimeout(function () { restore(k); }, ms); });
     }
     nav.addEventListener('click', function (e) {   // the side menu too
       var t = e.target.closest('.tab'); if (!t || t.classList.contains('on') || items().indexOf(t) < 0) return;
-      var k = label(t);
-      if (STASH[k]) { e.preventDefault(); e.stopPropagation(); back(k, t); return; }
-      leave();
+      var cur = items().filter(function (x) { return x.classList.contains('on'); })[0], k = label(t);
+      if (cur) snap(label(cur));
       [250, 800, 1800].forEach(function (ms) { setTimeout(function () { restore(k); }, ms); });
     }, true);
     strip.addEventListener('click', function (e) {
@@ -99,7 +77,7 @@
       var el;
       if (x) {
         var i = open.indexOf(k), wasOn = t.classList.contains('on');
-        open.splice(i, 1); save(open); delete STASH[k];
+        open.splice(i, 1); save(open);
         if (wasOn) { var nk = open[Math.min(i, open.length - 1)]; el = find(nk); if (el) go(el, nk); }
         draw(); return;
       }
