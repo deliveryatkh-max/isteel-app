@@ -371,9 +371,9 @@ button.oa-kpi { cursor: pointer; }
 .mp-tab { font-size: 11px; color: #000; }
 .mp-tab th, .mp-tab td { border: 1px solid #444; padding: 3px 5px; background: #fff; color: #000; }
 .mp-tab th { background: #f2f2f2; position: static; text-align: center; }
-.mp-sign { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 36px; text-align: center; }
+.mp-sign { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 36px; text-align: left; }
 .mp-sign > div { display: flex; flex-direction: column; gap: 4px; }
-.mp-in { border: 0; border-bottom: 1px dotted #888; text-align: center; background: transparent; color: #000; font: inherit; padding: 2px; }
+.mp-in { border: 0; border-bottom: 1px dotted #888; text-align: left; background: transparent; color: #000; font: inherit; padding: 2px; }
 .mp-sign span { font-size: 11px; margin-top: 6px; }
 @media print {
   @page { size: A4 landscape; margin: 10mm; }
