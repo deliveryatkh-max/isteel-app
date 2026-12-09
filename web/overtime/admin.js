@@ -18,6 +18,7 @@
   const claims = () => { try { return JSON.parse(decodeURIComponent(escape(atob((get(TOKEN_KEY) || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } };
   const signedIn = () => { const c = claims(); return !!(API && c && c.exp * 1000 > Date.now() + 60000); };
   const isAdmin = () => { const me = getJ('steel_me', null); return !!(me && me.role === 'admin'); };
+  const isSup = () => { const me = getJ('steel_me', null); return !!(me && me.job === 'supervisor'); };   // Role = supervisor: Dashboard and Report only (Kim, 9 Dec 2026)
   const hidden = k => !!(window.MENUS && MENUS.isOff('overtime', k));
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const p2 = n => String(n).padStart(2, '0');
@@ -131,7 +132,7 @@
   // ---------- menu tiles ----------
   function tiles(box, hooks) {
     H = hooks; scr = 'menu';
-    if (!box || !isAdmin() || !signedIn()) return;
+    if (!box || !(isAdmin() || isSup()) || !signedIn()) return;
     const add = (id, icon, km, en, smKm, smEn) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'mtile'; b.id = id;
@@ -142,7 +143,7 @@
     const go = fn => () => { loadErr = ''; ST.loaded = false; fn(); };
     if (!hidden('dash')) add('mDash', '📊', 'ផ្ទាំងគ្រប់គ្រង', 'Dashboard', 'ម៉ោង OT ថ្ងៃនេះ សប្តាហ៍ ខែ និងសំណើរង់ចាំ', 'OT hours today, this week, this month and waiting').onclick = go(renderDash);
     if (!hidden('report')) add('mReport', '📑', 'របាយការណ៍', 'Report', 'តម្រង តាមបុគ្គលិក ផ្នែក និងបើកប្រាក់ · Excel', 'Filters, per person, per dept, payroll · Excel').onclick = go(renderReport);
-    if (!hidden('setting')) add('mSetting', '⚙️', 'ការកំណត់', 'Setting', 'ច្បាប់ មូលហេតុ ផ្នែក QR អ្នកអនុម័ត ថ្ងៃឈប់', 'Rules, reasons, depts & QR, approvers, holidays').onclick = go(renderSetting);
+    if (isAdmin() && !hidden('setting')) add('mSetting', '⚙️', 'ការកំណត់', 'Setting', 'ច្បាប់ មូលហេតុ ផ្នែក QR អ្នកអនុម័ត ថ្ងៃឈប់', 'Rules, reasons, depts & QR, approvers, holidays').onclick = go(renderSetting);
     paintWaitTile();
     load();
   }
@@ -334,7 +335,7 @@
   function renderFix(r) {
     if (!r) return;
     const st = ['Pending', 'Approved', 'Rejected', 'Requires Follow-up'];
-    const canFix = !!r.reqId;
+    const canFix = !!r.reqId && isAdmin();
     show(`${backBtn('oaBack')}
       <section class="card">
         <h2>✏️ ${t('កែសំណើ OT', 'Fix OT request')}</h2>
