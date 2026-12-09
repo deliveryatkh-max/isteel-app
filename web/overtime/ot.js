@@ -971,6 +971,7 @@
     catch (e) {
       su.job = null;
       su.err = e.code === 'NOTFOUND' ? t('រកមិនឃើញ៖ លេខកាតនេះមិនមែនជាប្រធានផ្នែកទេ។ សូមប្រាប់ Admin។', 'Not found: this ID is not a line manager. Please ask the admin.')
+        : e.code === 'NOTAPPROVER' ? t('មានតែអ្នកដែលមានឈ្មោះក្នុងជួរ OT Approver ទេដែលអាចចុះឈ្មោះបាន។ សូមប្រាប់ HR។', 'Only people named in the OT Approver column can sign up. Please ask HR.')
         : /unknown action|manager/i.test(e.message) && !e.code ? t('Admin ត្រូវធ្វើបច្ចុប្បន្នភាព OT script ជាមុនសិន។', 'The admin needs to update the OT script first.')
         : niceError(e);
     }

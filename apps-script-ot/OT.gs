@@ -339,7 +339,8 @@ function readEmployees_() {
     // "Full Name" first (Kim renamed it, 31 Oct 2026); the old "Name" header still works.
     en: [col(k => k === 'fullname'), col(k => k === 'englishname' || k === 'employeename'), col(k => k === 'name')].find(i => i >= 0),
     kh: col(k => k === 'khmername'),
-    mgr: col(k => k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0),
+    otAppr: col(k => k === 'otapprover'),
+    mgr: col(k => k !== 'otapprover' && (k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0)),
     tg: col(k => k.indexOf('telegram') >= 0 && k.indexOf('chat') < 0),
     shift: col(k => k === 'shift' || k === 'shiftname'),
     shiftTime: col(k => k.indexOf('workingtime') >= 0 || k === 'shifttime' || k === 'shifthours'),
@@ -355,6 +356,7 @@ function readEmployees_() {
       en: String(values[r][c.en] || '').trim(),
       kh: c.kh >= 0 ? String(values[r][c.kh] || '').trim() : '',
       manager: String(values[r][c.mgr] || '').trim(),
+      otAppr: c.otAppr >= 0 ? String(values[r][c.otAppr] || '').trim() : null,
       telegram: c.tg >= 0 ? String(values[r][c.tg] || '').trim() : '',
       shift: c.shift >= 0 ? String(values[r][c.shift] || '').trim() : '',
       shiftTime: c.shiftTime >= 0 ? shiftText_(values[r][c.shiftTime]) : '',
@@ -1220,6 +1222,17 @@ function registerManager_(m, manager, how, after) {
 
 // ---- OT app: "Sign up as OT approver" screen
 // Every line manager in "Employee & Approver" and whether they are signed up yet.
+/** Names listed in the Employee List column "OT Approver" ({ normalised name: true }); null while the column does not exist yet. */
+function otApproverNames_() {
+  const out = {};
+  let any = false;
+  Object.keys(employeesCached_()).forEach(k => employeesCached_()[k].forEach(e => {
+    if (e.otAppr == null) return;
+    any = true;
+    if (e.otAppr) out[normName_(e.otAppr)] = true;
+  }));
+  return any ? out : null;
+}
 function managersPublic_() {
   const employees = employeesCached_(), approvers = readApprovers_();
   const seen = {};
@@ -1247,6 +1260,9 @@ function signupStart_(p) {
   if (!name && employees[id] && employees[id].length === 1) name = employees[id][0].en;
   const pick = name && managersPublic_().list.find(x => normName_(x.name) === normName_(name));
   if (!pick) fail_('NOTFOUND', 'This ID is not a line manager.');
+  // Kim, 9 Dec 2026: only people named in the Employee List column "OT Approver" can sign up as OT approver.
+  const named = otApproverNames_();
+  if (named && !named[normName_(pick.name)]) fail_('NOTAPPROVER', 'Only people named in the "OT Approver" column can sign up as OT approver. Please ask HR to add you.');
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
   let code = '';
   for (let i = 0; i < 16; i++) code += abc[Math.floor(Math.random() * abc.length)];
@@ -1268,7 +1284,7 @@ function fillManagerTelegram_(manager, username) {
   const sh = sheet_(OT.EMP);
   const lastCol = sh.getLastColumn(), last = sh.getLastRow();
   const head = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(norm_);
-  const mgr = head.findIndex(k => k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0);
+  const mgr = head.findIndex(k => k !== 'otapprover' && (k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0));
   let tg = head.findIndex(k => k.indexOf('telegram') >= 0 && k.indexOf('chat') < 0);
   if (mgr < 0 || last < 2) return { filled: 0, other: 0 };
   if (tg < 0) {   // no Telegram column yet: add one at the end
