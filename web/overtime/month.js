@@ -31,7 +31,7 @@
   let I = getJ(INIT, null);                  // { manager, admin, name, cycles, cur }
   const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '' };   // manager screen
   const C = { cycle: '', dept: '', fn: '', sub: '', data: null, loading: false, err: '', show: 'check' };    // HR screen
-  let sign = getJ(SIGN, { prep: '', checkName: 'Ms. Long Veasna', checkPos: 'Senior Document Controller', apprName: 'Mr. Kao Meng Chhuon', apprPos: 'Supply Chain Director' });
+  let sign = getJ(SIGN, { prep: '', checkName: 'Ms. Long Veasna', checkPos: 'Senior Document Controller', apprName: 'Mr. Kao Meng Chhuon', apprPos: 'Supply Chain Director', appr2Name: '', appr2Pos: '' });
 
   // ---------- server ----------
   const msgText = s => { const m = String(s || 'Error').match(/^([A-Z_]+):\s*([\s\S]*)$/); const txt = m ? m[2] : String(s); const p = txt.split(' / '); return { code: m ? m[1] : '', text: p.length > 1 ? t(p.slice(1).join(' / '), p[0]) : txt }; };
@@ -282,7 +282,8 @@
     const missing = pr.length && !pr.some(r => r.company) && !pr.some(r => r.hired) && !pr.some(r => r.rank);
     const sig = `<div class="mp-sign"><div><b>${t('រៀបចំដោយ', 'Prepared by')}</b><input class="mp-in" id="sPrep" value="${esc(sign.prep)}" placeholder="${t('ឈ្មោះ', 'Name')}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
       <div><b>${t('ត្រួតពិនិត្យ', 'Checked & Verified by')}</b><input class="mp-in" id="sChk" value="${esc(sign.checkName)}"><input class="mp-in" id="sChkP" value="${esc(sign.checkPos)}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
-      <div><b>${t('អនុម័តដោយ', 'Approved by')}</b><input class="mp-in" id="sApp" value="${esc(sign.apprName)}"><input class="mp-in" id="sAppP" value="${esc(sign.apprPos)}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div></div>`;
+      <div><b>${t('អនុម័តដោយ', 'Approved by')}</b><input class="mp-in" id="sApp" value="${esc(sign.apprName)}"><input class="mp-in" id="sAppP" value="${esc(sign.apprPos)}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
+      <div><b>${t('អនុម័តដោយ', 'Approved by')}</b><input class="mp-in" id="sApp2" value="${esc(sign.appr2Name)}" placeholder="${t('ឈ្មោះ', 'Name')}"><input class="mp-in" id="sApp2P" value="${esc(sign.appr2Pos)}" placeholder="${t('តួនាទី', 'Position')}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div></div>`;
     show(`<div class="oa-top oa-noprint">${backBtn('mBack')}<h2>🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</h2></div>
       ${missing ? `<div class="alert warn oa-noprint">${t('បញ្ជីបុគ្គលិកមិនទាន់មាន Company, Hired Date, Job Rank ទេ (ជួរចុងក្រោយ)។ បំពេញក្នុង Master Data › Employee List។', 'Employee List has no Company, Hired Date or Job Rank yet (last columns). Fill them in Master Data › Employee List.')}</div>` : ''}
       <div class="oa-btns oa-noprint" style="margin-bottom:10px"><button type="button" class="btn ok" id="pPrint">🖨 ${t('បោះពុម្ព / PDF', 'Print / PDF')}</button><button type="button" class="btn" id="pXl">⬇ Excel</button><button type="button" class="btn" id="pEdit">✏️ ${t('កែរបាយការណ៍', 'Edit report')}</button></div>
@@ -310,7 +311,7 @@
     $('#pEdit').onclick = () => editReport(d.cycle.name);
     const keep = () => {
       const g = id => ($('#' + id) ? $('#' + id).value.trim() : '');
-      sign = { prep: g('sPrep'), checkName: g('sChk'), checkPos: g('sChkP'), apprName: g('sApp'), apprPos: g('sAppP') };
+      sign = { prep: g('sPrep'), checkName: g('sChk'), checkPos: g('sChkP'), apprName: g('sApp'), apprPos: g('sAppP'), appr2Name: g('sApp2'), appr2Pos: g('sApp2P') };
       set(SIGN, JSON.stringify(sign));
     };
     $$('.mp-in').forEach(el => el.oninput = () => { keep(); const twin = $('#' + (el.id.startsWith('s2') ? 's' + el.id.slice(2) : 's2' + el.id.slice(1))); if (twin) twin.value = el.value; });
@@ -326,7 +327,7 @@
       + '.page{background:#fff;max-width:1123px;margin:14px auto;padding:24px 28px;box-shadow:0 6px 24px rgba(0,0,0,.15)}'
       + '.mp-sheet{padding:0;margin:0 0 30px}.mp-t{text-align:center;margin:0;font-size:16px}.mp-t2{text-align:center;margin:2px 0 10px;font-weight:700}'
       + '.mp-tab{width:100%;border-collapse:collapse;font-size:var(--fs,11px)}.mp-tab th,.mp-tab td{border:1px solid #444;padding:3px 5px;background:#fff;white-space:nowrap}.mp-tab th{background:#f2f2f2;text-align:center}.mp-tab .n{text-align:right}.mp-tab tfoot td{font-weight:700}'
-      + '.oa-tw{overflow:auto}.mp-sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:36px;text-align:center}.mp-sign>div{display:flex;flex-direction:column;gap:4px}.mp-in{border-bottom:1px dotted #888;text-align:center;padding:2px;min-height:18px}.mp-sign span{font-size:11px;margin-top:6px}'
+      + '.oa-tw{overflow:auto}.mp-sign{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:36px;text-align:center}.mp-sign>div{display:flex;flex-direction:column;gap:4px}.mp-in{border-bottom:1px dotted #888;text-align:center;padding:2px;min-height:18px}.mp-sign span{font-size:11px;margin-top:6px}'
       + '[contenteditable]:focus{outline:2px solid #61cbf4}'
       + '@media print{.bar{display:none}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}.mp-break{page-break-before:always}}';
     const js = "(function(){var $=function(s){return document.querySelector(s)};var OR='l';try{OR=localStorage.getItem('ot_rpt_orient')||'l'}catch(e){}"
