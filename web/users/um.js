@@ -577,16 +577,27 @@
     $('#apUndo').onclick = () => { AP = {}; keepPlace(drawResults); };
     $('#apSave').onclick = async () => {
       const b = $('#apSave'); b.disabled = true; $('#apUndo').disabled = true; b.textContent = '⏳ ' + t('កំពុងរក្សាទុក…', 'Saving…');
-      const groups = {};   // one save per app + on/off, for everyone with that change
-      Object.keys(AP).filter(byEmail).forEach(e => Object.keys(AP[e]).forEach(k => { const g = k + ':' + (AP[e][k] ? 1 : 0); (groups[g] = groups[g] || []).push(e); }));
       let done = 0, skip = 0;
       try {
-        for (const g of Object.keys(groups)) {
-          const [k, v] = g.split(':'), on = v === '1';
-          const r = await api('umBulk', { emails: groups[g], patch: { apps: { [k]: on } } });
+        // One save for every change (Kim, 9 Dec 2026: saving was slow, one call per app took turns).
+        // The older script has no umApps, so then it falls back to one call per app.
+        const changes = Object.keys(AP).filter(byEmail).map(e => ({ email: e, apps: Object.assign({}, AP[e]) }));
+        let r = null;
+        if (!DEMO) { try { r = await api('umApps', { changes }); } catch (e) { if (!/unknown action/i.test(e.message || '')) throw e; } }
+        if (r) {
           merge(r.users); addLog(r.log);
-          groups[g].forEach(e => apDrop(e, k));
-          done += groups[g].length; skip += (r.skipped || []).length;
+          changes.forEach(c => { Object.keys(c.apps).forEach(k => apDrop(c.email, k)); done += Object.keys(c.apps).length; });
+          skip = (r.skipped || []).length;
+        } else {
+          const groups = {};   // one save per app + on/off, for everyone with that change
+          changes.forEach(c => Object.keys(c.apps).forEach(k => { const g = k + ':' + (c.apps[k] ? 1 : 0); (groups[g] = groups[g] || []).push(c.email); }));
+          for (const g of Object.keys(groups)) {
+            const [k, v] = g.split(':'), on = v === '1';
+            const r2 = await api('umBulk', { emails: groups[g], patch: { apps: { [k]: on } } });
+            merge(r2.users); addLog(r2.log);
+            groups[g].forEach(e => apDrop(e, k));
+            done += groups[g].length; skip += (r2.skipped || []).length;
+          }
         }
         save(); toast(`✓ ${t('បានរក្សាទុក', 'Saved')} · ${done - skip}` + (skip ? ` · ⚠ ${skip} ${t('មិនបានប្តូរ', 'not changed')}` : ''));
       } catch (e) { save(); toast(e.message); }
