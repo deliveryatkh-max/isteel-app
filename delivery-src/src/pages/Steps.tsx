@@ -110,6 +110,7 @@ function WarehouseList() {
   const [d, setD] = useState<QData | null>(null);
   const [err, setErr] = useState('');
   const [wh, setWh] = useState(() => store.get('q_wh') || '');
+  const [askSkip, setAskSkip] = useState<number | null>(null);   // row waiting for the Remove? Yes/No tap (Kim, 9 Dec 2026)
   const [rm, setRm] = useState<TripSummary | null>(null);   // Admin removes a stale truck (Kim, 6 Dec 2026): Cancel trip with a reason
   // Admin clean-up (Kim, 8 Dec 2026): trips still inside here but not on the scale's Open list are closed together.
   const [stale, setStale] = useState<{ id: string; plate: string }[]>([]);
@@ -188,9 +189,19 @@ function WarehouseList() {
                 <b className="block text-[19px] font-extrabold tracking-wide">{x.plate}</b>
                 <small className="muted">{t('ចូល ', 'In ') + fmtTime(x.gateIn) + ' · ' + mins(x.gateIn || now)}{Number(x.round) > 1 ? ' · ' + t('ជើងទី ', 'Round ') + x.round : ''}</small>
               </button>
-              <button type="button" className="btn" title={t('ហៅទៅឃ្លាំង', 'Call to warehouse')} onClick={() => callTrip(x)}>🔔</button>
-              {r ? <button type="button" className="btn" title={t('លុបចេញពីជួរ', 'Remove from queue')} onClick={() => skip(r)}>✖</button>
-                : boot.isAdmin ? <button type="button" className="btn !text-bad" title={t('លុបចេញ', 'Remove')} onClick={() => setRm(x)}>✖</button> : null}
+              {r && askSkip === r.row ? (
+                <>
+                  <small className="font-bold">{t('លុប? ', 'Remove? ')}</small>
+                  <button type="button" className="btn btn-sm !text-bad font-bold" onClick={() => { setAskSkip(null); skip(r); }}>{t('បាទ/ចាស', 'Yes')}</button>
+                  <button type="button" className="btn btn-sm" onClick={() => setAskSkip(null)}>{t('ទេ', 'No')}</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn" title={t('ហៅទៅឃ្លាំង', 'Call to warehouse')} onClick={() => callTrip(x)}>🔔</button>
+                  {r ? <button type="button" className="btn btn-sm !text-bad ml-3 !opacity-70" title={t('លុបចេញពីជួរ', 'Remove from queue')} onClick={() => setAskSkip(r.row)}>✖</button>
+                    : boot.isAdmin ? <button type="button" className="btn btn-sm !text-bad ml-3 !opacity-70" title={t('លុបចេញ', 'Remove')} onClick={() => setRm(x)}>✖</button> : null}
+                </>
+              )}
             </div>
           );
         })) : null}
