@@ -3492,6 +3492,22 @@ function profileList_() {
   Object.keys(ACCESS_PROFILES).forEach(k => { out[k] = profileDefaults_(k); });
   return out;
 }
+/** The Roles tab of the master file (Kim, 9 Dec 2026): one row per role, read for the picker. Built-in list is the fallback. */
+let ROLE_ROWS_ = null;
+function roleRows_() {
+  if (ROLE_ROWS_) return ROLE_ROWS_;
+  const sh = mdTab_('Roles');
+  let rows = [];
+  if (sh && sh.getLastRow() > 1) {
+    rows = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues()
+      .filter(r => String(r[0]).trim())
+      .map(r => [String(r[0]).trim().toLowerCase(), String(r[1]), String(r[2]), String(r[3]).trim().toLowerCase(), String(r[4]), String(r[5]).trim().toLowerCase() === 'yes']);
+  }
+  ROLE_ROWS_ = rows.length ? rows : UM_ROLES.map(k => [k, '', k, 'user', '', k !== 'security' && k !== 'reviewer']);
+  return ROLE_ROWS_;
+}
+/** Role keys the server accepts (the Roles tab, else the built-in list). */
+function roleKeys_() { return roleRows_().map(r => r[0]); }
 const DELIVERY_ROLE_HEAD = 'Delivery Role';   // old column, only read by mergeDeliveryRoles()
 // The OT app's own sheet (SSK_OT_DATA): line managers live in its "Employee & Approver" tab.
 const OT_SHEET_DEFAULT = '1K3rRyfY6jw-NmUAlKF4W8P246BjxfD78SVul72qkk44';
@@ -3518,7 +3534,7 @@ function umUserOf_(e, email) {
   const role = String(e.role || 'user').trim().toLowerCase();
   return {
     email: email, name: displayName_(e) || email, fullName: e.full, kh: e.kh,
-    role: UM_ROLES.indexOf(role) >= 0 ? role : 'user', active: e.active, empId: e.id, profile: e.profile || '',
+    role: roleKeys_().indexOf(role) >= 0 ? role : 'user', active: e.active, empId: e.id, profile: e.profile || '',
     dept: deptKey_(e.dept, e.fn), apps: e.apps, offAt: e.offAt, offNote: e.offNote,
     photo: !!e.photo, claimed: e.claimed, reqAt: e.reqAt, others: e.emails.filter(x => x !== email), manager: e.mgr,
     ibWh: e.ibWh, menusOff: e.menusOff, stockCats: stockTokens_(e), whGroup: e.whGroup, region: e.region, fn: e.fn, deptName: e.dept,
@@ -3572,6 +3588,7 @@ function umList_(p, user) {
     emps: rows.filter(e => e.id).map(e => ({ id: e.id, name: e.full, kh: e.kh, dept: deptKey_(e.dept, e.fn), emails: e.emails, active: e.active })),
     apps: HOME_APPS.map(a => ({ key: a.key, col: a.col })),
     profiles: profileList_(),
+    roleRows: roleRows_(),
     ibWarehouses: IB_WAREHOUSES.concat(rows.reduce((a, e) => a.concat(e.ibWh), []).filter((x, k, all) => x !== 'All' && IB_WAREHOUSES.indexOf(x) < 0 && all.indexOf(x) === k)),
     depts: deptTable_(),
     stockGroups: stockGroups_(),
@@ -3647,7 +3664,7 @@ function umCheck_(p, isNew) {
   if (p.dept !== undefined) out.dept = String(p.dept || '').trim().slice(0, 150);
   if (p.role !== undefined) {
     out.role = String(p.role || '').toLowerCase();
-    if (UM_ROLES.indexOf(out.role) < 0) throw new Error('Unknown role.');
+    if (roleKeys_().indexOf(out.role) < 0) throw new Error('Unknown role.');
   }
   if (p.profile !== undefined) {
     out.profile = String(p.profile || '').trim().slice(0, 40);

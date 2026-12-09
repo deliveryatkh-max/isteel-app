@@ -25,7 +25,8 @@
   const appIcon = (key, size) => `<img src="../icons/${esc(key)}.svg" alt="" width="${size}" height="${size}">`;
   // One Role column for every app (Kim, 30 Oct 2026). The job roles say which Delivery steps a person records.
   // Roles (Kim, 9 Dec 2026): Admin, Supervisor, Executive, Team Leader, Team Member, Driver, Officer, Guest, Warehouse, Logistics (no Security).
-  const ROLES = [['admin', 'Admin', 'Admin', 'គ្រប់យ៉ាង', 'Everything'],
+  // The role list: the Roles tab of the master file (sent as roleRows by umList); this is the built-in fallback.
+  let ROLES = [['admin', 'Admin', 'Admin', 'គ្រប់យ៉ាង', 'Everything'],
     ['supervisor', 'ប្រធាន', 'Supervisor', 'ពិនិត្យ និងអនុម័ត OT · កែ/លុបទិន្នន័យដែលមិនទាន់ចប់', 'Approves OT · edits or deletes open entries'],
     ['executive', 'ថ្នាក់ដឹកនាំ', 'Executive', 'ពិនិត្យ', 'Reviews'],
     ['team leader', 'ប្រធានក្រុម', 'Team Leader', 'ប្រើកម្មវិធី', 'Uses the apps'],
@@ -1111,6 +1112,10 @@
     quiet = quiet === true;
     try {
       const d = await api('umList');
+      if (Array.isArray(d.roleRows) && d.roleRows.length) {
+        // Roles tab: [key, Khmer, English, access level, note (English), in picker]; legacy rows keep their English name
+        ROLES = d.roleRows.filter(r => r[5] || ROLES.some(x => x[0] === r[0])).map(r => [r[0], r[1] || r[2], r[2], r[4], r[4]]);
+      }
       if (quiet && JSON.stringify(d) === JSON.stringify(D)) return;
       D = noLoc(d); save();
       if (E) paintTabs('list'); else if (quiet) LIVE.keep(() => keepPlace(screen)); else screen();
