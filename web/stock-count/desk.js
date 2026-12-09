@@ -85,8 +85,12 @@
   const TB = (() => { try { const o = JSON.parse(localStorage.getItem('sc_tabs') || 'null'); if (o && Array.isArray(o.list) && o.list.length) { o.at = Math.min(Math.max(0, o.at | 0), o.list.length - 1); return o; } } catch (e) { /* private */ } return { list: [{ v: 'home' }], at: 0 }; })();
   const TB_MAX = 8;
   const tbSave = () => { try { localStorage.setItem('sc_tabs', JSON.stringify(TB)); } catch (e) { /* private */ } };
-  const tbSnap = () => { try { return JSON.stringify({ F: F, BF: BF, VF: VF }); } catch (e) { return ''; } };
-  const tbLoad = f => { if (!f) return; try { const o = JSON.parse(f); if (o.F) Object.assign(F, o.F); if (o.BF) Object.assign(BF, o.BF); if (o.VF) Object.assign(VF, o.VF); } catch (e) { /* old */ } };
+  // Each tab keeps its own screen as it was (Kim, 10 Dec 2026): filters, SAP check picks, the open bin, scroll.
+  const tbSnap = () => { try { return JSON.stringify({ F: F, BF: BF, VF: VF, SFV: SFV, sq: sq, SR: SR, SBIN: SBIN, SMAT: SMAT, DZ: DZ,
+    AC: { sl: AC.sl, q: AC.q, showMatch: AC.showMatch, fv: AC.fv }, MA: { q: MA.q, sl: MA.sl, ty: MA.ty, rsn: MA.rsn, fv: MA.fv, mat: MA.mat }, bin: S.bin ? S.bin.bin : '' }); } catch (e) { return ''; } };
+  const tbLoad = f => { if (!f) return; try { const o = JSON.parse(f); if (o.F) Object.assign(F, o.F); if (o.BF) Object.assign(BF, o.BF); if (o.VF) Object.assign(VF, o.VF); if (o.DZ) Object.assign(DZ, o.DZ);
+    if (o.SFV) { Object.keys(SFV).forEach(k => delete SFV[k]); Object.assign(SFV, o.SFV); } if ('sq' in o) { sq = o.sq || ''; SR = o.SR || ''; SBIN = o.SBIN || []; SMAT = o.SMAT || []; }
+    if (o.AC) Object.assign(AC, o.AC); if (o.MA) Object.assign(MA, o.MA); S.bin = o.bin ? ((S.bins || []).find(x => x.bin === o.bin) || null) : null; } catch (e) { /* old */ } };
   const tbName = v => { const p = PAGES.find(x => x[0] === v); return v === 'docscan' ? ['📑', T('ពិនិត្យឯកសារ', 'Doc check')] : p ? [p[1], T(p[2], p[3])] : ['📷', T('ស្កេន', 'Scan')]; };
   const tbKeep = () => { const t = TB.list[TB.at]; if (t) { t.v = S.view; t.y = window.scrollY; t.f = tbSnap(); } };
   function tbGo(i) {
