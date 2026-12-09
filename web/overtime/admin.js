@@ -18,7 +18,7 @@
   const claims = () => { try { return JSON.parse(decodeURIComponent(escape(atob((get(TOKEN_KEY) || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } };
   const signedIn = () => { const c = claims(); return !!(API && c && c.exp * 1000 > Date.now() + 60000); };
   const isAdmin = () => { const me = getJ('steel_me', null); return !!(me && me.role === 'admin'); };
-  const isSup = () => { const me = getJ('steel_me', null); return !!(me && me.job === 'supervisor'); };   // Role = supervisor: Dashboard and Report only (Kim, 9 Dec 2026)
+  const isSup = () => { const me = getJ('steel_me', null); return !!(me && (me.job === 'supervisor' || /^(hr|human resources?)\b/i.test(me.dept || ''))); };   // Role = supervisor: Dashboard and Report only (Kim, 9 Dec 2026)
   const hidden = k => !!(window.MENUS && MENUS.isOff('overtime', k));
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const p2 = n => String(n).padStart(2, '0');
