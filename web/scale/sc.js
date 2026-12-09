@@ -503,7 +503,7 @@
   }
 
   // ---------------------------------------------------------------- weigh screen
-  const EMPTY_F = () => ({ missed1: '', goodsKg: '', cid: '', plate: '', company: '', customer: '', item: '', type: 'Out', dns: [], dnkg: {}, driver: '', dest: '', note: '', vessel: '', load: get('sc_load') || LOAD_DEF });
+  const EMPTY_F = () => ({ missed1: '', goodsKg: '', cid: '', plate: '', company: '', customer: '', item: '', type: '', dns: [], dnkg: {}, driver: '', dest: '', note: '', vessel: '', load: get('sc_load') || LOAD_DEF });
   const LOAD_DEF = 'ISI Steel';   // loading place when this PC has none set (Kim, 8 Nov 2026)
   // Loading place (Kim, 6 Nov 2026: trucks load somewhere else too, not only KMH1): this PC's own place by default.
   const places = () => { const s = []; [get('sc_load'), LOAD_DEF].concat((B && B.dests) || [], tickets().map(x => x.load)).forEach(v => { if (v && s.indexOf(v) < 0) s.push(v); }); return s.map(v => ({ v })); };
@@ -857,6 +857,19 @@
     paintForm();
   }
 
+  // Come to: asked in a popup after the 1st weigh is tapped, nothing ticked by default (Kim, 9 Dec 2026)
+  const COME_OPTS = [['Out', '⬆️ ឡើងទំនិញ', '⬆️ Load'], ['In', '⬇️ ទំលាក់ទំនិញ', '⬇️ Unload'], ['Scrap', '♻️ យកសំណល់ដែក', '♻️ Pickup Scrap']];
+  function jobPop() {
+    const old = $('#jobPop'); if (old) old.remove();
+    const back = document.createElement('div');
+    back.className = 'popwrap'; back.id = 'jobPop';
+    back.innerHTML = `<div class="popbox" role="dialog" aria-modal="true"><h3>🔄 ${t('ឡានមកដើម្បី?', 'The truck comes to?')}</h3>
+      ${COME_OPTS.map(o => `<button type="button" class="btn big jobopt" data-job="${o[0]}" style="display:block;width:100%;margin:8px 0;text-align:left">${t(o[1], o[2])}</button>`).join('')}
+      <div class="btns"><button type="button" class="btn big" id="jpCancel">${t('បោះបង់', 'Cancel')}</button></div></div>`;
+    document.body.appendChild(back);
+    back.querySelector('#jpCancel').onclick = () => back.remove();
+    back.querySelectorAll('[data-job]').forEach(b => { b.onclick = () => { upd('type', b.dataset.job); back.remove(); weigh1(); }; });
+  }
   function paintForm() {
     const card = $('#formCard');
     if (!card) return;
@@ -869,8 +882,8 @@
       <h2>${sel ? '⚖️ ' + t('ថ្លឹងលើកទី២', '2nd weigh') + ' · <span class="mono">' + esc(sel.no) + '</span>' : '🆕 ' + t('ថ្លឹងថ្មី (លើកទី១)', 'New weighing (1st weigh)')}
         ${sel ? `<button type="button" class="btn newtruck" id="newBtn">➕ ${t('ថ្លឹងឡានថ្មី', 'New truck')}</button>` : ''}</h2>
       <div class="fgrid toprow">
-      <div class="field"><span class="f lc-blue">🔄 ${t('ឡានមកដើម្បី', 'The truck comes to')}</span>
-        <div class="chips jobchips">${[['Out', '⬆️ ឡើងទំនិញ', '⬆️ Load'], ['In', '⬇️ ទំលាក់ទំនិញ', '⬇️ Unload'], ['Scrap', '♻️ យកសំណល់ដែក', '♻️ Pickup Scrap']].map(o => `<label class="chip${(F.type || 'Out') === o[0] ? ' on' : ''}"><input type="radio" name="fJob" value="${o[0]}"${(F.type || 'Out') === o[0] ? ' checked' : ''}> ${t(o[1], o[2])}</label>`).join('')}</div></div>
+      ${sel || F.missed1 ? `<div class="field"><span class="f lc-blue">🔄 ${t('ឡានមកដើម្បី', 'The truck comes to')}${sel ? '' : ' ' + req}</span>
+        <div class="chips jobchips${sel || F.type ? '' : ' need'}" id="jobBox">${COME_OPTS.map(o => { const ty = sel ? (F.type || 'Out') : F.type; return `<label class="chip${ty === o[0] ? ' on' : ''}"><input type="radio" name="fJob" value="${o[0]}"${ty === o[0] ? ' checked' : ''}> ${t(o[1], o[2])}</label>`; }).join('')}</div></div>` : ''}
       ${!sel ? `<div class="field"><span class="f lc-green">🚛 ${t('ឡានទទេ?', 'Empty truck?')} ${F.missed1 ? '' : req}</span>
         <div class="chips jobchips${F.empty1 || F.missed1 ? '' : ' need'}" id="emptyBox"${F.missed1 ? ' hidden' : ''}>${EMPTY_OPTS.map(o => `<label class="chip${F.empty1 === o[0] ? ' on' : ''}"><input type="radio" name="fEmpty1" value="${o[0]}"${F.empty1 === o[0] ? ' checked' : ''}> ${t(o[1], o[2])}</label>`).join('')}</div>
         <label class="chip misschip${F.missed1 ? ' on' : ''}"><input type="checkbox" id="fMissed"${F.missed1 ? ' checked' : ''}> ⚠️ ${t('ភ្លេចថ្លឹងលើកទី១ (ឡានចេញឥឡូវ)', 'Forgot 1st weigh (truck is leaving now)')}</label></div>` : ''}
@@ -1067,6 +1080,7 @@
     const miss = [];
     if (!F.plate) miss.push('#fPlate');
     if (!ticketBy(F.cid) && !F.empty1 && !F.missed1) miss.push('#emptyBox');
+    if (!ticketBy(F.cid) && F.missed1 && !F.type) miss.push('#jobBox');
     if (!ticketBy(F.cid) && F.missed1 && F.type === 'In' && !(Number(F.goodsKg) > 0)) miss.push('#fGoods');
     if (!ticketBy(F.cid) && F.missed1 && !String(F.driver || '').trim()) miss.push('#fDriver');   // driver required when the 1st weigh was missed (Kim, 28 Nov 2026)
     // Driver optional again at the 1st weigh (Kim, 26 Nov 2026)
@@ -1120,6 +1134,7 @@
     if (!formOk(false)) return;
     const w = cur();
     if (!w.ok) { toast(whyNot(w)); return; }
+    if (!F.type) { jobPop(); return; }
     if (openTickets().some(x => normP(x.plate) === normP(F.plate))) { toast(t('ឡាននេះកំពុងរង់ចាំថ្លឹងលើកទី២ហើយ។ សូមរើសពីបញ្ជីខាងស្តាំ។', 'This truck is already waiting for its 2nd weigh. Pick it from the list on the right.')); return; }
     const known = tickets().map(x => x.no);
     // Forgot the 1st weigh (Kim, 28 Nov 2026): the truck is on the scale on its way out. Its 1st weight comes from the
