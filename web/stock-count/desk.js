@@ -2497,6 +2497,12 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       try { localStorage.setItem('sc_view_moves', 'mb51'); } catch (e) { /* private */ }
       S.view = 'moves'; S.bin = null; route(); window.scrollTo(0, 0);
       if (from && to) mbRange(from, to);
+      // One case (Kim, 9 Dec): once MB51 has loaded, open that line's detail pop-up straight away.
+      if (cs.length === 1) { let n = 0; const w = setInterval(() => {
+        if (++n > 240 || S.view !== 'moves') return clearInterval(w);
+        if (MB.busy || !MB.rows) return;
+        const trs = $$('tr[data-mbi]'); if (!trs.length) { if (n > 40) clearInterval(w); return; }
+        clearInterval(w); if (trs.length === 1) trs[0].click(); }, 250); }
     };
     if (VR.cases.some(c => want[c['Case ID']])) return go();
     loadVar('__none', true); const w = setInterval(() => { if (!VR.busy) { clearInterval(w); go(); } }, 300);
