@@ -868,7 +868,7 @@
       <div class="btns"><button type="button" class="btn big" id="jpCancel">${t('បោះបង់', 'Cancel')}</button></div></div>`;
     document.body.appendChild(back);
     back.querySelector('#jpCancel').onclick = () => back.remove();
-    back.querySelectorAll('[data-job]').forEach(b => { b.onclick = () => { upd('type', b.dataset.job); back.remove(); weigh1(); }; });
+    back.querySelectorAll('[data-job]').forEach(b => { b.onclick = () => { F.type = b.dataset.job; keepForm(); back.remove(); weigh1(); }; });
   }
   function paintForm() {
     const card = $('#formCard');
