@@ -211,6 +211,17 @@
       && (!q || [u.name, u.email, u.empId, u.dept].join(' ').toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
   }
+  // Presets (Kim, 9 Dec 2026): read-only list here; the presets are edited in the Access Profiles tab of the master sheet.
+  const PRESET_SHEET = 'https://docs.google.com/spreadsheets/d/1AtbdmWOJbYbiXD4vbpz6h5W3G2WWiek_grt1FeQ8hEc/edit#gid=1168242830';
+  function renderPresets() {
+    paintTabs('presets');
+    const P = D.profiles || {}, names = Object.keys(P);
+    const appsOf = d => d.apps ? D.apps.filter(a => d.apps[a.key]).map(a => appName(a)).join(', ') : '';
+    view(`<div class="um-head"><h1>🧩 ${t('សិទ្ធិកំណត់ជាមុន', 'Presets')}</h1></div>
+      <p class="mx-hint">${t('ការកំណត់ជាមុន៖ តួនាទី កម្មវិធី និងឃ្លាំង។ ជ្រើសក្នុង 👥 អ្នកប្រើ › Access profile។ កែនៅក្នុង Sheet (tab Access Profiles)។', 'A preset sets role, apps and warehouse in one step. Pick it under Users › Access profile. Edit the presets in the sheet (tab Access Profiles).')}</p>
+      <p><a class="btn ok" href="${PRESET_SHEET}" target="_blank" rel="noopener">📄 ${t('បើក Sheet', 'Open the sheet')}</a></p>
+      ${names.length ? `<div class="mx-tw"><table class="mx-t"><thead><tr><th>${t('សិទ្ធិកំណត់ជាមុន', 'Preset')}</th><th>${t('តួនាទី', 'Role')}</th><th>${t('កម្មវិធី', 'Apps')}</th><th>${t('ឃ្លាំង', 'Warehouse')}</th></tr></thead><tbody>${names.map(k => { const d = P[k] || {}; return `<tr><td><b>${esc(k)}</b></td><td>${esc(roleName(d.role))}</td><td>${esc(appsOf(d))}</td><td>${esc((d.ibWh || []).join(', ') || '—')}</td></tr>`; }).join('')}</tbody></table></div>` : `<p class="mx-hint">${t('មិនទាន់មានសិទ្ធិកំណត់ជាមុន។', 'No presets yet.')}</p>`}`);
+  }
   function renderStock() {
     paintTabs('stock');
     if (!D.stockGroups) { view(`<div class="card done"><div class="emoji">🔄</div><h2>${t('ត្រូវធ្វើបច្ចុប្បន្នភាព Apps Script', 'Apps Script needs an update')}</h2><p>${t('សូម paste apps-script/Code.gs ថ្មី ហើយ Deploy New version។', 'Re-paste apps-script/Code.gs and deploy a New version.')}</p></div>`); return; }
@@ -405,6 +416,7 @@
     if (h === 'log') return renderLog();
     if (h === 'menus') return renderMenus();
     if (h === 'stock') return renderStock();
+    if (h === 'presets') return renderPresets();
     if (h === 'bg') return renderBg();
     if (h === 'usage') return renderUsage();
     if (h === 'new') return renderEdit(null);
