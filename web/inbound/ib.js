@@ -372,7 +372,7 @@
   // Vessel No. of a receipt (Kim, 17 Nov 2026: shown in place of Ref. No., greyed): from the scale, else the plan
   const vesOf = r => r.vessel || (PLAN.find(x => posOf(r).indexOf(x.po) >= 0 && x.vessel) || {}).vessel || '';
   const vesPOs = v => { const o = []; if (v) PLAN.forEach(x => { if (x.vessel === v && !o.some(y => y.po === x.po)) o.push({ po: x.po, supplier: x.supplier }); }); return o; };
-  const waitRows = () => { const l = waitList(); return l.length ? l.map(a => `<a class="wtr" href="#/newtk/${encodeURIComponent(a.no)}"><span class="wt1"><b class="pl">${esc(a.truck)}</b>${a.vessel ? `<span class="ves">🚢 ${esc(a.vessel)}</span>` : `<span class="ves none">🚫 ${t('គ្មានលេខកប៉ាល់', 'No Vessel Number')}</span>`}</span><span class="rcv">📥 ${t('ទទួល', 'Receive')}</span>
+  const waitRows = () => { const l = waitList(); return l.length ? l.map(a => `<a class="wtr" href="#/newtk/${encodeURIComponent(a.no)}"><span class="wt1"><b class="pl">${esc(a.truck)}</b><span class="ves">${a.remark === 'Outbound' ? '⬆️ Outbound' : a.remark === 'Scrap' ? '♻️ Scrap' : '⬇️ Inbound'}</span>${a.vessel ? `<span class="ves">🚢 ${esc(a.vessel)}</span>` : `<span class="ves none">🚫 ${t('គ្មានលេខកប៉ាល់', 'No Vessel Number')}</span>`}</span><span class="rcv">📥 ${t('ទទួល', 'Receive')}</span>
       <small>${esc(a.company || '–')}</small><small>⚖️ ${a.date === today() ? '' : showDate(a.date) + ' '}${esc(a.time)}${a.kg ? ' · ' + fmt(a.kg) + ' kg' : ''}</small></a>`).join('')
       : `<div class="empty">${t('រកមិនឃើញ', 'Nothing found')}</div>`; };
   function waitBox() {

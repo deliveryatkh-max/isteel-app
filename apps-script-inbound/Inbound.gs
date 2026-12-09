@@ -892,7 +892,7 @@ function del_(id, reason, user) {
 
 // ---------------------------------------------------------------- Truck Scale → Inbound (Kim, 17 Nov 2026)
 // Security picks the Vessel No. at the 1st weigh of an unloading truck; the receiver sees the truck waiting in Inbound.
-const ARR_SH = 'Scale Arrivals', ARR_COLS = ['Ticket No', 'Date', 'Time', 'Truck', 'Company', 'Vessel No', 'PO', 'Kg (1st weigh)', 'By', 'Receipt'];
+const ARR_SH = 'Scale Arrivals', ARR_COLS = ['Ticket No', 'Date', 'Time', 'Truck', 'Company', 'Vessel No', 'PO', 'Kg (1st weigh)', 'By', 'Receipt', 'Remark'];
 /** vessels still to receive, with their POs (Incoming Plan column R) */
 function vessels_() {
   const got = gotMap_(r => r.status === STATUS.live);
@@ -908,18 +908,23 @@ function vessels_() {
 function scaleArrive_(p, user) {
   // Kim, 6 Dec 2026: a truck that turns out to be a LOAD truck leaves the Inbound list (the scale sends cancel when the ticket is changed to Load)
   if (p.cancel) { arrivalDone_(clip_(p.no, 30), 'LOAD'); return { no: clip_(p.no, 30), cancelled: true }; }
-  if (p.type && p.type !== 'In') return { no: clip_(p.no, 30), skipped: true };
+  // Kim, 9 Dec 2026: every truck weighed in at the 1st weigh is listed, Unload as Inbound, Load as Outbound (Remark column)
+  const isIn = !p.type || p.type === 'In', remark = p.type === 'Out' ? 'Outbound' : p.type === 'Scrap' ? 'Scrap' : 'Inbound', remCol = ARR_COLS.indexOf('Remark') + 1;
   const no = clip_(p.no, 30), truck = clip_(p.plate, 20).toUpperCase().replace(/\s+/g, '');
   if (!no || !truck) fail_('BAD', 'Ticket number and truck are needed.', 'ត្រូវការលេខប័ណ្ណ និងលេខឡាន។');
   const sh = sheet_(ARR_SH, ARR_COLS), n = sh.getLastRow();
-  if (n > 1 && sh.getRange(2, 1, n - 1, 1).getDisplayValues().some(r => r[0] === no)) return { no: no, dup: true };
+  if (n > 1 && sh.getRange(2, 1, n - 1, 1).getDisplayValues().some(r => r[0] === no)) {   // the same ticket again: only the Remark can change (the truck was ticked another way)
+    const v = sh.getRange(2, 1, n - 1, 1).getDisplayValues();
+    for (let i = 0; i < v.length; i++) if (v[i][0] === no) { sh.getRange(i + 2, remCol).setNumberFormat('@').setValue(remark); break; }
+    return { no: no, dup: true };
+  }
   const ves = clip_(p.vessel, 60), pos = (Array.isArray(p.pos) ? p.pos : []).map(poOf_).filter(Boolean).slice(0, 20);
   const now = new Date(), time = clip_(p.time, 5) || fmt_(now, 'HH:mm');
   // plain text cells: a plate like 0E00 or 3E10 must not turn into a number (0.00E+00)
-  const row = [no, fmt_(now, 'yyyy-MM-dd'), time, truck, clip_(p.company, 60), ves, pos.join(', '), String(num_(p.kg) || ''), user.name, ''];
+  const row = [no, fmt_(now, 'yyyy-MM-dd'), time, truck, clip_(p.company, 60), ves, pos.join(', '), String(num_(p.kg) || ''), user.name, '', remark];
   sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]);
   const u = setting_('APP_URL');
-  telegram_(Object.assign({ text: ['⚖️ <b>ឡានចូលថ្លឹង ត្រៀមទំលាក់</b>', '🚚 ' + esc_(truck) + (p.company ? ' · ' + esc_(clip_(p.company, 60)) : ''),
+  if (isIn) telegram_(Object.assign({ text: ['⚖️ <b>ឡានចូលថ្លឹង ត្រៀមទំលាក់</b>', '🚚 ' + esc_(truck) + (p.company ? ' · ' + esc_(clip_(p.company, 60)) : ''),
     '🚢 លេខកប៉ាល់៖ ' + (ves ? esc_(ves) : 'មិនទាន់មាន'), '⚖️ ថ្លឹងលើកទី1' + (num_(p.kg) ? ' សរុប ' + kg_(num_(p.kg)) + ' kg' : '')].join('\n') },
     u ? { reply_markup: JSON.stringify({ inline_keyboard: [[{ text: 'Receive · ទទួល', url: u + 'go.html?tk=' + encodeURIComponent(no) }]] }) } : {}));
   return { no: no };
@@ -932,12 +937,12 @@ function arrivals_(recs) {
   (recs || []).forEach(r => { if (r.scaleNo) linked[r.scaleNo] = 1; });
   return sh.getRange(2, 1, sh.getLastRow() - 1, ARR_COLS.length).getDisplayValues()
     .filter(r => r[0] && !r[9] && !linked[r[0]] && r[1] >= from)
-    .map(r => ({ no: r[0], date: r[1], time: r[2], truck: r[3], company: r[4], vessel: r[5], pos: r[6] ? r[6].split(',').map(x => x.trim()) : [], kg: num_(r[7]) || 0 }));
+    .map(r => ({ no: r[0], date: r[1], time: r[2], truck: r[3], company: r[4], vessel: r[5], pos: r[6] ? r[6].split(',').map(x => x.trim()) : [], kg: num_(r[7]) || 0, remark: r[10] || 'Inbound' }));
 }
 function arrivalDone_(no, id) {
   const sh = ss_().getSheetByName(ARR_SH); if (!sh || sh.getLastRow() < 2) return;
   const v = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getDisplayValues();
-  for (let i = 0; i < v.length; i++) if (v[i][0] === no) { sh.getRange(i + 2, ARR_COLS.length).setValue(id); return; }
+  for (let i = 0; i < v.length; i++) if (v[i][0] === no) { sh.getRange(i + 2, ARR_COLS.indexOf('Receipt') + 1).setValue(id); return; }
 }
 
 // ---------------------------------------------------------------- Telegram
