@@ -100,7 +100,7 @@
   // ------------------------------------------------------------------ menus (Kim, 13 Nov 2026, option C)
   // One big table: people down, every app's menus across. Ticked = the person sees that menu. The server keeps
   // the unticked ones per person ("Hidden Menus"); the list of menus is ../menus.js. Admins always see everything.
-  const MF = { q: '', dept: '', app: '', role: '' };
+  const MF = { q: '', dept: [], app: [], role: [] };   // lists: nothing ticked = all
   let MP = {};   // changes not saved yet: email → menus hidden
   const MENU_ALL = () => (window.MENUS && MENUS.all) || {};
   const mOff = u => MP[u.email] || u.menusOff || [];
@@ -108,28 +108,28 @@
   const mChanged = () => D.users.filter(u => MP[u.email] && !sameList(MP[u.email], u.menusOff || []));
   function mPeople() {
     const q = MF.q.trim().toLowerCase();
-    return D.users.filter(u => u.active && (!MF.dept || (MF.dept === '-' ? !u.dept : u.dept === MF.dept))
-      && (!MF.app || u.role === 'admin' || u.apps[MF.app])
-      && (!MF.role || u.role === MF.role)
+    return D.users.filter(u => u.active && (!MF.dept.length || MF.dept.some(d => d === '-' ? !u.dept : u.dept === d))
+      && (!MF.app.length || u.role === 'admin' || MF.app.some(k => u.apps[k]))
+      && (!MF.role.length || MF.role.indexOf(u.role) >= 0)
       && (!q || [u.name, u.email, u.empId, u.dept].join(' ').toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
   }
-  const mApps = () => D.apps.filter(a => MENU_ALL()[a.key] && (!MF.app || a.key === MF.app));
+  const mApps = () => D.apps.filter(a => MENU_ALL()[a.key] && (!MF.app.length || MF.app.indexOf(a.key) >= 0));
 
   function renderMenus() {
     paintTabs('menus');
     const ALL = MENU_ALL();
     view(`<div class="um-head"><h1>🔐 ${t('ម៉ឺនុយ', 'Menus')}</h1></div>
       <p class="mx-hint">${t('ធីក = អ្នកនោះឃើញម៉ឺនុយ។ ចុចឈ្មោះម៉ឺនុយ ដើម្បីធីក ឬដកធីកទាំងជួរ។ Admin ឃើញគ្រប់ម៉ឺនុយ។', 'Ticked = the person sees the menu. Tap a menu name to tick or untick the whole column. Admins see every menu.')}</p>
-      <div class="fb-wrap">${FB.head('menus', '', '', () => { MF.q = ''; MF.dept = ''; MF.app = ''; MF.role = ''; renderMenus(); })}
-      ${FB.panel('menus', FB.field(t('កម្មវិធី', 'App'), `<select id="mApp"><option value="">${t('គ្រប់កម្មវិធី', 'All apps')}</option>${D.apps.filter(a => ALL[a.key]).map(a => `<option value="${a.key}" ${MF.app === a.key ? 'selected' : ''}>${esc(appName(a))}</option>`).join('')}</select>`) +
-        FB.field(t('ផ្នែក', 'Department'), `<select id="mDept"><option value="">${t('គ្រប់ផ្នែក', 'All departments')}</option>${deptNames().map(d => `<option value="${esc(d)}" ${MF.dept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}${D.users.some(u => !u.dept) ? `<option value="-" ${MF.dept === '-' ? 'selected' : ''}>${t('គ្មានផ្នែក', 'No department')}</option>` : ''}</select>`) +
-        FB.field(t('តួនាទី', 'Role'), `<select id="mRole"><option value="">${t('គ្រប់តួនាទី', 'All roles')}</option>${ROLES.filter(x => D.users.some(u => u.active && u.role === x[0])).map(x => `<option value="${x[0]}" ${MF.role === x[0] ? 'selected' : ''}>${esc(t(x[1], x[2]))} (${D.users.filter(u => u.active && u.role === x[0]).length})</option>`).join('')}</select>`) +
+      <div class="fb-wrap">${FB.head('menus', '', '', () => { MF.q = ''; MF.dept = []; MF.app = []; MF.role = []; renderMenus(); })}
+      ${FB.panel('menus', FB.mfield(t('កម្មវិធី', 'App'), FB.multi('mApp', D.apps.filter(a => ALL[a.key]).map(a => [a.key, appName(a)]), MF.app, t('គ្រប់កម្មវិធី', 'All apps'))) +
+        FB.mfield(t('ផ្នែក', 'Department'), FB.multi('mDept', deptNames().map(d => [d, d]).concat(D.users.some(u => !u.dept) ? [['-', t('គ្មានផ្នែក', 'No department')]] : []), MF.dept, t('គ្រប់ផ្នែក', 'All departments'))) +
+        FB.mfield(t('តួនាទី', 'Role'), FB.multi('mRole', ROLES.filter(x => D.users.some(u => u.active && u.role === x[0])).map(x => [x[0], t(x[1], x[2]) + ' (' + D.users.filter(u => u.active && u.role === x[0]).length + ')']), MF.role, t('គ្រប់តួនាទី', 'All roles'))) +
         FB.search('mQ', t('ស្វែងរក ឈ្មោះ អ៊ីមែល ID…', 'Search name, email, ID…'), MF.q))}</div>
       <div id="mres"></div><div id="msave"></div>`);
-    $('#mApp').onchange = e => { MF.app = e.target.value; drawMenus(); };
-    $('#mDept').onchange = e => { MF.dept = e.target.value; drawMenus(); };
-    $('#mRole').onchange = e => { MF.role = e.target.value; drawMenus(); };
+    $('#mApp').onchange = () => { MF.app = FB.multiVals('mApp'); drawMenus(); };
+    $('#mDept').onchange = () => { MF.dept = FB.multiVals('mDept'); drawMenus(); };
+    $('#mRole').onchange = () => { MF.role = FB.multiVals('mRole'); drawMenus(); };
     $('#mQ').oninput = e => { MF.q = e.target.value; clearTimeout(renderMenus.h); renderMenus.h = setTimeout(drawMenus, 120); };
     drawMenus();
   }

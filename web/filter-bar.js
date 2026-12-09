@@ -28,10 +28,25 @@
     },
     onClear(k, fn) { CLEAR[k] = fn; },
     panel: (k, inner) => `<div class="fb-panel" data-fbp="${k}"${open(k) ? '' : ' hidden'}>${inner}</div>`,
+    mfield: (label, html) => `<div class="fb-field">${label}${html}</div>`,   // like field(), but a div: a multi-select holds several controls, which a label must not
     field: (label, html, cls) => `<label class="fb-field${cls ? ' ' + cls : ''}">${label}${html}</label>`,
     range: (a, b, va, vb) => `<label class="fb-field fb-range">📅 ${t('ចន្លោះថ្ងៃ', 'Date range')}<span><input type="date" id="${a}" value="${esc(va)}"><i>–</i><input type="date" id="${b}" value="${esc(vb)}"></span></label>`,
     show: id => `<button type="button" class="fb-show" id="${id}">🔍 ${t('បង្ហាញ', 'Show')}</button>`,
     search: (id, ph, v) => `<label class="fb-search"><span class="fb-ico" aria-hidden="true">🔍</span><input type="search" id="${id}" data-live-ok placeholder="${esc(ph)}" value="${esc(v)}" aria-label="${t('ស្វែងរក', 'Search')}"></label>`,
+    // Multi-select with an All choice (Kim, 9 Dec 2026). FB.multi(id, [[value, label]…], selectedValues, allText) draws a button
+    // with a tick list; nothing ticked = All. Read it with FB.multiVals(id) (an array, [] = All). A 'change' event bubbles
+    // from the box, so an app can listen on $('#id') for changes.
+    multi(id, opts, sel, allText) {
+      const on = Array.isArray(sel) ? sel : [];
+      const label = on.length === 0 ? allText : on.length === 1 ? ((opts.find(o => o[0] === on[0]) || [])[1] || on[0]) : t('ជ្រើស ' + on.length, on.length + ' selected');
+      return `<div class="fbm" id="${esc(id)}" data-all="${esc(allText)}"><button type="button" class="fbm-btn" aria-haspopup="true" aria-expanded="false"><span class="fbm-txt">${esc(label)}</span><span class="fbm-car">▾</span></button>` +
+        `<div class="fbm-pop" hidden><label class="fbm-row fbm-all"><input type="checkbox" data-fbm-all${on.length ? '' : ' checked'}> ${esc(allText)}</label>` +
+        opts.map(o => `<label class="fbm-row"><input type="checkbox" value="${esc(o[0])}"${on.indexOf(o[0]) >= 0 ? ' checked' : ''}> ${esc(o[1])}</label>`).join('') + '</div></div>';
+    },
+    multiVals(id) {
+      const el = document.getElementById(id);
+      return el ? Array.from(el.querySelectorAll('input[type="checkbox"]:not([data-fbm-all]):checked')).map(c => c.value) : [];
+    },
     seg: (items, on, attr, wrap) => `<div class="fb-seg${wrap ? ' wrap' : ''}">${items.map(i => `<button type="button" class="${i[0] === on ? 'on' : ''}" data-${attr}="${esc(i[0])}">${i[1]}</button>`).join('')}</div>`
   };
   document.addEventListener('click', e => {
@@ -45,5 +60,28 @@
     b.classList.toggle('on', now); b.setAttribute('aria-expanded', now);
     const car = b.querySelector('.fb-car'); if (car) car.textContent = now ? '▴' : '▾';
   });
+  // multi-select: open / close, keep "All" and the ticks consistent, keep the button text current
+  const fbmText = box => {
+    const on = Array.from(box.querySelectorAll('input[type="checkbox"]:not([data-fbm-all]):checked'));
+    box.querySelector('.fbm-txt').textContent = !on.length ? box.dataset.all : on.length === 1 ? on[0].parentNode.textContent.trim() : t('ជ្រើស ' + on.length, on.length + ' selected');
+  };
+  document.addEventListener('change', e => {
+    const c = e.target, box = c.closest && c.closest('.fbm');
+    if (!box) return;
+    const all = box.querySelector('[data-fbm-all]');
+    if (c === all) { if (all.checked) box.querySelectorAll('input[type="checkbox"]:not([data-fbm-all])').forEach(x => { x.checked = false; }); else all.checked = true; }
+    else all.checked = !box.querySelector('input[type="checkbox"]:not([data-fbm-all]):checked');
+    fbmText(box);
+  }, true);
+  document.addEventListener('click', e => {
+    const btn = e.target.closest && e.target.closest('.fbm-btn');
+    document.querySelectorAll('.fbm-pop').forEach(p => {
+      const mine = btn && p.parentNode === btn.parentNode;
+      const inside = e.target.closest && e.target.closest('.fbm-pop') === p;
+      if (mine) { p.hidden = !p.hidden; btn.setAttribute('aria-expanded', String(!p.hidden)); }
+      else if (!inside) { p.hidden = true; const b = p.parentNode.querySelector('.fbm-btn'); if (b) b.setAttribute('aria-expanded', 'false'); }
+    });
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.fbm-pop').forEach(p => { p.hidden = true; }); });
   window.FB = FB;
 })();
