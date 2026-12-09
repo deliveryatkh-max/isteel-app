@@ -2426,7 +2426,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     bg.innerHTML = `<div class="sheet tkpop" role="dialog" aria-modal="true" data-nocols><h3>🔎 ${T('ចាត់តាំងស៊ើបអង្កេត', 'Assign Investigation')}</h3><p class="muted">${lines.length} ${T('ជួរខុសគ្នា', 'variance lines')}</p>
       <label for="ivQ">${T('ចាត់តាំងទៅ', 'Assign to')}</label><div class="tkpick"><input id="ivQ" class="need" type="text" autocomplete="off" placeholder="${T('វាយឈ្មោះ ដើម្បីស្វែងរក…', 'Type a name to search…')}"><input type="hidden" id="ivWho" value=""><div class="tklist" id="ivList" hidden></div></div>
       <label for="ivDue">${T('ត្រូវដោះស្រាយមុនថ្ងៃ', 'Fix by')}</label><input type="date" id="ivDue" value="${due0}" min="${dAgo(0)}">
-      <label for="ivNote">${T('អ្វីត្រូវពិនិត្យ', 'What to check')} <span class="muted">(${T('មិនចាំបាច់', 'optional')})</span></label><textarea id="ivNote" rows="2" maxlength="300"></textarea>
+      <label for="ivNote">${T('អ្វីត្រូវពិនិត្យ', 'What to check')} <span class="muted">(${T('សរសេរស្រាប់ កែបាន', 'written for you, edit if needed')})</span></label><textarea id="ivNote" rows="3" maxlength="300"></textarea>
       <div class="ivck"><label><input type="checkbox" id="ivMail" checked> 📧 Email</label><label><input type="checkbox" id="ivTg" checked> ✈️ Telegram</label><label><input type="checkbox" id="ivCc"> CC ${T('ខ្ញុំ', 'me')}</label></div>
       <div class="tkbins">${lines.slice(0, 60).map(x => `<span class="mono">${esc(x.ref || x.material)} · ${esc(x.diff > 0 ? '+' : '')}${esc(fmtQty(x.diff || 0))}</span>`).join('')}${lines.length > 60 ? ` <span>+${lines.length - 60}</span>` : ''}</div>
       <div class="row"><button type="button" class="btn ghost" id="ivCx">${T('បោះបង់', 'Cancel')}</button><button type="button" class="btn ok" id="ivGo" disabled>🔎 ${T('ចាត់តាំង និងជូនដំណឹង', 'Assign & notify')}</button></div></div>`;
@@ -2448,6 +2448,24 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const f = lst.querySelector('[data-ivp]'); if (f) f.click(); } };
     if (!TK.people) { if (DEMO) TK.people = [{ name: 'Demo (me)', email: 'demo@isi', wh: 'WH IB' }, { name: 'Sok Dara', email: 'dara@isi', wh: 'WH IB' }];
       else SC.api('taskPeople', {}).then(l => { TK.people = l || []; if (document.activeElement === q) show(); }, e => { toast(errText(e)); shut(); }); }
+    // "What to check" is written for the admin from the ticked lines (Kim, 9 Dec); it follows Fix by until the admin types in it.
+    const nt = bg.querySelector('#ivNote'), dueEl = bg.querySelector('#ivDue');
+    const autoNote = () => {
+      const ds = Array.from(new Set(lines.map(x => String(x.post || x.day || '').split(/,\s*/)).reduce((a, b) => a.concat(b), []).filter(Boolean))).sort();
+      const on = ds.length ? (ds.length > 1 ? ' posted ' + dmy(ds[0]) + ' – ' + dmy(ds[ds.length - 1]) : ' posted on ' + dmy(ds[0])) : '';
+      const by = dueEl.value ? dmy(dueEl.value) : '';
+      const sg = v => (v > 0 ? '+' : '') + fmtQty(v);
+      if (lines.length === 1) { const x = lines[0];
+        return ('Please check ' + (x.ref ? 'Ref ' + x.ref + ' · ' : '') + (x.desc || x.material || '') + on + ': App ' + (x.appQty == null ? '0' : fmtQty(x.appQty)) + ' vs MB51 ' + (x.sapQty == null ? '0' : fmtQty(x.sapQty)) + ' ' + (x.uom || '')
+          + ' (diff ' + sg(x.diff || 0) + '). Find the cause, fix it and get back to me' + (by ? ' by ' + by : '') + '.').slice(0, 300); }
+      const tot = {}; lines.forEach(x => { const u = x.uom || ''; tot[u] = (tot[u] || 0) + (x.diff || 0); });
+      const tt = Object.keys(tot).map(u => sg(Math.round(tot[u] * 1000) / 1000) + ' ' + u).join(', ');
+      return ('Please investigate these ' + lines.length + ' variance lines' + on + ' (total diff ' + tt + '), find the cause, fix them and get back to me' + (by ? ' by ' + by : '') + '.').slice(0, 300);
+    };
+    let noteMine = false;
+    nt.value = autoNote();
+    nt.oninput = () => { noteMine = true; };
+    dueEl.addEventListener('change', () => { if (!noteMine) nt.value = autoNote(); });
     setTimeout(() => q.focus(), 50);
     go.onclick = async () => {
       const due = bg.querySelector('#ivDue').value; if (!due) { bg.querySelector('#ivDue').classList.add('need'); return; }
