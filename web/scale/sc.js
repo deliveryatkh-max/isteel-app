@@ -92,8 +92,15 @@
   async function flushArrive() {
     if (arrBusy || DEMO || !IB_API) return;
     arrBusy = true;
-    try { for (const a of getJ('sc_arrq', [])) { await ibApi('scaleArrive', a); set('sc_arrq', JSON.stringify(getJ('sc_arrq', []).filter(x => x.no !== a.no))); } }
-    catch (e) { /* tried again at the next weigh or refresh */ } finally { arrBusy = false; }
+    try {
+      let bad = '';
+      // one failing alert must not block the others behind it; the reason is shown so the weigher can tell Kim
+      for (const a of getJ('sc_arrq', [])) {
+        try { await ibApi('scaleArrive', a); set('sc_arrq', JSON.stringify(getJ('sc_arrq', []).filter(x => x.no !== a.no))); }
+        catch (e) { bad = (a.plate || a.no) + ': ' + (e && e.message || 'offline'); }
+      }
+      if (bad && typeof toast === 'function') toast('⚠️ ' + t('មិនទាន់បានផ្ញើទៅ Inbound ', 'Not sent to Inbound yet ') + bad);
+    } finally { arrBusy = false; }
   }
   // Delivery Journey (Kim, 20 Nov 2026): a loading truck's 1st weigh is its Gate In and its 2nd weigh its Gate Out,
   // so nobody types them again. Kept on this PC and sent in order; dropped only when the Delivery script refuses it.
