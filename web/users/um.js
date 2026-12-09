@@ -153,9 +153,9 @@
       return `<td class="mx-c${on !== was ? ' chg' : ''}"><input type="checkbox" data-u="${esc(u.email)}" data-k="${k}"${on ? ' checked' : ''} aria-label="${esc(u.name + ' · ' + t(m[1], m[2]))}"></td>`;
     };
     box.innerHTML = `<div class="tbl-wrap mx-wrap"><table class="tbl mx" data-nosort data-nocols><thead>
-      <tr><th rowspan="2" class="mx-name">${t('ឈ្មោះ', 'Name')} <small>${list.length}</small></th>${apps.map((a, i) => `<th colspan="${ALL[a.key].length}" class="mx-app${i % 2 ? ' alt' : ''}">${appIcon(a.key, 18)} ${esc(appName(a))}</th>`).join('')}</tr>
+      <tr><th rowspan="2" class="mx-name">${t('ឈ្មោះ', 'Name')} <small>${list.length}</small></th><th rowspan="2" class="mx-role">${t('តួនាទី', 'Role')}</th>${apps.map((a, i) => `<th colspan="${ALL[a.key].length}" class="mx-app${i % 2 ? ' alt' : ''}">${appIcon(a.key, 18)} ${esc(appName(a))}</th>`).join('')}</tr>
       <tr>${apps.map((a, i) => ALL[a.key].map((m, j) => `<th class="mx-m${i % 2 ? ' alt' : ''}${j === 0 ? ' first' : ''}" data-col="${a.key}.${m[0]}" title="${esc(t('ធីក / ដកធីក ទាំងជួរ', 'Tick / untick the whole column'))}">${esc(t(m[1], m[2]))}</th>`).join('')).join('')}</tr></thead>
-      <tbody>${list.map(u => `<tr><td class="mx-name"><b>${esc(u.name)}</b><small>${esc(u.dept || u.email)}</small></td>${apps.map(a => ALL[a.key].map(m => cell(u, a, m)).join('')).join('')}</tr>`).join('')}</tbody></table></div>`;
+      <tbody>${list.map(u => `<tr><td class="mx-name"><b>${esc(u.name)}</b></td><td class="mx-role">${esc(roleName(u.role))}</td>${apps.map(a => ALL[a.key].map(m => cell(u, a, m)).join('')).join('')}</tr>`).join('')}</tbody></table></div>`;
     box.querySelector('tbody').onchange = e => {
       const cb = e.target; if (!cb.dataset || !cb.dataset.u) return;
       const u = byEmail(cb.dataset.u); if (!u) return;
