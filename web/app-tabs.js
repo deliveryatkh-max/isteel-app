@@ -37,6 +37,40 @@
         return '<span class="at' + (k === cur ? ' on' : '') + '" role="tab" data-k="' + esc + '">' + icon(el) + '<b>' + esc + '</b>' + (open.length > 1 ? '<i data-x="' + esc + '" aria-label="Close">✕</i>' : '') + '</span>';
       }).join('');
     }
+    // Each tab keeps its screen as it was (Kim, 10 Dec 2026): when you leave a tab its filters, typed text, ticks and scroll are
+    // saved, and put back after the screen redraws when you return. Saved in memory only (a refresh starts clean).
+    var MEM = {};
+    function ctl(root) { return Array.prototype.filter.call(root.querySelectorAll('input,select,textarea'), function (c) { return (c.id || c.name) && c.type !== 'file' && c.type !== 'password' && c.type !== 'button' && c.type !== 'submit' && !c.closest('#apptabs, nav.tabs'); }); }
+    function snap(k) {
+      var root = document.querySelector('main, #view, #app') || document.body, v = {};
+      ctl(root).forEach(function (c) { v[(c.id ? '#' + c.id : '[' + c.name + ']')] = (c.type === 'checkbox' || c.type === 'radio') ? c.checked : c.value; });
+      MEM[k] = { v: v, y: window.scrollY };
+    }
+    function restore(k) {
+      var m = MEM[k]; if (!m) return;
+      var root = document.querySelector('main, #view, #app') || document.body;
+      ctl(root).forEach(function (c) {
+        var key = c.id ? '#' + c.id : '[' + c.name + ']', val = m.v[key];
+        if (val === undefined || document.activeElement === c) return;
+        var cur = (c.type === 'checkbox' || c.type === 'radio') ? c.checked : c.value;
+        if (cur === val) return;
+        if (c.type === 'checkbox' || c.type === 'radio') c.checked = val; else c.value = val;
+        c.dispatchEvent(new Event(c.tagName === 'SELECT' || c.type === 'checkbox' || c.type === 'radio' ? 'change' : 'input', { bubbles: true }));
+      });
+      window.scrollTo(0, m.y || 0);
+    }
+    function go(el, k) {
+      var cur = items().filter(function (x) { return x.classList.contains('on'); })[0];
+      if (cur) snap(label(cur));
+      el.click();
+      [250, 800, 1800].forEach(function (ms) { setTimeout(function () { restore(k); }, ms); });
+    }
+    nav.addEventListener('click', function (e) {   // the side menu too
+      var t = e.target.closest('.tab'); if (!t || t.classList.contains('on') || items().indexOf(t) < 0) return;
+      var cur = items().filter(function (x) { return x.classList.contains('on'); })[0], k = label(t);
+      if (cur) snap(label(cur));
+      [250, 800, 1800].forEach(function (ms) { setTimeout(function () { restore(k); }, ms); });
+    }, true);
     strip.addEventListener('click', function (e) {
       var x = e.target.closest('[data-x]'), t = e.target.closest('.at'); if (!t) return;
       var k = (x ? x.getAttribute('data-x') : t.getAttribute('data-k'));
@@ -44,10 +78,10 @@
       if (x) {
         var i = open.indexOf(k), wasOn = t.classList.contains('on');
         open.splice(i, 1); save(open);
-        if (wasOn) { el = find(open[Math.min(i, open.length - 1)]); if (el) el.click(); }
+        if (wasOn) { var nk = open[Math.min(i, open.length - 1)]; el = find(nk); if (el) go(el, nk); }
         draw(); return;
       }
-      el = find(k); if (el) el.click();
+      el = find(k); if (el && !t.classList.contains('on')) go(el, k);
     });
     var pend; new MutationObserver(function () { clearTimeout(pend); pend = setTimeout(draw, 30); })
       .observe(nav, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true, characterData: true });
