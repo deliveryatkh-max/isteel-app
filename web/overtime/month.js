@@ -186,8 +186,8 @@
   const ckKey = () => 'otchk:' + C.cycle + '|' + C.dept;
   function loadCheck() {
     C.loading = true;
-    try { const c = !C.data && sessionStorage.getItem(ckKey()); if (c) { C.data = JSON.parse(c); C.cycle = C.data.cycle.key; if (scr === 'check') setTimeout(renderCheck, 0); } } catch (e) { /* no cache */ }   // show the last result at once, refresh behind it
-    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept }).then(d => { C.data = d; C.cycle = d.cycle.key; C.err = ''; try { sessionStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept, JSON.stringify(d)); sessionStorage.setItem('otchk:|' + C.dept, JSON.stringify(d)); } catch (e) { /* too big */ } })
+    try { const c = !C.data && localStorage.getItem(ckKey()); if (c) { C.data = JSON.parse(c); C.cycle = C.data.cycle.key; if (scr === 'check') setTimeout(renderCheck, 0); } } catch (e) { /* no cache */ }   // show the last result at once, refresh behind it
+    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept }).then(d => { C.data = d; C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept, JSON.stringify(d)); localStorage.setItem('otchk:|' + C.dept, JSON.stringify(d)); } catch (e) { /* too big */ } })
       .catch(e => { C.err = e.message; })
       .finally(() => { C.loading = false; if (scr === 'check') renderCheck(); else if (scr === 'print') renderPrint(); });
   }
@@ -205,6 +205,7 @@
     show(`<div class="oa-top">${backBtn('mBack')}<h2>🧮 ${t('ពិនិត្យ OT', 'OT check')}</h2>
         <button type="button" class="btn sm" id="cRef">${C.loading ? '<span class="sp"></span>' : '↻'}</button></div>
       ${C.err ? `<div class="alert bad">${esc(C.err)}</div>` : ''}
+      ${d && d.ms ? `<p class="hint">⏱ ${Math.round(d.ms.total || 0)} ms (server) · ${t('បើកពីទិន្នន័យចុងក្រោយភ្លាម', 'opens from the last saved result')}</p>` : ''}
       <div class="row2">
         <div class="field">${d ? cycleSel('cCycle', d.cycles, d.cycle.key) : ''}</div>
         <div class="field"><select class="in" id="cDept"><option value="">${t('គ្រប់ដេប៉ាតឺម៉ង់', 'All departments')}</option>${(d ? d.depts : []).map(x => `<option${x === C.dept ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
