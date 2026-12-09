@@ -58,7 +58,12 @@
   const pad = n => String(n).padStart(2, '0');
   const localYmd = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const toMin = s => { const m = String(s || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
-  const h12 = s => { const m = toMin(s); if (m == null) return ''; const h = Math.floor(m / 60); return ((h % 12) || 12) + ':' + pad(m % 60) + (h < 12 ? ' AM' : ' PM'); };
+  // Times in Khmer (Kim, 9 Dec 2026): ព្រឹក 5:00–11:59, រសៀល 12:00–17:59, យប់ 18:00–4:59; English keeps AM/PM.
+  const khPart = h => (h >= 5 && h < 12 ? 'ព្រឹក' : h >= 12 && h < 18 ? 'រសៀល' : 'យប់');
+  const isKm = () => !!(window.LANG && LANG.get() === 'km');
+  const h12 = s => { const m = toMin(s); if (m == null) return ''; const h = Math.floor(m / 60); return ((h % 12) || 12) + ':' + pad(m % 60) + (isKm() ? ' ' + khPart(h) : (h < 12 ? ' AM' : ' PM')); };
+  /** "4:00 PM" inside any text (sheet or server text) to the Khmer form when the page is in Khmer. */
+  const kmTimes = x => String(x == null ? '' : x).replace(/(\d{1,2}):(\d{2})\s*([AaPp])\.?[Mm]\.?/g, (all, hh, mm, ap) => { if (!isKm()) return all; let h = +hh % 12; if (/p/i.test(ap)) h += 12; return (+hh) + ':' + mm + ' ' + khPart(h); });
   const fmtDate = ymd => { if (!ymd) return ''; const d = new Date(ymd + 'T00:00:00'); return d.toLocaleDateString(LANG.get() === 'en' ? 'en-GB' : 'km-KH', { day: 'numeric', month: 'short', year: 'numeric' }); };
   // Day and date as one line: ថ្ងៃអាទិត្យ ទី២៩ វិច្ឆិកា ២០២៦ (Kim, 29 Nov 2026)
   const KH_DAY = ['អាទិត្យ', 'ច័ន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហស្បតិ៍', 'សុក្រ', 'សៅរ៍'];
@@ -232,7 +237,7 @@
           ${shifts.length ? `<div class="field">
             <label class="f" id="shiftLbl">${t('វេនការងាររបស់អ្នក', 'Your shift')} <span class="req">*</span></label>
             <div class="shifts" role="radiogroup" aria-labelledby="shiftLbl">
-              ${shifts.map(x => `<button type="button" class="shiftbtn${sh && sh.name === x.name ? ' on' : ''}" role="radio" aria-checked="${sh && sh.name === x.name}" data-shift="${esc(x.name)}"><b>${esc(x.name)}</b><small>${esc(x.time)}</small></button>`).join('')}
+              ${shifts.map(x => `<button type="button" class="shiftbtn${sh && sh.name === x.name ? ' on' : ''}" role="radio" aria-checked="${sh && sh.name === x.name}" data-shift="${esc(x.name)}"><b>${esc(x.name)}</b><small>${esc(kmTimes(x.time))}</small></button>`).join('')}
             </div>
           </div>` : ''}
           ${auto ? `<div class="field">
@@ -852,7 +857,7 @@
   function itemHtml(i) {
     return `<div class="item">
       <div class="top"><span class="id">${esc(i.reqId || '—')}</span>${badge(i.status)}</div>
-      <div class="meta">📅 <b>${esc(i.dateText || fmtDate(i.date))}</b> · 🕒 ${esc(i.from)} – ${esc(i.to)} · <b>${esc(i.hours)} ${t('ម៉ោង', 'h')}</b></div>
+      <div class="meta">📅 <b>${esc(i.dateText || fmtDate(i.date))}</b> · 🕒 ${esc(kmTimes(i.from))} – ${esc(kmTimes(i.to))} · <b>${esc(i.hours)} ${t('ម៉ោង', 'h')}</b></div>
       ${i.reason ? `<div class="meta">${esc(i.reason)}</div>` : ''}
       ${i.status === 'Recorded' ? '' : i.status === 'Approved' || i.status === 'Rejected' ? `<div class="meta">${t('ដោយ', 'By')} <b>${esc(i.reviewed)}</b> · ${esc(i.decided)}</div>` : `<div class="meta">${t('អ្នកអនុម័ត', 'Approver')}: <b>${esc(i.manager)}</b></div>`}
       ${i.rejectReason ? `<div class="why">${t('មូលហេតុបដិសេធ', 'Rejection reason')}: ${esc(i.rejectReason)}</div>` : ''}
