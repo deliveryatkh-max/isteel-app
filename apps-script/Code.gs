@@ -115,6 +115,7 @@ const ACTIONS = {
   umList: umList_,
   umSave: umSave_,
   umBulk: umBulk_,
+  umApps: umApps_,
   umDept: umDeptSave_,
   umOt: umOt_,
   umOtSave: umOtSave_,
@@ -3865,6 +3866,28 @@ function umBulk_(p, user) {
           Array.prototype.push.apply(users, umUsersOfRow_(o.e));
           Array.prototype.push.apply(log, umLog_(user.name || user.email, email, displayName_(o.e), o.log));
         } catch (e) { skipped.push(email); }
+      });
+    } finally { mFlush_(m); }
+    return { users, log, skipped };
+  });
+}
+
+/** Users table Save button (Kim, 9 Dec 2026): the app ticks of several people in ONE call. changes = [{ email, apps: { key: true/false } }]. */
+function umApps_(p, user) {
+  needAdmin_(user);
+  const list = (p.changes || []).slice(0, 300).map(c => ({ email: String(c.email || '').trim().toLowerCase(), v: umCheck_({ apps: c.apps || {} }, false) }))
+    .filter(c => c.email && c.v.apps);
+  if (!list.length) throw new Error('Nothing to save.');
+  return umRun_(m => {
+    const users = [], log = [], skipped = [];
+    m.batch = {};
+    try {
+      list.forEach(c => {
+        try {   // one bad row no longer stops everyone else
+          const o = umWrite_(m, c.email, { apps: c.v.apps }, user.email, false);
+          Array.prototype.push.apply(users, umUsersOfRow_(o.e));
+          Array.prototype.push.apply(log, umLog_(user.name || user.email, c.email, displayName_(o.e), o.log));
+        } catch (e) { skipped.push(c.email); }
       });
     } finally { mFlush_(m); }
     return { users, log, skipped };
