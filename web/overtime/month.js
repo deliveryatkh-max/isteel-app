@@ -30,7 +30,7 @@
   let H = null, scr = '';
   let I = getJ(INIT, null);                  // { manager, admin, name, cycles, cur }
   const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '' };   // manager screen
-  const C = { cycle: '', dept: '', data: null, loading: false, err: '', show: 'check' };    // HR screen
+  const C = { cycle: '', dept: '', fn: '', sub: '', data: null, loading: false, err: '', show: 'check' };    // HR screen
   let sign = getJ(SIGN, { prep: '', checkName: 'Ms. Long Veasna', checkPos: 'Senior Document Controller', apprName: 'Mr. Kao Meng Chhuon', apprPos: 'Supply Chain Director' });
 
   // ---------- server ----------
@@ -183,11 +183,11 @@
   }
 
   // ---------- 🧮 HR check and print-out ----------
-  const ckKey = () => 'otchk:' + C.cycle + '|' + C.dept;
+  const ckKey = () => 'otchk:' + C.cycle + '|' + C.dept + '|' + C.fn + '|' + C.sub;
   function loadCheck() {
     C.loading = true;
     try { const c = !C.data && localStorage.getItem(ckKey()); if (c) { C.data = JSON.parse(c); C.cycle = C.data.cycle.key; if (scr === 'check') setTimeout(renderCheck, 0); } } catch (e) { /* no cache */ }   // show the last result at once, refresh behind it
-    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept }).then(d => { C.data = d; C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept, JSON.stringify(d)); localStorage.setItem('otchk:|' + C.dept, JSON.stringify(d)); } catch (e) { /* too big */ } })
+    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept, fn: C.fn, sub: C.sub }).then(d => { C.data = d; C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); localStorage.setItem('otchk:|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); } catch (e) { /* too big */ } })
       .catch(e => { C.err = e.message; })
       .finally(() => { C.loading = false; if (scr === 'check') renderCheck(); else if (scr === 'print') renderPrint(); });
   }
@@ -206,9 +206,11 @@
         <button type="button" class="btn sm" id="cRef">${C.loading ? '<span class="sp"></span>' : '↻'}</button></div>
       ${C.err ? `<div class="alert bad">${esc(C.err)}</div>` : ''}
       ${d && d.ms ? `<p class="hint">⏱ ${Math.round(d.ms.total || 0)} ms (server) · ${t('បើកពីទិន្នន័យចុងក្រោយភ្លាម', 'opens from the last saved result')}</p>` : ''}
+      <div class="field">${d ? cycleSel('cCycle', d.cycles, d.cycle.key) : ''}</div>
       <div class="row2">
-        <div class="field">${d ? cycleSel('cCycle', d.cycles, d.cycle.key) : ''}</div>
-        <div class="field"><select class="in" id="cDept"><option value="">${t('គ្រប់ដេប៉ាតឺម៉ង់', 'All departments')}</option>${(d ? d.depts : []).map(x => `<option${x === C.dept ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+        <div class="field"><select class="in" id="cDept"><option value="">${t('ដេប៉ាតឺម៉ង់', 'Department')}: ${t('ទាំងអស់', 'All')}</option>${(d ? d.depts : []).map(x => `<option${x === C.dept ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+        <div class="field"><select class="in" id="cFn"><option value="">${t('មុខងារ', 'Function')}: ${t('ទាំងអស់', 'All')}</option>${(d ? d.fns || [] : []).map(x => `<option${x === C.fn ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+        <div class="field"><select class="in" id="cSub"><option value="">${t('មុខងារក្រោម', 'Sub-function')}: ${t('ទាំងអស់', 'All')}</option>${(d ? d.subs || [] : []).map(x => `<option${x === C.sub ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
       </div>
       ${!d ? (C.err ? '' : spin) : `
       <div class="oa-kpis">
@@ -234,7 +236,9 @@
     $('#mBack').onclick = () => H.back();
     $('#cRef').onclick = () => { C.err = ''; loadCheck(); renderCheck(); };
     if ($('#cCycle')) $('#cCycle').onchange = e => { C.cycle = e.target.value; C.data = null; renderCheck(); };
-    if ($('#cDept')) $('#cDept').onchange = e => { C.dept = e.target.value; C.data = null; renderCheck(); };
+    if ($('#cDept')) $('#cDept').onchange = e => { C.dept = e.target.value; C.fn = ''; C.sub = ''; C.data = null; renderCheck(); };
+    if ($('#cFn')) $('#cFn').onchange = e => { C.fn = e.target.value; C.sub = ''; C.data = null; renderCheck(); };
+    if ($('#cSub')) $('#cSub').onchange = e => { C.sub = e.target.value; C.data = null; renderCheck(); };
     if ($('#cCopy')) $('#cCopy').onclick = copyMessage;
     if ($('#cPrint')) $('#cPrint').onclick = () => renderPrint();
     if ($('#cXl')) $('#cXl').onclick = excel;
@@ -244,7 +248,7 @@
     const b = $('#cSheet'), msg = $('#cSheetMsg');
     b.disabled = true; msg.textContent = '⏳ ' + t('កំពុងរៀបចំ… (ប្រហែល 20 វិនាទី)', 'Preparing… (about 20 seconds)');
     try {
-      const r = await api('otMonthSheet', { cycle: ($('#cCycle') || {}).value || C.cycle, dept: $('#cDept') ? $('#cDept').value : C.dept });   // exactly what the two selectors show now
+      const r = await api('otMonthSheet', { cycle: ($('#cCycle') || {}).value || C.cycle, dept: $('#cDept') ? $('#cDept').value : C.dept, fn: $('#cFn') ? $('#cFn').value : C.fn, sub: $('#cSub') ? $('#cSub').value : C.sub });   // exactly what the two selectors show now
       const bin = atob(r.xlsx), arr = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
       const url = URL.createObjectURL(new Blob([arr], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));

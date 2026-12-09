@@ -5248,9 +5248,9 @@ function otMonthSheet_(p, user) {
   const pick = otmPick_(cycles, p.cycle);
   const hol = otmHol_(ss);
   const byId = {}; emps.list.forEach(e => { byId[e.id] = e; });
-  const dept = String(p.dept || '');
+  const dept = String(p.dept || ''), fnF = String(p.fn || ''), subF = String(p.sub || '');
   const rows = otmRows_(ss, pick.cur.start, pick.cur.end, hol)
-    .filter(r => r.counts && (!dept || (byId[r.id] || {}).dept === dept))
+    .filter(r => r.counts && (!dept || (byId[r.id] || {}).dept === dept) && (!fnF || (byId[r.id] || {}).fn === fnF) && (!subF || (byId[r.id] || {}).section === subF))
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)) || (otmMins_(a.from) || 0) - (otmMins_(b.from) || 0));
   if (!rows.length) throw new Error('No approved OT in this cycle for that selection. / មិនមាន OT ដែលបានអនុម័តទេ។');
   const ids = rows.map(r => r.id).filter((x, i, a) => a.indexOf(x) === i);
@@ -5332,9 +5332,9 @@ function otMonthCheck_(p, user) {
   const curRows = span.filter(r => r.date >= pick.cur.start), prevRows = pick.prev ? span.filter(r => r.date <= pick.prev.end) : [];
   const group = rows => { const o = {}; rows.forEach(r => { (o[r.id] = o[r.id] || []).push(r); }); return o; };
   const cur = group(curRows), prev = group(prevRows);
-  const dept = String(p.dept || '');
+  const dept = String(p.dept || ''), fnF = String(p.fn || ''), subF = String(p.sub || '');   // Department, Function, Sub-function (Kim, 9 Dec 2026)
   const info = id => byId[id] || { id, full: '', kh: '', mgr: '', dept: '', fn: '', position: '', company: '', hired: '', rank: '', section: '' };
-  const inDept = id => !dept || info(id).dept === dept;
+  const inDept = id => (!dept || info(id).dept === dept) && (!fnF || info(id).fn === fnF) && (!subF || info(id).section === subF);
   // Managers
   const confirms = otmConfirms_(ss);
   const mg = {};
@@ -5369,8 +5369,11 @@ function otMonthCheck_(p, user) {
     return { id, name: e.full || (cur[id] || prev[id])[0].name, kh: e.kh, company: e.company, dept: e.dept, fn: e.fn, section: e.section, position: e.position, rank: e.rank, hired: e.hired, prev: [a.h1, a.h15, a.h2], cur: [b.h1, b.h15, b.h2] }; })
     .sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name));
   const depts = Object.keys(Object.assign({}, cur, prev)).map(id => info(id).dept).filter((x, i, a) => x && a.indexOf(x) === i).sort();
+  const uniq = f => Object.keys(Object.assign({}, cur, prev)).filter(id => (!dept || info(id).dept === dept) && f(id)).map(id => f(id)).filter((x, i, a) => x && a.indexOf(x) === i).sort();
+  const fns = uniq(id => info(id).fn);
+  const subs = Object.keys(Object.assign({}, cur, prev)).filter(id => (!dept || info(id).dept === dept) && (!fnF || info(id).fn === fnF)).map(id => info(id).section).filter((x, i, a) => x && a.indexOf(x) === i).sort();
   ms.total = Date.now() - t0;
-  return { cycle: pick.cur, prev: pick.prev, cycles, dept, depts, managers, issues, print, ms,
+  return { cycle: pick.cur, prev: pick.prev, cycles, dept, depts, fn: fnF, fns, sub: subF, subs, managers, issues, print, ms,
     missing: OTM_COLS.filter(h => !print.some(r => ({ Company: r.company, 'Hired Date': r.hired, 'Job Rank': r.rank, Section: r.section })[h])) };
 }
 
