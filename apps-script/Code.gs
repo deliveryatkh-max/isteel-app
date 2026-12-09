@@ -1907,7 +1907,7 @@ const DASH_FIELDS = [
 ];
 
 function dashboardData_(p, user) {
-  if (!canUse_(user, 'dashboard')) throw new Error('NOACCESS: Only users with Dashboard ticked in the Users sheet can open the dashboard.');
+  if (!isAdmin_(user)) throw new Error('NOACCESS: Only admins can open the dashboard (Kim, 9 Dec 2026).');
   const raw = dashboardRaw_();
   raw.user = { name: user.name, role: user.role };
   return raw;
@@ -1986,7 +1986,7 @@ function dashboardRaw_() {
 }
 
 function dashboardSave_(p, user) {
-  if (!canUse_(user, 'dashboard')) throw new Error('NOACCESS: Only users with Dashboard ticked in the Users sheet can change dashboard settings.');
+  if (!isAdmin_(user)) throw new Error('NOACCESS: Only admins can change dashboard settings (Kim, 9 Dec 2026).');
   const text = JSON.stringify(p.settings || {});
   if (text.length > 45000) throw new Error('Settings are too large.');
   const ss = SpreadsheetApp.getActive();

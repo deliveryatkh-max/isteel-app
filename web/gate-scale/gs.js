@@ -183,11 +183,13 @@
 
   // Side menu on computers (Kim picked mockup C, 14 Nov 2026): Home, Dashboards, then the status filters with their counts.
   // Phones keep the 3-button bottom bar (Home, Dashboards, Cross-check) and the count cards above the table.
+  // Dashboards are for admins only (Kim, 9 Dec 2026)
+  const DASH_ADMIN = (() => { try { return JSON.parse(localStorage.getItem('steel_me') || '{}').role === 'admin'; } catch (e) { return false; } })();
   function paintNav(cnt, total) {
     const nav = $('nav.tabs'); if (!nav) return;
     const item = (st, ico, km, en, n) => `<a href="#" class="tab flt${F.st === st ? ' on' : ''}" data-st="${st}"><span aria-hidden="true">${ico}</span><b>${t(km, en)}</b><i class="cnt">${n}</i></a>`;
     nav.innerHTML = `<a href="../" class="tab"><img src="../icons/home.svg" alt="" width="24" height="24"><b>${t('ទំព័រដើម', 'Home')}</b></a>
-      <a href="../dashboards/" class="tab"><img src="../icons/dashboard.svg" alt="" width="24" height="24"><b>${t('ផ្ទាំងព័ត៌មាន', 'Dashboards')}</b></a>
+      ${DASH_ADMIN ? `<a href="../dashboards/" class="tab"><img src="../icons/dashboard.svg" alt="" width="24" height="24"><b>${t('ផ្ទាំងព័ត៌មាន', 'Dashboards')}</b></a>` : ''}
       <a href="#" class="tab cur on"><span aria-hidden="true">⚖️</span><b>${t('ផ្ទៀងផ្ទាត់', 'Cross-check')}</b></a>
       <div class="nav-sec">${t('ច្រកចូល ទល់ ជញ្ជីង', 'Gate vs Scale')}</div>
       ${item('all', '📋', 'ជើងទាំងអស់', 'All trips', total)}${GROUPS.map(g => item(g[0], g[1], g[2], g[3], cnt[g[0]])).join('')}`;
