@@ -82,13 +82,18 @@
     if (LANG.get() === 'en') return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
     return 'ថ្ងៃ' + KH_DAY[d.getDay()] + ' ទី' + khNum(d.getDate()) + ' ' + KH_MON[d.getMonth()] + ' ' + khNum(d.getFullYear());
   };
-  // Manual times are picked from a list every 30 minutes (Kim, 29 Nov 2026)
+  // Manual times (Kim, 9 Dec 2026): three buttons first (Morning, Day, Night), then a dropdown of that period's times, every 30 minutes.
   const SLOT_MIN = 30;
-  function slotSelect(id, val) {
-    let o = '<option value=""' + (val ? '' : ' selected') + ' disabled>—</option>', seen = false;
-    for (let m = 0; m < 1440; m += SLOT_MIN) { const v = pad(Math.floor(m / 60)) + ':' + pad(m % 60); if (v === val) seen = true; o += `<option value="${v}"${v === val ? ' selected' : ''}>${h12(v)}</option>`; }
-    if (val && !seen) o += `<option value="${esc(val)}" selected>${esc(h12(val))}</option>`;
-    return `<select class="in" id="${id}" required>${o}</select>`;
+  const PERIODS = [['m', 'ព្រឹក', 'Morning', 300, 720], ['d', 'រសៀល', 'Day', 720, 1080], ['n', 'យប់', 'Night', 1080, 1740]];   // night runs on to 4:30 next morning
+  const periodOf = min => (min >= 300 && min < 720 ? 'm' : min >= 720 && min < 1080 ? 'd' : 'n');
+  function slotSelect(id, val, per) {
+    const cur = per || (val ? periodOf(toMin(val)) : '');
+    const P = PERIODS.find(x => x[0] === cur);
+    let o = '<option value=""' + (val ? '' : ' selected') + ' disabled>' + (P ? '—' : t('ជ្រើសព្រឹក/រសៀល/យប់មុន', 'Pick Morning/Day/Night first')) + '</option>', seen = false;
+    if (P) for (let m = P[3]; m < P[4]; m += SLOT_MIN) { const v = pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60); if (v === val) seen = true; o += `<option value="${v}"${v === val ? ' selected' : ''}>${h12(v)}</option>`; }
+    if (val && !seen && P) o += `<option value="${esc(val)}" selected>${esc(h12(val))}</option>`;
+    const btns = PERIODS.map(x => `<button type="button" class="pbtn${x[0] === cur ? ' on' : ''}" data-per="${x[0]}" aria-pressed="${x[0] === cur}">${t(x[1], x[2])}</button>`).join('');
+    return `<div class="pseg" data-for="${id}">${btns}</div><select class="in" id="${id}" required${P ? '' : ' disabled'}>${o}</select>`;
   }
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
   const addDays = (ymd, n) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -273,11 +278,11 @@
           <div class="field row2">
             <div>
               <label class="f" for="otStart">${t('ចាប់ពីម៉ោង', 'Start time')} <span class="req">*</span></label>
-              ${slotSelect('otStart', d.start || '')}
+              <div id="otStartBox">${slotSelect('otStart', d.start || '', d.pS)}</div>
             </div>
             <div>
               <label class="f" for="otEnd">${t('ដល់ម៉ោង', 'End time')} <span class="req">*</span></label>
-              ${slotSelect('otEnd', d.end || '')}
+              <div id="otEndBox">${slotSelect('otEnd', d.end || '', d.pE)}</div>
             </div>
           </div>
 `}          <div class="field">
@@ -339,7 +344,19 @@
       $('#dayInfo').innerHTML = dayHtml(d.date, true);
       $('#total').innerHTML = totalHtml(calc(d.start, d.end, (cfg || {}).overnight !== false));
     };
-    ['#otDate', '#otStart', '#otEnd'].forEach(s => { const el = $(s); if (!el) return; el.addEventListener('input', onTime); el.addEventListener('change', onTime); });
+    ['#otDate', '#otStartBox', '#otEndBox'].forEach(s => { const el = $(s); if (!el) return; el.addEventListener('input', onTime); el.addEventListener('change', onTime); });
+    [['#otStartBox', 'otStart', 'pS', 'start'], ['#otEndBox', 'otEnd', 'pE', 'end']].forEach(([box, id, pk, vk]) => {
+      const el = $(box); if (!el) return;
+      el.addEventListener('click', e => {
+        const b = e.target.closest('.pbtn'); if (!b) return;
+        d[pk] = b.dataset.per;
+        const P = PERIODS.find(x => x[0] === d[pk]), m = toMin(d[vk]);
+        if (m != null && periodOf(m) !== d[pk]) d[vk] = '';   // the time picked before belongs to another period
+        el.innerHTML = slotSelect(id, d[vk] || '', d[pk]);
+        onTime(); markNeed();
+        const sel = $('#' + id); if (sel && !sel.value) sel.focus();
+      });
+    });
     $('#otReason').addEventListener('input', e => { d.reason = /^OT16\b/.test(d.pick || '') ? d.pick + ': ' + e.target.value : e.target.value; saveDraft(); });
     document.querySelectorAll('.shiftbtn').forEach(b => { b.onclick = () => { chooseShift(b.dataset.shift); state.sendErr = ''; renderNew(true); }; });
     const rp = $('#otReasonPick');

@@ -457,3 +457,9 @@ input.in.ro { background: #e9edf2; color: #4a5a70; border-color: transparent; fo
 .nb { background: var(--bad, #c0392b); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; min-width: 18px; padding: 3px 5px; border-radius: 99px; text-align: center; box-shadow: 0 0 0 2px var(--card, #fff); }
 .tab .nb { position: absolute; top: 4px; left: calc(50% + 8px); }
 .mtile .nb { position: absolute; top: 10px; right: 12px; font-size: 13px; min-width: 22px; }
+
+/* period buttons above the manual time dropdowns */
+.pseg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.pbtn { border: 1px solid var(--line); background: var(--card, #fff); color: var(--text); border-radius: 12px; padding: 9px 2px; font: inherit; font-size: 14px; font-weight: 600; min-width: 0; cursor: pointer; }
+.pbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pbtn:focus-visible { outline: 3px solid rgba(11, 118, 160, .35); outline-offset: 1px; }
