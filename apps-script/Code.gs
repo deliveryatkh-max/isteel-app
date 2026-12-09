@@ -138,6 +138,7 @@ const ACTIONS = {
   otMonth: otMonth_,
   otMonthConfirm: otMonthConfirm_,
   otMonthDecide: otmDecide_,
+  otPending: otPending_,
   otPlanInit: otPlanInit_,
   otPlanSave: otPlanSave_,
   otPlanCompare: otPlanCompare_,
@@ -4982,6 +4983,11 @@ function otmWho_(p, user, emps) {
       seen[otmName_(e.full)] = true; team.push(e); queue.push(otmName_(e.full));
     });
   }
+  // Staff who name this person in the "OT Approver" column (Kim, 9 Dec 2026) are in the team too, so they can approve them in the app.
+  if (name) emps.list.forEach(e => {
+    if (e.id === self || seen[otmName_(e.full)] || !e.otAppr || otmName_(e.otAppr) !== otmName_(name)) return;
+    seen[otmName_(e.full)] = true; team.push(e);
+  });
   return { name, team, mine };
 }
 
@@ -5107,6 +5113,22 @@ function otPlanCompare_(p, user) {
   const sum = f => Math.round(list.reduce((n, x) => n + x[f], 0) * 100) / 100;
   const count = s => list.filter(x => x.state === s).length;
   return { from, to, tol, unplannedMode: unp, list, planHours: sum('plan'), actualHours: sum('actual'), counts: { match: count('match'), more: count('more'), less: count('less'), none: count('none'), unplanned: count('unplanned') } };
+}
+
+/** The red number badge for approvers: OT requests waiting for this person's decision (last 90 days). */
+function otPending_(p, user) {
+  const ss = otSS_();
+  const emps = otmEmployees_();
+  const w = otmWho_({}, user, emps);
+  if (!w.name) return { n: 0 };
+  const me = otmName_(w.name), ids = {};
+  emps.list.forEach(e => { if (otmName_(e.otAppr || e.mgr) === me && e.id !== (w.mine && w.mine.id)) ids[e.id] = true; });
+  if (user.job === 'supervisor') w.team.forEach(e => { ids[e.id] = true; });
+  if (!Object.keys(ids).length) return { n: 0 };
+  const to = new Date(), from = new Date(Date.now() - 90 * 86400000);
+  to.setDate(to.getDate() + 2);
+  const rows = otmRows_(ss, otaYmd_(from), otaYmd_(to), otmHol_(ss));
+  return { n: rows.filter(r => r.waits && ids[r.id]).length };
 }
 
 /** What the menu needs: is this person a line manager, and the cycles. */

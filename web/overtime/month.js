@@ -78,6 +78,22 @@
   const cycleSel = (id, cycles, cur) => `<select class="in" id="${id}">${(cycles || []).slice(-8).reverse().map(c => `<option value="${esc(c.key)}"${c.key === cur ? ' selected' : ''}>${esc(c.name)} (${esc(dm(c.start))} – ${esc(dm(c.end))})</option>`).join('')}</select>`;
   const chip = (cls, txt) => `<span class="tm-chip ${cls}">${esc(txt)}</span>`;
 
+  // ---------- red number badge: OT waiting for my decision (Kim, 9 Dec 2026) ----------
+  const PEND = 'ot_pending_v1';
+  function paintBadge(n) {
+    $$('.nb').forEach(x => x.remove());
+    if (!n) return;
+    const add = el => { if (!el) return; const b = document.createElement('span'); b.className = 'nb'; b.textContent = n > 99 ? '99+' : n; b.setAttribute('aria-label', n + ' pending'); el.appendChild(b); };
+    add($('.tab[data-grp="2"]'));
+    add($('#mMonth'));
+  }
+  function refreshBadge() {
+    if (!signedIn()) return;
+    paintBadge(+get(PEND) || 0);
+    api('otPending', {}).then(d => { set(PEND, d.n ? String(d.n) : null); paintBadge(d.n); }).catch(() => { /* keep the saved number */ });
+  }
+  window.OT_BADGE = refreshBadge;
+
   // ---------- tiles ----------
   function tiles(box, hooks) {
     H = hooks; scr = 'menu';
@@ -92,6 +108,7 @@
     if (I && I.manager && !hidden('month')) add('mMonth', '📅', 'OT ក្រុមរបស់ខ្ញុំ', "My team's OT", 'សរុបម៉ោង OT តាមវដ្ត ហើយបញ្ជាក់', 'Hours per cycle, then confirm').onclick = () => { M.err = ''; M.person = ''; renderMonth(); };
     if (isAdmin() && !hidden('check')) add('mCheck', '🧮', 'ពិនិត្យ OT និងបោះពុម្ព', 'OT check & print-out', 'ពិនិត្យតាមផ្នែក ហើយបោះពុម្ពតារាង', 'Check by section, then print the list').onclick = () => { C.err = ''; C.show = 'check'; renderCheck(); };
     refreshInit();
+    refreshBadge();
   }
 
   // ---------- 📅 Manager ----------
@@ -159,6 +176,7 @@
       document.querySelectorAll('[data-dec]').forEach(x => { x.disabled = true; });
       try { await api('otMonthDecide', { reqId: b.dataset.req, decision: b.dataset.dec }); }
       catch (e) { toast(e.message); }
+      refreshBadge();
       loadMonth();
     });
   }
