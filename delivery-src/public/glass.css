@@ -1,0 +1,67 @@
+/* Transport (Delivery) app in the soft glass bento look (Kim, 10 Dec 2026), same look as the Fuel app (../fuel/glass.css).
+   Design only: loaded after delivery.css when html has the class "glass" (see index.html). Undo = open /delivery/?glass=0 (this device). */
+:root.glass {
+  --g-glass: rgba(255, 255, 255, .72); --g-line: rgba(1, 30, 65, .08); --g-field: rgba(255, 255, 255, .9);
+  --g-shadow: 0 1px 2px rgba(1, 30, 65, .04), 0 8px 24px rgba(1, 30, 65, .07);
+  --g-wash: radial-gradient(760px 520px at 0% 0%, rgba(97, 203, 244, .30), transparent 62%),
+    radial-gradient(700px 500px at 100% 10%, rgba(180, 205, 240, .70), transparent 62%),
+    radial-gradient(800px 560px at 45% 110%, rgba(11, 118, 160, .14), transparent 62%);
+  --g-grad: linear-gradient(135deg, #0B76A0, #084F6A 70%, #011E41);
+  --g-display: "Outfit", "Inter", "Noto Sans Khmer", system-ui, sans-serif;
+  --bg: #F3F6FA; --card: #ffffff; --line: #E6EBF2; --shadow: var(--g-shadow);
+}
+@media (prefers-color-scheme: dark) {
+  :root.glass:not([data-theme="light"]) {
+    --g-glass: rgba(13, 26, 44, .72); --g-line: rgba(255, 255, 255, .08); --g-field: rgba(19, 36, 59, .9);
+    --g-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 28px rgba(0, 0, 0, .28);
+    --g-wash: radial-gradient(620px 420px at 0% -5%, rgba(11, 118, 160, .35), transparent 60%),
+      radial-gradient(560px 400px at 100% 0%, rgba(8, 79, 106, .45), transparent 60%),
+      radial-gradient(640px 480px at 50% 105%, rgba(97, 203, 244, .10), transparent 60%);
+    --bg: #07111F; --card: #0D1A2C; --line: #1C2C42;
+  }
+}
+:root.glass[data-theme="dark"] {
+  --g-glass: rgba(13, 26, 44, .72); --g-line: rgba(255, 255, 255, .08); --g-field: rgba(19, 36, 59, .9);
+  --g-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 28px rgba(0, 0, 0, .28);
+  --g-wash: radial-gradient(620px 420px at 0% -5%, rgba(11, 118, 160, .35), transparent 60%),
+    radial-gradient(560px 400px at 100% 0%, rgba(8, 79, 106, .45), transparent 60%),
+    radial-gradient(640px 480px at 50% 105%, rgba(97, 203, 244, .10), transparent 60%);
+  --bg: #07111F; --card: #0D1A2C; --line: #1C2C42;
+}
+.glass body { background: var(--bg); background-image: var(--g-wash); background-attachment: fixed; background-repeat: no-repeat; }
+.glass h2, .glass h3 { font-family: var(--g-display), "Noto Sans Khmer", sans-serif; letter-spacing: -.005em; }
+
+/* Top: the navy bar becomes a floating pill. */
+.glass .bar { margin: 8px 12px 0; top: 8px; border-radius: 999px; padding: 0 8px 0 12px; min-height: 50px; box-shadow: 0 10px 26px rgba(1, 30, 65, .22); }
+
+/* Cards: frosted, 20px corners, soft shadow. The trip header keeps its navy band. */
+.glass .card {
+  background: var(--g-glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border: 1px solid var(--g-line); border-radius: 20px; box-shadow: var(--g-shadow);
+}
+.glass .tripband { background: var(--g-grad); }
+
+/* Fields, chips and buttons: soft fields, pill buttons, blue gradient for the main action. */
+.glass .in { background-color: var(--g-field); border-radius: 14px; }
+.glass .btn, .glass .btn-primary { border-radius: 999px; }
+.glass .btn-primary { background: var(--g-grad); border-color: transparent; color: #fff; box-shadow: 0 8px 20px rgba(11, 118, 160, .28); }
+.glass .chip { background: var(--g-field); }
+.glass .chip-on { background: var(--g-grad); color: #fff; border-color: transparent; }
+.glass .seg-tabs { border-radius: 999px; }
+.glass .seg-tabs button { border-radius: 999px; }
+
+/* Phone: the bottom bar becomes a floating glass capsule. */
+@media (max-width: 899px) {
+  .glass .bottom-nav {
+    left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); width: auto; padding: 5px 4px;
+    background: var(--g-glass); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    border: 1px solid var(--g-line); border-radius: 999px; box-shadow: 0 12px 30px rgba(1, 30, 65, .16);
+  }
+  .glass .bottom-nav > * { border-radius: 999px; }
+}
+/* Computer: the side menu keeps its colour; the open item is a blue pill. */
+@media (min-width: 900px) {
+  .glass .side-item.on { background: linear-gradient(135deg, #2a9fd6, #0B76A0); color: #fff; box-shadow: 0 6px 16px rgba(11, 118, 160, .3); border-radius: 999px; }
+  .glass .side-big { background: var(--g-grad); }
+}
+.glass .side-big { background: var(--g-grad); box-shadow: 0 8px 20px rgba(11, 118, 160, .35); }
