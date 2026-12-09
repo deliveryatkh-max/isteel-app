@@ -3479,8 +3479,27 @@ const ACCESS_PROFILES = {
   'Logistics': { role: 'supervisor', apps: ['transport', 'scale', 'inbound', 'fuel', 'overtime'], ibWh: ['All'], menusOff: [] },
 };
 /** The full set of defaults for one profile (every app listed, true or false). Null for an unknown name. */
+/** The presets from the Access Profiles tab of the master file (Kim, 9 Dec 2026); the built-in table is the fallback. */
+let PROFILE_TABLE_ = null;
+function profileTable_() {
+  if (PROFILE_TABLE_) return PROFILE_TABLE_;
+  const out = {};
+  const sh = mdTab_('Access Profiles');
+  if (sh && sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(r => {
+      const name = String(r[0]).trim(), role = String(r[1]).trim().toLowerCase();
+      if (!name || !role) return;
+      const apps = String(r[2]).trim().toLowerCase();
+      out[name] = { role: role, apps: apps === 'all' ? 'all' : apps.split(',').map(x => x.trim()).filter(Boolean),
+        ibWh: String(r[3]).trim() ? String(r[3]).split(',').map(x => x.trim()).filter(Boolean) : [],
+        menusOff: menuList_(r[4]) };
+    });
+  }
+  PROFILE_TABLE_ = Object.keys(out).length ? out : ACCESS_PROFILES;
+  return PROFILE_TABLE_;
+}
 function profileDefaults_(name) {
-  const d = ACCESS_PROFILES[name];
+  const d = profileTable_()[name];
   if (!d) return null;
   const apps = {};
   HOME_APPS.forEach(a => { apps[a.key] = d.apps === 'all' ? true : d.apps.indexOf(a.key) >= 0; });
@@ -3489,7 +3508,7 @@ function profileDefaults_(name) {
 /** The profiles, for the Users screen (name → defaults). */
 function profileList_() {
   const out = {};
-  Object.keys(ACCESS_PROFILES).forEach(k => { out[k] = profileDefaults_(k); });
+  Object.keys(profileTable_()).forEach(k => { out[k] = profileDefaults_(k); });
   return out;
 }
 /** The Roles tab of the master file (Kim, 9 Dec 2026): one row per role, read for the picker. Built-in list is the fallback. */
@@ -3668,7 +3687,7 @@ function umCheck_(p, isNew) {
   }
   if (p.profile !== undefined) {
     out.profile = String(p.profile || '').trim().slice(0, 40);
-    if (out.profile && !ACCESS_PROFILES[out.profile]) throw new Error('Unknown access profile. / ប្រភេទសិទ្ធិនេះមិនមានទេ។');
+    if (out.profile && !profileTable_()[out.profile]) throw new Error('Unknown access profile. / ប្រភេទសិទ្ធិនេះមិនមានទេ។');
   }
   if (p.active !== undefined) out.active = !!p.active;
   if (p.offNote !== undefined) out.offNote = String(p.offNote || '').trim().slice(0, 200);
