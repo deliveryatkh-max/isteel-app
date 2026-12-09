@@ -1075,8 +1075,24 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.tab === 'signup' && su.timer) pollSignup(0); });
 
   // ---------- chrome ----------
+  // ‹ Back / › Next in the bar (Kim, 9 Dec 2026): each screen (menu, new request, my requests, sign-up, team and admin; a Back/Next to a team or admin page shows the
+  // menu) is a history step, so Back returns to the previous screen and Next goes forward again.
+  let navTab = null, navPop = false;
+  const navKey = tb => tb || 'menu';
+  function navPush() {
+    if (navPop) return;
+    const k = navKey(state.tab); if (k === navTab) return;
+    try { if (navTab === null) history.replaceState({ ot: k }, ''); else history.pushState({ ot: k }, ''); } catch (e) { /* old phone */ }
+    navTab = k;
+  }
+  window.addEventListener('popstate', e => {
+    const k = e.state && e.state.ot; if (!k || k === navKey(state.tab)) { navTab = k || navTab; return; }
+    navPop = true; navTab = k;
+    try { stopSignupPoll(); (k === 'new' ? () => renderNew(true) : k === 'mine' ? () => renderMine() : k === 'signup' ? renderSignup : renderMenu)(); navTab = navKey(state.tab); } finally { navPop = false; }
+  });
   function paintTabs() {
     document.querySelectorAll('.tab[data-grp]').forEach(b => b.classList.toggle('on', +b.dataset.grp === state.group));
+    navPush();
     $('#view').classList.toggle('oa-wide', state.tab === 'admin');   // admin tables use the full width on a PC
     document.querySelectorAll('[data-km]').forEach(el => { el.textContent = t(el.dataset.km, el.dataset.en); });
     $('#sub').textContent = t('ស្នើសុំថែមម៉ោង', 'OT request');
