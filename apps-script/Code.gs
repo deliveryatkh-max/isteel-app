@@ -3965,6 +3965,7 @@ function otEmpSheet_() {
     id: col(k => k === 'idno' || k === 'employeeid' || k === 'id'),
     en: [col(k => k === 'fullname'), col(k => k === 'englishname' || k === 'employeename'), col(k => k === 'name')].find(i => i >= 0),
     mgr: col(k => k !== 'otapprover' && (k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0)),
+    otAppr: col(k => k === 'otapprover'),
     tg: col(k => k.indexOf('telegram') >= 0 && k.indexOf('chat') < 0),
   };
   if (c.en === undefined) c.en = -1;
@@ -4591,7 +4592,7 @@ function otSettings_(p, user) {
   try {
     const o = otEmpSheet_(), seen = {};
     for (let r = 1; r < o.values.length; r++) {
-      const mgr = String(o.values[r][o.c.mgr] || '').trim(), tg = o.c.tg >= 0 ? String(o.values[r][o.c.tg] || '').trim() : '';
+      const mgr = (o.c.otAppr >= 0 && String(o.values[r][o.c.otAppr] || '').trim()) || String(o.values[r][o.c.mgr] || '').trim(), tg = o.c.tg >= 0 ? String(o.values[r][o.c.tg] || '').trim() : '';
       if (!mgr || isVacancy_(mgr)) continue;
       const k = mgr.toLowerCase();
       if (seen[k]) { seen[k].staff++; continue; }
@@ -5180,9 +5181,9 @@ function otmDecide_(p, user) {
     const emp = emps.list.find(e => e.id === id);
     const who = otmWho_({}, user, emps);
     if (!who.name) throw new Error('NOACCESS: Your name is not in the Employee List.');
-    const direct = !!emp && otmName_(emp.mgr) === otmName_(who.name);
+    const direct = !!emp && (otmName_(emp.mgr) === otmName_(who.name) || (!!emp.otAppr && otmName_(emp.otAppr) === otmName_(who.name)));   // the OT Approver, or the Direct Manager
     const inChain = !!emp && who.team.some(e => e.id === id);
-    if (!direct && !(user.job === 'supervisor' && inChain)) throw new Error('NOACCESS: Only the line manager, or the Supervisor above this person, can decide it.');
+    if (!direct && !(user.job === 'supervisor' && inChain)) throw new Error('NOACCESS: Only the OT approver, the line manager, or the Supervisor above this person can decide it.');
     const status = String(v[r][m.status] || '').trim();
     if (status !== 'Pending' && status !== 'Requires Follow-up') throw new Error('DONE: This request is already ' + (status || 'decided') + '.');
     const next = approve ? 'Approved' : 'Rejected';

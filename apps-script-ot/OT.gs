@@ -355,7 +355,9 @@ function readEmployees_() {
       id, raw: values[r][c.id], row: r + 1,
       en: String(values[r][c.en] || '').trim(),
       kh: c.kh >= 0 ? String(values[r][c.kh] || '').trim() : '',
-      manager: String(values[r][c.mgr] || '').trim(),
+      // Kim, 9 Dec 2026: OT requests go to the person named in "OT Approver"; blank = the Direct Manager.
+      manager: (c.otAppr >= 0 && String(values[r][c.otAppr] || '').trim()) || String(values[r][c.mgr] || '').trim(),
+      dm: String(values[r][c.mgr] || '').trim(),
       otAppr: c.otAppr >= 0 ? String(values[r][c.otAppr] || '').trim() : null,
       telegram: c.tg >= 0 ? String(values[r][c.tg] || '').trim() : '',
       shift: c.shift >= 0 ? String(values[r][c.shift] || '').trim() : '',
@@ -1285,6 +1287,7 @@ function fillManagerTelegram_(manager, username) {
   const lastCol = sh.getLastColumn(), last = sh.getLastRow();
   const head = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(norm_);
   const mgr = head.findIndex(k => k !== 'otapprover' && (k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0));
+  const oa = head.indexOf('otapprover');
   let tg = head.findIndex(k => k.indexOf('telegram') >= 0 && k.indexOf('chat') < 0);
   if (mgr < 0 || last < 2) return { filled: 0, other: 0 };
   if (tg < 0) {   // no Telegram column yet: add one at the end
@@ -1293,7 +1296,9 @@ function fillManagerTelegram_(manager, username) {
     sh.getRange(1, tg + 1).setValue('Telegram Username').setFontWeight('bold');
   }
   const mk = normName_(manager);
-  const names = sh.getRange(2, mgr + 1, last - 1, 1).getValues();
+  const dmNames = sh.getRange(2, mgr + 1, last - 1, 1).getValues();
+  const oaNames = oa >= 0 ? sh.getRange(2, oa + 1, last - 1, 1).getValues() : [];
+  const names = dmNames.map((r, i) => [(oa >= 0 && String(oaNames[i][0]).trim()) || r[0]]);   // OT Approver first, else Direct Manager
   const cells = sh.getRange(2, tg + 1, last - 1, 1);
   const vals = cells.getValues();
   let filled = 0, other = 0;
