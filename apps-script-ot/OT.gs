@@ -245,13 +245,17 @@ const TEST_IDS = ['999999', '888888', '777777', '666666'];
 
 function publicConfig_() {
   const s = settings_();
-  let reasons = [];
+  let reasons = [], reasonsEn = [];
   const sh = ss_().getSheetByName(OT.REASON);
   if (sh && sh.getLastRow() > 1) {
-    reasons = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getDisplayValues().map(r => String(r[0]).trim()).filter(Boolean);
+    // Column A = the reason (Khmer, "OT01-..."), column B = its English name (Kim, 9 Dec 2026), shown when the form is in English.
+    sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(2, sh.getLastColumn())).getDisplayValues().forEach(r => {
+      const a = String(r[0] || '').trim();
+      if (a) { reasons.push(a); reasonsEn.push(String(r[1] || '').trim()); }
+    });
   }
   return {
-    reasons, maxHours: s.maxHours, maxPast: s.maxPast, maxFuture: s.maxFuture, overnight: s.overnight,
+    reasons, reasonsEn, maxHours: s.maxHours, maxPast: s.maxPast, maxFuture: s.maxFuture, overnight: s.overnight,
     needGps: !!s.site, radius: s.site ? s.site.radius : null, site: s.site ? { lat: s.site.lat, lng: s.site.lng } : null, today: todayYmd_(), holidays: holidays_(),
     needDept: Object.keys(depts_()).length > 0, deptKeys: deptKeys_(),
     timeMode: s.timeMode, serverNow: now_().getTime(), maxAutoHours: AUTO_MAX_HOURS, workDays: s.workDays,
@@ -264,6 +268,7 @@ const reasonKey_ = r => String(r || '').replace(/[.…\s]+$/, '').replace(/\s+/g
 function addReason_(reason) {
   const text = String(reason || '').replace(/\s+/g, ' ').trim();
   if (text.length < 3 || text.length > 200) return false;
+  if (/^OT\d{2}\s*-/.test(text)) return false;   // the fixed list (OT01 to OT16) is kept as Kim wrote it
   const sh = ss_().getSheetByName(OT.REASON);
   if (!sh) return false;
   return withLock_(() => {
