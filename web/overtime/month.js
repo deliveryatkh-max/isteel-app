@@ -184,8 +184,13 @@
 
   // ---------- 🧮 HR check and print-out ----------
   const ckKey = () => 'otchk:' + C.cycle + '|' + C.dept + '|' + C.fn + '|' + C.sub;
+  let tickT = 0;
+  function startTick() {   // seconds counter while the server answers (Kim, 9 Dec 2026: "still slow")
+    clearInterval(tickT); const t0 = Date.now();
+    tickT = setInterval(() => { const el = $('#cTick'); if (!el || !C.loading) { clearInterval(tickT); return; } const n = Math.round((Date.now() - t0) / 1000); el.textContent = n + ' s' + (n > 25 ? ' · ' + t('ម៉ាស៊ីនមេយឺតខុសធម្មតា', 'the server is slow; Code.gs may need a New version') : ''); }, 1000);
+  }
   function loadCheck() {
-    C.loading = true;
+    C.loading = true; startTick();
     try { const c = !C.data && localStorage.getItem(ckKey()); if (c) { C.data = JSON.parse(c); C.cycle = C.data.cycle.key; if (scr === 'check') setTimeout(renderCheck, 0); } } catch (e) { /* no cache */ }   // show the last result at once, refresh behind it
     return api('otMonthCheck', { cycle: C.cycle, dept: C.dept, fn: C.fn, sub: C.sub }).then(d => { C.data = d; C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); localStorage.setItem('otchk:|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); } catch (e) { /* too big */ } })
       .catch(e => { C.err = e.message; })
@@ -205,14 +210,14 @@
     show(`<div class="oa-top">${backBtn('mBack')}<h2>🧮 ${t('ពិនិត្យ OT', 'OT check')}</h2>
         <button type="button" class="btn sm" id="cRef">${C.loading ? '<span class="sp"></span>' : '↻'}</button></div>
       ${C.err ? `<div class="alert bad">${esc(C.err)}</div>` : ''}
-      ${d && d.ms ? `<p class="hint">⏱ ${Math.round(d.ms.total || 0)} ms (server) · ${t('បើកពីទិន្នន័យចុងក្រោយភ្លាម', 'opens from the last saved result')}</p>` : ''}
+      ${d && d.ms ? `<p class="hint">⏱ ${Math.round(d.ms.total || 0)} ms (server: open ${Math.round(d.ms.open || 0)}, people ${Math.round((d.ms.people || 0) - (d.ms.open || 0))}, setting ${Math.round((d.ms.setting || 0) - (d.ms.people || 0))}, rows ${Math.round((d.ms.total || 0) - (d.ms.rowsStart || 0))}) · ${t('បើកពីទិន្នន័យចុងក្រោយភ្លាម', 'opens from the last saved result')}</p>` : ''}
       <div class="field">${d ? cycleSel('cCycle', d.cycles, d.cycle.key) : ''}</div>
       <div class="row2">
         <div class="field"><select class="in" id="cDept"><option value="">${t('ដេប៉ាតឺម៉ង់', 'Department')}: ${t('ទាំងអស់', 'All')}</option>${(d ? d.depts : []).map(x => `<option${x === C.dept ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
         <div class="field"><select class="in" id="cFn"><option value="">${t('មុខងារ', 'Function')}: ${t('ទាំងអស់', 'All')}</option>${(d ? d.fns || [] : []).map(x => `<option${x === C.fn ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
         <div class="field"><select class="in" id="cSub"><option value="">${t('មុខងារក្រោម', 'Sub-function')}: ${t('ទាំងអស់', 'All')}</option>${(d ? d.subs || [] : []).map(x => `<option${x === C.sub ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
       </div>
-      ${!d ? (C.err ? '' : spin) : `
+      ${!d ? (C.err ? '' : spin + '<p class="hint center" id="cTick"></p>') : `
       <div class="oa-kpis">
         <div class="oa-kpi"><span>${t('អ្នកគ្រប់គ្រងបានបញ្ជាក់', 'Managers confirmed')}</span><b>${ok} / ${mg.length}</b></div>
         <div class="oa-kpi"><span>${t('ម៉ោង OT', 'OT hours')}</span><b>${hrs(mg.reduce((s, m) => s + m.hours, 0))}</b></div>
