@@ -209,7 +209,7 @@ function homeApps_(p, user) {
   ensureTelegramSettings_();
   ensureUserSync_();
   const out = {
-    user: { name: user.name, role: user.role, employeeId: user.employeeId || '', mustPw: isIdLogin_(user.email) && pwMustChange_(String(user.email).slice(0, -ID_LOGIN.length)) },
+    user: { name: user.name, role: user.role, job: user.job || '', employeeId: user.employeeId || '', mustPw: isIdLogin_(user.email) && pwMustChange_(String(user.email).slice(0, -ID_LOGIN.length)) },
     menusOff: user.menusOff || [],
     apps: HOME_APPS.map(a => a.key).filter(k => canUse_(user, k)),
   };
@@ -4497,8 +4497,12 @@ function otaLog_(ss, reqId, event, user, detail) {
 const otaYmd_ = d => d instanceof Date && !isNaN(d) ? Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd') : '';
 
 /** Every OT request (compact rows), plus the public holidays and OT rates the payroll split needs. */
+/** Admin, or Role = supervisor: may read the OT Dashboard and Report (not Setting, not fixes). Kim, 9 Dec 2026. */
+function needOtView_(user) {
+  if (!isAdmin_(user) && user.job !== 'supervisor') throw new Error('NOACCESS: Admins and Supervisors only. / សម្រាប់តែ Admin និង Supervisor ប៉ុណ្ណោះ។');
+}
 function otAdmin_(p, user) {
-  needAdmin_(user);
+  needOtView_(user);
   const ss = otSS_();
   const sh = otaTab_(ss, 'OT Data');
   const rng = sh.getDataRange(), v = rng.getValues(), d = rng.getDisplayValues();
