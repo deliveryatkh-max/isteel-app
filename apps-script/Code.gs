@@ -4910,14 +4910,29 @@ const otmWaits_ = st => st === 'Pending' || st === 'Requires Follow-up';
 function otmRows_(ss, from, to, hol) {
   const wd = [1, 2, 3, 4, 5, 6];   // Kim 29 Nov: Sunday is the only weekend day, like the report template
   const sh = otaTab_(ss, 'OT Data');
-  const rng = sh.getDataRange(), v = rng.getValues(), d = rng.getDisplayValues();
-  const m = otaMap_(v[0] || [], OTA_FIELDS);
+  // Fast path (9 Dec 2026, "too slow"): read the header and the Date column first, then only the block of rows
+  // between the first and last row inside the cycle (OT Data grows by appending, so that is a small tail), and the
+  // display text of the From / To columns only. Same result as reading the whole tab.
+  const lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  if (lastRow < 2) return [];
+  const head = sh.getRange(1, 1, 1, lastCol).getValues();
+  const m = otaMap_(head[0] || [], OTA_FIELDS);
+  if (m.date == null) return [];
+  const dcol = sh.getRange(2, m.date + 1, lastRow - 1, 1).getValues();
+  let first = -1, last = -1;
+  for (let i = 0; i < dcol.length; i++) { const dt = otaYmd_(dcol[i][0]); if (dt && dt >= from && dt <= to) { if (first < 0) first = i; last = i; } }
+  if (first < 0) return [];
+  const n = last - first + 1, r0 = first + 2;
+  const blk = sh.getRange(r0, 1, n, lastCol).getValues();
+  const fromD = m.from == null ? null : sh.getRange(r0, m.from + 1, n, 1).getDisplayValues();
+  const toD = m.to == null ? null : sh.getRange(r0, m.to + 1, n, 1).getDisplayValues();
+  const v = [head[0]].concat(blk), d = [[]].concat(blk.map((row, i) => { const x = []; if (m.from != null) x[m.from] = fromD[i][0]; if (m.to != null) x[m.to] = toD[i][0]; return x; }));
   const out = [];
   for (let r = 1; r < v.length; r++) {
-    const date = m.date == null ? '' : otaYmd_(v[r][m.date]);
+    const date = otaYmd_(v[r][m.date]);
     if (!date || date < from || date > to) continue;
     const g = f => m[f] == null ? '' : v[r][m[f]], gd = f => m[f] == null ? '' : d[r][m[f]];
-    const o = { row: r + 1, date, id: otId_(g('id')), name: String(g('name') || '').trim(), from: gd('from'), to: gd('to'), hours: +g('hours') || 0,
+    const o = { row: r0 + r - 1, date, id: otId_(g('id')), name: String(g('name') || '').trim(), from: gd('from'), to: gd('to'), hours: +g('hours') || 0,
       reason: String(g('reason') || '').trim(), status: String(g('status') || '').trim(), reqId: String(g('reqId') || ''), shift: String(g('shift') || '').trim(), rej: String(g('rejectReason') || '').trim() };
     if (!o.id) continue;
     Object.assign(o, otmType_(o, hol, wd));
