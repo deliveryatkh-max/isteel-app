@@ -211,16 +211,51 @@
       && (!q || [u.name, u.email, u.empId, u.dept].join(' ').toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
   }
-  // Presets (Kim, 9 Dec 2026): read-only list here; the presets are edited in the Access Profiles tab of the master sheet.
-  const PRESET_SHEET = 'https://docs.google.com/spreadsheets/d/1AtbdmWOJbYbiXD4vbpz6h5W3G2WWiek_grt1FeQ8hEc/edit#gid=1168242830';
+  // Presets (Kim, 9 Dec 2026): managed here with ticks and dropdowns; saved to the Access Profiles tab (admin only).
+  let PS = null;   // the list being edited: [{ name, role, apps: [keys], ibWh: '' | 'All' }]
+  function presetsFromD() {
+    return Object.keys(D.profiles || {}).map(k => {
+      const d = D.profiles[k] || {};
+      return { name: k, role: d.role || 'user', apps: D.apps.filter(a => d.apps && d.apps[a.key]).map(a => a.key), ibWh: (d.ibWh || []).indexOf('All') >= 0 ? 'All' : '' };
+    });
+  }
   function renderPresets() {
     paintTabs('presets');
-    const P = D.profiles || {}, names = Object.keys(P);
-    const appsOf = d => d.apps ? D.apps.filter(a => d.apps[a.key]).map(a => appName(a)).join(', ') : '';
+    if (!PS) PS = presetsFromD();
+    const roleOpts = on => ROLES.map(x => `<option value="${x[0]}" ${on === x[0] ? 'selected' : ''}>${esc(t(x[1], x[2]))}</option>`).join('');
+    const rows = PS.map((p, i) => `<tr data-i="${i}">
+        <td><input class="pn" data-f="name" value="${esc(p.name)}" placeholder="${t('ឈ្មោះ', 'Name')}"></td>
+        <td><select data-f="role">${roleOpts(p.role)}</select></td>
+        <td><div class="pa">${D.apps.map(a => `<label><input type="checkbox" data-f="app" data-k="${esc(a.key)}" ${p.apps.indexOf(a.key) >= 0 ? 'checked' : ''}> ${esc(appName(a))}</label>`).join('')}</div></td>
+        <td><select data-f="wh"><option value="" ${p.ibWh !== 'All' ? 'selected' : ''}>${t('ជ្រើសក្នុងអ្នក', 'Pick per person')}</option><option value="All" ${p.ibWh === 'All' ? 'selected' : ''}>${t('គ្រប់ឃ្លាំង', 'All warehouses')}</option></select></td>
+        <td><button type="button" class="btn sm" data-del="${i}" aria-label="${t('លុប', 'Remove')}">🗑</button></td></tr>`).join('');
     view(`<div class="um-head"><h1>🧩 ${t('សិទ្ធិកំណត់ជាមុន', 'Presets')}</h1></div>
-      <p class="mx-hint">${t('ការកំណត់ជាមុន៖ តួនាទី កម្មវិធី និងឃ្លាំង។ ជ្រើសក្នុង 👥 អ្នកប្រើ › Access profile។ កែនៅក្នុង Sheet (tab Access Profiles)។', 'A preset sets role, apps and warehouse in one step. Pick it under Users › Access profile. Edit the presets in the sheet (tab Access Profiles).')}</p>
-      <p><a class="btn ok" href="${PRESET_SHEET}" target="_blank" rel="noopener">📄 ${t('បើក Sheet', 'Open the sheet')}</a></p>
-      ${names.length ? `<div class="mx-tw"><table class="mx-t"><thead><tr><th>${t('សិទ្ធិកំណត់ជាមុន', 'Preset')}</th><th>${t('តួនាទី', 'Role')}</th><th>${t('កម្មវិធី', 'Apps')}</th><th>${t('ឃ្លាំង', 'Warehouse')}</th></tr></thead><tbody>${names.map(k => { const d = P[k] || {}; return `<tr><td><b>${esc(k)}</b></td><td>${esc(roleName(d.role))}</td><td>${esc(appsOf(d))}</td><td>${esc((d.ibWh || []).join(', ') || '—')}</td></tr>`; }).join('')}</tbody></table></div>` : `<p class="mx-hint">${t('មិនទាន់មានសិទ្ធិកំណត់ជាមុន។', 'No presets yet.')}</p>`}`);
+      <p class="mx-hint">${t('ជ្រើសក្នុង 👥 អ្នកប្រើ › Access profile។ ការកែនេះនឹងប្រើពេលអ្នកប្រើម្នាក់ជ្រើសសិទ្ធិនោះ។', 'Pick a preset under Users › Access profile. Changes apply when someone is given that preset.')}</p>
+      <div class="pbar"><button type="button" class="btn" id="pAdd">＋ ${t('សិទ្ធិថ្មី', 'New preset')}</button>
+        <button type="button" class="btn ok" id="pSave">${t('រក្សាទុក', 'Save')}</button>
+        <button type="button" class="btn" id="pReset">${t('លុបការកែ', 'Discard')}</button></div>
+      <div class="mx-tw"><table class="mx-t pt"><thead><tr><th>${t('ឈ្មោះ', 'Preset')}</th><th>${t('តួនាទី', 'Role')}</th><th>${t('កម្មវិធី', 'Apps')}</th><th>${t('ឃ្លាំង', 'Warehouse')}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5">${t('មិនទាន់មានសិទ្ធិ', 'No presets')}</td></tr>`}</tbody></table></div>`);
+    const readRows = () => document.querySelectorAll('tr[data-i]').forEach(tr => {
+      const p = PS[+tr.dataset.i];
+      if (!p) return;
+      p.name = tr.querySelector('[data-f="name"]').value.trim();
+      p.role = tr.querySelector('[data-f="role"]').value;
+      p.ibWh = tr.querySelector('[data-f="wh"]').value;
+      p.apps = Array.from(tr.querySelectorAll('[data-f="app"]')).filter(c => c.checked).map(c => c.dataset.k);
+    });
+    $('#pAdd').onclick = () => { readRows(); PS.push({ name: '', role: 'user', apps: [], ibWh: '' }); renderPresets(); };
+    $$('[data-del]').forEach(b => b.onclick = () => { readRows(); PS.splice(+b.dataset.del, 1); renderPresets(); });
+    $('#pReset').onclick = () => { PS = null; renderPresets(); };
+    $('#pSave').onclick = async () => {
+      readRows();
+      if (PS.some(p => !p.name)) { toast(t('ដាក់ឈ្មោះសិទ្ធិគ្រប់ជួរ', 'Every preset needs a name')); return; }
+      try {
+        const r = await api('umPresetSave', { presets: PS.map(p => ({ name: p.name, role: p.role, apps: p.apps, ibWh: p.ibWh === 'All' ? ['All'] : [] })) });
+        if (r.profiles) D.profiles = r.profiles;
+        if (r.log) addLog(r.log);
+        PS = null; save(); toast(t('បានរក្សាទុក', 'Saved')); renderPresets();
+      } catch (e) { toast(e.message || String(e)); }
+    };
   }
   function renderStock() {
     paintTabs('stock');

@@ -122,6 +122,7 @@ const ACTIONS = {
   umMenus: umMenus_,
   umStock: umStock_,
   umPassword: umPassword_,
+  umPresetSave: umPresetSave_,
   pwChange: pwChange_,
   umInfoReopen: umInfoReopen_,
   loginBgSave: loginBgSave_,
@@ -3497,6 +3498,33 @@ function profileTable_() {
   }
   PROFILE_TABLE_ = Object.keys(out).length ? out : ACCESS_PROFILES;
   return PROFILE_TABLE_;
+}
+/** Admin saves the presets from the Users Presets screen to the Access Profiles tab (Kim, 9 Dec 2026). Hidden Menus is kept per name. */
+function umPresetSave_(p, user) {
+  needAdmin_(user);
+  const keys = HOME_APPS.map(a => a.key), roles = roleKeys_();
+  const seen = {};
+  const list = (Array.isArray(p.presets) ? p.presets : []).map(x => {
+    const name = String(x.name || '').trim();
+    if (!name) throw new Error('Every preset needs a name. / សិទ្ធិគ្រប់ជួរត្រូវមានឈ្មោះ។');
+    if (seen[name.toLowerCase()]) throw new Error('Two presets have the name ' + name + '. / ឈ្មោះ ' + name + ' ស្ទួន។');
+    seen[name.toLowerCase()] = 1;
+    const role = String(x.role || '').trim().toLowerCase();
+    if (roles.indexOf(role) < 0) throw new Error('Unknown role for ' + name + '. / តួនាទីមិនត្រឹមត្រូវ។');
+    const apps = Array.isArray(x.apps) ? x.apps.map(k => String(k).trim().toLowerCase()).filter(k => keys.indexOf(k) >= 0) : [];
+    const wh = (Array.isArray(x.ibWh) ? x.ibWh : []).map(w => String(w).trim()).filter(Boolean);
+    return { name: name, role: role, apps: apps, wh: wh };
+  });
+  const sh = mdTab_('Access Profiles');
+  if (!sh) throw new Error('The Access Profiles tab is not in the master file.');
+  const old = {};
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(r => { old[String(r[0]).trim()] = String(r[4] || ''); });
+  const out = list.map(r => [r.name, r.role, r.apps.length === keys.length ? 'all' : r.apps.join(','), r.wh.join(', '), old[r.name] || '', '']);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 6).clearContent();
+  if (out.length) sh.getRange(2, 1, out.length, 6).setValues(out);
+  PROFILE_TABLE_ = null;
+  const log = umLog_(user.name || user.email, '', 'Presets', ['Presets saved: ' + list.map(r => r.name).join(', ')]);
+  return { profiles: profileList_(), log: log };
 }
 function profileDefaults_(name) {
   const d = profileTable_()[name];
