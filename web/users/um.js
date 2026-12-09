@@ -715,6 +715,9 @@
         <div class="field"><label class="f" for="fDept">${t('ផ្នែក', 'Department')}</label>
           <select class="in" id="fDept"><option value="">–</option>${deptOpts.map(d => `<option ${d === f.dept ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
           ${!isNew && deptApps ? `<button type="button" class="link" id="useDept">${t('ប្រើកម្មវិធីតាមផ្នែកនេះ', 'Use this department\'s apps')}</button>` : ''}</div>
+        <div class="field"><label class="f" for="fProfile">${t('ប្រភេទសិទ្ធិ', 'Access profile')} <small class="inl">${t('ស្រេចចិត្ត', 'optional')}</small></label>
+          <select class="in" id="fProfile"><option value="">–</option>${Object.keys(D.profiles || {}).map(k => `<option ${k === f.profile ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>
+          <small class="inl">${t('ប្រភេទនេះកំណត់តួនាទី និងកម្មវិធីដោយស្វ័យប្រវត្តិ។ អ្នកអាចកែដោយដៃបាន។', 'The profile sets role and apps. You can still change any box by hand.')}</small></div>
         <div class="field"><label class="f">${t('តួនាទី', 'Role')}</label>
           <div class="seg roles">${ROLES.map(r => `<button type="button" class="${f.role === r[0] ? 'on' : ''}" data-role="${r[0]}" ${me ? 'disabled' : ''}>${esc(t(r[1], r[2]))}<small>${esc(t(r[3], r[4]))}</small></button>`).join('')}</div>
           ${me ? `<div class="hint">${t('អ្នកមិនអាចដកសិទ្ធិ Admin របស់ខ្លួនឯងបានទេ', 'You can\'t remove your own admin access')}</div>` : f.role === 'admin' ? `<div class="hint">${t('Admin បើកបានគ្រប់កម្មវិធី និងគ្រប់គ្រងអ្នកប្រើ', 'Admins can open every app and manage users')}</div>` : ''}</div>
@@ -759,6 +762,7 @@
     });
     const om = $('#fOt'); if (om) om.onchange = e => { E.ot = e.target.value ? JSON.parse(e.target.value) : null; };
     $('#fSave').onclick = () => saveEdit(email);
+    if ($('#fProfile')) $('#fProfile').onchange = e => applyProfile(email, e.target.value);
     if (f.apps.overtime && !OT) loadOt().then(() => { if (E && E.key === key) renderEdit(email); });
   }
 
@@ -831,6 +835,20 @@
     return otBusy;
   }
 
+  // A profile fills the role and apps at once (an existing person is saved straight away; a new one with the Add button).
+  async function applyProfile(email, name) {
+    const pr = (D.profiles || {})[name];
+    E.f.profile = name;
+    if (pr) { E.f.role = pr.role; E.f.apps = Object.assign({}, pr.apps); }
+    if (E.isNew || !name) { renderEdit(email); return; }
+    renderEdit(email);
+    try {
+      const r = await api('umSave', { email, profile: name });
+      if (E && !E.isNew && E.orig.email === email) { E.orig.profile = name; if (pr) { E.orig.role = pr.role; E.orig.apps = Object.assign({}, pr.apps); } }
+      mergeSave(r); addLog(r.log); save(); toast('✓ ' + name);
+    } catch (e) { toast(e.message); }
+  }
+
   async function saveEdit(email) {
     const f = E.f, o = E.orig, isNew = E.isNew;
     E.tried = true;
@@ -839,6 +857,7 @@
       : ((isNew && !f.email.trim()) || !f.name.trim());
     if (missing) { renderEdit(email); $('#eErr').innerHTML = `<div class="alert bad">${t('សូមបំពេញប្រអប់ក្រហម', 'Please fill in the red boxes')}${byId ? ' · ' + t('ពាក្យសម្ងាត់យ៉ាងតិច ៦ តួ', 'password: at least 6 characters') : ''}</div>`; return; }
     const p = isNew ? { isNew: true, email: byId ? String(f.empId).trim() + ID_LOGIN : f.email.trim() } : { email: o.email };
+    if (isNew && f.profile) p.profile = f.profile;
     if (byId) p.password = f.pw;
     ['name', 'empId', 'dept', 'role', 'active'].forEach(k => { if (isNew || f[k] !== o[k]) p[k] = f[k]; });
     if (byId && !String(p.name || '').trim()) delete p.name;   // the name comes from the employee list
@@ -1127,7 +1146,11 @@
     const log = (email, name, change) => { const l = { time: Date.now(), by: 'Demo Admin', email, name, change }; S.log.unshift(l); return [l]; };
     return new Promise((resolve, reject) => setTimeout(() => {
       try {
-        if (action === 'umList') return resolve(clone(S));
+        if (action === 'umList') {
+          const profiles = {};
+          Object.keys(DEMO_PROFILES).forEach(k => { const d = DEMO_PROFILES[k], apps = {}; S.apps.forEach(a => { apps[a.key] = d.apps === 'all' ? true : d.apps.indexOf(a.key) >= 0; }); profiles[k] = { role: d.role, apps, ibWh: d.ibWh.slice(), menusOff: [] }; });
+          return resolve(Object.assign(clone(S), { profiles }));
+        }
         if (action === 'umSave' || action === 'umBulk') {
           const emails = action === 'umBulk' ? p.emails : [String(p.email || '').toLowerCase()];
           const patch = action === 'umBulk' ? p.patch : p;
@@ -1137,6 +1160,11 @@
             if (p.isNew) { if (u) throw new Error(email + ' is already in the list. / មានក្នុងបញ្ជីរួចហើយ។'); u = { email, name: '', role: 'user', active: true, empId: '', dept: '', apps: {}, offAt: 0, offNote: '' }; S.users.push(u); }
             if (email === S.me && (patch.role && patch.role !== 'admin' || patch.active === false)) { if (action === 'umSave') throw new Error('You cannot remove your own admin access. / អ្នកមិនអាចដកសិទ្ធិ Admin របស់ខ្លួនឯងបានទេ។'); return; }
             ['name', 'empId', 'dept', 'role'].forEach(k => { if (patch[k] !== undefined) u[k] = patch[k]; });
+            if (patch.profile) {
+              const dp = DEMO_PROFILES[patch.profile];
+              if (dp) { const full = {}; S.apps.forEach(x => { full[x.key] = dp.apps === 'all' ? true : dp.apps.indexOf(x.key) >= 0; }); if (patch.role === undefined) u.role = dp.role; u.apps = Object.assign({}, full, patch.apps || {}); if (patch.ibWh === undefined) u.ibWh = dp.ibWh.slice(); }
+              u.profile = patch.profile;
+            }
             if (patch.apps) Object.assign(u.apps, patch.apps);
             if (patch.ibWh) u.ibWh = patch.ibWh.slice();
             if (patch.active) u.claimed = '';
@@ -1196,6 +1224,18 @@
       } catch (e) { const m = msgText(e.message); reject(Object.assign(new Error(m.text), { code: m.code })); }
     }, 250));
   }
+  // Demo copy of the access profiles (apps-script/Code.gs ACCESS_PROFILES) so the picker can be tried.
+  const DEMO_PROFILES = {
+    'Admin': { role: 'admin', ibWh: ['All'], apps: 'all' },
+    'Warehouse Supervisor': { role: 'supervisor', ibWh: [], apps: ['stockcount', 'inbound', 'scale', 'overtime'] },
+    'Warehouse Staff': { role: 'user', ibWh: [], apps: ['stockcount', 'inbound', 'overtime'] },
+    'Driver': { role: 'user', ibWh: [], apps: ['fuel', 'transport', 'overtime'] },
+    'Office': { role: 'user', ibWh: [], apps: ['overtime', 'incident', 'meeting', 'safety'] },
+    'OT Reviewer (HR)': { role: 'supervisor', ibWh: [], apps: ['overtime'] },
+    'Finance': { role: 'user', ibWh: [], apps: ['overtime', 'meeting', 'safety'] },
+    'Sales Team': { role: 'user', ibWh: [], apps: ['transport', 'meeting'] },
+    'Logistics': { role: 'supervisor', ibWh: ['All'], apps: ['transport', 'scale', 'inbound', 'fuel', 'overtime'] },
+  };
   function demoSeed() {
     const A = s => { const k = ['fuel', 'transport', 'overtime', 'location', 'meeting', 'incident', 'inbound', 'dashboard'], o = {}; k.forEach((x, i) => { o[x] = s[i] === '1'; }); return o; };
     const day = 864e5, now = Date.now();

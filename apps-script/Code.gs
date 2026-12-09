@@ -771,7 +771,7 @@ function mRow_(m, r, i) {
     apps: apps, team: String(g('TEAM') || '').trim(), offNote: String(g('Off Note') || '').trim(), offAt: at('Off At'),
     appName: String(g('App Name') || '').trim(), photo: String(g('Card Photo') || '').trim(), reqAt: at('Requested At'),
     // WH Group = the person's warehouses for Inbound (Kim, 28 Nov 2026); blank falls back to the older "Inbound Warehouse".
-    claimed: idText_(g('Claimed ID')), ibWh: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')), menusOff: menuList_(g('Hidden Menus')),
+    profile: s(m.col('Access Profile')), claimed: idText_(g('Claimed ID')), ibWh: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')), menusOff: menuList_(g('Hidden Menus')),
     phone: String(g('Phone') == null ? '' : g('Phone')).replace(/\.0+$/, '').trim(),
     stockCats: catList_(g('Stock Categories')), l2: catList_(g('Material Group L2')), l3: catList_(g('Material Group L3')), whGroup: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')).join(', '), region: String(g('Region') || '').trim(),
   };
@@ -3461,6 +3461,34 @@ const UM_LOG_COLS = ['Time', 'By', 'Email', 'Name', 'Change'];
  * (logistics, warehouse, security, driver) say which Delivery steps a person records and are plain users elsewhere.
  */
 const UM_ROLES = ['user', 'driver', 'security', 'warehouse', 'logistics', 'reviewer', 'supervisor', 'admin'];
+// Access profiles (Kim, 9 Dec 2026, option A): a profile sets a person's role, app ticks, WH Group and hidden menus in one
+// step. Anything set on the person afterwards is kept (a later save only changes what it names). Dashboard is in no profile:
+// admins see it by role. ibWh [] = pick the warehouse per person.
+const ACCESS_PROFILES = {
+  'Admin': { role: 'admin', apps: 'all', ibWh: ['All'], menusOff: [] },
+  'Warehouse Supervisor': { role: 'supervisor', apps: ['stockcount', 'inbound', 'scale', 'overtime'], ibWh: [], menusOff: [] },
+  'Warehouse Staff': { role: 'user', apps: ['stockcount', 'inbound', 'overtime'], ibWh: [], menusOff: [] },
+  'Driver': { role: 'user', apps: ['fuel', 'transport', 'overtime'], ibWh: [], menusOff: [] },
+  'Office': { role: 'user', apps: ['overtime', 'incident', 'meeting', 'safety'], ibWh: [], menusOff: [] },
+  'OT Reviewer (HR)': { role: 'supervisor', apps: ['overtime'], ibWh: [], menusOff: [] },
+  'Finance': { role: 'user', apps: ['overtime', 'meeting', 'safety'], ibWh: [], menusOff: [] },
+  'Sales Team': { role: 'user', apps: ['transport', 'meeting'], ibWh: [], menusOff: [] },
+  'Logistics': { role: 'supervisor', apps: ['transport', 'scale', 'inbound', 'fuel', 'overtime'], ibWh: ['All'], menusOff: [] },
+};
+/** The full set of defaults for one profile (every app listed, true or false). Null for an unknown name. */
+function profileDefaults_(name) {
+  const d = ACCESS_PROFILES[name];
+  if (!d) return null;
+  const apps = {};
+  HOME_APPS.forEach(a => { apps[a.key] = d.apps === 'all' ? true : d.apps.indexOf(a.key) >= 0; });
+  return { role: d.role, apps: apps, ibWh: d.ibWh.slice(), menusOff: d.menusOff.slice() };
+}
+/** The profiles, for the Users screen (name → defaults). */
+function profileList_() {
+  const out = {};
+  Object.keys(ACCESS_PROFILES).forEach(k => { out[k] = profileDefaults_(k); });
+  return out;
+}
 const DELIVERY_ROLE_HEAD = 'Delivery Role';   // old column, only read by mergeDeliveryRoles()
 // The OT app's own sheet (SSK_OT_DATA): line managers live in its "Employee & Approver" tab.
 const OT_SHEET_DEFAULT = '1K3rRyfY6jw-NmUAlKF4W8P246BjxfD78SVul72qkk44';
@@ -3487,7 +3515,7 @@ function umUserOf_(e, email) {
   const role = String(e.role || 'user').trim().toLowerCase();
   return {
     email: email, name: displayName_(e) || email, fullName: e.full, kh: e.kh,
-    role: UM_ROLES.indexOf(role) >= 0 ? role : 'user', active: e.active, empId: e.id,
+    role: UM_ROLES.indexOf(role) >= 0 ? role : 'user', active: e.active, empId: e.id, profile: e.profile || '',
     dept: deptKey_(e.dept, e.fn), apps: e.apps, offAt: e.offAt, offNote: e.offNote,
     photo: !!e.photo, claimed: e.claimed, reqAt: e.reqAt, others: e.emails.filter(x => x !== email), manager: e.mgr,
     ibWh: e.ibWh, menusOff: e.menusOff, stockCats: stockTokens_(e), whGroup: e.whGroup, region: e.region, fn: e.fn, deptName: e.dept,
@@ -3540,6 +3568,7 @@ function umList_(p, user) {
     users: users,
     emps: rows.filter(e => e.id).map(e => ({ id: e.id, name: e.full, kh: e.kh, dept: deptKey_(e.dept, e.fn), emails: e.emails, active: e.active })),
     apps: HOME_APPS.map(a => ({ key: a.key, col: a.col })),
+    profiles: profileList_(),
     ibWarehouses: IB_WAREHOUSES.concat(rows.reduce((a, e) => a.concat(e.ibWh), []).filter((x, k, all) => x !== 'All' && IB_WAREHOUSES.indexOf(x) < 0 && all.indexOf(x) === k)),
     depts: deptTable_(),
     stockGroups: stockGroups_(),
@@ -3616,6 +3645,10 @@ function umCheck_(p, isNew) {
   if (p.role !== undefined) {
     out.role = String(p.role || '').toLowerCase();
     if (UM_ROLES.indexOf(out.role) < 0) throw new Error('Unknown role.');
+  }
+  if (p.profile !== undefined) {
+    out.profile = String(p.profile || '').trim().slice(0, 40);
+    if (out.profile && !ACCESS_PROFILES[out.profile]) throw new Error('Unknown access profile. / ប្រភេទសិទ្ធិនេះមិនមានទេ។');
   }
   if (p.active !== undefined) out.active = !!p.active;
   if (p.offNote !== undefined) out.offNote = String(p.offNote || '').trim().slice(0, 200);
@@ -3716,6 +3749,11 @@ function umWrite_(m, email, v, by, isNew) {
     log.push('Department: ' + (deptKey_(cur.dept, cur.fn) || '–') + ' → ' + (v.dept || '–'));
   }
   const role = String(cur.role || 'user').toLowerCase();
+  if (v.profile !== undefined) {
+    const pc = m.col('Access Profile'), was = pc >= 0 ? String(m.values[i][pc] || '').trim() : '';
+    if (pc >= 0 && was !== v.profile) { mPut_(m, i, 'Access Profile', v.profile); log.push('Access profile: ' + (was || '–') + ' → ' + (v.profile || '–')); }
+    else if (pc < 0 && v.profile) log.push('Access profile: ' + v.profile + ' (add an "Access Profile" column to Employee & Approver to keep the name)');
+  }
   if (v.role !== undefined && (v.role !== role || isNew)) { mPut_(m, i, 'Role', v.role); log.push('Role: ' + (isNew ? '' : role + ' → ') + v.role); }
   if (v.apps) HOME_APPS.forEach(a => {
     const on = v.apps[a.key];
@@ -3797,6 +3835,13 @@ function umSave_(p, user) {
   needAdmin_(user);
   const isNew = !!p.isNew;
   const v = umCheck_(p, isNew);
+  if (v.profile) {
+    const d = profileDefaults_(v.profile);
+    if (v.role === undefined) v.role = d.role;
+    v.apps = Object.assign({}, d.apps, v.apps || {});
+    if (v.ibWh === undefined) v.ibWh = d.ibWh;
+    if (v.menusOff === undefined) v.menusOff = d.menusOff;
+  }
   const email = isNew ? v.email : String(p.email || '').trim().toLowerCase();
   if (isIdLogin_(email)) {
     if (isNew && (!v.empId || email !== idLogin_(v.empId))) throw new Error('Employee ID sign-in needs the Employee ID. / សូមបញ្ចូល Employee ID។');
