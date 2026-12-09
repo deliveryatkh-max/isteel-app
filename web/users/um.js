@@ -211,52 +211,6 @@
       && (!q || [u.name, u.email, u.empId, u.dept].join(' ').toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
   }
-  // Presets (Kim, 9 Dec 2026): managed here with ticks and dropdowns; saved to the Access Profiles tab (admin only).
-  let PS = null;   // the list being edited: [{ name, role, apps: [keys], ibWh: '' | 'All' }]
-  function presetsFromD() {
-    return Object.keys(D.profiles || {}).map(k => {
-      const d = D.profiles[k] || {};
-      return { name: k, role: d.role || 'user', apps: D.apps.filter(a => d.apps && d.apps[a.key]).map(a => a.key), ibWh: (d.ibWh || []).indexOf('All') >= 0 ? 'All' : '' };
-    });
-  }
-  function renderPresets() {
-    paintTabs('presets');
-    if (!PS) PS = presetsFromD();
-    const roleOpts = on => ROLES.map(x => `<option value="${x[0]}" ${on === x[0] ? 'selected' : ''}>${esc(t(x[1], x[2]))}</option>`).join('');
-    const rows = PS.map((p, i) => `<tr data-i="${i}">
-        <td><input class="pn" data-f="name" value="${esc(p.name)}" placeholder="${t('ឈ្មោះ', 'Name')}"></td>
-        <td><select data-f="role">${roleOpts(p.role)}</select></td>
-        <td><div class="pa">${D.apps.map(a => `<label><input type="checkbox" data-f="app" data-k="${esc(a.key)}" ${p.apps.indexOf(a.key) >= 0 ? 'checked' : ''}> ${esc(appName(a))}</label>`).join('')}</div></td>
-        <td><select data-f="wh"><option value="" ${p.ibWh !== 'All' ? 'selected' : ''}>${t('ជ្រើសក្នុងអ្នក', 'Pick per person')}</option><option value="All" ${p.ibWh === 'All' ? 'selected' : ''}>${t('គ្រប់ឃ្លាំង', 'All warehouses')}</option></select></td>
-        <td><button type="button" class="btn sm" data-del="${i}" aria-label="${t('លុប', 'Remove')}">🗑</button></td></tr>`).join('');
-    view(`<div class="um-head"><h1>🧩 ${t('សិទ្ធិកំណត់ជាមុន', 'Presets')}</h1></div>
-      <p class="mx-hint">${t('ជ្រើសក្នុង 👥 អ្នកប្រើ › Access profile។ ការកែនេះនឹងប្រើពេលអ្នកប្រើម្នាក់ជ្រើសសិទ្ធិនោះ។', 'Pick a preset under Users › Access profile. Changes apply when someone is given that preset.')}</p>
-      <div class="pbar"><button type="button" class="btn" id="pAdd">＋ ${t('សិទ្ធិថ្មី', 'New preset')}</button>
-        <button type="button" class="btn ok" id="pSave">${t('រក្សាទុក', 'Save')}</button>
-        <button type="button" class="btn" id="pReset">${t('លុបការកែ', 'Discard')}</button></div>
-      <div class="mx-tw"><table class="mx-t pt"><thead><tr><th>${t('ឈ្មោះ', 'Preset')}</th><th>${t('តួនាទី', 'Role')}</th><th>${t('កម្មវិធី', 'Apps')}</th><th>${t('ឃ្លាំង', 'Warehouse')}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5">${t('មិនទាន់មានសិទ្ធិ', 'No presets')}</td></tr>`}</tbody></table></div>`);
-    const readRows = () => document.querySelectorAll('tr[data-i]').forEach(tr => {
-      const p = PS[+tr.dataset.i];
-      if (!p) return;
-      p.name = tr.querySelector('[data-f="name"]').value.trim();
-      p.role = tr.querySelector('[data-f="role"]').value;
-      p.ibWh = tr.querySelector('[data-f="wh"]').value;
-      p.apps = Array.from(tr.querySelectorAll('[data-f="app"]')).filter(c => c.checked).map(c => c.dataset.k);
-    });
-    $('#pAdd').onclick = () => { readRows(); PS.push({ name: '', role: 'user', apps: [], ibWh: '' }); renderPresets(); };
-    $$('[data-del]').forEach(b => b.onclick = () => { readRows(); PS.splice(+b.dataset.del, 1); renderPresets(); });
-    $('#pReset').onclick = () => { PS = null; renderPresets(); };
-    $('#pSave').onclick = async () => {
-      readRows();
-      if (PS.some(p => !p.name)) { toast(t('ដាក់ឈ្មោះសិទ្ធិគ្រប់ជួរ', 'Every preset needs a name')); return; }
-      try {
-        const r = await api('umPresetSave', { presets: PS.map(p => ({ name: p.name, role: p.role, apps: p.apps, ibWh: p.ibWh === 'All' ? ['All'] : [] })) });
-        if (r.profiles) D.profiles = r.profiles;
-        if (r.log) addLog(r.log);
-        PS = null; save(); toast(t('បានរក្សាទុក', 'Saved')); renderPresets();
-      } catch (e) { toast(e.message || String(e)); }
-    };
-  }
   function renderStock() {
     paintTabs('stock');
     if (!D.stockGroups) { view(`<div class="card done"><div class="emoji">🔄</div><h2>${t('ត្រូវធ្វើបច្ចុប្បន្នភាព Apps Script', 'Apps Script needs an update')}</h2><p>${t('សូម paste apps-script/Code.gs ថ្មី ហើយ Deploy New version។', 'Re-paste apps-script/Code.gs and deploy a New version.')}</p></div>`); return; }
@@ -451,7 +405,6 @@
     if (h === 'log') return renderLog();
     if (h === 'menus') return renderMenus();
     if (h === 'stock') return renderStock();
-    if (h === 'presets') return renderPresets();
     if (h === 'bg') return renderBg();
     if (h === 'usage') return renderUsage();
     if (h === 'new') return renderEdit(null);
@@ -518,7 +471,7 @@
         <a class="hb" href="#/usage" title="${usageLab}" aria-label="${usageLab}">📈</a><a class="hb" href="#/bg" title="${bgLab}" aria-label="${bgLab}">🖼</a>` :
         `<span class="hmw"><button type="button" class="hb" id="moreBtn" aria-label="${t('ផ្សេងៗ', 'More')}">⋯${waiting ? '<i class="hdot">' + waiting + '</i>' : ''}</button>
           <div class="hmenu" id="hmenu" hidden><button type="button" id="pickBtn">${pickLab}</button><button type="button" data-fbclr="users">✕ ${clrLab}</button>
-          ${waiting ? `<a href="#/req">📨 ${reqLab} (${waiting})</a>` : ''}<a href="#/usage">📈 ${usageLab}</a><a href="#/bg">🖼 ${bgLab}</a><a href="https://docs.google.com/spreadsheets/d/1AtbdmWOJbYbiXD4vbpz6h5W3G2WWiek_grt1FeQ8hEc/edit#gid=1168242830" target="_blank" rel="noopener">🧩 ${t('សិទ្ធិកំណត់ជាមុន (Sheet)', 'Presets (sheet)')}</a></div></span>`}
+          ${waiting ? `<a href="#/req">📨 ${reqLab} (${waiting})</a>` : ''}<a href="#/usage">📈 ${usageLab}</a><a href="#/bg">🖼 ${bgLab}</a></div></span>`}
         <a class="btn ok add" href="#/new" aria-label="${t('បន្ថែម', 'Add')}">＋<span class="hlab"> ${t('បន្ថែម', 'Add')}</span></a></span></div>
       <div class="qrow"${F.q ? '' : ' hidden'} id="qrow">${FB.search('q', t('ស្វែងរក ឈ្មោះ អ៊ីមែល ID ផ្នែក…', 'Search name, email, ID, department…'), F.q)}</div>
       <div class="fb-wrap">${FB.panel('users', FB.field(t('ផ្នែក', 'Department'), `<select id="fDeptF"><option value="">${t('គ្រប់ផ្នែក', 'All departments')}</option>${deptNames().map(d => `<option value="${esc(d)}" ${F.dept === d ? 'selected' : ''}>${esc(d)} (${D.users.filter(u => u.dept === d && !isWaiting(u)).length})</option>`).join('')}${D.users.some(u => !u.dept) ? `<option value="-" ${F.dept === '-' ? 'selected' : ''}>${t('គ្មានផ្នែក', 'No department')}</option>` : ''}</select>`) +
@@ -772,9 +725,6 @@
         <div class="field"><label class="f" for="fDept">${t('ផ្នែក', 'Department')}</label>
           <select class="in" id="fDept"><option value="">–</option>${deptOpts.map(d => `<option ${d === f.dept ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
           ${!isNew && deptApps ? `<button type="button" class="link" id="useDept">${t('ប្រើកម្មវិធីតាមផ្នែកនេះ', 'Use this department\'s apps')}</button>` : ''}</div>
-        <div class="field"><label class="f" for="fProfile">${t('ប្រភេទសិទ្ធិ', 'Access profile')} <small class="inl">${t('ស្រេចចិត្ត', 'optional')}</small></label>
-          <select class="in" id="fProfile"><option value="">–</option>${Object.keys(D.profiles || {}).map(k => `<option ${k === f.profile ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>
-          <small class="inl">${t('ប្រភេទនេះកំណត់តួនាទី និងកម្មវិធីដោយស្វ័យប្រវត្តិ។ អ្នកអាចកែដោយដៃបាន។', 'The profile sets role and apps. You can still change any box by hand.')}</small></div>
         <div class="field"><label class="f">${t('តួនាទី', 'Role')}</label>
           <div class="seg roles">${ROLES.map(r => `<button type="button" class="${f.role === r[0] ? 'on' : ''}" data-role="${r[0]}" ${me ? 'disabled' : ''}>${esc(t(r[1], r[2]))}<small>${esc(t(r[3], r[4]))}</small></button>`).join('')}</div>
           ${me ? `<div class="hint">${t('អ្នកមិនអាចដកសិទ្ធិ Admin របស់ខ្លួនឯងបានទេ', 'You can\'t remove your own admin access')}</div>` : f.role === 'admin' ? `<div class="hint">${t('Admin បើកបានគ្រប់កម្មវិធី និងគ្រប់គ្រងអ្នកប្រើ', 'Admins can open every app and manage users')}</div>` : ''}</div>
@@ -819,7 +769,6 @@
     });
     const om = $('#fOt'); if (om) om.onchange = e => { E.ot = e.target.value ? JSON.parse(e.target.value) : null; };
     $('#fSave').onclick = () => saveEdit(email);
-    if ($('#fProfile')) $('#fProfile').onchange = e => applyProfile(email, e.target.value);
     if (f.apps.overtime && !OT) loadOt().then(() => { if (E && E.key === key) renderEdit(email); });
   }
 
@@ -892,20 +841,6 @@
     return otBusy;
   }
 
-  // A profile fills the role and apps at once (an existing person is saved straight away; a new one with the Add button).
-  async function applyProfile(email, name) {
-    const pr = (D.profiles || {})[name];
-    E.f.profile = name;
-    if (pr) { E.f.role = pr.role; E.f.apps = Object.assign({}, pr.apps); }
-    if (E.isNew || !name) { renderEdit(email); return; }
-    renderEdit(email);
-    try {
-      const r = await api('umSave', { email, profile: name });
-      if (E && !E.isNew && E.orig.email === email) { E.orig.profile = name; if (pr) { E.orig.role = pr.role; E.orig.apps = Object.assign({}, pr.apps); } }
-      mergeSave(r); addLog(r.log); save(); toast('✓ ' + name);
-    } catch (e) { toast(e.message); }
-  }
-
   async function saveEdit(email) {
     const f = E.f, o = E.orig, isNew = E.isNew;
     E.tried = true;
@@ -914,7 +849,6 @@
       : ((isNew && !f.email.trim()) || !f.name.trim());
     if (missing) { renderEdit(email); $('#eErr').innerHTML = `<div class="alert bad">${t('សូមបំពេញប្រអប់ក្រហម', 'Please fill in the red boxes')}${byId ? ' · ' + t('ពាក្យសម្ងាត់យ៉ាងតិច ៦ តួ', 'password: at least 6 characters') : ''}</div>`; return; }
     const p = isNew ? { isNew: true, email: byId ? String(f.empId).trim() + ID_LOGIN : f.email.trim() } : { email: o.email };
-    if (isNew && f.profile) p.profile = f.profile;
     if (byId) p.password = f.pw;
     ['name', 'empId', 'dept', 'role', 'active'].forEach(k => { if (isNew || f[k] !== o[k]) p[k] = f[k]; });
     if (byId && !String(p.name || '').trim()) delete p.name;   // the name comes from the employee list
@@ -1208,9 +1142,7 @@
     return new Promise((resolve, reject) => setTimeout(() => {
       try {
         if (action === 'umList') {
-          const profiles = {};
-          Object.keys(DEMO_PROFILES).forEach(k => { const d = DEMO_PROFILES[k], apps = {}; S.apps.forEach(a => { apps[a.key] = d.apps === 'all' ? true : d.apps.indexOf(a.key) >= 0; }); profiles[k] = { role: d.role, apps, ibWh: d.ibWh.slice(), menusOff: [] }; });
-          return resolve(Object.assign(clone(S), { profiles }));
+          return resolve(clone(S));
         }
         if (action === 'umSave' || action === 'umBulk') {
           const emails = action === 'umBulk' ? p.emails : [String(p.email || '').toLowerCase()];
@@ -1221,11 +1153,6 @@
             if (p.isNew) { if (u) throw new Error(email + ' is already in the list. / មានក្នុងបញ្ជីរួចហើយ។'); u = { email, name: '', role: 'user', active: true, empId: '', dept: '', apps: {}, offAt: 0, offNote: '' }; S.users.push(u); }
             if (email === S.me && (patch.role && patch.role !== 'admin' || patch.active === false)) { if (action === 'umSave') throw new Error('You cannot remove your own admin access. / អ្នកមិនអាចដកសិទ្ធិ Admin របស់ខ្លួនឯងបានទេ។'); return; }
             ['name', 'empId', 'dept', 'role'].forEach(k => { if (patch[k] !== undefined) u[k] = patch[k]; });
-            if (patch.profile) {
-              const dp = DEMO_PROFILES[patch.profile];
-              if (dp) { const full = {}; S.apps.forEach(x => { full[x.key] = dp.apps === 'all' ? true : dp.apps.indexOf(x.key) >= 0; }); if (patch.role === undefined) u.role = dp.role; u.apps = Object.assign({}, full, patch.apps || {}); if (patch.ibWh === undefined) u.ibWh = dp.ibWh.slice(); }
-              u.profile = patch.profile;
-            }
             if (patch.apps) Object.assign(u.apps, patch.apps);
             if (patch.ibWh) u.ibWh = patch.ibWh.slice();
             if (patch.active) u.claimed = '';
@@ -1285,18 +1212,6 @@
       } catch (e) { const m = msgText(e.message); reject(Object.assign(new Error(m.text), { code: m.code })); }
     }, 250));
   }
-  // Demo copy of the access profiles (apps-script/Code.gs ACCESS_PROFILES) so the picker can be tried.
-  const DEMO_PROFILES = {
-    'Admin': { role: 'admin', ibWh: ['All'], apps: 'all' },
-    'Warehouse Supervisor': { role: 'supervisor', ibWh: [], apps: ['stockcount', 'inbound', 'scale', 'overtime'] },
-    'Warehouse Staff': { role: 'user', ibWh: [], apps: ['stockcount', 'inbound', 'overtime'] },
-    'Driver': { role: 'user', ibWh: [], apps: ['fuel', 'transport', 'overtime'] },
-    'Office': { role: 'user', ibWh: [], apps: ['overtime', 'incident', 'meeting', 'safety'] },
-    'OT Reviewer (HR)': { role: 'supervisor', ibWh: [], apps: ['overtime'] },
-    'Finance': { role: 'user', ibWh: [], apps: ['overtime', 'meeting', 'safety'] },
-    'Sales Team': { role: 'user', ibWh: [], apps: ['transport', 'meeting'] },
-    'Logistics': { role: 'supervisor', ibWh: ['All'], apps: ['transport', 'scale', 'inbound', 'fuel', 'overtime'] },
-  };
   function demoSeed() {
     const A = s => { const k = ['fuel', 'transport', 'overtime', 'location', 'meeting', 'incident', 'inbound', 'dashboard'], o = {}; k.forEach((x, i) => { o[x] = s[i] === '1'; }); return o; };
     const day = 864e5, now = Date.now();
