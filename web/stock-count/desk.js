@@ -1776,6 +1776,8 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
     const build = led => {
       const U = s => String(s == null ? '' : s).trim().toUpperCase();
       const mats = new Set(rows.map(x => U(x.material)));
+      // Kim, 9 Dec: the header shows only the SLocs picked in the filter (else the SLocs of the lines in the report), not every SLoc in the file.
+      const slSel = asArr(F.sloc).filter(Boolean), sls = (slSel.length ? slSel : Array.from(new Set(rows.map(x => String(x.sloc || '').trim()).filter(Boolean)))).sort();
       const whs = asArr(F.wh), binOk = b => !whs.length || whs.indexOf(whOf(b)) >= 0;
       const M = {}, get = (mat, uom, desc) => { const k = U(mat) + '|' + U(uom); return M[k] || (M[k] = { mat: mat, uom: U(uom), desc: desc || '', open: 0, inq: 0, out: 0, tr: 0, adj: 0, close: 0, res: {}, diff: 0, ref: null }); };
       // Opening = stock at end of the day before; Closing = stock at end of the last day (current stock minus later movements).
@@ -1824,7 +1826,7 @@ $('#sd').onclick=function(){var t=to.get(),c=cc.get();if(!t.length){$('#err').te
       // Tables (not flex) for header and signatures, so the PDF made on the server for the email looks the same.
       const css = RPT_CSS;
       // Header (Kim, 5 Dec mockup): title + "Posting date | SLoc" on the left, logo on the right; Printed goes to the footer.
-      const report = rptHead('STOCK MOVEMENT REPORT', `<b>${T('ថ្ងៃ Post', 'Posting date')}:</b> ${esc(day)} | <b>SLoc:</b> ${esc(res.slocs.join(', ') || '—')}${whs.length ? ' · ' + esc(whs.join(', ')) : ''}`, logoSrc) + `
+      const report = rptHead('STOCK MOVEMENT REPORT', `<b>${T('ថ្ងៃ Post', 'Posting date')}:</b> ${esc(day)} | <b>SLoc:</b> ${esc(sls.join(', ') || '—')}${whs.length ? ' · ' + esc(whs.join(', ')) : ''}`, logoSrc) + `
 <table class="rp"><thead>${th}</thead><tfoot class="sgsp"><tr><td colspan="20"></td></tr></tfoot><tbody>${tr}${tf}</tbody></table>
 <h2>⚠ ${T('ត្រូវពិនិត្យ', 'Needs attention')}</h2>${att ? `<ul class="att">${att}</ul>` : `<p class="ok">✓ ${T('គ្មានបញ្ហា — ទាំងអស់ត្រូវគ្នានឹង MB51', 'Nothing to check: everything matches MB51')}</p>`}
 <table class="sg"><tr>${sign(T('រៀបចំដោយ', 'Prepared by'), (S.user && (S.user.fullName || S.user.name)) || '', nowS.slice(0, 11))}${sign(T('ពិនិត្យដោយ', 'Checked by'))}${sign(T('អនុម័តដោយ', 'Approved by'))}</tr></table>
@@ -1835,8 +1837,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const attTxt = [[cnt('app'), 'app movements not yet in MB51'], [cnt('qty'), 'movements with qty different from MB51'], [cnt('sap'), 'MB51 lines not in the app'], [noGi, 'OUT movements without GI confirmation']]
         .filter(a => a[0].length).map(a => `- ${a[0].length} ${a[1]}`);
       const me = (S.user && (S.user.fullName || S.user.name)) || '';
-      const subj = `${l2s.length ? l2s.join(', ') + ' - ' : ''}Daily Stock Movement Report · ${day} · SLoc ${res.slocs.join(', ') || '—'}`;
-      const bodyTxt = ['Dear team,', '', `Please find attached the Daily Stock Movement Report for ${day} (SLoc ${res.slocs.join(', ') || '—'}).`, '', 'Summary',
+      const subj = `${l2s.length ? l2s.join(', ') + ' - ' : ''}Daily Stock Movement Report · ${day} · SLoc ${sls.join(', ') || '—'}`;
+      const bodyTxt = ['Dear team,', '', `Please find attached the Daily Stock Movement Report for ${day} (SLoc ${sls.join(', ') || '—'}).`, '', 'Summary',
         `- Stock IN: ${uq('inq', 1)}`, `- Stock OUT: ${uq('out')}`, `- Closing: ${uq('close')}`, `- MB51 match: ${okN} of ${rows.length} (${rows.length ? Math.round(okN / rows.length * 100) : 0}%)`, '',
         'Needs attention'].concat(attTxt.length ? attTxt : ['- Nothing: everything matches MB51']).concat(['', 'Best regards,', me]).join('\n');
       rptWrite(w, { title: title, css: css, report: report, subj: subj, body: bodyTxt, bar: 'Daily Stock Movement Report · ' + day, foot: [T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy(to), T('បោះពុម្ព', 'Printed') + ': ' + nowS] });
