@@ -71,3 +71,16 @@
 @media (min-width: 900px) {
   main.max-w-2xl { max-width: 63rem; }
 }
+
+/* Chrome-style tabs in the top bar (app-tabs.js, Kim 10 Dec 2026): computers only. */
+.apptabs { display: none; }
+@media (min-width: 900px) {
+  .apptabs { display: flex; align-items: flex-end; align-self: flex-end; gap: 3px; flex: 1 1 auto; min-width: 0; margin: 0 12px 0 14px; overflow-x: auto; scrollbar-width: none; }
+  .apptabs::-webkit-scrollbar { display: none; }
+  .apptabs .at { display: flex; align-items: center; gap: 7px; flex: 0 1 190px; min-width: 70px; max-width: 190px; padding: 8px 10px; border-radius: 10px 10px 0 0; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .8); font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .apptabs .at b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; min-width: 0; }
+  .apptabs .at:hover { background: rgba(255, 255, 255, .18); color: #fff; }
+  .apptabs .at.on { background: #e8edf4; color: #0b1f3f; }
+  .apptabs .at i { margin-left: auto; font-style: normal; font-size: 11px; opacity: .6; padding: 2px 5px; border-radius: 50%; }
+  .apptabs .at i:hover { opacity: 1; background: rgba(0, 0, 0, .15); }
+}
