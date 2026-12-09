@@ -176,3 +176,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 18px 16px 32px; }
 .pwp-box input { font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid #c9d3df; border-radius: 10px; min-width: 0; }
 .pwp-err { color: #b42318; font-weight: 600; }
 .pwp-btns { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Apps the person has no access to: grey and not clickable (Kim, 10 Dec 2026). */
+.tile.locked { position: relative; cursor: not-allowed; pointer-events: none; filter: grayscale(1); opacity: .42; }
+.tile.locked .lock { position: absolute; top: 8px; right: 10px; font-size: 14px; }

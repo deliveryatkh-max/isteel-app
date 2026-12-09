@@ -83,7 +83,9 @@
     // column is pasted (Safety Walk, 4 Nov 2026). Everyone else still needs the tick box.
     if (admin) APPS.forEach(a => { if (a.url && a.key !== 'adsmgr' && apps.indexOf(a.key) < 0) apps.push(a.key); });
     // Dashboards tile: admins only (Kim, 6 Dec 2026). Others no longer see it even if ticked.
-    const mine = APPS.filter(a => apps.indexOf(a.key) >= 0 && (a.key !== 'dashboard' || admin));
+    // Apps the person cannot use stay on the screen, grey and not clickable (Kim, 10 Dec 2026). Dashboards, Users and the Gallery Manager stay admin-only (hidden, not greyed).
+    const mine = APPS.filter(a => a.url && a.key !== 'adsmgr' && (a.key === 'users' || a.key === 'dashboard' ? apps.indexOf(a.key) >= 0 && admin : true));
+    const locked = a => apps.indexOf(a.key) < 0;
     $('#view').innerHTML = mine.length ? `
       <p class="hello">${t('សួស្តី', 'Hello')} <b>${esc(name)}</b> · ${t('ជ្រើសរើសកម្មវិធី', 'Choose an app')}</p>
       <div class="grid">${mine.map(a => {
@@ -94,6 +96,7 @@
           <span class="t">${esc(t(a.kh, a.en))}</span>
           ${a.url ? '' : `<span class="badge">${t('មកដល់ឆាប់ៗ', 'Coming soon')}</span>`}
           ${wait ? `<span class="wait">${a.key === 'transport' ? t('ឡានរង់ចាំ', 'Trucks waiting') : t('រង់ចាំពិនិត្យ', 'Waiting for review')} ${wait}</span>` : ''}`;
+        if (locked(a)) return `<div class="tile locked" aria-disabled="true" title="${esc(t('អ្នកមិនមានសិទ្ធិ', 'No access'))}">${inner}<span class="lock" aria-hidden="true">🔒</span></div>`;
         return a.url ? `<a class="tile" href="${esc(a.url)}">${inner}</a>`
           : `<button type="button" class="tile soon" data-soon="${esc(t(a.kh, a.en))}">${inner}</button>`;
       }).join('')}</div>` : `

@@ -31,7 +31,9 @@
     const off = get().filter(k => k.indexOf(me + '.') === 0).map(k => k.slice(me.length + 1));
     if (!style) { style = document.createElement('style'); style.id = 'menusOff'; document.head.appendChild(style); }
     // CSS, so the app's own show/hide of a menu (admin-only tabs) can never bring a hidden one back.
-    style.textContent = off.map(k => `nav.tabs [data-r="${k}"],nav.tabs [data-tab="${k}"]`).join(',') + (off.length ? '{display:none!important}' : '');
+    // Grey and not clickable instead of hidden (Kim, 10 Dec 2026).
+    style.textContent = off.map(k => `nav.tabs [data-r="${k}"],nav.tabs [data-tab="${k}"]`).join(',') + (off.length ? '{pointer-events:none!important;cursor:not-allowed!important;filter:grayscale(1)!important;opacity:.38!important}' : '');
+    document.querySelectorAll('nav.tabs [data-r],nav.tabs [data-tab]').forEach(el => { const k = el.dataset.r || el.dataset.tab, o = off.indexOf(k) >= 0; if (o) { el.setAttribute('aria-disabled', 'true'); el.tabIndex = -1; } else if (el.getAttribute('aria-disabled') === 'true') { el.removeAttribute('aria-disabled'); el.removeAttribute('tabindex'); } });
     guard();
   }
   /** A hidden page in an app with #/ routes goes to the first menu still shown (or back to the home menu). */
