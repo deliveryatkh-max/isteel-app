@@ -122,7 +122,6 @@ const ACTIONS = {
   umMenus: umMenus_,
   umStock: umStock_,
   umPassword: umPassword_,
-  umPresetSave: umPresetSave_,
   pwChange: pwChange_,
   umInfoReopen: umInfoReopen_,
   loginBgSave: loginBgSave_,
@@ -773,7 +772,7 @@ function mRow_(m, r, i) {
     apps: apps, team: String(g('TEAM') || '').trim(), offNote: String(g('Off Note') || '').trim(), offAt: at('Off At'),
     appName: String(g('App Name') || '').trim(), photo: String(g('Card Photo') || '').trim(), reqAt: at('Requested At'),
     // WH Group = the person's warehouses for Inbound (Kim, 28 Nov 2026); blank falls back to the older "Inbound Warehouse".
-    profile: s(m.col('Access Profile')), claimed: idText_(g('Claimed ID')), ibWh: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')), menusOff: menuList_(g('Hidden Menus')),
+    claimed: idText_(g('Claimed ID')), ibWh: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')), menusOff: menuList_(g('Hidden Menus')),
     phone: String(g('Phone') == null ? '' : g('Phone')).replace(/\.0+$/, '').trim(),
     stockCats: catList_(g('Stock Categories')), l2: catList_(g('Material Group L2')), l3: catList_(g('Material Group L3')), whGroup: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')).join(', '), region: String(g('Region') || '').trim(),
   };
@@ -3465,80 +3464,6 @@ const UM_LOG_COLS = ['Time', 'By', 'Email', 'Name', 'Change'];
 // Roles (Kim, 9 Dec 2026): Admin, Supervisor, Executive, Team Leader, Team Member (user), Driver, Officer, Guest.
 // security / warehouse / logistics stay for the Delivery steps already set on people.
 const UM_ROLES = ['user', 'driver', 'security', 'warehouse', 'logistics', 'reviewer', 'supervisor', 'admin', 'executive', 'team leader', 'officer', 'guest'];
-// Access profiles (Kim, 9 Dec 2026, option A): a profile sets a person's role, app ticks, WH Group and hidden menus in one
-// step. Anything set on the person afterwards is kept (a later save only changes what it names). Dashboard is in no profile:
-// admins see it by role. ibWh [] = pick the warehouse per person.
-const ACCESS_PROFILES = {
-  'Admin': { role: 'admin', apps: 'all', ibWh: ['All'], menusOff: [] },
-  'Warehouse Supervisor': { role: 'supervisor', apps: ['stockcount', 'inbound', 'scale', 'overtime'], ibWh: [], menusOff: [] },
-  'Warehouse Staff': { role: 'user', apps: ['stockcount', 'inbound', 'overtime'], ibWh: [], menusOff: [] },
-  'Driver': { role: 'user', apps: ['fuel', 'transport', 'overtime'], ibWh: [], menusOff: [] },
-  'Office': { role: 'user', apps: ['overtime', 'incident', 'meeting', 'safety'], ibWh: [], menusOff: [] },
-  'OT Reviewer (HR)': { role: 'supervisor', apps: ['overtime'], ibWh: [], menusOff: [] },
-  'Finance': { role: 'user', apps: ['overtime', 'meeting', 'safety'], ibWh: [], menusOff: [] },
-  'Sales Team': { role: 'user', apps: ['transport', 'meeting'], ibWh: [], menusOff: [] },
-  'Logistics': { role: 'supervisor', apps: ['transport', 'scale', 'inbound', 'fuel', 'overtime'], ibWh: ['All'], menusOff: [] },
-};
-/** The full set of defaults for one profile (every app listed, true or false). Null for an unknown name. */
-/** The presets from the Access Profiles tab of the master file (Kim, 9 Dec 2026); the built-in table is the fallback. */
-let PROFILE_TABLE_ = null;
-function profileTable_() {
-  if (PROFILE_TABLE_) return PROFILE_TABLE_;
-  const out = {};
-  const sh = mdTab_('Access Profiles');
-  if (sh && sh.getLastRow() > 1) {
-    sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(r => {
-      const name = String(r[0]).trim(), role = String(r[1]).trim().toLowerCase();
-      if (!name || !role) return;
-      const apps = String(r[2]).trim().toLowerCase();
-      out[name] = { role: role, apps: apps === 'all' ? 'all' : apps.split(',').map(x => x.trim()).filter(Boolean),
-        ibWh: String(r[3]).trim() ? String(r[3]).split(',').map(x => x.trim()).filter(Boolean) : [],
-        menusOff: menuList_(r[4]) };
-    });
-  }
-  PROFILE_TABLE_ = Object.keys(out).length ? out : ACCESS_PROFILES;
-  return PROFILE_TABLE_;
-}
-/** Admin saves the presets from the Users Presets screen to the Access Profiles tab (Kim, 9 Dec 2026). Hidden Menus is kept per name. */
-function umPresetSave_(p, user) {
-  needAdmin_(user);
-  const keys = HOME_APPS.map(a => a.key), roles = roleKeys_();
-  const seen = {};
-  const list = (Array.isArray(p.presets) ? p.presets : []).map(x => {
-    const name = String(x.name || '').trim();
-    if (!name) throw new Error('Every preset needs a name. / សិទ្ធិគ្រប់ជួរត្រូវមានឈ្មោះ។');
-    if (seen[name.toLowerCase()]) throw new Error('Two presets have the name ' + name + '. / ឈ្មោះ ' + name + ' ស្ទួន។');
-    seen[name.toLowerCase()] = 1;
-    const role = String(x.role || '').trim().toLowerCase();
-    if (roles.indexOf(role) < 0) throw new Error('Unknown role for ' + name + '. / តួនាទីមិនត្រឹមត្រូវ។');
-    const apps = Array.isArray(x.apps) ? x.apps.map(k => String(k).trim().toLowerCase()).filter(k => keys.indexOf(k) >= 0) : [];
-    const wh = (Array.isArray(x.ibWh) ? x.ibWh : []).map(w => String(w).trim()).filter(Boolean);
-    return { name: name, role: role, apps: apps, wh: wh };
-  });
-  const sh = mdTab_('Access Profiles');
-  if (!sh) throw new Error('The Access Profiles tab is not in the master file.');
-  const old = {};
-  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(r => { old[String(r[0]).trim()] = String(r[4] || ''); });
-  const out = list.map(r => [r.name, r.role, r.apps.length === keys.length ? 'all' : r.apps.join(','), r.wh.join(', '), old[r.name] || '', '']);
-  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 6).clearContent();
-  if (out.length) sh.getRange(2, 1, out.length, 6).setValues(out);
-  PROFILE_TABLE_ = null;
-  const log = umLog_(user.name || user.email, '', 'Presets', ['Presets saved: ' + list.map(r => r.name).join(', ')]);
-  return { profiles: profileList_(), log: log };
-}
-function profileDefaults_(name) {
-  const d = profileTable_()[name];
-  if (!d) return null;
-  const apps = {};
-  HOME_APPS.forEach(a => { apps[a.key] = d.apps === 'all' ? true : d.apps.indexOf(a.key) >= 0; });
-  return { role: d.role, apps: apps, ibWh: d.ibWh.slice(), menusOff: d.menusOff.slice() };
-}
-/** The profiles, for the Users screen (name → defaults). */
-function profileList_() {
-  const out = {};
-  Object.keys(profileTable_()).forEach(k => { out[k] = profileDefaults_(k); });
-  return out;
-}
 /** The Roles tab of the master file (Kim, 9 Dec 2026): one row per role, read for the picker. Built-in list is the fallback. */
 let ROLE_ROWS_ = null;
 function roleRows_() {
@@ -3581,7 +3506,7 @@ function umUserOf_(e, email) {
   const role = String(e.role || 'user').trim().toLowerCase();
   return {
     email: email, name: displayName_(e) || email, fullName: e.full, kh: e.kh,
-    role: roleKeys_().indexOf(role) >= 0 ? role : 'user', active: e.active, empId: e.id, profile: e.profile || '',
+    role: roleKeys_().indexOf(role) >= 0 ? role : 'user', active: e.active, empId: e.id,
     dept: deptKey_(e.dept, e.fn), section: e.section, apps: e.apps, offAt: e.offAt, offNote: e.offNote,
     photo: !!e.photo, claimed: e.claimed, reqAt: e.reqAt, others: e.emails.filter(x => x !== email), manager: e.mgr,
     ibWh: e.ibWh, menusOff: e.menusOff, stockCats: stockTokens_(e), whGroup: e.whGroup, region: e.region, fn: e.fn, deptName: e.dept,
@@ -3634,7 +3559,6 @@ function umList_(p, user) {
     users: users,
     emps: rows.filter(e => e.id).map(e => ({ id: e.id, name: e.full, kh: e.kh, dept: deptKey_(e.dept, e.fn), emails: e.emails, active: e.active })),
     apps: HOME_APPS.map(a => ({ key: a.key, col: a.col })),
-    profiles: profileList_(),
     roleRows: roleRows_(),
     ibWarehouses: IB_WAREHOUSES.concat(rows.reduce((a, e) => a.concat(e.ibWh), []).filter((x, k, all) => x !== 'All' && IB_WAREHOUSES.indexOf(x) < 0 && all.indexOf(x) === k)),
     depts: deptTable_(),
@@ -3712,10 +3636,6 @@ function umCheck_(p, isNew) {
   if (p.role !== undefined) {
     out.role = String(p.role || '').toLowerCase();
     if (roleKeys_().indexOf(out.role) < 0) throw new Error('Unknown role.');
-  }
-  if (p.profile !== undefined) {
-    out.profile = String(p.profile || '').trim().slice(0, 40);
-    if (out.profile && !profileTable_()[out.profile]) throw new Error('Unknown access profile. / ប្រភេទសិទ្ធិនេះមិនមានទេ។');
   }
   if (p.active !== undefined) out.active = !!p.active;
   if (p.offNote !== undefined) out.offNote = String(p.offNote || '').trim().slice(0, 200);
@@ -3816,11 +3736,6 @@ function umWrite_(m, email, v, by, isNew) {
     log.push('Department: ' + (deptKey_(cur.dept, cur.fn) || '–') + ' → ' + (v.dept || '–'));
   }
   const role = String(cur.role || 'user').toLowerCase();
-  if (v.profile !== undefined) {
-    const pc = m.col('Access Profile'), was = pc >= 0 ? String(m.values[i][pc] || '').trim() : '';
-    if (pc >= 0 && was !== v.profile) { mPut_(m, i, 'Access Profile', v.profile); log.push('Access profile: ' + (was || '–') + ' → ' + (v.profile || '–')); }
-    else if (pc < 0 && v.profile) log.push('Access profile: ' + v.profile + ' (add an "Access Profile" column to Employee & Approver to keep the name)');
-  }
   if (v.role !== undefined && (v.role !== role || isNew)) { mPut_(m, i, 'Role', v.role); log.push('Role: ' + (isNew ? '' : role + ' → ') + v.role); }
   if (v.apps) HOME_APPS.forEach(a => {
     const on = v.apps[a.key];
@@ -3902,13 +3817,6 @@ function umSave_(p, user) {
   needAdmin_(user);
   const isNew = !!p.isNew;
   const v = umCheck_(p, isNew);
-  if (v.profile) {
-    const d = profileDefaults_(v.profile);
-    if (v.role === undefined) v.role = d.role;
-    v.apps = Object.assign({}, d.apps, v.apps || {});
-    if (v.ibWh === undefined) v.ibWh = d.ibWh;
-    if (v.menusOff === undefined) v.menusOff = d.menusOff;
-  }
   const email = isNew ? v.email : String(p.email || '').trim().toLowerCase();
   if (isIdLogin_(email)) {
     if (isNew && (!v.empId || email !== idLogin_(v.empId))) throw new Error('Employee ID sign-in needs the Employee ID. / សូមបញ្ចូល Employee ID។');
