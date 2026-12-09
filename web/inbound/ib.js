@@ -362,11 +362,12 @@
     bindGo();
   }
   // Trucks on the scale, waiting to be received (Kim, 17 Nov 2026, mockup A): weighed in at the Truck Scale with Unload ticked
-  let WQ = '';
+  let WQ = '', WF = get('ib_wait_f') || 'all';   // WF: filter chips Inbound / Outbound / All (Kim, 9 Dec 2026)
+  const dirOf = a => a.remark === 'Outbound' ? 'out' : a.remark === 'Scrap' ? 'scrap' : 'in';
   const waitList = () => {
     const got = {}; DATA.forEach(r => { if (r.scaleNo) got[r.scaleNo] = 1; });
     const q = WQ.toLowerCase();
-    return ARRIVALS.filter(a => !got[a.no]).filter(a => !q || [a.truck, a.company, a.vessel].concat(a.pos, a.pos.map(po => (PLAN.find(x => x.po === npo(po)) || {}).supplier || ''), vesPOs(a.vessel).map(x => x.po + ' ' + x.supplier))
+    return ARRIVALS.filter(a => !got[a.no]).filter(a => WF === 'all' || dirOf(a) === WF).filter(a => !q || [a.truck, a.company, a.vessel].concat(a.pos, a.pos.map(po => (PLAN.find(x => x.po === npo(po)) || {}).supplier || ''), vesPOs(a.vessel).map(x => x.po + ' ' + x.supplier))
       .join(' ').toLowerCase().includes(q)).sort((x, y) => (y.date + y.time).localeCompare(x.date + x.time));
   };
   // Vessel No. of a receipt (Kim, 17 Nov 2026: shown in place of Ref. No., greyed): from the scale, else the plan
@@ -378,15 +379,18 @@
   function waitBox() {
     const got = {}; DATA.forEach(r => { if (r.scaleNo) got[r.scaleNo] = 1; });
     const n = ARRIVALS.filter(a => !got[a.no]).length;
+    const cnt = k => ARRIVALS.filter(a => !got[a.no] && (k === 'all' || dirOf(a) === k)).length;
     if (!n) return SHOW_NEW_BTN || DEMO ? '' : `<section class="waitbox none"><h3>⚖️ ${t('គ្មានឡានក្នុងបញ្ជីថ្លឹង', 'No truck in the scale list')}</h3><p>${t('បើឡានមិនមាននៅទីនេះ មានន័យថាឡានមិនបានទៅជញ្ជីងទីមួយទេ។ សូមឲ្យឡានត្រឡប់ទៅជញ្ជីងវិញ។', 'If the truck is not here, it did not go to the first scale. Send the truck back to the scale.')}</p></section>`;
     // Hide / Show the list (Kim, 19 Nov 2026), remembered on this phone
     const hid = get('ib_wait_hide') === '1';
     return `<section class="waitbox${hid ? ' hid' : ''}"><h3>⚖️ ${t('ឡានថ្លឹងរួច រង់ចាំទទួល', 'Trucks on the scale, to receive')} <span class="c">${n}</span>
       <button type="button" class="whide" id="wHide">${hid ? '👁 ' + t('បង្ហាញ', 'Show') : '🙈 ' + t('លាក់', 'Hide')}</button></h3>
-      ${hid ? '' : `<label class="search"><span aria-hidden="true">🔍</span><input type="search" id="wq" value="${esc(WQ)}" placeholder="${esc(t('ស្វែងរក៖ ផ្លាកលេខ, PO, អ្នកផ្គត់ផ្គង់', 'Search: plate, PO, supplier'))}" autocomplete="off"></label>
+      ${hid ? '' : `<div class="wfil">${[['in', '⬇️ ' + t('ចូល', 'Inbound')], ['out', '⬆️ ' + t('ចេញ', 'Outbound')], ['all', t('ទាំងអស់', 'All')]].map(x => `<button type="button" class="wf${WF === x[0] ? ' on' : ''}" data-wf="${x[0]}">${x[1]} <b>${cnt(x[0])}</b></button>`).join('')}</div>
+      <label class="search"><span aria-hidden="true">🔍</span><input type="search" id="wq" value="${esc(WQ)}" placeholder="${esc(t('ស្វែងរក៖ ផ្លាកលេខ, PO, អ្នកផ្គត់ផ្គង់', 'Search: plate, PO, supplier'))}" autocomplete="off"></label>
       <div id="wlist">${waitRows()}</div>`}</section>`;
   }
   function bindWait() { const h = $('#wHide'); if (h) h.onclick = () => { set('ib_wait_hide', get('ib_wait_hide') === '1' ? '0' : '1'); const b = h.closest('.waitbox'); if (b) { b.outerHTML = waitBox(); bindWait(); } };
+    $$('[data-wf]').forEach(b => { b.onclick = () => { WF = b.dataset.wf; set('ib_wait_f', WF); const bx = b.closest('.waitbox'); if (bx) { bx.outerHTML = waitBox(); bindWait(); } }; });
     const q = $('#wq'); if (q) q.oninput = () => { WQ = q.value; $('#wlist').innerHTML = waitRows(); }; }
   // Receive a truck from the scale: step 1 opens with the truck, company and vessel already filled
   const TK_TRIED = {};
