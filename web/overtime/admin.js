@@ -78,6 +78,7 @@
       row: r[k.row], date: r[k.date], id: r[k.id], name: r[k.name], kh: r[k.kh], from: r[k.from], to: r[k.to], hours: +r[k.hours] || 0,
       reason: r[k.reason], status: r[k.status] || 'Recorded', approver: r[k.approver], decided: r[k.decided], record: r[k.record],
       reqId: r[k.reqId], dept: r[k.dept] || '—', shift: r[k.shift], rej: r[k.rejectReason],
+      fn: r[k.fn] || '', sec: r[k.section] || '',
     }));
     return ROWS;
   }
@@ -215,12 +216,13 @@
   }
 
   // ---------- 📑 Report ----------
-  const R = { from: '', to: '', dept: '', status: '', appr: '', q: '', tab: 'req' };
+  const R = { from: '', to: '', dept: '', fn: '', sec: '', status: '', appr: '', q: '', tab: 'req' };
   (function () { const [f, to] = periodRange('month'); R.from = f; R.to = to; })();
   const STATUSES = [['', 'ទាំងអស់', 'All'], ['wait', 'កំពុងរង់ចាំ', 'Waiting'], ['late', 'រង់ចាំលើស 24 ម៉ោង', 'Waiting over 24 h'], ['Approved', 'អនុម័ត', 'Approved'], ['Rejected', 'បដិសេធ', 'Rejected'], ['Recorded', 'កត់ត្រា (ចាស់)', 'Recorded (old)']];
   function filtered() {
     const q = R.q.trim().toLowerCase();
     return rows().filter(r => (!R.from || r.date >= R.from) && (!R.to || r.date <= R.to) && (!R.dept || r.dept === R.dept) && (!R.appr || r.approver === R.appr)
+      && (!R.fn || r.fn === R.fn) && (!R.sec || r.sec === R.sec)
       && (!R.status || (R.status === 'wait' ? isWait(r) : R.status === 'late' ? overdue(r) : r.status === R.status))
       && (!q || (r.id + ' ' + r.name + ' ' + r.kh + ' ' + r.reqId).toLowerCase().indexOf(q) >= 0))
       .sort((a, b) => (b.date.localeCompare(a.date)) || (b.record - a.record));
@@ -269,6 +271,7 @@
     const all = rows();
     const uniq = a => a.filter((x, i) => x && a.indexOf(x) === i).sort((a2, b) => a2.localeCompare(b));
     const depts = uniq(all.map(r => r.dept)), apprs = uniq(all.map(r => r.approver));
+    const fns = uniq(all.map(r => r.fn)), secs = uniq(all.map(r => r.sec));
     const opt = (v, label, on) => `<option value="${esc(v)}"${v === on ? ' selected' : ''}>${esc(label)}</option>`;
     const list = filtered();
     const [head, body, nums, foot] = table(list);
@@ -279,9 +282,11 @@
       <div class="fb-wrap">
         ${fb.head('otr', '📑 ' + t('របាយការណ៍ OT', 'OT report'),
           `<button type="button" class="fb-btn" id="oaXl">${fb.xl} Excel</button><button type="button" class="fb-btn" id="oaPrint">🖨 PDF</button><button type="button" class="fb-btn" id="oaRef">${loading ? '<span class="sp"></span>' : '↻'}</button>`,
-          () => { Object.assign(R, { from: '', to: '', dept: '', status: '', appr: '', q: '' }); renderReport(); })}
+          () => { Object.assign(R, { from: '', to: '', dept: '', fn: '', sec: '', status: '', appr: '', q: '' }); renderReport(); })}
         ${fb.panel('otr', fb.range('rFrom', 'rTo', R.from, R.to)
           + fb.field(t('ផ្នែក', 'Department'), `<select id="rDept">${opt('', t('ទាំងអស់', 'All'), R.dept)}${depts.map(d => opt(d, d, R.dept)).join('')}</select>`)
+          + fb.field(t('មុខងារ', 'Function'), `<select id="rFn">${opt('', t('ទាំងអស់', 'All'), R.fn)}${fns.map(d => opt(d, d, R.fn)).join('')}</select>`)
+          + fb.field(t('ផ្នែករង', 'Section'), `<select id="rSec">${opt('', t('ទាំងអស់', 'All'), R.sec)}${secs.map(d => opt(d, d, R.sec)).join('')}</select>`)
           + fb.field(t('ស្ថានភាព', 'Status'), `<select id="rStatus">${STATUSES.map(s => opt(s[0], t(s[1], s[2]), R.status)).join('')}</select>`)
           + fb.field(t('អ្នកអនុម័ត', 'Approver'), `<select id="rAppr">${opt('', t('ទាំងអស់', 'All'), R.appr)}${apprs.map(d => opt(d, d, R.appr)).join('')}</select>`)
           + fb.search('rQ', t('លេខកាត ឈ្មោះ ឬលេខសំណើ', 'ID, name or request ID'), R.q))}
@@ -299,8 +304,8 @@
       </table></div>
       ${body.length > MAX ? `<p class="hint">${t('បង្ហាញ ' + MAX + ' ជួរដំបូង។ Excel មានទាំងអស់ ' + body.length + ' ជួរ។', 'Showing the first ' + MAX + ' rows. Excel has all ' + body.length + '.')}</p>` : ''}`, renderReport, 'report');
     wire();
-    const re = () => { R.from = $('#rFrom').value; R.to = $('#rTo').value; R.dept = $('#rDept').value; R.status = $('#rStatus').value; R.appr = $('#rAppr').value; renderReport(); };
-    ['#rFrom', '#rTo', '#rDept', '#rStatus', '#rAppr'].forEach(s => { $(s).onchange = re; });
+    const re = () => { R.from = $('#rFrom').value; R.to = $('#rTo').value; R.dept = $('#rDept').value; R.fn = $('#rFn').value; R.sec = $('#rSec').value; R.status = $('#rStatus').value; R.appr = $('#rAppr').value; renderReport(); };
+    ['#rFrom', '#rTo', '#rDept', '#rFn', '#rSec', '#rStatus', '#rAppr'].forEach(s => { $(s).onchange = re; });
     let qt = 0;
     $('#rQ').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { R.q = $('#rQ').value; renderReport(); const q = $('#rQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); };
     $$('[data-oatab]').forEach(b => b.onclick = () => { R.tab = b.dataset.oatab; renderReport(); });

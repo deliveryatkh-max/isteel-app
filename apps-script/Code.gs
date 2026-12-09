@@ -767,7 +767,7 @@ function mRow_(m, r, i) {
   const apps = {};
   HOME_APPS.forEach(a => { apps[a.key] = g(a.col) === true || isYes_(g(a.col)); });
   return {
-    i: i, id: idText_(r[m.c.id]), full: s(m.c.full), kh: s(m.c.kh), mgr: s(m.c.mgr), otAppr: String(g('OT Approver') || '').trim(), dept: s(m.c.dept), fn: s(m.c.fn),
+    i: i, id: idText_(r[m.c.id]), full: s(m.c.full), kh: s(m.c.kh), mgr: s(m.c.mgr), otAppr: String(g('OT Approver') || '').trim(), dept: s(m.c.dept), fn: s(m.c.fn), section: s(m.col('Section')),
     emails: emailsOf_(g('Email')), role: String(g('Role') || '').trim(), active: g('Active') === true || isYes_(g('Active')),
     apps: apps, team: String(g('TEAM') || '').trim(), offNote: String(g('Off Note') || '').trim(), offAt: at('Off At'),
     appName: String(g('App Name') || '').trim(), photo: String(g('Card Photo') || '').trim(), reqAt: at('Requested At'),
@@ -4526,18 +4526,23 @@ function otAdmin_(p, user) {
   const rng = sh.getDataRange(), v = rng.getValues(), d = rng.getDisplayValues();
   const m = otaMap_(v[0] || [], OTA_FIELDS);
   const ms = x => x instanceof Date && !isNaN(x) ? x.getTime() : 0;
+  // Function and Section come from the Employee List (Kim, 9 Dec 2026): looked up by Employee ID for the report filters.
+  const emp = {};
+  try { rowsOf_(master_()).forEach(e => { if (e.id) emp[String(e.id).trim()] = e; }); } catch (err) { console.warn('OT admin: Employee List not read: ' + err); }
   const rows = [];
   for (let r = 1; r < v.length; r++) {
     const g = f => m[f] == null ? '' : v[r][m[f]], gd = f => m[f] == null ? '' : d[r][m[f]];
     const date = otaYmd_(g('date')), id = otId_(g('id'));
     if (!date && !id) continue;
+    const who = emp[String(id).trim()] || {};
     rows.push([r + 1, date, id, String(g('name') || '').trim(), String(g('kh') || '').trim(), gd('from'), gd('to'), +g('hours') || 0,
       String(g('reason') || '').trim(), String(g('status') || '').trim(), String(g('approver') || g('reviewed') || '').trim(), ms(g('decided')), ms(g('record')),
-      String(g('reqId') || ''), String(g('dept') || '').trim(), String(g('shift') || '').trim(), String(g('rejectReason') || '').trim()]);
+      String(g('reqId') || ''), String(g('dept') || '').trim(), String(g('shift') || '').trim(), String(g('rejectReason') || '').trim(),
+      String(who.fn || '').trim(), String(who.section || '').trim()]);
   }
   const set = otaSettingTab_(ss);
   return {
-    cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason'],
+    cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason', 'fn', 'section'],
     rows, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), workDays: otaWorkDays_(ss), shiftDays: otaShiftDays_(),
   };
 }
