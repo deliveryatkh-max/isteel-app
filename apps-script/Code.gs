@@ -300,7 +300,14 @@ function authenticate_(token) {
   }
   const find = () => readTable_(SHEETS.USERS).find(u =>
     String(u['Email']).trim().toLowerCase() === email && isYes_(u['Active']));
-  let user = find();
+  // The user's own row is kept for 60 seconds, so each request does not re-read the whole Users sheet.
+  const uc = CacheService.getScriptCache(), ukey = 'usr_' + email;
+  let user = null;
+  try { const c = uc.get(ukey); if (c) user = JSON.parse(c); } catch (x) {}
+  if (!user) {
+    user = find();
+    if (user) { try { uc.put(ukey, JSON.stringify(user), 60); } catch (x) {} }
+  }
   // Not in the copy: Kim may have just typed this Gmail into Employee & Approver.
   if (!user && syncOnMiss_()) user = find();
   if (!user) throw new Error('NOACCESS: ' + email + ' is not allowed to use this app. Ask the admin to add you to the Users sheet.');
