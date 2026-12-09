@@ -380,11 +380,13 @@
     const old = $('#syncPop'); if (old) old.remove();
     const back = document.createElement('div');
     back.className = 'popwrap'; back.id = 'syncPop';
-    back.innerHTML = `<div class="popbox warnpop" role="dialog" aria-modal="true" style="max-height:80vh;overflow:auto"><h3>⚠️ ${t('ប័ណ្ណមិនបានរក្សាទុក', 'Tickets not saved')} (${bad.length})</h3>
+    back.innerHTML = `<div class="popbox warnpop" role="dialog" aria-modal="true" style="max-height:80vh;overflow:auto"><h3>⚠️ ${t('ប័ណ្ណមិនបានរក្សាទុក', 'Tickets not saved')} (${bad.length})</h3><p class="hint">${t('ម៉ាស៊ីនមេបដិសេធ ហើយរក្សាច្បាប់ដើមរបស់វា។ ប្រសិនបើមិនត្រូវការ សូមលុបចេញ។', 'The server refused these and keeps its own copy. Remove them if you do not need the change.')}</p>
       ${bad.map(c => `<div class="wline"><b>${esc(LOC[c].no || '')}</b> ${esc(LOC[c].plate || '')}<br><small>${esc(String(LOC[c].err).replace(/^[A-Z_]+:\s*/, '').split(' || ').reverse().join(' · '))}</small></div>`).join('')}
-      <div class="btns"><button type="button" class="btn big" id="spClose">${t('បិទ', 'Close')}</button><button type="button" class="btn ok big" id="spRetry">🔁 ${t('ផ្ញើម្តងទៀត', 'Send again')}</button></div></div>`;
+      <div class="btns"><button type="button" class="btn big" id="spClose">${t('បិទ', 'Close')}</button><button type="button" class="btn warnbtn big" id="spDrop">🗑 ${t('លុបចេញពីកុំព្យូទ័រនេះ', 'Remove from this PC')}</button><button type="button" class="btn ok big" id="spRetry">🔁 ${t('ផ្ញើម្តងទៀត', 'Send again')}</button></div></div>`;
     document.body.appendChild(back);
     back.querySelector('#spClose').onclick = () => back.remove();
+    // The server refused these and keeps its own saved copy, so the PC's refused copy can go (Kim, 9 Dec 2026).
+    back.querySelector('#spDrop').onclick = () => { bad.forEach(c => { delete LOC[c]; Q = Q.filter(x => x !== c); }); saveLoc(); back.remove(); toast(t('បានលុប', 'Removed') + ' ' + bad.length); paintLists(); refresh(true).catch(() => {}); };
     back.querySelector('#spRetry').onclick = () => { bad.forEach(c => { delete LOC[c].err; if (Q.indexOf(c) < 0) Q.push(c); }); saveLoc(); back.remove(); flush(); };
   }
   document.addEventListener('click', e => { if (e.target && e.target.id === 'syncDot') syncPop(); });
