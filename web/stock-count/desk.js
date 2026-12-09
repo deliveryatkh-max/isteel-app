@@ -1596,9 +1596,9 @@
 ${rptFoot('Physical Stock Count › SAP Check · ' + src, nowS)}`;
     const t = sum(rows), me = (S.user && S.user.name) || '';
     const subj = `Stock Count Report · ${dd(day)} · SLoc ${slocs}`;
-    const bodyTxt = ['Dear team,', '', `Please find attached the Stock Count Report for ${dd(day)} (SLoc ${slocs}, by ${o.lvName}).`, '', 'Summary',
+    const bodyTxt = ['Dear Colleagues,', '', `Please find attached the **Stock Count Report** for **${dd(day)}** (SLoc ${slocs}, by ${o.lvName}).`, '', 'Summary',
       `- Lines: ${rows.length} (${rows.length - vars.length} match, ${vars.length} variance)`].concat(Object.keys(t).sort().map(u => `- ${u}: app ${n(t[u].a)} vs SAP ${n(t[u].s)}, variance ${sg(round3(t[u].v))} (${pc(t[u].v, t[u].s)})`))
-      .concat(['', `Without a reason yet: ${noR.length}`, '', 'Best regards,', me]).join('\n');
+      .concat(['', `Without a reason yet: ${noR.length}`, '', 'Best regards,', 'Inventory Controller']).join('\n');
     const logo = new URL('../icons/isi-steel-logo.png', location.href).href;
     fetch(logo).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(logo); fr.readAsDataURL(b); }), () => logo)
       .then(src2 => rptWrite(w, { title: title, css: RPT_CSS, report: report.replace('__LOGO__', src2), subj: subj, body: bodyTxt, bar: 'Stock Count Report · ' + dd(day), foot: ['Physical Stock Count › SAP Check · ' + src, T('បោះពុម្ព', 'Printed') + ': ' + nowS] }));
@@ -1621,7 +1621,9 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
   // Email message helpers (Kim, 7 Dec): headings ("Summary", "Needs attention") in bold; Outlook body like Inbound (banner, "- Label: value" table).
   const mailHead = (L, i) => { const l = String(L[i] || '').trim(); if (!l || l.length > 40 || /^[-•]/.test(l) || /,$/.test(l)) return false;
     for (let j = i + 1; j < L.length; j++) { const n = String(L[j]).trim(); if (n) return /^[-•]\s/.test(n); } return false; };
-  const mailEdHtml = text => { const L = String(text || '').split(/\r?\n/); return L.map((l, i) => (mailHead(L, i) ? '<b>' + esc(l) + '</b>' : esc(l))).join('<br>'); };
+  // **text** in the e-mail = bold (Kim, 9 Dec): shown bold in the editor, the Outlook draft and the sent e-mail.
+  const mailB = h => String(h).replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>');
+  const mailEdHtml = text => { const L = String(text || '').split(/\r?\n/); return L.map((l, i) => (mailHead(L, i) ? '<b>' + esc(l) + '</b>' : mailB(esc(l)))).join('<br>'); };
   function rptMailHtml(title, text) {
     const font = 'font-family:Arial,sans-serif;', cell = 'padding:5px 10px;border:1px solid #d6dee8;font-size:13px;' + font, out = [];
     let rows = [], para = [];
@@ -1630,10 +1632,10 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
     const L = String(text || '').split(/\r?\n/);
     L.forEach((line, i) => { const m = line.match(/^\s*[-*•]\s+(.*)$/);
       if (m) { flushPara(); const kv = m[1].match(/^([^:]{1,60}):\s*(.*)$/);
-        rows.push(kv ? `<tr><td bgcolor="#f2f5f9" style="${cell}background:#f2f5f9;font-weight:bold;white-space:nowrap">${esc(kv[1])}</td><td style="${cell}">${esc(kv[2])}</td></tr>` : `<tr><td colspan="2" style="${cell}">${esc(m[1])}</td></tr>`); }
+        rows.push(kv ? `<tr><td bgcolor="#f2f5f9" style="${cell}background:#f2f5f9;font-weight:bold;white-space:nowrap">${esc(kv[1])}</td><td style="${cell}">${mailB(esc(kv[2]))}</td></tr>` : `<tr><td colspan="2" style="${cell}">${mailB(esc(m[1]))}</td></tr>`); }
       else if (!line.trim()) { flushRows(); flushPara(); }
-      else if (mailHead(L, i)) { flushRows(); flushPara(); out.push(`<p style="margin:0 0 4px;font-weight:bold">${esc(line.trim().replace(/:$/, ''))}</p>`); }
-      else { flushRows(); para.push(esc(line)); } });
+      else if (mailHead(L, i)) { flushRows(); flushPara(); out.push(`<p style="margin:0 0 4px;font-weight:bold">${esc(line.trim().replace(/\*\*/g, '').replace(/:$/, ''))}</p>`); }
+      else { flushRows(); para.push(mailB(esc(line))); } });
     flushRows(); flushPara();
     const banner = `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:14px"><tr><td bgcolor="#011e41" style="background:#011e41;padding:12px 16px;${font}color:#ffffff"><div style="font-size:12px;color:#c9d3e0">ISI STEEL · Stock Count</div><div style="font-size:18px;font-weight:bold;color:#ffffff">${esc(title)}</div></td></tr></table>`;
     return `<div style="${font}font-size:14px;line-height:1.5;color:#011e41;max-width:680px">${banner}${out.join('')}</div><br>`;
@@ -1736,7 +1738,7 @@ var to=box('#fTo',L.to),cc=box('#fCc',L.cc);
 var OR='l';try{OR=localStorage.getItem('sc_rpt_orient')||'l'}catch(e){}
 function setOr(v){OR=v;try{localStorage.setItem('sc_rpt_orient',v)}catch(e){}$('#oriS').textContent=v==='p'?'@page{size:A4 portrait}.page{max-width:794px}':'';$('#oL').className=v==='p'?'':'on';$('#oP').className=v==='p'?'on':''}
 $('#oL').onclick=function(){setOr('l')};$('#oP').onclick=function(){setOr('p')};setOr(OR);
-function txt(){return $('#msg').innerText.replace(/\\u00a0/g,' ').replace(/\\n{3,}/g,'\\n\\n').trim()}
+function txt(){var m=$('#msg'),h=m.innerHTML;m.querySelectorAll('b,strong').forEach(function(b){var t=b.textContent,ln=(b.parentNode===m&&(!b.previousSibling||b.previousSibling.nodeName==='BR')&&(!b.nextSibling||b.nextSibling.nodeName==='BR'));if(t.trim()&&!ln)b.textContent='**'+t+'**'});var r=m.innerText;m.innerHTML=h;return r.replace(/\\u00a0/g,' ').replace(/\\n{3,}/g,'\\n\\n').trim()}
 $('#msg').onpaste=function(e){e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text'))};
 $('#ol').onclick=function(){if(!O){alert('Please open the report again from the app.');return}var b=$('#ol');b.disabled=true;b.textContent=K.prep;$('#err').textContent='';$('#olm').innerHTML='';
  function done(){b.disabled=false;b.textContent='📧 '+K.ol}
@@ -1838,9 +1840,9 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
         .filter(a => a[0].length).map(a => `- ${a[0].length} ${a[1]}`);
       const me = (S.user && (S.user.fullName || S.user.name)) || '';
       const subj = `${l2s.length ? l2s.join(', ') + ' - ' : ''}Daily Stock Movement Report · ${day} · SLoc ${sls.join(', ') || '—'}`;
-      const bodyTxt = ['Dear team,', '', `Please find attached the Daily Stock Movement Report for ${day} (SLoc ${sls.join(', ') || '—'}).`, '', 'Summary',
+      const bodyTxt = ['Dear Colleagues,', '', `Please find attached the **Daily Stock Movement Report** for **${day}** (SLoc ${sls.join(', ') || '—'}).`, '', 'Summary',
         `- Stock IN: ${uq('inq', 1)}`, `- Stock OUT: ${uq('out')}`, `- Closing: ${uq('close')}`, `- MB51 match: ${okN} of ${rows.length} (${rows.length ? Math.round(okN / rows.length * 100) : 0}%)`, '',
-        'Needs attention'].concat(attTxt.length ? attTxt : ['- Nothing: everything matches MB51']).concat(['', 'Best regards,', me]).join('\n');
+        'Needs attention'].concat(attTxt.length ? attTxt : ['- Nothing: everything matches MB51']).concat(['', 'Best regards,', 'Inventory Controller']).join('\n');
       rptWrite(w, { title: title, css: css, report: report, subj: subj, body: bodyTxt, bar: 'Daily Stock Movement Report · ' + day, foot: [T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy(to), T('បោះពុម្ព', 'Printed') + ': ' + nowS] });
     };
     // Logo as a data URL so it is there before the print dialog opens.
