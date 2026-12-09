@@ -516,6 +516,7 @@
   /** A new 3PL company is typed in English capital letters only (Kim, 6 Nov 2026). */
   const fixCompany = v => String(v || '').toUpperCase().replace(/[^A-Z0-9 &.,()\-\/]/g, '').replace(/\s+/g, ' ').trim();
   let F = getJ('sc_form', null) || EMPTY_F();
+  let SITEJOB = '';                              // Come to filter of the same list (Kim, 9 Dec 2026)
   let SITEQ = '';                                // search over the trucks waiting for the 2nd weigh (Kim, 6 Nov 2026)
   let PENDING = null;                            // 2nd weigh waiting for "Save anyway" after a warning
   let LASTDONE = '';                             // cid of the ticket just finished, shown under the buttons
@@ -533,11 +534,13 @@
         <section class="card">
           <div class="cambox" id="camBox" hidden></div>
           <h2>🚚 ${t('ឡានកំពុងរង់ចាំថ្លឹងលើកទី២', 'On site, waiting for 2nd weigh')} <span class="cnt" id="siteCnt"></span></h2>
-          <input type="search" class="in sitesearch" id="siteQ" data-live-ok autocomplete="off" placeholder="🔍 ${t('ស្វែងរកលេខឡាន', 'Search truck number')}" value="${esc(SITEQ)}">
+          <div class="siterow"><input type="search" class="in sitesearch" id="siteQ" data-live-ok autocomplete="off" placeholder="🔍 ${t('ស្វែងរកលេខឡាន', 'Search truck number')}" value="${esc(SITEQ)}">
+            <select class="in sitesearch" id="siteJob" title="${t('ឡានមកដើម្បី', 'Truck Come to')}"><option value="">${t('ឡានមកដើម្បី: ទាំងអស់', 'Truck Come to: All')}</option>${COME_OPTS.map(o => `<option value="${o[0]}"${SITEJOB === o[0] ? ' selected' : ''}>${t(o[1], o[2])}</option>`).join('')}</select></div>
           <div id="site"></div>
         </section>
       </div>`;   // the "Today" card was removed from this page (Kim, 8 Nov 2026): today's tickets are under Tickets
     $('#siteQ').oninput = e => { SITEQ = e.target.value; paintLists(); };
+    $('#siteJob').onchange = e => { SITEJOB = e.target.value; paintLists(); };
     paintForm(); paintLcd(); paintLists(); paintCam(); camStart(); prunePhotos();
     // The waiting list ends level with the form and scrolls by itself (Kim, 8 Nov 2026)
     if (window.ResizeObserver) new ResizeObserver(fitSite).observe($('#formCard'));
@@ -1421,7 +1424,8 @@
 
   function paintLists() {
     if ($('#site')) {
-      const all = openTickets();
+      const all0 = openTickets();
+      const all = SITEJOB ? all0.filter(x => (x.type || 'Out') === SITEJOB) : all0;
       const q = String(SITEQ || '').toLowerCase().replace(/[\s\-.]/g, '');
       const open = q ? all.filter(x => [x.plate, x.company].join(' ').toLowerCase().replace(/[\s\-.]/g, '').indexOf(q) >= 0) : all;
       $('#siteCnt').textContent = all.length ? '(' + (q ? open.length + ' / ' : '') + all.length + ')' : '';
