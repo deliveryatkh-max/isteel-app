@@ -24,7 +24,7 @@
   const appName = a => { const n = APP_NAMES[a.key]; return n ? t(n[0], n[1]) : a.col; };
   const appIcon = (key, size) => `<img src="../icons/${esc(key)}.svg" alt="" width="${size}" height="${size}">`;
   // One Role column for every app (Kim, 30 Oct 2026). The job roles say which Delivery steps a person records.
-  // Roles (Kim, 9 Dec 2026): Admin, Supervisor, Executive, Team Leader, Team Member, Driver, Officer, Guest.
+  // Roles (Kim, 9 Dec 2026): Admin, Supervisor, Executive, Team Leader, Team Member, Driver, Officer, Guest, Warehouse, Logistics (no Security).
   const ROLES = [['admin', 'Admin', 'Admin', 'គ្រប់យ៉ាង', 'Everything'],
     ['supervisor', 'ប្រធាន', 'Supervisor', 'ពិនិត្យ និងអនុម័ត OT · កែ/លុបទិន្នន័យដែលមិនទាន់ចប់', 'Approves OT · edits or deletes open entries'],
     ['executive', 'ថ្នាក់ដឹកនាំ', 'Executive', 'ពិនិត្យ', 'Reviews'],
@@ -32,7 +32,9 @@
     ['user', 'សមាជិកក្រុម', 'Team Member', 'ប្រើកម្មវិធី', 'Uses the apps'],
     ['driver', 'តៃកុង', 'Driver', 'ដឹកជញ្ជូន៖ ជំហានតៃកុង', 'Delivery: driver steps'],
     ['officer', 'មន្ត្រី', 'Officer', 'ប្រើកម្មវិធី', 'Uses the apps'],
-    ['guest', 'ភ្ញៀវ', 'Guest', 'មើលប៉ុណ្ណោះ', 'View only']];
+    ['guest', 'ភ្ញៀវ', 'Guest', 'មើលប៉ុណ្ណោះ', 'View only'],
+    ['warehouse', 'ឃ្លាំង', 'Warehouse', 'ដឹកជញ្ជូន៖ ជំហានឃ្លាំង', 'Delivery: loading steps'],
+    ['logistics', 'ភស្តុភារ', 'Logistics', 'ដឹកជញ្ជូន៖ ជំហានភស្តុភារ', 'Delivery: logistics steps']];
   const isChecker = r => r === 'reviewer' || r === 'supervisor' || r === 'executive';
   const roleName = r => { const x = ROLES.find(y => y[0] === r); return x ? t(x[1], x[2]) : (r || ''); };   // older roles (Reviewer, Security…) keep their name
   const COLORS = ['#0B76A0', '#084F6A', '#7456ec', '#ce440e', '#29833b', '#c2255c', '#4f6ad6', '#b25c00', '#0b7e91', '#9c36b5'];   // white initials stay readable (4.5:1)
