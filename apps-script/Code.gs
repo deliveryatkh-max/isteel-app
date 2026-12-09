@@ -197,6 +197,7 @@ function appTitle_(key) {
 /** True when the user may open the app. A missing column means the menu isn't set up yet: everyone keeps today's access. */
 function canUse_(user, key) {
   if (user.role === 'admin') return true;
+  if (user.job === 'guest') return false;   // Guest: no app for now; view-only is the next step (Kim, 9 Dec 2026)
   if (user.apps[key] === undefined) return key === 'dashboard' ? isReviewer_(user) : true;
   return user.apps[key];
 }
@@ -3088,7 +3089,7 @@ function isAdmin_(user) { return user.role === 'admin'; }
 /** What a Role means in this app: admin, reviewer (reviewer or supervisor) or user (every job role). */
 function accessLevel_(role) {
   const r = String(role || '').trim().toLowerCase();
-  return r === 'admin' ? 'admin' : r === 'reviewer' || r === 'supervisor' ? 'reviewer' : 'user';
+  return r === 'admin' ? 'admin' : r === 'reviewer' || r === 'supervisor' || r === 'executive' ? 'reviewer' : 'user';
 }
 
 /**
@@ -3460,7 +3461,9 @@ const UM_LOG_COLS = ['Time', 'By', 'Email', 'Name', 'Change'];
  * admin = everything; supervisor and reviewer check entries in the other apps; the job roles
  * (logistics, warehouse, security, driver) say which Delivery steps a person records and are plain users elsewhere.
  */
-const UM_ROLES = ['user', 'driver', 'security', 'warehouse', 'logistics', 'reviewer', 'supervisor', 'admin'];
+// Roles (Kim, 9 Dec 2026): Admin, Supervisor, Executive, Team Leader, Team Member (user), Driver, Officer, Guest.
+// security / warehouse / logistics stay for the Delivery steps already set on people.
+const UM_ROLES = ['user', 'driver', 'security', 'warehouse', 'logistics', 'reviewer', 'supervisor', 'admin', 'executive', 'team leader', 'officer', 'guest'];
 // Access profiles (Kim, 9 Dec 2026, option A): a profile sets a person's role, app ticks, WH Group and hidden menus in one
 // step. Anything set on the person afterwards is kept (a later save only changes what it names). Dashboard is in no profile:
 // admins see it by role. ibWh [] = pick the warehouse per person.

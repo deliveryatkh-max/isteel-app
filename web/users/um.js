@@ -24,16 +24,17 @@
   const appName = a => { const n = APP_NAMES[a.key]; return n ? t(n[0], n[1]) : a.col; };
   const appIcon = (key, size) => `<img src="../icons/${esc(key)}.svg" alt="" width="${size}" height="${size}">`;
   // One Role column for every app (Kim, 30 Oct 2026). The job roles say which Delivery steps a person records.
-  const ROLES = [['user', 'អ្នកប្រើ', 'User', 'ប្រើកម្មវិធី', 'Uses the apps'],
+  // Roles (Kim, 9 Dec 2026): Admin, Supervisor, Executive, Team Leader, Team Member, Driver, Officer, Guest.
+  const ROLES = [['admin', 'Admin', 'Admin', 'គ្រប់យ៉ាង', 'Everything'],
+    ['supervisor', 'ប្រធាន', 'Supervisor', 'ពិនិត្យ និងអនុម័ត OT · កែ/លុបទិន្នន័យដែលមិនទាន់ចប់', 'Approves OT · edits or deletes open entries'],
+    ['executive', 'ថ្នាក់ដឹកនាំ', 'Executive', 'ពិនិត្យ', 'Reviews'],
+    ['team leader', 'ប្រធានក្រុម', 'Team Leader', 'ប្រើកម្មវិធី', 'Uses the apps'],
+    ['user', 'សមាជិកក្រុម', 'Team Member', 'ប្រើកម្មវិធី', 'Uses the apps'],
     ['driver', 'តៃកុង', 'Driver', 'ដឹកជញ្ជូន៖ ជំហានតៃកុង', 'Delivery: driver steps'],
-    ['security', 'សន្តិសុខ', 'Security', 'ដឹកជញ្ជូន៖ ចូល/ចេញ ថ្លឹង', 'Delivery: gate in and out'],
-    ['warehouse', 'ឃ្លាំង', 'Warehouse', 'ដឹកជញ្ជូន៖ ជំហានឃ្លាំង', 'Delivery: loading steps'],
-    ['logistics', 'ភស្តុភារ', 'Logistics', 'ដឹកជញ្ជូន៖ ជំហានភស្តុភារ', 'Delivery: logistics steps'],
-    ['reviewer', 'អ្នកពិនិត្យ', 'Reviewer', 'ពិនិត្យការចាក់សាំង គ្រោះថ្នាក់ ទទួលទំនិញ', 'Checks Fuel, Incident and Inbound entries'],
-    ['supervisor', 'ប្រធាន', 'Supervisor', 'ពិនិត្យ + គ្រប់ជំហានដឹកជញ្ជូន', 'Checks entries + every Delivery step'],
-    ['admin', 'Admin', 'Admin', 'គ្រប់យ៉ាង', 'Everything']];
-  const isChecker = r => r === 'reviewer' || r === 'supervisor';
-  const roleName = r => { const x = ROLES.find(y => y[0] === r) || ROLES[0]; return t(x[1], x[2]); };
+    ['officer', 'មន្ត្រី', 'Officer', 'ប្រើកម្មវិធី', 'Uses the apps'],
+    ['guest', 'ភ្ញៀវ', 'Guest', 'មើលប៉ុណ្ណោះ', 'View only']];
+  const isChecker = r => r === 'reviewer' || r === 'supervisor' || r === 'executive';
+  const roleName = r => { const x = ROLES.find(y => y[0] === r); return x ? t(x[1], x[2]) : (r || ''); };   // older roles (Reviewer, Security…) keep their name
   const COLORS = ['#0B76A0', '#084F6A', '#7456ec', '#ce440e', '#29833b', '#c2255c', '#4f6ad6', '#b25c00', '#0b7e91', '#9c36b5'];   // white initials stay readable (4.5:1)
   const color = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
   const initials = u => (u.name || u.email).split(/[\s.@_-]+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
