@@ -7,7 +7,7 @@
 
   const API = ((window.APP_CONFIG || {}).API_URL || '').trim();
   const TOKEN_KEY = 'fr_id_token';
-  const INIT = 'ot_month_init_v1', SIGN = 'ot_month_sign_v1';
+  const INIT = 'ot_month_init_v1', SIGN = 'ot_month_sign_v2';
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
   const t = (km, en) => (window.LANG ? LANG.t(km, en) : km);
@@ -31,7 +31,7 @@
   let I = getJ(INIT, null);                  // { manager, admin, name, cycles, cur }
   const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '' };   // manager screen
   const C = { cycle: '', dept: '', fn: '', sub: '', data: null, loading: false, err: '', show: 'check' };    // HR screen
-  let sign = getJ(SIGN, { prep: '', checkName: 'Ms. Long Veasna', checkPos: 'Senior Document Controller', apprName: 'Mr. Kao Meng Chhuon', apprPos: 'Supply Chain Director', appr2Name: '', appr2Pos: '' });
+  let sign = getJ(SIGN, { prep: '', prepPos: '', checkName: '', checkPos: '', apprName: '', apprPos: '', appr2Name: 'Kao Meng Chhuon', appr2Pos: 'Supply Chain Director' });
 
   // ---------- server ----------
   const msgText = s => { const m = String(s || 'Error').match(/^([A-Z_]+):\s*([\s\S]*)$/); const txt = m ? m[2] : String(s); const p = txt.split(' / '); return { code: m ? m[1] : '', text: p.length > 1 ? t(p.slice(1).join(' / '), p[0]) : txt }; };
@@ -284,22 +284,22 @@
     const pm = d.prev ? d.prev.name.split(' ')[0].slice(0, 3) + '-' + d.prev.key.slice(0, 4) : '', cm = d.cycle.name.split(' ')[0].slice(0, 3) + '-' + d.cycle.key.slice(0, 4);
     const tot = pr.reduce((s, r) => { for (let i = 0; i < 3; i++) { s.p[i] += r.prev[i]; s.c[i] += r.cur[i]; } return s; }, { p: [0, 0, 0], c: [0, 0, 0] });
     const title = 'List of ' + (d.dept || 'All departments') + ' OT in ' + d.cycle.name.replace(' ', '-');
-    const missing = pr.length && !pr.some(r => r.company) && !pr.some(r => r.hired) && !pr.some(r => r.rank);
-    const sig = `<div class="mp-sign"><div><b>${t('រៀបចំដោយ', 'Prepared by')}</b><input class="mp-in" id="sPrep" value="${esc(sign.prep)}" placeholder="${t('ឈ្មោះ', 'Name')}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
-      <div><b>${t('ត្រួតពិនិត្យ', 'Checked & Verified by')}</b><input class="mp-in" id="sChk" value="${esc(sign.checkName)}"><input class="mp-in" id="sChkP" value="${esc(sign.checkPos)}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
-      <div><b>${t('អនុម័តដោយ', 'Approved by')}</b><input class="mp-in" id="sApp" value="${esc(sign.apprName)}"><input class="mp-in" id="sAppP" value="${esc(sign.apprPos)}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
-      <div><b>${t('អនុម័តដោយ', 'Approved by')}</b><input class="mp-in" id="sApp2" value="${esc(sign.appr2Name)}" placeholder="${t('ឈ្មោះ', 'Name')}"><input class="mp-in" id="sApp2P" value="${esc(sign.appr2Pos)}" placeholder="${t('តួនាទី', 'Position')}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div></div>`;
+    const missing = pr.length && !pr.some(r => r.hired) && !pr.some(r => r.rank);
+    const sig = `<div class="mp-sign"><div><b>${t('រៀបចំដោយ', 'Prepared by')}</b><input class="mp-in" id="sPrep" value="${esc(sign.prep)}" placeholder="${t('ឈ្មោះ', 'Name')}"><input class="mp-in" id="sPrepP" value="${esc(sign.prepPos)}" placeholder="${t('តួនាទី', 'Title')}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
+      <div><b>${t('ត្រួតពិនិត្យដោយ', 'Verified by')}</b><input class="mp-in" id="sChk" value="${esc(sign.checkName)}" placeholder="${t('ឈ្មោះ', 'Name')}"><input class="mp-in" id="sChkP" value="${esc(sign.checkPos)}" placeholder="${t('តួនាទី', 'Title')}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
+      <div><b>${t('អនុម័តដោយ', 'Approved by')}</b><input class="mp-in" id="sApp" value="${esc(sign.apprName)}" placeholder="${t('ឈ្មោះ', 'Name')}"><input class="mp-in" id="sAppP" value="${esc(sign.apprPos)}" placeholder="${t('តួនាទី', 'Title')}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
+      <div><b>${t('អនុម័តដោយ', 'Approved by')}</b><input class="mp-in" id="sApp2" value="${esc(sign.appr2Name)}" placeholder="${t('ឈ្មោះ', 'Name')}"><input class="mp-in" id="sApp2P" value="${esc(sign.appr2Pos)}" placeholder="${t('តួនាទី', 'Title')}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div></div>`;
     show(`<div class="oa-top oa-noprint">${backBtn('mBack')}<h2>🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</h2></div>
-      ${missing ? `<div class="alert warn oa-noprint">${t('បញ្ជីបុគ្គលិកមិនទាន់មាន Company, Hired Date, Job Rank ទេ (ជួរចុងក្រោយ)។ បំពេញក្នុង Master Data › Employee List។', 'Employee List has no Company, Hired Date or Job Rank yet (last columns). Fill them in Master Data › Employee List.')}</div>` : ''}
+      ${missing ? `<div class="alert warn oa-noprint">${t('បញ្ជីបុគ្គលិកមិនទាន់មាន Hired Date, Job Rank ទេ (ជួរចុងក្រោយ)។ បំពេញក្នុង Master Data › Employee List។', 'Employee List has no Hired Date or Job Rank yet (last columns). Fill them in Master Data › Employee List.')}</div>` : ''}
       <div class="oa-btns oa-noprint" style="margin-bottom:10px"><button type="button" class="btn ok" id="pPrint">🖨 ${t('បោះពុម្ព / PDF', 'Print / PDF')}</button><button type="button" class="btn" id="pXl">⬇ Excel</button><button type="button" class="btn" id="pEdit">✏️ ${t('កែរបាយការណ៍', 'Edit report')}</button></div>
       <div class="mp-sheet">
         <div style="text-align:center"><img src="${LOGO}" alt="ISI STEEL" style="height:42px;margin-bottom:4px"></div><h3 class="mp-t">ISI STEEL Co., Ltd.</h3><div class="mp-t2">${esc(title)}</div>
         <div class="oa-tw"><table class="oa-t mp-tab" data-nosort>
-          <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Emp-ID</th><th rowspan="2">Name (EN)</th><th rowspan="2">Name (KH)</th><th rowspan="2">Company</th><th rowspan="2">Department</th><th rowspan="2">Function</th><th rowspan="2">Position</th><th rowspan="2">Job-Rank</th><th rowspan="2">Hired Date</th><th colspan="3">${esc(pm)}</th><th colspan="3">${esc(cm)}</th><th rowspan="2">Total</th></tr>
+          <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Emp-ID</th><th rowspan="2">Name (EN)</th><th rowspan="2">Department</th><th rowspan="2">Function</th><th rowspan="2">Position</th><th rowspan="2">Job-Rank</th><th rowspan="2">Hired Date</th><th colspan="3">${esc(pm)}</th><th colspan="3">${esc(cm)}</th><th rowspan="2">Total</th></tr>
             <tr><th>1</th><th>1.5</th><th>2</th><th>1</th><th>1.5</th><th>2</th></tr></thead>
-          <tbody>${pr.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.kh)}</td><td>${esc(r.company)}</td><td>${esc(r.dept)}</td><td>${esc(r.section || r.fn)}</td><td>${esc(r.position)}</td><td>${esc(r.rank)}</td><td>${esc(dmy(r.hired))}</td>${r.prev.map(v => `<td class="n">${cell(v)}</td>`).join('')}${r.cur.map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n"><b>${hrs(sum3(r.prev) + sum3(r.cur))}</b></td></tr>`).join('')
-            || `<tr><td colspan="17" class="center">${t('គ្មាន OT', 'No OT')}</td></tr>`}</tbody>
-          <tfoot><tr><td colspan="10">${t('សរុប', 'Total')}</td>${tot.p.concat(tot.c).map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n">${hrs(sum3(tot.p) + sum3(tot.c))}</td></tr></tfoot></table></div>
+          <tbody>${pr.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${esc(r.section || r.fn)}</td><td>${esc(r.position)}</td><td>${esc(r.rank)}</td><td>${esc(dmy(r.hired))}</td>${r.prev.map(v => `<td class="n">${cell(v)}</td>`).join('')}${r.cur.map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n"><b>${hrs(sum3(r.prev) + sum3(r.cur))}</b></td></tr>`).join('')
+            || `<tr><td colspan="15" class="center">${t('គ្មាន OT', 'No OT')}</td></tr>`}</tbody>
+          <tfoot><tr><td colspan="8">${t('សរុប', 'Total')}</td>${tot.p.concat(tot.c).map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n">${hrs(sum3(tot.p) + sum3(tot.c))}</td></tr></tfoot></table></div>
         ${sig}
       </div>
       <div class="mp-sheet mp-break">
@@ -316,7 +316,7 @@
     $('#pEdit').onclick = () => editReport(d.cycle.name);
     const keep = () => {
       const g = id => ($('#' + id) ? $('#' + id).value.trim() : '');
-      sign = { prep: g('sPrep'), checkName: g('sChk'), checkPos: g('sChkP'), apprName: g('sApp'), apprPos: g('sAppP'), appr2Name: g('sApp2'), appr2Pos: g('sApp2P') };
+      sign = { prep: g('sPrep'), prepPos: g('sPrepP'), checkName: g('sChk'), checkPos: g('sChkP'), apprName: g('sApp'), apprPos: g('sAppP'), appr2Name: g('sApp2'), appr2Pos: g('sApp2P') };
       set(SIGN, JSON.stringify(sign));
     };
     $$('.mp-in').forEach(el => el.oninput = () => { keep(); const twin = $('#' + (el.id.startsWith('s2') ? 's' + el.id.slice(2) : 's2' + el.id.slice(1))); if (twin) twin.value = el.value; });
@@ -332,7 +332,7 @@
       + '.page{background:#fff;max-width:1123px;margin:14px auto;padding:24px 28px;box-shadow:0 6px 24px rgba(0,0,0,.15)}'
       + '.mp-sheet{padding:0;margin:0 0 30px}.mp-t{text-align:center;margin:0;font-size:16px}.mp-t2{text-align:center;margin:2px 0 10px;font-weight:700}'
       + '.mp-tab{width:100%;border-collapse:collapse;font-size:var(--fs,11px)}.mp-tab th,.mp-tab td{border:1px solid #444;padding:3px 5px;background:#fff;white-space:nowrap}.mp-tab th{background:#f2f2f2;text-align:center}.mp-tab .n{text-align:right}.mp-tab tfoot td{font-weight:700}'
-      + '.oa-tw{overflow:auto}.mp-sign{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:36px;text-align:center}.mp-sign>div{display:flex;flex-direction:column;gap:4px}.mp-in{border-bottom:1px dotted #888;text-align:center;padding:2px;min-height:18px}.mp-sign span{font-size:11px;margin-top:6px}'
+      + '.oa-tw{overflow:auto}.mp-sign{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:36px;text-align:left}.mp-sign>div{display:flex;flex-direction:column;gap:4px}.mp-in{border-bottom:1px dotted #888;text-align:left;padding:2px;min-height:18px}.mp-sign span{font-size:11px;margin-top:6px}'
       + '[contenteditable]:focus{outline:2px solid #61cbf4}'
       + '@media print{.bar{display:none}body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}.mp-break{page-break-before:always}.mp-sheet{display:flex;flex-direction:column;min-height:188mm}.mp-sign{margin-top:auto}}';
     const js = "(function(){var $=function(s){return document.querySelector(s)};var OR='l';try{OR=localStorage.getItem('ot_rpt_orient')||'l'}catch(e){}"
@@ -357,8 +357,8 @@
       await needXlsx();
       const d = C.data, pr = d.print, sm = summary(pr);
       const pm = d.prev ? d.prev.name : 'Previous', cm = d.cycle.name;
-      const head1 = ['Nº', 'Emp-ID', 'Name (EN)', 'Name (KH)', 'Company', 'Department', 'Function', 'Position', 'Job-Rank', 'Hired Date', pm + ' 1X', pm + ' 1.5X', pm + ' 2X', cm + ' 1X', cm + ' 1.5X', cm + ' 2X', 'Total'];
-      const rows1 = pr.map((r, i) => [i + 1, r.id, r.name, r.kh, r.company, r.dept, r.section || r.fn, r.position, r.rank, dmy(r.hired)].concat(r.prev, r.cur, [sum3(r.prev) + sum3(r.cur)]));
+      const head1 = ['Nº', 'Emp-ID', 'Name (EN)', 'Department', 'Function', 'Position', 'Job-Rank', 'Hired Date', pm + ' 1X', pm + ' 1.5X', pm + ' 2X', cm + ' 1X', cm + ' 1.5X', cm + ' 2X', 'Total'];
+      const rows1 = pr.map((r, i) => [i + 1, r.id, r.name, r.dept, r.section || r.fn, r.position, r.rank, dmy(r.hired)].concat(r.prev, r.cur, [sum3(r.prev) + sum3(r.cur)]));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head1].concat(rows1)), 'OT Print Out');
       const head2 = ['Nº', 'Department', 'Section', pm + ' 1X', pm + ' 1.5X', pm + ' 2X', cm + ' 1X', cm + ' 1.5X', cm + ' 2X', 'Total Amount'];
