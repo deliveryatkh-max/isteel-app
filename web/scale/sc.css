@@ -97,7 +97,7 @@ body.wide main { max-width: 1400px; }
 input[type=range] { flex: 1; min-width: 180px; }
 .emp .kv b { overflow-wrap: anywhere; }
 
-.syncdot { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: #fff3d6; color: #8a5a00; white-space: nowrap; }
+.syncdot { cursor: pointer; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: #fff3d6; color: #8a5a00; white-space: nowrap; }
 .syncdot.bad { background: #fbe9e7; color: #b3261e; }
 
 /* printing: only the ticket picture, one A4 page */
