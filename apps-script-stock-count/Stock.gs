@@ -676,11 +676,12 @@ function mailReport_(user, p) {
   const pdf = reportPdf_(p);
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const lines = String(p.body || '').slice(0, 20000).split(/\r?\n/);
-  const bodyHtml = lines.map((l, i) => (/^\s*[-•]\s+/.test(l) ? '&nbsp;&nbsp;• ' + esc(l.replace(/^\s*[-•]\s+/, '')) : mailHead_(lines, i) ? '<b>' + esc(l) + '</b>' : esc(l))).join('<br>');
+  const bold = h => h.replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>');   // **text** = bold (Kim, 9 Dec)
+  const bodyHtml = lines.map((l, i) => (/^\s*[-•]\s+/.test(l) ? '&nbsp;&nbsp;• ' + bold(esc(l.replace(/^\s*[-•]\s+/, ''))) : mailHead_(lines, i) ? '<b>' + esc(l.replace(/\*\*/g, '')) + '</b>' : bold(esc(l)))).join('<br>');
   const htmlBody = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#14213d;max-width:680px">'
     + '<div style="background:#011e41;color:#fff;padding:10px 14px;border-radius:8px 8px 0 0;font-weight:bold">ISI <span style="color:#61cbf4">STEEL</span> · Daily Stock Movement</div>'
     + '<div style="border:1px solid #dde3ea;border-top:0;border-radius:0 0 8px 8px;padding:14px;line-height:1.6">' + bodyHtml + '</div></div>';
-  MailApp.sendEmail({ to: to.join(','), cc: cc.join(','), subject: subject, body: lines.join('\n'), htmlBody: htmlBody, attachments: [pdf],
+  MailApp.sendEmail({ to: to.join(','), cc: cc.join(','), subject: subject, body: lines.join('\n').replace(/\*\*/g, ''), htmlBody: htmlBody, attachments: [pdf],
     name: 'iSteel Stock Count (' + name_(who, user) + ')', replyTo: user.email });
   return { sent: to.length + cc.length, file: pdf.getName() };
 }
