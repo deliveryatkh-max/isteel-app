@@ -48,6 +48,12 @@
       pages.map((h, i) => '<iframe class="vmf" id="vmFrame' + (i + 1) + '" name="isteel_scr' + (i + 1) + '" title="Screen ' + (i + 1) + '" src="' + (u.href.replace(/#.*$/, '') + h).replace(/"/g, '&quot;') + '"></iframe>').join('') + '<plaintext hidden>');
     return;
   }
+  // Phone view on a computer (Kim, 9 Dec 2026: "opening OT, it refreshes and returns to Delivery"): the outer page keeps the first app's
+  // address, so any reload of it brought that app back. The frame now copies its own address to the outer page.
+  if (inFrame && mode === 'mobile') {
+    const sync = () => { try { const q = new URLSearchParams(location.search); q.delete('vm'); const s = q.toString(); window.top.history.replaceState(null, '', location.pathname + (s ? '?' + s : '') + location.hash); } catch (e) { /* not allowed */ } };
+    sync(); window.addEventListener('hashchange', sync);
+  }
   // Phone look on a computer: the rest of this page is not run; a frame loads the same page at phone width.
   if ((mode === 'mobile' || mode === 'tri') && !inFrame && window === window.top && !phoneDevice) {
     const u = new URL(location.href);
