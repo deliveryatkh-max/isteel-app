@@ -3535,7 +3535,7 @@ function umUserOf_(e, email) {
   return {
     email: email, name: displayName_(e) || email, fullName: e.full, kh: e.kh,
     role: roleKeys_().indexOf(role) >= 0 ? role : 'user', active: e.active, empId: e.id, profile: e.profile || '',
-    dept: deptKey_(e.dept, e.fn), apps: e.apps, offAt: e.offAt, offNote: e.offNote,
+    dept: deptKey_(e.dept, e.fn), section: e.section, apps: e.apps, offAt: e.offAt, offNote: e.offNote,
     photo: !!e.photo, claimed: e.claimed, reqAt: e.reqAt, others: e.emails.filter(x => x !== email), manager: e.mgr,
     ibWh: e.ibWh, menusOff: e.menusOff, stockCats: stockTokens_(e), whGroup: e.whGroup, region: e.region, fn: e.fn, deptName: e.dept,
     idLogin: !!e.id && e.emails.indexOf(idLogin_(e.id)) >= 0,   // 🔑 can sign in with Employee ID + password
