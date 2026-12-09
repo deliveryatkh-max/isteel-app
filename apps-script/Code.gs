@@ -749,7 +749,7 @@ function master_(need) {
     id: find(['employeeid', 'idno', 'id']),
     full: find(['fullname', 'englishname', 'employeename']),
     kh: find(['khmername']),
-    mgr: keys.findIndex(k => k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0),
+    mgr: keys.findIndex(k => k !== 'otapprover' && (k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0)),
     dept: find(['department']),
     fn: find(['function']),
   };
@@ -765,7 +765,7 @@ function mRow_(m, r, i) {
   const apps = {};
   HOME_APPS.forEach(a => { apps[a.key] = g(a.col) === true || isYes_(g(a.col)); });
   return {
-    i: i, id: idText_(r[m.c.id]), full: s(m.c.full), kh: s(m.c.kh), mgr: s(m.c.mgr), dept: s(m.c.dept), fn: s(m.c.fn),
+    i: i, id: idText_(r[m.c.id]), full: s(m.c.full), kh: s(m.c.kh), mgr: s(m.c.mgr), otAppr: String(g('OT Approver') || '').trim(), dept: s(m.c.dept), fn: s(m.c.fn),
     emails: emailsOf_(g('Email')), role: String(g('Role') || '').trim(), active: g('Active') === true || isYes_(g('Active')),
     apps: apps, team: String(g('TEAM') || '').trim(), offNote: String(g('Off Note') || '').trim(), offAt: at('Off At'),
     appName: String(g('App Name') || '').trim(), photo: String(g('Card Photo') || '').trim(), reqAt: at('Requested At'),
@@ -3964,7 +3964,7 @@ function otEmpSheet_() {
   const c = {
     id: col(k => k === 'idno' || k === 'employeeid' || k === 'id'),
     en: [col(k => k === 'fullname'), col(k => k === 'englishname' || k === 'employeename'), col(k => k === 'name')].find(i => i >= 0),
-    mgr: col(k => k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0),
+    mgr: col(k => k !== 'otapprover' && (k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0)),
     tg: col(k => k.indexOf('telegram') >= 0 && k.indexOf('chat') < 0),
   };
   if (c.en === undefined) c.en = -1;
@@ -4945,7 +4945,7 @@ function otmEmployees_() {
   const cell = (r, h) => { const k = m.col(h); const v = k >= 0 ? r[k] : ''; return v instanceof Date ? otaYmd_(v) : String(v == null ? '' : v).trim(); };
   const list = rowsOf_(m).filter(e => e.id).map(e => {
     const r = m.values[e.i];
-    return { id: e.id, full: e.full, kh: e.kh, mgr: e.mgr, dept: e.dept, fn: e.fn, position: pos >= 0 ? cell(r, 'Position') : '',
+    return { id: e.id, full: e.full, kh: e.kh, mgr: e.mgr, otAppr: e.otAppr, dept: e.dept, fn: e.fn, position: pos >= 0 ? cell(r, 'Position') : '',
       company: cell(r, 'Company'), hired: cell(r, 'Hired Date'), rank: cell(r, 'Job Rank'), section: cell(r, 'Section') || e.fn || e.dept, active: e.active, i: e.i };
   });
   return { m, list };
@@ -5008,14 +5008,13 @@ function otpTab_(ss, create) {
   }
   return sh;
 }
-function otpAllowed_(user) {
-  if (!(isAdmin_(user) || user.job === 'supervisor')) throw new Error('NOACCESS: Only Supervisors plan OT. / មានតែ Supervisor ទេដែលគ្រោង OT។');
-}
+/** Only people named in the Employee List column "OT Approver" (Kim, 9 Dec 2026) can plan OT; the team is the staff who name them there. */
 function otpTeam_(p, user) {
   const emps = otmEmployees_();
-  const w = otmWho_(p, user, emps);
-  let team = w.team;
-  if (!team.length && isAdmin_(user)) team = emps.list.filter(e => !isVacancy_(e.full));
+  const mine = emps.list.find(e => e.id === idText_(user.employeeId)) || emps.list.find(e => e.i === myRow_(emps.m, user));
+  const key = mine ? otmName_(mine.full) : '';
+  const team = key ? emps.list.filter(e => e.id !== mine.id && otmName_(e.otAppr) === key && !isVacancy_(e.full)) : [];
+  if (!team.length) throw new Error('NOACCESS: Only people named in the "OT Approver" column of the Employee List can plan OT. / មានតែអ្នកដែលមានឈ្មោះក្នុងជួរ "OT Approver" ទេដែលអាចគ្រោង OT បាន។');
   return team.map(e => ({ id: e.id, name: e.full, kh: e.kh })).sort((a, b) => a.name.localeCompare(b.name));
 }
 function otpRead_(ss, from, to) {
@@ -5030,7 +5029,6 @@ function otpRead_(ss, from, to) {
   return out;
 }
 function otPlanInit_(p, user) {
-  otpAllowed_(user);
   const ss = otSS_();
   const team = otpTeam_(p, user);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? p.date : otaYmd_(new Date(Date.now() + 86400000));
@@ -5041,7 +5039,6 @@ function otPlanInit_(p, user) {
   return { team, date, plans, reasons };
 }
 function otPlanSave_(p, user) {
-  otpAllowed_(user);
   const date = String(p.date || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('INVALID: Please choose the OT date. / សូមជ្រើសថ្ងៃ OT។');
   const today = otaYmd_(new Date());
@@ -5081,7 +5078,6 @@ function otPlanSave_(p, user) {
 }
 /** Plan against the actual OT requests, per person and day, for the team and a date range (default today). */
 function otPlanCompare_(p, user) {
-  otpAllowed_(user);
   const ss = otSS_();
   const from = /^\d{4}-\d{2}-\d{2}$/.test(String(p.from || '')) ? p.from : otaYmd_(new Date());
   const to = /^\d{4}-\d{2}-\d{2}$/.test(String(p.to || '')) ? p.to : from;
