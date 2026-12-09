@@ -348,6 +348,7 @@ function readEmployees_() {
     mgr: col(k => k !== 'otapprover' && (k.indexOf('manager') >= 0 || k.indexOf('approver') >= 0)),
     tg: col(k => k.indexOf('telegram') >= 0 && k.indexOf('chat') < 0),
     shift: col(k => k === 'shift' || k === 'shiftname'),
+    fn: col(k => k === 'function'),
     shiftTime: col(k => k.indexOf('workingtime') >= 0 || k === 'shifttime' || k === 'shifthours'),
   };
   if (c.en === undefined) c.en = -1;
@@ -366,6 +367,7 @@ function readEmployees_() {
       otAppr: c.otAppr >= 0 ? String(values[r][c.otAppr] || '').trim() : null,
       telegram: c.tg >= 0 ? String(values[r][c.tg] || '').trim() : '',
       shift: c.shift >= 0 ? String(values[r][c.shift] || '').trim() : '',
+      fn: c.fn >= 0 ? String(values[r][c.fn] || '').trim() : '',
       shiftTime: c.shiftTime >= 0 ? shiftText_(values[r][c.shiftTime]) : '',
     };
     (byId[id] = byId[id] || []).push(rec);
@@ -432,10 +434,10 @@ function resolveApprover_(id, employees, approvers) {
 
 function employeesCached_() {
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('emp_v2');
+  const hit = cache.get('emp_v3');
   if (hit) return JSON.parse(hit);
   const e = readEmployees_();
-  try { cache.put('emp_v2', JSON.stringify(e), 120); } catch (err) { /* large list: skip cache */ }
+  try { cache.put('emp_v3', JSON.stringify(e), 120); } catch (err) { /* large list: skip cache */ }
   return e;
 }
 
@@ -742,7 +744,7 @@ function saveKhmerName_(emp, kh) {
     const cell = sh.getRange(emp.row, col + 1);
     if (String(cell.getValue()).trim()) return;
     cell.setValue(kh);
-    CacheService.getScriptCache().remove('emp_v2');
+    CacheService.getScriptCache().remove('emp_v3');
     log_('', 'KHMER_NAME', emp.id + ' ' + emp.en, kh);
   } catch (e) { console.error('Khmer name save failed: ' + e); }
 }
@@ -1027,19 +1029,23 @@ function tg_(method, payload) {
 const safeErr_ = e => String(e && e.message || e).replace(/bot\d+:[A-Za-z0-9_-]+/g, 'bot***').slice(0, 300);
 
 function requestText_(rec, header) {
+  let fn = '', plan = '';
+  try { const e = employeesCached_()[rec.id]; fn = e && e[0] ? e[0].fn || '' : ''; } catch (x) { /* optional */ }
+  try { plan = rec.date && planRows_(rec.id, rec.date).length ? 'Planned' : 'Unplanned'; } catch (x) { /* optional */ }
   return [
     header,
     '',
     '• Request ID: <b>' + esc_(rec.reqId) + '</b>',
     '• Employee ID: ' + esc_(rec.id),
     '• Employee Name: ' + esc_(rec.en),
-    '• Khmer Name: ' + esc_(rec.kh || '-'),
-  ].concat(rec.dept ? ['• Department: ' + esc_(rec.dept)] : []).concat(rec.shift ? ['• Shift: ' + esc_(rec.shift)] : []).concat([
+    '• Function: ' + esc_(fn),
+    '• Shift: ' + esc_(rec.shift),
     '• OT Date: ' + esc_(rec.dateText || rec.date),
     '• OT Time: ' + esc_(rec.from) + ' – ' + esc_(rec.to),
     '• Total OT Hours: <b>' + esc_(rec.hours) + '</b>',
     '• Reason: ' + esc_(rec.reason || '-'),
-  ]).join('\n');
+    '• Plan or Unplanned OT? <b>' + plan + '</b>',
+  ].join('\n');
 }
 
 const KEYBOARD_ = reqId => ({ inline_keyboard: [[{ text: '✅ Approve', callback_data: 'a:' + reqId }, { text: '❌ Reject', callback_data: 'r:' + reqId }]] });
@@ -1213,7 +1219,7 @@ function registerManager_(m, manager, how, after) {
     let filled = { filled: 0, other: 0 };
     try { if (username) filled = fillManagerTelegram_(manager, username); } catch (e) { console.error('Telegram fill failed: ' + e); }
     try { if (after) after(who); } catch (e) { console.error('Sign-up tab update failed: ' + e); }
-    CacheService.getScriptCache().remove('emp_v2');
+    CacheService.getScriptCache().remove('emp_v3');
     return filled;
   });
   if (result === 'conflict') {

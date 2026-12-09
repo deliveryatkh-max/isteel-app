@@ -116,7 +116,18 @@
     if (!list.length) return null;
     const saved = emp ? getJ(K.shift, {})[emp.id] : state.shiftPick;
     const name = state.shiftPick || saved || (emp && emp.shift) || '';
-    return list.find(x => x.name.toLowerCase() === String(name).toLowerCase()) || null;
+    return list.find(x => x.name.toLowerCase() === String(name).toLowerCase()) || suggestShift();
+  }
+  // The shift whose end time passed most recently is the likely one for OT right now.
+  function suggestShift() {
+    const n = autoNow().min; let best = null, bg = 1e9;
+    shiftList().forEach(x => { if (!x.otStart) return; const g = (n - toMin(x.otStart) + 1440) % 1440; if (g < bg) { bg = g; best = x; } });
+    return best;
+  }
+  function shiftWarn(sh) {
+    const sg = suggestShift();
+    if (!sh || !sg || sg.name === sh.name) return '';
+    return `<div class="msg-warn" role="alert" style="background:#fff4d6;color:#7a5200;border:1px solid #f0c75e;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px">⚠️ ${t('ម៉ោងឥឡូវនេះសមនឹងវេន ' + esc(sg.name) + ' ជាង។ សូមពិនិត្យវេនរបស់អ្នក។', 'The time now fits shift ' + esc(sg.name) + ' better. Please check your shift.')} <button type="button" class="link" id="shiftSwitch" data-shift="${esc(sg.name)}">${t('ប្តូរទៅ ', 'Switch to ')}${esc(sg.name)}</button></div>`;
   }
   function chooseShift(name) {
     state.shiftPick = name;
@@ -225,7 +236,7 @@
     const reasons = (c.reasons || []).map(r => r.replace(/[.…]+$/, '').trim()).filter(Boolean);
     const coded = reasons.some(r => /^OT\d{2}\s*-/.test(r));   // the fixed list OT01 to OT16: no free "Other", OT16 asks for details
     const detail = coded && /^OT16\b/.test(d.pick || '');
-    const shifts = shiftList(), sh = myShift();
+    const shifts = shiftList(), sh = myShift(), sg0 = suggestShift();
 
     $('#view').innerHTML = `
       <form id="form" novalidate autocomplete="off">
@@ -251,8 +262,8 @@
           ${shifts.length ? `<div class="field">
             <label class="f" id="shiftLbl">${t('វេនការងាររបស់អ្នក', 'Your shift')} <span class="req">*</span></label>
             <div class="shifts" role="radiogroup" aria-labelledby="shiftLbl">
-              ${shifts.map(x => `<button type="button" class="shiftbtn${sh && sh.name === x.name ? ' on' : ''}" role="radio" aria-checked="${sh && sh.name === x.name}" data-shift="${esc(x.name)}"><b>${esc(x.name)}</b><small>${esc(kmTimes(x.time))}</small></button>`).join('')}
-            </div>
+              ${shifts.map(x => `<button type="button" class="shiftbtn${sh && sh.name === x.name ? ' on' : ''}" role="radio" aria-checked="${sh && sh.name === x.name}" data-shift="${esc(x.name)}"><b>${esc(x.name)}</b><small>${esc(kmTimes(x.time))}</small>${sg0 && sg0.name === x.name ? `<i style="font-size:10px;font-style:normal;color:#0a7d3b">${t('ណែនាំ', 'Suggested')}</i>` : ''}</button>`).join('')}
+            </div><div id="shiftWarn">${shiftWarn(sh)}</div>
           </div>` : ''}
           ${auto ? `<div class="field">
             <label class="f">${t('ថ្ងៃធ្វើថែមម៉ោង', 'OT date')} 🔒</label>
@@ -358,6 +369,7 @@
       });
     });
     $('#otReason').addEventListener('input', e => { d.reason = /^OT16\b/.test(d.pick || '') ? d.pick + ': ' + e.target.value : e.target.value; saveDraft(); });
+    const sw = $('#shiftSwitch'); if (sw) sw.onclick = () => { chooseShift(sw.dataset.shift); state.sendErr = ''; renderNew(true); };
     document.querySelectorAll('.shiftbtn').forEach(b => { b.onclick = () => { chooseShift(b.dataset.shift); state.sendErr = ''; renderNew(true); }; });
     const rp = $('#otReasonPick');
     if (rp) rp.addEventListener('change', () => {
