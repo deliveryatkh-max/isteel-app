@@ -280,8 +280,21 @@ function sapInboxCsv_(kind, grid) {
 // Runs every 10 minutes (trigger made by authorize / Setup save). Stops after ~4 minutes; the rest wait for the next run.
 function sapInboxTick() {
   const t0 = Date.now(), log = sapInboxRun_(240000);
+  try { sapPropsClean_(); } catch (e) { console.log('clean: ' + e.message); }
   try { sapCatchUp_(Math.max(0, 300000 - (Date.now() - t0))); } catch (e) { console.log('catch-up: ' + e.message); }
   return log;
+}
+// Kim, 10 Dec 2026: Script properties are the app's own memory (files per day, check results); nobody edits them by hand.
+// The app keeps them small: skip notes older than 62 days and notes about files no longer in the Inbox are removed.
+function sapPropsClean_() {
+  const props = PropertiesService.getScriptProperties(), all = props.getProperties(), cut = fmt_(new Date(Date.now() - 62 * 864e5), 'yyyy-MM-dd');
+  const inInbox = {}; const it = sapInboxFolder_().getFiles(); while (it.hasNext()) inInbox[it.next().getId()] = 1;
+  Object.keys(all).forEach(k => {
+    const m = k.match(/^SAP_(?:MCK|CHK)_SKIP_(\d{4}-\d{2}-\d{2})$/);
+    if (m && m[1] < cut) props.deleteProperty(k);
+    const f = k.match(/^SAP_INBOX_(?:BAD|TRY)_(.+)$/);
+    if (f && !inInbox[f[1]]) props.deleteProperty(k);
+  });
 }
 // Kim, 9 Dec 2026: a file dropped in the Inbox is read within a minute. This light trigger only reads new Inbox files (no
 // catch-up); a file that failed is not tried again until it changes, so a bad file never eats Google's daily run time.
