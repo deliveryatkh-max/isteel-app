@@ -103,10 +103,10 @@ export function Modal(p: { title: string; onClose?: () => void; children: React.
     return () => removeEventListener('keydown', k);
   }, [p.onClose]);
   return (
-    <div className="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center" style={vp && vp.bottom ? { bottom: vp.bottom } : undefined}
+    <div className="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center pt-[88px]" style={vp && vp.bottom ? { bottom: vp.bottom } : undefined}
       onClick={e => { if (e.target === e.currentTarget && p.onClose) p.onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={p.title} className={'bg-card w-full rounded-t-2xl sm:rounded-2xl max-h-[88vh] overflow-auto p-4 ' + (p.wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
-        style={vp ? { maxHeight: Math.round(vp.height * 0.88) } : undefined}>
+      <div role="dialog" aria-modal="true" aria-label={p.title} className={'bg-card w-full rounded-t-2xl sm:rounded-2xl max-h-[calc(100vh-96px)] overflow-auto p-4 ' + (p.wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
+        style={vp ? { maxHeight: Math.round(vp.height - 96) } : undefined}>
         <div className="flex items-center justify-between gap-2 mb-3">
           <h2 className="m-0 text-[17px] font-bold">{p.title}</h2>
           {p.onClose ? <button type="button" className="btn btn-sm" onClick={p.onClose} aria-label={t('បិទ', 'Close')}>✕</button> : null}
@@ -167,9 +167,14 @@ export function Picker(p: {
   };
   const showChips = !!p.chips && !q.trim() && !p.digits && !p.addNew && !p.allowFree;
   const groups = useMemo(() => {
-    const g: Record<string, Opt[]> = {};
-    p.options.forEach(o => { const k = (o.label.trim().charAt(0) || '#').toUpperCase(); (g[k] = g[k] || []).push(o); });
-    return Object.keys(g).sort().map(k => ({ k, list: g[k] }));
+    // Grouped by product group (the part of the sub line after the dot, e.g. "WH IB · Trading" gives Trading); no sub line: first letter.
+    const order: string[] = [], g: Record<string, Opt[]> = {};
+    p.options.forEach(o => {
+      const k = (o.sub ? o.sub.split('·').pop() || '' : '').trim() || (o.label.trim().charAt(0) || '#').toUpperCase();
+      if (!g[k]) { g[k] = []; order.push(k); }
+      g[k].push(o);
+    });
+    return order.sort((a, b) => a.localeCompare(b)).map(k => ({ k, list: g[k] }));
   }, [p.options]);
   const cur = p.options.find(o => o.value === p.value);
   const free = q.trim() && p.allowFree && !p.digits && !p.options.some(o => o.value.toLowerCase() === q.trim().toLowerCase());
