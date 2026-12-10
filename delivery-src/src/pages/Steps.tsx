@@ -719,7 +719,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
       ) : null}
       {n === 2 || (n === 3 && again) ? (
         <Field icon="🏭" label={t('លេខកូដឃ្លាំង', 'Warehouse code')} required need={!!miss.wh} error={m.wh} id="wh">
-          <Picker value={wh} options={whOpts} onChange={v => setWh(v)} bad={!!m.wh} placeholder={t('ជ្រើសឃ្លាំង', 'Choose the warehouse')} />
+          <Picker chips="wh" value={wh} options={whOpts} onChange={v => setWh(v)} bad={!!m.wh} placeholder={t('ជ្រើសឃ្លាំង', 'Choose the warehouse')} />
         </Field>
       ) : <p className="muted mt-0">🏭 {trip.wh}</p>}
       {n === 3 ? (
