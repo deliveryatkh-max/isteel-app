@@ -237,9 +237,22 @@ function mb51Norm_(grid) {
     return o;
   }));
 }
+// Kim, 10 Dec 2026: new SAP MB52 template ("Material Number", "Batch Number", "Base Unit", "Unrestricted Stock", title rows
+// above the header, all plants). Turned into the old layout so every reader works the same; an old-layout file comes back unchanged.
+const MB52_NEW_ = { 'material number': 'Material', 'batch number': 'Batch', 'base unit': 'Base Unit of Measure', 'unrestricted stock': 'Unrestricted' };
+function mb52Norm_(grid) {
+  const hi = grid.findIndex(r => r.some(c => /^material number$/i.test(String(c == null ? '' : c).trim())));
+  if (hi < 0) return grid;
+  const lc = grid[hi].map(c => String(c == null ? '' : c).trim().toLowerCase());
+  if (lc.indexOf('material') >= 0) return grid;
+  const im = lc.indexOf('material number');
+  const head = grid[hi].map((h, i) => MB52_NEW_[lc[i]] || String(h == null ? '' : h).trim());
+  return [head].concat(grid.slice(hi + 1).map(r => { const o = r.slice(); o[im] = String(o[im] == null ? '' : o[im]).trim().replace(/^0+(?=\d)/, ''); return o; }));
+}
 // Same trim as the PC sync: only the columns the app reads, only the kept SLocs.
 function sapInboxCsv_(kind, grid) {
   if (kind === 'mb51') grid = mb51Norm_(grid);
+  if (kind === 'mb52') grid = mb52Norm_(grid);
   let hi = grid.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())));
   if (hi < 0) throw new Error('No "Material" column found.');
   const head = grid[hi].map(c => String(c).trim()), re = SAP_INBOX_KEEP[kind];
@@ -390,7 +403,7 @@ function sapCheckRun_(d, by) {
   let keep = sapKeep_(st), set = {};
   const inS = v => !keep.length || !!set[String(v == null ? '' : v).trim().toUpperCase()];
   const text = Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^﻿/, '');
-  const rows = Utilities.parseCsv(text);
+  const rows = mb52Norm_(Utilities.parseCsv(text));
   const hr = rows.findIndex((r, i) => i < 15 && r.some(c => /^material$/i.test(String(c).trim())));
   if (hr < 0) fail_('BAD', 'The MB52 file has no Material column.');
   const H = rows[hr].map(h => String(h).trim()), col = re => H.findIndex(h => re.test(h));

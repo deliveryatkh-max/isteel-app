@@ -626,9 +626,21 @@
     if (cur !== '' || row.length) { row.push(cur); out.push(row); }
     return out.filter(r => r.some(c => String(c).trim() !== ''));
   }
+  // Kim, 10 Dec 2026: new SAP MB52 template ("Material Number", "Batch Number", "Base Unit", "Unrestricted Stock", title rows
+  // above the header, all plants). Turned into the old layout so every reader works the same; an old-layout file comes back unchanged.
+  const MB52NEW = { 'material number': 'Material', 'batch number': 'Batch', 'base unit': 'Base Unit of Measure', 'unrestricted stock': 'Unrestricted' };
+  function mb52Norm(grid) {
+    const hi = grid.findIndex(r => r.some(c => /^material number$/i.test(String(c == null ? '' : c).trim())));
+    if (hi < 0) return grid;
+    const lc = grid[hi].map(c => String(c == null ? '' : c).trim().toLowerCase());
+    if (lc.indexOf('material') >= 0) return grid;
+    const im = lc.indexOf('material number');
+    const head = grid[hi].map((h, i) => MB52NEW[lc[i]] || String(h == null ? '' : h).trim());
+    return [head].concat(grid.slice(hi + 1).map(r => { const o = r.slice(); o[im] = String(o[im] == null ? '' : o[im]).trim().replace(/^0+(?=\d)/, ''); return o; }));
+  }
   function loadSap(name, text, fdate) {
     // Kim, 3 Dec: R.fdate = the SAP file's date, shown as "SAP dd/mm" in the header; R.od = it came from OneDrive.
-    const rows = parseCsv(text.replace(/^﻿/, ''));
+    const rows = mb52Norm(parseCsv(text.replace(/^﻿/, '')));
     R.error = '';
     if (rows.length < 2) { R.error = T('ឯកសារគ្មានទិន្នន័យ', 'The file has no data rows'); R.rows = []; return sap(); }
     R.name = name; R.at = now(); R.od = !!fdate; R.fdate = fdate || odDate({ file: name, modified: '' }); R.headers = rows[0].map(h => String(h).trim()); R.rows = rows.slice(1); R.map = {};
