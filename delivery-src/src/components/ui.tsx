@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { matches } from '../state';
 import { L, setLang, t, useLang } from '../i18n';
@@ -102,8 +103,10 @@ export function Modal(p: { title: string; onClose?: () => void; children: React.
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
   }, [p.onClose]);
-  return (
-    <div className="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center pt-[88px]" style={vp && vp.bottom ? { bottom: vp.bottom } : undefined}
+  // Drawn on <body> above everything (Kim, 10 Dec 2026: the app bar still hid the top of the picker): a pop-up inside the page
+  // could sit under the floating app bar or move with a scrolled ancestor.
+  return createPortal(
+    <div className="fixed inset-0 z-[2000] bg-black/50 flex items-end sm:items-center justify-center pt-[88px]" style={vp && vp.bottom ? { bottom: vp.bottom } : undefined}
       onClick={e => { if (e.target === e.currentTarget && p.onClose) p.onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={p.title} className={'bg-card w-full rounded-t-2xl sm:rounded-2xl max-h-[calc(100vh-96px)] overflow-auto p-4 ' + (p.wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
         style={vp ? { maxHeight: Math.round(vp.height - 96) } : undefined}>
@@ -113,7 +116,8 @@ export function Modal(p: { title: string; onClose?: () => void; children: React.
         </div>
         {p.children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -123,7 +127,7 @@ export function Toaster() {
   const [msg, setMsg] = useState('');
   const timer = useRef(0);
   useEffect(() => { toastSet = s => { setMsg(s); clearTimeout(timer.current); timer.current = window.setTimeout(() => setMsg(''), 3200); }; return () => { toastSet = null; }; }, []);
-  return msg ? <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-[84px] z-50 bg-navy text-white rounded-xl px-4 py-2.5 text-sm font-semibold shadow-lg max-w-[92vw]">{msg}</div> : null;
+  return msg ? <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-[84px] z-[2100] bg-navy text-white rounded-xl px-4 py-2.5 text-sm font-semibold shadow-lg max-w-[92vw]">{msg}</div> : null;
 }
 
 /**
