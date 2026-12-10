@@ -363,7 +363,7 @@ export function RecordPage() {
       {code === 6 && trip ? (
         <Section icon="🏗️" title={t('ការផ្ទុកទំនិញ', 'Loading')} color={lk.color}>
           <Field icon="🏬" label={t('ឃ្លាំង', 'Warehouse')} required htmlFor="wh" error={miss.wh}>
-            <Picker id="wh" value={wh} options={whOpts} onChange={v => setWh(v)} bad={!!miss.wh} placeholder={t('ជ្រើសឃ្លាំង', 'Choose the warehouse')} />
+            <Picker chips="wh" id="wh" value={wh} options={whOpts} onChange={v => setWh(v)} bad={!!miss.wh} placeholder={t('ជ្រើសឃ្លាំង', 'Choose the warehouse')} />
           </Field>
           <Field icon="⚖️" label={t('ទំងន់ (kg)', 'Weight (kg)')} required htmlFor="loadkg" error={miss.loadKg}>
             <div className="flex gap-2"><input id="loadkg" className={'in flex-1 min-w-0 ' + (miss.loadKg ? '!border-bad' : '')} inputMode="decimal" value={loadKg} onChange={e => setLoadKg(e.target.value.replace(/[^0-9.]/g, ''))} />

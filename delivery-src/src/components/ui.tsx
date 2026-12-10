@@ -138,6 +138,8 @@ export function Picker(p: {
   bad?: boolean;
   /** Plate search: number keypad, and "1234" finds "3A-1234" (Kim, 12 Oct 2026). */
   digits?: boolean;
+  /** Button layout (Kim, 10 Dec 2026, option C): Recent row, then buttons grouped by first letter. recentKey names the Recent list. */
+  chips?: string;
 }) {
   useLang();
   const [open, setOpen] = useState(false);
@@ -157,6 +159,18 @@ export function Picker(p: {
       : p.options.filter(o => matches(o.label + ' ' + (o.sub || '') + ' ' + o.value, s));
     return hit.slice(0, 60);
   }, [q, p.options]);
+  const recKey = p.chips ? 'pickrecent:' + p.chips : '';
+  const recent: string[] = useMemo(() => { try { return recKey ? JSON.parse(localStorage.getItem(recKey) || '[]') : []; } catch { return []; } }, [recKey, open]);
+  const choose = (o: Opt) => {
+    if (recKey) { try { localStorage.setItem(recKey, JSON.stringify([o.value, ...recent.filter(v => v !== o.value)].slice(0, 3))); } catch { /* storage blocked: Recent just stays empty */ } }
+    p.onChange(o.value, o); setOpen(false);
+  };
+  const showChips = !!p.chips && !q.trim() && !p.digits && !p.addNew && !p.allowFree;
+  const groups = useMemo(() => {
+    const g: Record<string, Opt[]> = {};
+    p.options.forEach(o => { const k = (o.label.trim().charAt(0) || '#').toUpperCase(); (g[k] = g[k] || []).push(o); });
+    return Object.keys(g).sort().map(k => ({ k, list: g[k] }));
+  }, [p.options]);
   const cur = p.options.find(o => o.value === p.value);
   const free = q.trim() && p.allowFree && !p.digits && !p.options.some(o => o.value.toLowerCase() === q.trim().toLowerCase());
   return (
@@ -167,7 +181,7 @@ export function Picker(p: {
       </button>
       {open ? (
         <Modal title={p.placeholder || t('ជ្រើសរើស', 'Choose')} onClose={() => setOpen(false)}>
-          <input autoFocus={!!(p.digits || p.allowFree || p.options.length > 25)} className="in mb-2" value={q} inputMode={p.digits ? 'numeric' : undefined} onChange={e => setQ(p.digits ? e.target.value.replace(/\D/g, '') : p.upper ? e.target.value.toUpperCase() : e.target.value)}
+          <input autoFocus={!!(p.digits || p.allowFree || (!p.chips && p.options.length > 25))} className="in mb-2" value={q} inputMode={p.digits ? 'numeric' : undefined} onChange={e => setQ(p.digits ? e.target.value.replace(/\D/g, '') : p.upper ? e.target.value.toUpperCase() : e.target.value)}
             placeholder={p.digits ? t('ស្វែងរកតាមលេខ ឧ. 1234', 'Search by number, e.g. 1234') : t('ស្វែងរក ឬវាយ…', 'Search or type…')}
             onKeyDown={e => { if (e.key === 'Enter') { const pick = list[0] && !free ? list[0] : null; if (pick) { p.onChange(pick.value, pick); setOpen(false); } else if (free) { p.onChange(q.trim()); setOpen(false); } } }} />
           {p.addNew ? (adding ? (
@@ -182,7 +196,17 @@ export function Picker(p: {
             </div>
           ) : <button type="button" className="btn w-full mb-2 justify-start !border-accent text-accent font-bold" onClick={() => { setAdding(true); setNewV(q.trim()); }}>{p.addNew.button}</button>) : null}
           {free && !p.addNew ? <button type="button" className="btn w-full mb-2 justify-start" onClick={() => { p.onChange(q.trim()); setOpen(false); }}>➕ {p.freeLabel || t('ប្រើ', 'Use')} “{q.trim()}”</button> : null}
-          <div className="grid gap-1">
+          {showChips ? (
+            <div className="grid gap-1">
+              {(() => { const rec = recent.map(v => p.options.find(o => o.value === v)).filter((o): o is Opt => !!o);
+                const chip = (o: Opt) => <button key={o.value} type="button" title={o.sub} className={'btn !min-w-[64px] !h-[50px] text-[19px] font-extrabold ' + (o.value === p.value ? '!bg-accent !text-white !border-accent' : '')} onClick={() => choose(o)}>{o.label}</button>;
+                return (<>
+                  {rec.length ? <><div className="muted text-[12px] font-extrabold uppercase tracking-wider mt-1">⭐ {t('ប្រើថ្មីៗ', 'Recent')}</div><div className="flex flex-wrap gap-2">{rec.map(chip)}</div></> : null}
+                  {groups.map(g => <div key={g.k}><div className="muted text-[12px] font-extrabold uppercase tracking-wider mt-2 mb-1">{g.k}</div><div className="flex flex-wrap gap-2">{g.list.map(chip)}</div></div>)}
+                </>); })()}
+            </div>
+          ) : null}
+          <div className="grid gap-1" hidden={showChips}>
             {list.map(o => (
               <button key={o.value} type="button" className={'text-left rounded-xl px-3 py-2 border-[1.5px] ' + (o.value === p.value ? 'border-accent bg-soft' : 'border-line bg-card')} onClick={() => { p.onChange(o.value, o); setOpen(false); }}>
                 <b className="block">{o.label}</b>{o.sub ? <small className="block text-muted text-[12.5px]">{o.sub}</small> : null}
