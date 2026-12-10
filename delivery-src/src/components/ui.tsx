@@ -206,14 +206,14 @@ export function Picker(p: {
                 </>); })()}
             </div>
           ) : null}
-          <div className="grid gap-1" hidden={showChips}>
+          {showChips ? null : <div className="grid gap-1">
             {list.map(o => (
               <button key={o.value} type="button" className={'text-left rounded-xl px-3 py-2 border-[1.5px] ' + (o.value === p.value ? 'border-accent bg-soft' : 'border-line bg-card')} onClick={() => { p.onChange(o.value, o); setOpen(false); }}>
                 <b className="block">{o.label}</b>{o.sub ? <small className="block text-muted text-[12.5px]">{o.sub}</small> : null}
               </button>
             ))}
             {!list.length && !free ? <p className="muted text-sm">{t('រកមិនឃើញ', 'Nothing found')}</p> : null}
-          </div>
+          </div>}
         </Modal>
       ) : null}
     </>
