@@ -1480,7 +1480,7 @@
       const why = f.why.value.trim(), qty = Number(f.qty.value), ref = SC.refFix(f.ref.value);
       if (!why) { f.why.classList.add('need'); return; }
       if (!(qty >= 0)) { f.qty.classList.add('need'); return; }
-      if (qty > 0 && !SC.refOk(ref)) { f.ref.classList.add('need'); f.ref.title = T('១០ ខ្ទង់ ចាប់ផ្តើម 0081 ឬ 501', '10 digits starting with 0081 or 501'); return; }
+      if (qty > 0 && !SC.refOk(ref)) { f.ref.classList.add('need'); f.ref.title = T('១០ ខ្ទង់ ចាប់ផ្តើម 0081, 501 ឬ 510', '10 digits starting with 0081, 501 or 510'); return; }
       if (qty === q0 && ref === String(r.reference || '')) { row.remove(); return; }
       const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = T('កំពុងរក្សាទុក…', 'Saving…');
       try {
