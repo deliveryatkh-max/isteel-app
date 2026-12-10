@@ -128,7 +128,7 @@ function App({ lay }: { lay: ReturnType<typeof useLayout> }) {
       if (document.visibilityState !== 'visible' || !navigator.onLine) return;
       on();
       const L = (window as any).LIVE;
-      if (document.querySelector('#stepform, dialog[open], [data-live-hold]') || (L && L.typing && L.typing())) return;
+      if (document.querySelector('dialog[open], [data-live-hold]') || (L && L.typing && L.typing())) return;
       if (Date.now() - last.current > 8000) { last.current = Date.now(); refreshOps(); }
     }, 10000);
     return () => { removeEventListener('online', on); clearInterval(iv); };

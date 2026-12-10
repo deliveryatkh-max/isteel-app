@@ -203,16 +203,7 @@
   const tags = list => list.filter(u => /\?v=/.test(u) && !/^https?:/.test(u));
   function mine() { return tags([].map.call(document.querySelectorAll('script[src],link[href]'), el => el.getAttribute('src') || el.getAttribute('href'))); }
   const fast = () => document.documentElement.hasAttribute('data-fast-reload');   // Delivery: look for a new version every minute
-  let checking = false, lastCheck = 0;
-  function banner() {
-    if (document.getElementById('isi-newver')) return;
-    const b = document.createElement('button');
-    b.id = 'isi-newver'; b.type = 'button';
-    b.textContent = '🔄 មានកំណែថ្មី ចុចដើម្បីធ្វើបច្ចុប្បន្នភាព · New version, tap to update';
-    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:60;border:0;border-radius:14px;padding:12px 14px;font:700 15px system-ui,sans-serif;background:#f2a900;color:#011e41;box-shadow:0 4px 14px rgba(0,0,0,.3)';
-    b.onclick = () => location.reload();
-    document.body.appendChild(b);
-  }
+  let checking = false, lastCheck = 0, newVer = false;   // newVer: a new version is ready but the user is in a form; it is applied as soon as the form is closed
   function checkVersion() {
     // Delivery app (Kim, 8 Dec 2026): reloads by itself again, but never while a step form is open (photos, signature and kg live
     // in the app, not in text boxes), so nothing being entered is lost; the next check tries again.
@@ -222,9 +213,9 @@
       const have = mine(), site = tags((html.match(/(?:src|href)="[^"]+"/g) || []).map(a => a.replace(/^(?:src|href)="|"$/g, '')));
       if (!have.length || !site.length) return;
       if (!site.some(u => have.indexOf(u) < 0)) return;
-      // A form is open (Kim, 10 Dec 2026: "why every update takes a long time"): the check used to give up silently, so a phone
-      // that stayed on a step form never updated. Now it says so, with one tap to update; the app keeps the draft.
-      if (document.getElementById('stepform') || typing()) banner(); else location.reload();
+      // A form is open (Kim, 10 Dec 2026: the refresh must not annoy): no banner and no reload now; the new version is applied the
+      // moment the form is closed or saved (the 3 s timer below), and the app keeps the draft anyway.
+      if (document.getElementById('stepform') || typing()) newVer = true; else location.reload();
     }).catch(() => {}).then(() => { checking = false; });
   }
   document.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('.isi-logo')) checkVersion(); }, true);
@@ -233,6 +224,7 @@
     if (document.visibilityState !== 'visible') { hidAt = Date.now(); return; }
     if (hidAt && Date.now() - hidAt > (fast() ? 15000 : 2 * 60 * 1000)) checkVersion();
   });
+  setInterval(() => { if (newVer && document.visibilityState === 'visible' && !document.getElementById('stepform') && !typing()) location.reload(); }, 3000);
   setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > (fast() ? 55000 : 5 * 60 * 1000)) checkVersion(); }, 30000);
 
   window.LIVE = { start, keep, typing, mark, checkVersion };
