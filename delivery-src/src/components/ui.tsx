@@ -167,7 +167,7 @@ export function Picker(p: {
       </button>
       {open ? (
         <Modal title={p.placeholder || t('ជ្រើសរើស', 'Choose')} onClose={() => setOpen(false)}>
-          <input autoFocus className="in mb-2" value={q} inputMode={p.digits ? 'numeric' : undefined} onChange={e => setQ(p.digits ? e.target.value.replace(/\D/g, '') : p.upper ? e.target.value.toUpperCase() : e.target.value)}
+          <input autoFocus={!!(p.digits || p.allowFree || p.options.length > 25)} className="in mb-2" value={q} inputMode={p.digits ? 'numeric' : undefined} onChange={e => setQ(p.digits ? e.target.value.replace(/\D/g, '') : p.upper ? e.target.value.toUpperCase() : e.target.value)}
             placeholder={p.digits ? t('ស្វែងរកតាមលេខ ឧ. 1234', 'Search by number, e.g. 1234') : t('ស្វែងរក ឬវាយ…', 'Search or type…')}
             onKeyDown={e => { if (e.key === 'Enter') { const pick = list[0] && !free ? list[0] : null; if (pick) { p.onChange(pick.value, pick); setOpen(false); } else if (free) { p.onChange(q.trim()); setOpen(false); } } }} />
           {p.addNew ? (adding ? (
