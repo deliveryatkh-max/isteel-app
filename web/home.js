@@ -113,7 +113,6 @@
   let pwDone = false;
   function askPassword(d) {
     if (pwDone || !(d.user && d.user.mustPw) || document.getElementById('pwp')) return;
-    try { if (sessionStorage.getItem('pw_later') === '1') return; } catch (e) { /* storage blocked: ask again */ }
     const box = document.createElement('div');
     box.id = 'pwp'; box.className = 'pwp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
     box.innerHTML = `<form class="pwp-box" id="pwpForm">
@@ -124,12 +123,10 @@
       <label>${t('បញ្ជាក់ពាក្យសម្ងាត់ថ្មី', 'Confirm new password')}<input type="password" id="pwpNew2" autocomplete="new-password" minlength="6" maxlength="64" required></label>
       <p class="pwp-err" id="pwpErr" hidden></p>
       <div class="pwp-btns">
-        <button type="button" class="btn" id="pwpLater">${t('ពេលក្រោយ', 'Later')}</button>
         <button type="submit" class="btn ok" id="pwpGo">${t('ប្តូរ', 'Change')}</button>
       </div></form>`;
     document.body.appendChild(box);
     const err = box.querySelector('#pwpErr'), go = box.querySelector('#pwpGo');
-    box.querySelector('#pwpLater').onclick = () => { try { sessionStorage.setItem('pw_later', '1'); } catch (e) { /* ignore */ } box.remove(); };
     box.querySelector('#pwpForm').onsubmit = async e => {
       e.preventDefault();
       const o = box.querySelector('#pwpOld').value, n = box.querySelector('#pwpNew').value, n2 = box.querySelector('#pwpNew2').value;

@@ -55,8 +55,34 @@
           draw(id, m.length > 1 ? T(m[1], m[0]) : m[0]);
           return;
         }
+        if (data.data.mustPw) { mustChange(data.data.session, id, pw); return; }
         opt.done(data.data.session);
       };
+    };
+    // Kim, 10 Dec 2026: the first sign-in with the starting password must set a new one before anything opens.
+    const mustChange = (session, id, oldPw, msg) => {
+      el.innerHTML = `<form class="idl" autocomplete="off" novalidate>
+        <div class="idl-or">🔑 ${T('ត្រូវប្តូរពាក្យសម្ងាត់', 'Set a new password')}</div>
+        <div class="note" style="margin:0 0 10px">${T('នេះជាការចូលលើកដំបូង។ សូមកំណត់ពាក្យសម្ងាត់ថ្មីរបស់អ្នក (យ៉ាងតិច ៦ តួ)។', 'First sign-in: choose your own new password (at least 6 characters).')}</div>
+        ${msg ? `<div class="err">${esc(msg)}</div>` : ''}
+        <label>${T('ពាក្យសម្ងាត់ថ្មី', 'New password')}<input type="password" id="idlN1" autocomplete="new-password" maxlength="64"></label>
+        <label>${T('បញ្ជាក់ពាក្យសម្ងាត់ថ្មី', 'Confirm new password')}<input type="password" id="idlN2" autocomplete="new-password" maxlength="64"></label>
+        <button type="submit" class="go" id="idlGo2">${T('រក្សាទុក និងចូល', 'Save and sign in')}</button></form>`;
+      const f = el.querySelector('form');
+      f.onsubmit = async e => {
+        e.preventDefault();
+        const n1 = el.querySelector('#idlN1').value, n2 = el.querySelector('#idlN2').value;
+        if (n1.length < 6) { mustChange(session, id, oldPw, T('ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៦ តួ', 'At least 6 characters')); return; }
+        if (n1 !== n2) { mustChange(session, id, oldPw, T('ពាក្យសម្ងាត់ថ្មីទាំងពីរមិនដូចគ្នា', 'The two passwords do not match')); return; }
+        const go = el.querySelector('#idlGo2'); go.disabled = true; go.textContent = '⏳';
+        try {
+          const res = await fetch(opt.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'pwChange', token: session, payload: { old: oldPw, pw: n1 } }) });
+          const d = await res.json();
+          if (!d || !d.ok) { const m = String((d && d.error) || 'Error').split(' / '); mustChange(session, id, oldPw, m.length > 1 ? T(m[1], m[0]) : m[0]); return; }
+        } catch (err) { mustChange(session, id, oldPw, T('មិនអាចភ្ជាប់អ៊ីនធឺណិត។ សូមព្យាយាមម្តងទៀត។', 'No connection. Please try again.')); return; }
+        opt.done(session);
+      };
+      el.querySelector('#idlN1').focus();
     };
     draw('', '');
   }
