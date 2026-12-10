@@ -193,7 +193,10 @@ function sapInboxDate_(name, up) {
   return fmt_(up, 'yyyy-MM-dd');
 }
 // The file as a grid of text: CSV as is; Excel is turned into a Google Sheet for a moment (Drive API copy) and read.
-function sapInboxGrid_(file) {
+// Kim, 10 Dec 2026: a month of MB51 is ~21 MB. Only the columns the app uses are read (column by column), so big files fit
+// in Google's 6-minute limit; the new SAP templates' column names count too.
+const SAP_INBOX_NEWCOLS = /^(material number|material document number|batch number|base unit|reference document|purchasing document|order number|entry time|entered by|debit credit indicator|unrestricted stock)$/i;
+function sapInboxGrid_(file, kind) {
   const name = file.getName();
   if (/\.csv$/i.test(name)) return Utilities.parseCsv(file.getBlob().getDataAsString('UTF-8').replace(/^﻿/, ''));
   const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + file.getId() + '/copy', {
@@ -206,8 +209,16 @@ function sapInboxGrid_(file) {
   try {
     const ss = SpreadsheetApp.openById(tid), tz = ss.getSpreadsheetTimeZone();
     const sh = ss.getSheets().reduce((a, b) => (b.getLastRow() > a.getLastRow() ? b : a));
-    const vals = sh.getDataRange().getValues();
-    const hi = vals.findIndex(r => r.some(c => /^material$/i.test(String(c).trim())));
+    const nR = sh.getLastRow(), nC = sh.getLastColumn(), keep = SAP_INBOX_KEEP[kind];
+    const top = nR && nC ? sh.getRange(1, 1, Math.min(20, nR), nC).getValues() : [];
+    const h0 = top.findIndex(r => r.some(c => /^material( number)?$/i.test(String(c).trim())));
+    let vals;
+    if (keep && h0 >= 0) {
+      const want = top[h0].map((c, i) => i).filter(i => { const h = String(top[h0][i]).trim(); return keep.test(h) || SAP_INBOX_NEWCOLS.test(h); });
+      const cols = want.map(i => (nR > h0 + 1 ? sh.getRange(h0 + 2, i + 1, nR - h0 - 1, 1).getValues() : []));
+      vals = [want.map(i => top[h0][i])].concat(Array.from({ length: Math.max(0, nR - h0 - 1) }, (_, r) => cols.map(c => c[r][0])));
+    } else vals = sh.getDataRange().getValues();
+    const hi = vals.findIndex(r => r.some(c => /^material( number)?$/i.test(String(c).trim())));
     const head = hi < 0 ? [] : vals[hi].map(c => String(c).trim());
     return vals.map((r, i) => r.map((v, c) => {
       if (!(v instanceof Date)) return v === null ? '' : String(v);
@@ -279,7 +290,7 @@ function sapInboxRun_(budget) {
   // A flag (not the script lock, which people's saves use) so the 1-minute and 10-minute runs never read the same file twice.
   const cache = CacheService.getScriptCache();
   if (cache.get('sapInboxRun')) return [];
-  cache.put('sapInboxRun', '1', Math.ceil(budget / 1000) + 120);
+  cache.put('sapInboxRun', '1', 420);   // longer than Google's 6-minute limit, so a slow file is never read twice at once
   try {
   const t0 = Date.now(), folder = sapInboxFolder_(), it = folder.getFiles(), log = [], props = PropertiesService.getScriptProperties();
   while (it.hasNext() && Date.now() - t0 < budget) {
@@ -287,20 +298,27 @@ function sapInboxRun_(budget) {
     // Old temp copies (before 4 Dec fix) landed in the Inbox and were read again ("tmp tmp ..."): trash them.
     if (/^tmp /i.test(name) && f.getMimeType() === MimeType.GOOGLE_SHEETS) { try { f.setTrashed(true); } catch (e) { /* not ours */ } continue; }
     if (!kind || !/\.(xlsx|xlsm|xls|csv)$/i.test(name) || /^~\$/.test(name) || f.getMimeType() === MimeType.GOOGLE_SHEETS) continue;   // not an SAP export (or an Excel ~$ temp file): left alone
-    const badK = 'SAP_INBOX_BAD_' + f.getId(), stamp = String(f.getLastUpdated().getTime());
-    if (props.getProperty(badK) === stamp) continue;   // failed before and not changed since
+    const badK = 'SAP_INBOX_BAD_' + f.getId(), tryK = 'SAP_INBOX_TRY_' + f.getId(), stamp = String(f.getLastUpdated().getTime());
+    const bad = String(props.getProperty(badK) || '');
+    if (bad === stamp || bad.indexOf(stamp + '|') === 0) continue;   // failed before and not changed since
+    if (props.getProperty(tryK) === stamp) {   // the last run stopped while reading it (Google's 6-minute limit)
+      const msg = 'Too big for Google to read in 6 minutes. Split it into smaller files (e.g. one week each).';
+      props.setProperty(badK, stamp + '|' + msg); props.deleteProperty(tryK);
+      props.setProperty('SAP_INBOX_ERR', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + ' ' + name + ': ' + msg); log.push('ERROR ' + name + ': ' + msg); continue;
+    }
+    props.setProperty(tryK, stamp);
     try {
       const date = sapInboxDate_(name, f.getLastUpdated());
       const old = JSON.parse(prop_('SAP_F_' + kind + '_' + date) || '{}');
       if (!(/final/i.test(old.file || '') && !/final/i.test(name))) {
-        const csv = sapInboxCsv_(kind, sapInboxGrid_(f));
+        const csv = sapInboxCsv_(kind, sapInboxGrid_(f, kind));
         const gz = Utilities.gzip(Utilities.newBlob('﻿' + csv, 'text/csv', 'x.csv')).getBytes();
         withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(f.getLastUpdated(), 'yyyy-MM-dd HH:mm')));
       }
       f.setTrashed(true);
-      props.deleteProperty(badK);
+      props.deleteProperty(badK); props.deleteProperty(tryK);
       log.push('OK ' + name);
-    } catch (e) { log.push('ERROR ' + name + ': ' + e.message); props.setProperty(badK, stamp); props.setProperty('SAP_INBOX_ERR', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + ' ' + name + ': ' + e.message); }
+    } catch (e) { log.push('ERROR ' + name + ': ' + e.message); props.deleteProperty(tryK); props.setProperty(badK, stamp + '|' + String(e.message).slice(0, 300)); props.setProperty('SAP_INBOX_ERR', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + ' ' + name + ': ' + e.message); }
   }
   if (log.length) console.log(log.join('\n'));
   return log;
@@ -315,6 +333,15 @@ function sapFiles_(user, p) {
     if (all['SAP_FILE_' + k]) out[k] = pub(JSON.parse(all['SAP_FILE_' + k]));
     out.days[k] = Object.keys(all).filter(x => x.indexOf('SAP_F_' + k + '_') === 0).sort().reverse().map(x => pub(JSON.parse(all[x])));
   });
+  // Files still in the SAP Inbox: waiting, or the reason they could not be read (Kim, 10 Dec).
+  try {
+    const it = sapInboxFolder_().getFiles(), files = [];
+    while (it.hasNext() && files.length < 20) { const f = it.next(), n = f.getName();
+      if (!sapInboxKind_(n) || /^~\$/.test(n) || f.getMimeType() === MimeType.GOOGLE_SHEETS) continue;
+      const b = String(all['SAP_INBOX_BAD_' + f.getId()] || ''), st = String(f.getLastUpdated().getTime());
+      files.push({ name: n, at: fmt_(f.getLastUpdated(), 'yyyy-MM-dd HH:mm'), err: b && b.indexOf(st) === 0 ? (b.split('|')[1] || 'Could not be read.') : '' }); }
+    out.inbox = files;
+  } catch (e) { out.inbox = []; }
   const k = String(p.kind || '');
   if (k) {
     const raw = p.date ? all['SAP_F_' + k + '_' + p.date] : all['SAP_FILE_' + k];
