@@ -47,7 +47,7 @@ function SendFile($kind, $file, $date) {
       $ws = $wb.Worksheets.Item(1)
       # Kim, 3 Dec ("loading time is too long"): keep only the columns the app reads, so the file is several times smaller.
       $keep = @{ mb51 = '^(material|batch|reference|material document|purchase order|order|movement type|mvt.*|posting date|storage location|sloc|quantity|qty in unit of entry|base unit of measure|unit of entry|material description|time of entry|user name|movement type text|name 1|plant|material number|material document number|batch number|base unit|reference document|purchasing document|order number|entry time|entered by|debit credit indicator)$';
-                 mb52 = '^(material|material description|plant|storage location|batch|unrestricted|base unit of measure|storage bin|material group.*|closing stock|opening stock|total receipt.*|total issue.*|from date|to date|special stock)$' }[$kind]
+                 mb52 = '^(material|material description|plant|storage location|batch|unrestricted|base unit of measure|storage bin|material group.*|closing stock|opening stock|total receipt.*|total issue.*|from date|to date|special stock|material number|batch number|base unit|unrestricted stock)$' }[$kind]
       if ($keep) {
         $ur0 = $ws.UsedRange; $hr = 0
         for ($r = 1; $r -le [Math]::Min(15, $ur0.Rows.Count) -and -not $hr; $r++) { for ($c = 1; $c -le $ur0.Columns.Count; $c++) { if ("$($ur0.Cells.Item($r, $c).Value2)".Trim() -match '(?i)^material( number)?$') { $hr = $r; break } } }
