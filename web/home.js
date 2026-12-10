@@ -84,7 +84,7 @@
     if (admin) APPS.forEach(a => { if (a.url && a.key !== 'adsmgr' && apps.indexOf(a.key) < 0) apps.push(a.key); });
     // Dashboards tile: admins only (Kim, 6 Dec 2026). Others no longer see it even if ticked.
     // Apps the person cannot use stay on the screen, grey and not clickable (Kim, 10 Dec 2026). Dashboards, Users and the Gallery Manager stay admin-only (hidden, not greyed).
-    const mine = APPS.filter(a => a.url && a.key !== 'adsmgr' && (a.key === 'users' || a.key === 'dashboard' ? apps.indexOf(a.key) >= 0 && admin : true));
+    const mine = APPS.filter(a => a.url && a.key !== 'adsmgr' && (a.key === 'users' || a.key === 'dashboard' ? apps.indexOf(a.key) >= 0 && admin : apps.indexOf(a.key) >= 0));   // Kim, 10 Dec 2026: no more grey tiles, only the apps the person can open
     const locked = a => apps.indexOf(a.key) < 0;
     $('#view').innerHTML = mine.length ? `
       <p class="hello">${t('សួស្តី', 'Hello')} <b>${esc(name)}</b> · ${t('ជ្រើសរើសកម្មវិធី', 'Choose an app')}</p>
