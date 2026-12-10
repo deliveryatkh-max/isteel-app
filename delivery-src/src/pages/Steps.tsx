@@ -594,7 +594,22 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   const planSet = useMemo(() => new Set(boot.plan.map(x => x.dn)), [boot.plan]);
   const inPlan = { has: (d: string) => planSet.has(d) || !!planHit[d] };
   const splitCust = (c: string) => { const m = /^\s*(\d{6,})\s*-\s*(.*)$/.exec(c || ''); return m ? { custId: m[1], custName: m[2] } : { custId: '', custName: (c || '').trim() }; };
-  useEffect(() => { setTried(false); setCusts({}); setWh(''); setDns([]); setKgIn(''); setPhotos([]); setWebsling(''); }, [ll]);
+  // Draft (Kim, 10 Dec 2026: "data input half way was reset"): what is typed here is kept in this phone's session for 30 minutes,
+  // so a reload or a stale refresh puts it back instead of clearing the form. Photos are too big to keep, so they are not part of it.
+  const draftKey = 'wdraft:' + trip.id + ':' + ll;
+  const clearDraft = () => { try { sessionStorage.removeItem(draftKey); } catch (e) { /* nothing to clear */ } };
+  useEffect(() => {
+    setTried(false); setPhotos([]);
+    let d: { at: number; wh: string; dns: string[]; dnIn: string; custs: Record<string, { custId: string; custName: string }>; kgIn: string; websling: '' | 'yes' | 'no' | 'some' } | null = null;
+    try { d = JSON.parse(sessionStorage.getItem(draftKey) || 'null'); } catch (e) { d = null; }
+    if (d && Date.now() - d.at < 30 * 60 * 1000) { setWh(d.wh || ''); setDns(d.dns || []); setDnIn(d.dnIn || ''); setCusts(d.custs || {}); setKgIn(d.kgIn || ''); setWebsling(d.websling || ''); }
+    else { setCusts({}); setWh(''); setDns([]); setDnIn(''); setKgIn(''); setWebsling(''); }
+  }, [draftKey]);
+  useEffect(() => {
+    try {
+      if (wh || dns.length || dnIn || kgIn || websling || Object.keys(custs).length) sessionStorage.setItem(draftKey, JSON.stringify({ at: Date.now(), wh, dns, dnIn, custs, kgIn, websling }));
+    } catch (e) { /* storage full or blocked: the form just works without a draft */ }
+  }, [draftKey, wh, dns, dnIn, custs, kgIn, websling]);
 
   if (trip.gateOut) return <Alert tone="ok">⚖️ {t('ឡានបានចេញពីជញ្ជីងហើយ', 'The truck has gone out at the scale')}</Alert>;
   const n = ll === 0 ? 2 : ll === 4 ? 3 : ll === 5 ? 4 : again ? 3 : 0;
@@ -684,7 +699,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   async function submit() {
     setTried(true);
     if (Object.keys(miss).length) { scrollToMissing(); return; }
-    if (n === 2) await st.save({ ...base, code: 4, wh }, label(2), afterLoad(4, wh), trip);
+    if (n === 2) { if (await st.save({ ...base, code: 4, wh }, label(2), afterLoad(4, wh), trip)) clearDraft(); }
     else if (n === 3) {
       // Instant when no warning can come back: every DN is in the Delivery Plan for this truck and on no other trip.
       const np = (s: string) => String(s || '').replace(/[\s-]/g, '').toUpperCase();
@@ -694,12 +709,12 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
       const w = again ? wh : trip.wh || '';
       const add: TripDn[] = dns.map(dn => { const pl = planOf(dn); return { dn, cust: pl ? (pl.custId && pl.custName ? pl.custId + '-' + pl.custName : pl.custName || pl.custId) : '', leg: 'picked', kg: 0 }; });
       const ok = await st.save({ ...base, code: 5, wh: w, dns: dns.map(dn => ({ dn, ...(inPlan.has(dn) ? {} : custs[dn] || {}) })) }, label(3), clean ? afterStart(w, add) : undefined, clean ? trip : undefined);
-      if (ok) setAgain(false);
+      if (ok) { setAgain(false); clearDraft(); }
     } else setAskEnd(true);   // End Loading: ask once more before it is saved
   }
   async function doEnd() {
     setAskEnd(false);
-    await st.save({ ...base, code: 6, wh: trip.wh, kg: Number(kgIn), photos, websling: websling === 'some' ? 'some' : websling === 'yes' }, label(4), afterLoad(6), trip);
+    if (await st.save({ ...base, code: 6, wh: trip.wh, kg: Number(kgIn), photos, websling: websling === 'some' ? 'some' : websling === 'yes' }, label(4), afterLoad(6), trip)) clearDraft();
   }
   return (
     <Section icon={n === 2 ? '🏭' : n === 3 ? '🏗️' : '✅'} title={n === 2 ? '2. ' + t('តើអ្នកមកឡើងទំនិញឃ្លាំងមួយណា? សូមជ្រើសរើស', 'Which warehouse are you loading at? Please choose')
