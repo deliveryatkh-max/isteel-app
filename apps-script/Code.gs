@@ -4196,6 +4196,16 @@ function photoDataUrl_(url) {
   catch (e) { return null; }
 }
 
+/** True when this person is named in the Employee List column "OT Approver" (Kim, 11 Dec 2026; not the Direct Manager). Without that column, the Direct Manager names count. */
+function teamIsOtApprover_(m, e) {
+  const norm = x => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const me = norm(e.full);
+  if (!me) return false;
+  const rows = rowsOf_(m);
+  if (m.col('OT Approver') < 0) return rows.some(r => norm(r.mgr) === me);
+  return rows.some(r => norm(r.otAppr) === me);
+}
+
 /** What the menu needs: my own details, and for supervisors the recent changes, open vacancies and pick lists. */
 function teamInit_(p, user) {
   const m = master_(TEAM_COLS);
@@ -4205,7 +4215,7 @@ function teamInit_(p, user) {
   const out = {
     can: teamCan_(user),
     // Kim, 11 Dec 2026: "Sign up as OT approver" shows only for people listed as a Direct Manager (approver), Telegram or not.
-    appr: !!e && teamManagers_(m).some(x => String(x.name).trim().toLowerCase() === String(e.full || '').trim().toLowerCase()),
+    appr: !!e && teamIsOtApprover_(m, e),
     me: e ? { id: e.id, full: e.full, kh: e.kh, phone: e.phone, mgr: e.mgr, dept: deptKey_(e.dept, e.fn), photo: p.noPhoto ? null : photoDataUrl_(photoUrl), hasPhoto: !!photoUrl } : null,
   };
   if (out.can) Object.assign(out, teamLists_());
