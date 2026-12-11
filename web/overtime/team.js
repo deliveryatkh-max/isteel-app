@@ -432,7 +432,7 @@
       if (!D || loading) refresh().then(() => { if (scr === 'info') renderInfo(); });
       return;
     }
-    if (I.full === null) { I.id = me.id || ''; I.full = me.full || ''; I.kh = me.kh || ''; I.phone = me.phone || ''; I.shift = me.shift || ''; }
+    if (I.full === null) { I.id = me.id || ''; I.full = me.full || ''; I.kh = me.kh || ''; I.phone = me.phone || ''; I.shift = (D && D.mustProfile) ? '' : (me.shift || ''); }
     const force = !!(D && D.mustProfile);   // Kim, 11 Dec 2026: the first time, everyone checks and saves their profile
     if (force) I.edit = true;
     const pic = I.photo || get(PHOTO);
@@ -492,6 +492,7 @@
         : !I.full || !EN_ONLY.test(I.full) ? t('សូមបញ្ចូលឈ្មោះជាអក្សរឡាតាំង។', 'Enter your full name in English letters.')
         : !I.kh || !KH_ONLY.test(I.kh) ? t('សូមបញ្ចូលឈ្មោះជាអក្សរខ្មែរ។', 'Enter your full name in Khmer letters.') : '';
       if (I.err) return renderInfo();
+      if (force && !I.shift) { toast(t('សូមជ្រើសរើសវេនការងារ។', 'Please choose your shift.')); return; }
       const p = {};
       if (I.id !== me.id) p.id = I.id;
       if (I.phone !== (me.phone || '')) p.phone = I.phone;
