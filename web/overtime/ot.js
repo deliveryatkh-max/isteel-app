@@ -961,6 +961,7 @@
     $('#mOt').onclick = openForm;
     $('#mMine').onclick = () => renderMine();
     $('#mSign').onclick = () => renderSignup();
+    if (window.OT_TEAM && OT_TEAM.isApprover() === false) $('#mSign').remove();   // only listed approvers (Kim, 11 Dec 2026)
     // My info (everyone) and My Team (supervisors and admins): team.js (Kim, 26 Nov 2026)
     if (window.OT_TEAM) OT_TEAM.tiles($('.menu2'), { back: renderMenu, onMenu: () => state.tab === 'menu',
       enter: fn => { stopSignupPoll(); state.tab = 'team'; paintTabs(); redraw = fn; } });
