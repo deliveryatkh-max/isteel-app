@@ -105,6 +105,7 @@
         <button class="btn" id="retry">${t('ព្យាយាមម្តងទៀត', 'Try again')}</button></div>`;
     fitGrid();
     askPassword(d);
+    askProfile(d);
     document.querySelectorAll('[data-soon]').forEach(b => b.onclick = () => toast(b.dataset.soon + ' · ' + t('មកដល់ឆាប់ៗ', 'Coming soon')));
     if ($('#retry')) $('#retry').onclick = load;
   }
@@ -141,6 +142,17 @@
       }
     };
     box.querySelector('#pwpOld').focus();
+  }
+
+  // One-time profile check (Kim, 11 Dec 2026): until the person saves My info once, a blocking box sends them there.
+  function askProfile(d) {
+    if (!(d.user && d.user.mustProfile) || d.user.mustPw || document.getElementById('pfp')) return;
+    const box = document.createElement('div');
+    box.id = 'pfp'; box.className = 'pwp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.innerHTML = `<div class="pwp-box"><h2>👤 ${t('ពិនិត្យព័ត៌មានរបស់អ្នក', 'Check your profile')}</h2>
+      <p>${t('សូមពិនិត្យ និងរក្សាទុកព័ត៌មាន និងវេនការងាររបស់អ្នកម្តង។', 'Please check your details and shift, and save them once.')}</p>
+      <div class="pwp-btns"><a class="btn ok" href="overtime/">${t('បន្ត', 'Continue')}</a></div></div>`;
+    document.body.appendChild(box);
   }
 
   // On a phone every tile fits on one screen: the tiles grow or shrink with the screen height,

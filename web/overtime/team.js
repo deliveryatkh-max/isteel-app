@@ -64,6 +64,7 @@
     const before = JSON.stringify([D && D.can, D && D.me && D.me.id, D && D.appr]);
     loading = api('teamInit', {}).then(d => {
       keep(d);
+      if (D.mustProfile && D.me && H && H.onMenu && H.onMenu()) { renderInfo(); return; }
       if (JSON.stringify([D.can, D.me && D.me.id, D.appr]) !== before && H && H.onMenu && H.onMenu()) H.back();
       if (scr === 'team') renderTeam();
     }).catch(() => { /* keep the saved copy */ }).finally(() => { loading = null; });
@@ -106,6 +107,7 @@
     };
     if (!hidden('info')) add('mInfo', '🪪', 'ព័ត៌មានរបស់ខ្ញុំ', 'My info', 'កែឈ្មោះ និងរូបថតរបស់អ្នក', 'Update your name and photo').onclick = () => renderInfo();
     if (D && D.can && signedIn() && !hidden('team')) add('mTeam', '👥', 'ក្រុមរបស់ខ្ញុំ', 'My Team', 'បុគ្គលិកលាឈប់ បុគ្គលិកថ្មី និងការជ្រើសរើស', 'Resigned, new comers and vacancies').onclick = () => renderTeam();
+    if (D && D.mustProfile && D.me && signedIn()) { renderInfo(); return; }
     refresh();
   }
 
@@ -419,7 +421,7 @@
   }
 
   // ---------- My info (everyone) ----------
-  const I = { id: null, full: null, kh: null, phone: null, photo: null, err: '', edit: false };
+  const I = { id: null, full: null, kh: null, phone: null, shift: null, photo: null, err: '', edit: false };
   function renderInfo() {
     if (!signedIn()) return needSignIn(renderInfo);
     const me = D && D.me;
@@ -430,10 +432,13 @@
       if (!D || loading) refresh().then(() => { if (scr === 'info') renderInfo(); });
       return;
     }
-    if (I.full === null) { I.id = me.id || ''; I.full = me.full || ''; I.kh = me.kh || ''; I.phone = me.phone || ''; }
+    if (I.full === null) { I.id = me.id || ''; I.full = me.full || ''; I.kh = me.kh || ''; I.phone = me.phone || ''; I.shift = me.shift || ''; }
+    const force = !!(D && D.mustProfile);   // Kim, 11 Dec 2026: the first time, everyone checks and saves their profile
+    if (force) I.edit = true;
     const pic = I.photo || get(PHOTO);
     const ro = I.edit ? '' : ' readonly aria-readonly="true" tabindex="-1"', rc = I.edit ? '' : ' ro';   // greyed out until Edit is pressed
-    show(`${backBtn('tmBack')}
+    show(`${force ? '' : backBtn('tmBack')}
+      ${force ? `<div class="alert warn">📝 ${t('សូមពិនិត្យ និងរក្សាទុកព័ត៌មានរបស់អ្នកម្តង (តែលើកដំបូងប៉ុណ្ណោះ)។', 'Please check your profile and save it once. This is asked only the first time.')}</div>` : ''}
       <section class="card">
         <div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><h2 style="margin:0">🪪 ${t('ព័ត៌មានរបស់ខ្ញុំ', 'My info')}</h2>${I.edit ? '' : `<button type="button" class="btn" id="iEdit">✏️ ${t('កែប្រែ', 'Edit')}</button>`}</div>
         <div class="tm-photo">
@@ -458,14 +463,19 @@
           <label class="f" for="iPhone">${t('លេខ Telegram', 'Telegram number')}</label>
           <input class="in${rc}" id="iPhone" type="tel" inputmode="numeric" maxlength="12" autocomplete="tel" placeholder="${esc(t('ឧ. 012345678', 'e.g. 012345678'))}" value="${esc(I.phone)}"${ro}>
         </div>
+        <div class="field">
+          <label class="f" for="iShift">${t('វេនការងារ', 'Shift')}</label>
+          <select class="in${rc}" id="iShift"${I.edit ? '' : ' disabled'}><option value="">–</option>${((D && D.shifts) || []).map(x => `<option value="${esc(x.name)}"${x.name === I.shift ? ' selected' : ''}>${esc(x.name)}${x.from ? ' · ' + esc(x.from) + '–' + esc(x.to) : ''}</option>`).join('')}</select>
+          ${I.edit ? `<p class="hint">${t('វេនប្តូរបានគ្រប់ពេល ហើយនឹងកែក្នុងបញ្ជីបុគ្គលិក។', 'You can change your shift any time; it updates the employee list.')}</p>` : ''}
+        </div>
         ${I.err ? `<p class="msg-err" role="alert">${esc(I.err)}</p>` : ''}
       </section>
-      ${I.edit ? `<button type="button" class="btn ok big" id="iSave">${t('រក្សាទុក', 'Save')}</button><button type="button" class="btn big" id="iCancel" style="margin-top:8px">${t('បោះបង់', 'Cancel')}</button>` : ''}`, renderInfo, 'info');
+      ${I.edit ? `<button type="button" class="btn ok big" id="iSave">${t('រក្សាទុក', 'Save')}</button>${force ? '' : `<button type="button" class="btn big" id="iCancel" style="margin-top:8px">${t('បោះបង់', 'Cancel')}</button>`}` : ''}`, renderInfo, 'info');
     if ($('#iEdit')) $('#iEdit').onclick = () => { I.edit = true; I.err = ''; renderInfo(); };
-    if ($('#iCancel')) $('#iCancel').onclick = () => { Object.assign(I, { full: null, photo: null, err: '', edit: false }); renderInfo(); };
+    if ($('#iCancel')) $('#iCancel').onclick = () => { Object.assign(I, { full: null, shift: null, photo: null, err: '', edit: false }); renderInfo(); };
     liveNeed();
-    const keepI = () => { I.id = $('#iId').value.replace(/\D/g, ''); I.phone = $('#iPhone').value.replace(/\D/g, ''); I.full = $('#iFull').value.replace(/\s+/g, ' ').trim().toUpperCase(); I.kh = $('#iKh').value.replace(/\s+/g, ' ').trim(); };
-    $('#tmBack').onclick = () => { Object.assign(I, { id: null, full: null, kh: null, phone: null, photo: null, err: '', edit: false }); H.back(); };
+    const keepI = () => { I.id = $('#iId').value.replace(/\D/g, ''); I.phone = $('#iPhone').value.replace(/\D/g, ''); I.full = $('#iFull').value.replace(/\s+/g, ' ').trim().toUpperCase(); I.kh = $('#iKh').value.replace(/\s+/g, ' ').trim(); I.shift = $('#iShift').value; };
+    if ($('#tmBack')) $('#tmBack').onclick = () => { Object.assign(I, { id: null, full: null, kh: null, phone: null, shift: null, photo: null, err: '', edit: false }); H.back(); };
     ['#iId', '#iPhone'].forEach(k => $(k).addEventListener('input', e => { const v = e.target.value.replace(/\D/g, ''); if (v !== e.target.value) e.target.value = v; }));   // numbers only
     if (!I.edit) return;
     $('#iPic').onchange = async e => {
@@ -488,13 +498,15 @@
       if (I.full !== me.full) p.full = I.full;
       if (I.kh !== me.kh) p.kh = I.kh;
       if (I.photo) p.photo = I.photo;
+      if (I.shift !== (me.shift || '')) p.shift = I.shift;
+      if (force) p.confirm = true;
       if (!Object.keys(p).length) { toast(t('គ្មានអ្វីត្រូវកែទេ។', 'Nothing to change.')); return; }
       const b = $('#iSave'); busyBtn(b, true);
       try {
         await api('myInfoSave', p);
         if (I.photo) set(PHOTO, I.photo);
-        keep({ me: Object.assign({}, me, { id: I.id, phone: I.phone, full: I.full, kh: I.kh, hasPhoto: me.hasPhoto || !!I.photo }) });
-        Object.assign(I, { full: null, kh: null, photo: null, err: '', edit: false });
+        keep({ mustProfile: false, me: Object.assign({}, me, { id: I.id, phone: I.phone, full: I.full, kh: I.kh, shift: I.shift, hasPhoto: me.hasPhoto || !!I.photo }) });
+        Object.assign(I, { full: null, kh: null, shift: null, photo: null, err: '', edit: false });
         toast('✅ ' + t('បានរក្សាទុក', 'Saved'));
         H.back();
       } catch (err) { I.err = err.message; busyBtn(b, false); renderInfo(); }

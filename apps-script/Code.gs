@@ -209,7 +209,7 @@ function homeApps_(p, user) {
   ensureTelegramSettings_();
   ensureUserSync_();
   const out = {
-    user: { name: user.name, role: user.role, job: user.job || '', dept: user.dept || '', employeeId: user.employeeId || '', mustPw: isIdLogin_(user.email) && pwMustChange_(String(user.email).slice(0, -ID_LOGIN.length)) },
+    user: { name: user.name, role: user.role, job: user.job || '', dept: user.dept || '', employeeId: user.employeeId || '', mustProfile: !!user.employeeId && !profileDone_(user), mustPw: isIdLogin_(user.email) && pwMustChange_(String(user.email).slice(0, -ID_LOGIN.length)) },
     menusOff: user.menusOff || [],
     apps: HOME_APPS.map(a => a.key).filter(k => canUse_(user, k)),
   };
@@ -786,7 +786,7 @@ function mRow_(m, r, i) {
     appName: String(g('App Name') || '').trim(), photo: String(g('Card Photo') || '').trim(), reqAt: at('Requested At'),
     // WH Group = the person's warehouses for Inbound (Kim, 28 Nov 2026); blank falls back to the older "Inbound Warehouse".
     claimed: idText_(g('Claimed ID')), ibWh: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')), menusOff: menuList_(g('Hidden Menus')),
-    phone: String(g('Phone') == null ? '' : g('Phone')).replace(/\.0+$/, '').trim(),
+    phone: String(g('Phone') == null ? '' : g('Phone')).replace(/\.0+$/, '').trim(), shift: String(g('Shift') == null ? '' : g('Shift')).trim(),
     stockCats: catList_(g('Stock Categories')), l2: catList_(g('Material Group L2')), l3: catList_(g('Material Group L3')), whGroup: ibWhList_(String(g('WH Group') || '').trim() ? g('WH Group') : g('Inbound Warehouse')).join(', '), region: String(g('Region') || '').trim(),
   };
 }
@@ -4092,7 +4092,7 @@ const TEAM_LOG = 'Team Changes';
 const TEAM_LOG_COLS = ['Time', 'By', 'Type', 'Employee ID', 'Name', 'Detail'];
 const RECRUIT_TAB = 'Recruitment';
 const RECRUIT_COLS = ['Request ID', 'Vacancy Title', 'Expected Join Date', 'Warehouse', 'Status', 'Added By', 'Added At', 'Filled By ID', 'Filled At'];
-const TEAM_COLS = ['Last Working Day', 'Resign Reason', 'Resignation Letter', 'Employee Photo'];
+const TEAM_COLS = ['Last Working Day', 'Resign Reason', 'Resignation Letter', 'Employee Photo', 'Shift'];
 const EMP_PHOTO_FOLDER = 'Employee Photos';
 const RESIGN_FOLDER = 'Resignation Letters';
 const KH_ONLY = /^[ក-៿᧠-᧿\s]+$/;
@@ -4196,6 +4196,24 @@ function photoDataUrl_(url) {
   catch (e) { return null; }
 }
 
+/** Shift names for the My info picker, from the master Working Shift tab (Shift ID, From Time, To Time). */
+function teamShifts_() {
+  const ws = mdTab_('Working Shift');
+  if (!ws || ws.getLastRow() < 2) return [];
+  const v = ws.getDataRange().getDisplayValues(), h = v[0].map(x => String(x).toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const c = (...n) => h.findIndex(k => n.indexOf(k) >= 0);
+  const cn = c('shiftid', 'shift', 'shiftname', 'name'), cf = c('fromtime', 'from', 'start'), ct = c('totime', 'to', 'end');
+  const out = [];
+  for (let r = 1; r < v.length; r++) { const nm = String(v[r][cn] || '').trim(); if (cn >= 0 && nm) out.push({ name: nm, from: cf >= 0 ? v[r][cf] : '', to: ct >= 0 ? v[r][ct] : '' }); }
+  return out;
+}
+/** Kim, 11 Dec 2026: everyone updates their profile once; after that nothing is forced. Done = saved My info once (or the old one-time edit). */
+const profileKey_ = user => 'PROFOK_' + String(user.email || '').trim().toLowerCase();
+function profileDone_(user) {
+  const pr = PropertiesService.getScriptProperties();
+  return !!(pr.getProperty(profileKey_(user)) || pr.getProperty('MYINFO_ONCE_' + String(user.email || '').trim().toLowerCase()));
+}
+
 /** True when this person is named in the Employee List column "OT Approver" (Kim, 11 Dec 2026; not the Direct Manager). Without that column, the Direct Manager names count. */
 function teamIsOtApprover_(m, e) {
   const norm = x => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -4214,9 +4232,11 @@ function teamInit_(p, user) {
   const photoUrl = e && m.col('Employee Photo') >= 0 ? String(m.values[i][m.col('Employee Photo')] || '') : '';
   const out = {
     can: teamCan_(user),
+    shifts: teamShifts_(),
+    mustProfile: !!e && !profileDone_(user),
     // Kim, 11 Dec 2026: "Sign up as OT approver" shows only for people listed as a Direct Manager (approver), Telegram or not.
     appr: !!e && teamIsOtApprover_(m, e),
-    me: e ? { id: e.id, full: e.full, kh: e.kh, phone: e.phone, mgr: e.mgr, dept: deptKey_(e.dept, e.fn), photo: p.noPhoto ? null : photoDataUrl_(photoUrl), hasPhoto: !!photoUrl } : null,
+    me: e ? { id: e.id, full: e.full, kh: e.kh, phone: e.phone, shift: e.shift, mgr: e.mgr, dept: deptKey_(e.dept, e.fn), photo: p.noPhoto ? null : photoDataUrl_(photoUrl), hasPhoto: !!photoUrl } : null,
   };
   if (out.can) Object.assign(out, teamLists_());
   return out;
@@ -4366,7 +4386,9 @@ function teamVacancy_(p, user) {
 function myInfoSave_(p, user) {
   // Kim (30 Nov 2026): each person may edit My info only once. Admin reopens by deleting the MYINFO_ONCE_ property.
   const onceKey = 'MYINFO_ONCE_' + String(user.email || '').trim().toLowerCase();
-  if (PropertiesService.getScriptProperties().getProperty(onceKey)) throw new Error('ONCE: You have already edited your info. Ask the admin to reopen it. / អ្នកបានកែព័ត៌មានរួចហើយ។ សូមសួរ Admin។');
+  // Shift (Kim, 11 Dec 2026) may be changed any time; the names, ID, phone and photo only once.
+  const otherEdit = ['full', 'kh', 'id', 'phone', 'photo'].some(k => p[k] !== undefined);
+  if (otherEdit && PropertiesService.getScriptProperties().getProperty(onceKey)) throw new Error('ONCE: You have already edited your info. Ask the admin to reopen it. / អ្នកបានកែព័ត៌មានរួចហើយ។ សូមសួរ Admin។');
   const full = p.full === undefined ? undefined : String(p.full || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 100);
   const kh = p.kh === undefined ? undefined : String(p.kh || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   if (full !== undefined && (!full || !/^[A-Z .'-]+$/.test(full))) throw new Error('Full name in English letters is required. / សូមបញ្ចូលឈ្មោះជាអក្សរឡាតាំង។');
@@ -4383,6 +4405,8 @@ function myInfoSave_(p, user) {
     blob = Utilities.newBlob(Utilities.base64Decode(mm[3]), mm[1], 'photo');
     if (blob.getBytes().length > 3e6) throw new Error('The photo is too big. / រូបធំពេក។');
   }
+  const shiftNew = p.shift === undefined ? undefined : String(p.shift || '').trim();
+  if (shiftNew && !teamShifts_().some(x => x.name === shiftNew)) throw new Error('This shift is not in the Working Shift list. / វេនការងារនេះមិនមានក្នុងបញ្ជីទេ។');
   const changes = [];
   let id = '', name = '';
   umRun_(() => {
@@ -4402,6 +4426,10 @@ function myInfoSave_(p, user) {
     }
     if (full !== undefined && full !== e.full && m.c.full >= 0) { mPut_(m, i, m.c.full, full); changes.push('English name: ' + (e.full || '–') + ' → ' + full); }
     if (kh !== undefined && kh !== e.kh && m.c.kh >= 0) { mPut_(m, i, m.c.kh, kh); changes.push('Khmer name: ' + (e.kh || '–') + ' → ' + kh); }
+    if (shiftNew !== undefined && shiftNew !== e.shift && m.col('Shift') >= 0) {
+      m.sh.getRange(i + 2, m.col('Shift') + 1).setValue(shiftNew);
+      changes.push('Shift: ' + (e.shift || '–') + ' → ' + (shiftNew || '–'));
+    }
     if (blob) {
       const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss');
       blob.setName((e.id || user.email) + ' ' + stamp + (blob.getContentType() === 'image/png' ? '.png' : '.jpg'));
@@ -4410,7 +4438,8 @@ function myInfoSave_(p, user) {
       changes.push('New photo');
     }
   });
-  if (changes.length) { teamLog_(user, 'My info', id, name, changes.join('; ')); PropertiesService.getScriptProperties().setProperty(onceKey, new Date().toISOString()); }
+  if (changes.length) { teamLog_(user, 'My info', id, name, changes.join('; ')); if (otherEdit) PropertiesService.getScriptProperties().setProperty(onceKey, new Date().toISOString()); }
+  if (changes.length || p.confirm) PropertiesService.getScriptProperties().setProperty(profileKey_(user), new Date().toISOString());   // the forced update is done
   return { saved: changes.length, full: full, kh: kh };
 }
 
