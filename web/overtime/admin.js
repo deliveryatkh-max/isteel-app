@@ -18,6 +18,7 @@
   const claims = () => { try { return JSON.parse(decodeURIComponent(escape(atob((get(TOKEN_KEY) || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } };
   const signedIn = () => { const c = claims(); return !!(API && c && c.exp * 1000 > Date.now() + 60000); };
   const isAdmin = () => { const me = getJ('steel_me', null); return !!(me && me.role === 'admin'); };
+  const isChk = () => { const me = getJ('steel_me', null); return !!(me && me.job === 'ot checker'); };   // Role = OT Checker: Dashboard and Report (Kim, 12 Dec 2026)
   const isSup = () => { const me = getJ('steel_me', null); return !!(me && (me.job === 'supervisor' || /^(hr|human resources?)\b/i.test(me.dept || ''))); };   // Role = supervisor: Dashboard and Report only (Kim, 9 Dec 2026)
   const hidden = k => !!(window.MENUS && MENUS.isOff('overtime', k));
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -79,7 +80,7 @@
       row: r[k.row], date: r[k.date], id: r[k.id], name: r[k.name], kh: r[k.kh], from: r[k.from], to: r[k.to], hours: +r[k.hours] || 0,
       reason: r[k.reason], status: r[k.status] || 'Recorded', approver: r[k.approver], decided: r[k.decided], record: r[k.record],
       reqId: r[k.reqId], dept: r[k.dept] || '—', shift: r[k.shift], rej: r[k.rejectReason],
-      fn: r[k.fn] || '', sec: r[k.section] || '',
+      fn: r[k.fn] || '', sec: r[k.section] || '', delay: k.delay >= 0 ? r[k.delay] : '',
     }));
     return ROWS;
   }
@@ -132,7 +133,7 @@
   // ---------- menu tiles ----------
   function tiles(box, hooks) {
     H = hooks; scr = 'menu';
-    if (!box || !(isAdmin() || isSup()) || !signedIn()) return;
+    if (!box || !(isAdmin() || isSup() || isChk()) || !signedIn()) return;
     const add = (id, icon, km, en, smKm, smEn) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'mtile'; b.id = id;
@@ -154,62 +155,135 @@
     if (n) el.innerHTML = `<span class="oa-late">⚠ ${t(n + ' សំណើរង់ចាំលើស 24 ម៉ោង', n + ' waiting over 24 h')}</span>`;
   }
 
-  // ---------- 📊 Dashboard ----------
-  const D = { period: 'month' };
+  // ---------- 📊 Dashboard (Kim, 12 Dec 2026, from the mockup): one OT cycle at a time, worked out here from every OT row ----------
+  const D = { cycle: '', dept: '', fn: '', sec: '' };
   function periodRange(p) {
     const now = new Date(), to = todayYmd();
     if (p === 'today') return [to, to];
     if (p === 'week') { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return [ymdOf(d), to]; }
     return [ymdOf(new Date(now.getFullYear(), now.getMonth(), 1)), to];
   }
+  const multOf = r => { const k = otType(r); return k === 'ph' ? '1X' : k === 'day' ? '1.5X' : '2X'; };
+  const cyclesOf = () => {
+    const c = (A && A.cycles) || [];
+    if (c.length) return c;
+    const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+    return [{ key: 'm' + y + p2(m + 1), name: MON[m] + ' ' + y, start: ymdOf(new Date(y, m, 1)), end: ymdOf(new Date(y, m + 1, 0)) }];
+  };
+  function pickCycle(list) {
+    let i = list.findIndex(c => c.key === D.cycle);
+    if (i < 0) { const td = todayYmd(); i = list.findIndex(c => c.start <= td && td <= c.end); if (i < 0) i = list.length - 1; }
+    return i;
+  }
+  const sel = (id, label, opts, val) => `<label class="od-f">${label}<select class="in" id="${id}">${opts.map(o => `<option value="${esc(o[0])}"${o[0] === val ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`;
+  const uniq = (list, f) => Array.from(new Set(list.map(f).filter(x => x && x !== '—'))).sort();
   function renderDash() {
     if (!signedIn()) return needSignIn(renderDash);
-    if (!A) { show(top('📊 ' + t('ផ្ទាំងគ្រប់គ្រង', 'Dashboard'), 'oaBack') + (loadErr ? '' : spin), renderDash, 'dash'); wire(); if (!loadErr) load(); return; }
-    const [from, to] = periodRange(D.period);
-    const all = rows(), list = all.filter(r => r.date >= from && r.date <= to);
-    const sum = a => a.reduce((s, r) => s + r.hours, 0);
-    const wait = all.filter(isWait), late = all.filter(overdue);
-    const appr = list.filter(r => r.status === 'Approved').length, rej = list.filter(r => r.status === 'Rejected').length;
-    const by = (a, key) => { const o = {}; a.forEach(r => { const k = key(r); o[k] = (o[k] || 0) + r.hours; }); return Object.keys(o).map(k => [k, o[k]]).sort((x, y) => y[1] - x[1]); };
-    const depts = by(list.filter(counts).concat(list.filter(isWait)), r => r.dept);
-    const max = depts.length ? depts[0][1] : 1;
-    const people = {}; list.forEach(r => { const p = people[r.id] || (people[r.id] = { id: r.id, name: r.name, dept: r.dept, h: 0, n: 0 }); p.h += r.hours; p.n++; });
-    const topStaff = Object.values(people).sort((a, b) => b.h - a.h).slice(0, 5);
-    // Approvers: still waiting now, and how fast they answered in this period
-    const ap = {};
-    const apOf = n => ap[n] || (ap[n] = { name: n, wait: 0, late: 0, sumH: 0, n: 0 });
-    wait.forEach(r => { if (!r.approver) return; const a = apOf(r.approver); a.wait++; if (overdue(r)) a.late++; });
-    list.forEach(r => { if (r.approver && r.decided && r.record && r.decided > r.record) { const a = apOf(r.approver); a.sumH += (r.decided - r.record) / 3600000; a.n++; } });
-    const apList = Object.values(ap).sort((a, b) => (b.late - a.late) || (b.wait - a.wait) || ((b.n ? b.sumH / b.n : 0) - (a.n ? a.sumH / a.n : 0))).slice(0, 8);
-    const seg = window.FB ? FB.seg([['today', t('ថ្ងៃនេះ', 'Today')], ['week', t('សប្តាហ៍នេះ', 'This week')], ['month', t('ខែនេះ', 'This month')]], D.period, 'oaper') : '';
-    show(`${top('📊 ' + t('ផ្ទាំងគ្រប់គ្រង', 'Dashboard'), 'oaBack')}
-      <div class="fb-wrap oa-bar">${seg}<small>${esc(showDay(from))}${from !== to ? ' – ' + esc(showDay(to)) : ''}</small></div>
-      <div class="oa-kpis">
-        <div class="oa-kpi"><span>${t('ម៉ោង OT', 'OT hours')}</span><b>${hrs(sum(list))}</b></div>
-        <div class="oa-kpi"><span>${t('សំណើ', 'Requests')}</span><b>${list.length}</b></div>
-        <button type="button" class="oa-kpi${wait.length ? ' warn' : ''}" id="kWait"><span>${t('កំពុងរង់ចាំ (ទាំងអស់)', 'Waiting (all)')}</span><b>${wait.length}</b></button>
-        <div class="oa-kpi"><span>${t('អនុម័ត / បដិសេធ', 'Approved / Rejected')}</span><b>${appr} / ${rej}</b></div>
+    if (!A) { show(top('📊 ' + t('ផ្ទាំង OT', 'OT Dashboard'), 'oaBack') + (loadErr ? '' : spin), renderDash, 'dash'); wire(); if (!loadErr) load(); return; }
+    const cyc = cyclesOf(), ci = pickCycle(cyc), cur = cyc[ci], prev = ci > 0 ? cyc[ci - 1] : null;
+    const all = rows();
+    const f = r => (!D.dept || r.dept === D.dept) && (!D.fn || r.fn === D.fn) && (!D.sec || r.sec === D.sec);
+    const inC = c => c ? all.filter(r => r.date >= c.start && r.date <= c.end && f(r)) : [];
+    const list = inC(cur), pl = inC(prev);
+    const paid = list.filter(counts), ppaid = pl.filter(counts);
+    const sum = a => a.reduce((x, r) => x + r.hours, 0);
+    const H1 = sum(paid), P1 = sum(ppaid);
+    const ppl = a => new Set(a.map(r => r.id)).size;
+    const nP = ppl(paid), avg = nP ? H1 / nP : 0, pavg = ppl(ppaid) ? P1 / ppl(ppaid) : 0;
+    const mh = { '1X': 0, '1.5X': 0, '2X': 0 }; paid.forEach(r => { mh[multOf(r)] += r.hours; });
+    const share2 = H1 ? mh['2X'] / H1 * 100 : 0, pm2 = ppaid.reduce((x, r) => x + (multOf(r) === '2X' ? r.hours : 0), 0), pshare2 = P1 ? pm2 / P1 * 100 : 0;
+    const wait = list.filter(isWait), over48 = wait.filter(r => r.record && Date.now() - r.record > 48 * 3600000);
+    const withDelay = list.filter(r => r.delay !== '' && r.delay != null && !isNaN(+r.delay));
+    const lateRows = withDelay.filter(r => +r.delay > 12);
+    const delta = (a, b, unit, goodDown) => { if (!b) return `<i class="od-d flat">—</i>`; const d = a - b, pc = Math.abs(d / b * 100); return `<i class="od-d ${Math.abs(d) < 0.05 * b ? 'flat' : (d > 0) === !goodDown ? 'good' : 'bad'}">${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${unit === '%' ? pc.toFixed(1) + '%' : hrs(Math.abs(d)) + (unit || '')} ${t('ធៀបវដ្តមុន', 'vs last cycle')}</i>`; };
+    // hours per day, stacked
+    const days = []; for (let d = new Date(cur.start + 'T00:00:00'); ymdOf(d) <= cur.end; d.setDate(d.getDate() + 1)) days.push(ymdOf(d));
+    const perDay = {}; days.forEach(d => { perDay[d] = { '1X': 0, '1.5X': 0, '2X': 0, ids: new Set() }; });
+    paid.forEach(r => { const o = perDay[r.date]; if (o) { o[multOf(r)] += r.hours; o.ids.add(r.id); } });
+    const maxDay = Math.max(10, ...days.map(d => perDay[d]['1X'] + perDay[d]['1.5X'] + perDay[d]['2X']));
+    const W = 640, Ht = 220, L = 34, B = 24, T = 8, bw = (W - L) / days.length, ny = v => T + (Ht - T - B) * (1 - v / maxDay);
+    let bars = '';
+    [0, .25, .5, .75, 1].forEach(g => { const v = Math.round(maxDay * g); bars += `<line x1="${L}" x2="${W}" y1="${ny(v)}" y2="${ny(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${ny(v) + 4}" text-anchor="end">${v}</text>`; });
+    days.forEach((d, i) => {
+      let acc = 0; const x = L + i * bw + 1;
+      [['1X', 'var(--ok)'], ['1.5X', '#f2a900'], ['2X', '#7a4fd1']].forEach(([k, c]) => { const v = perDay[d][k]; if (!v) return; bars += `<rect x="${x}" y="${ny(acc + v)}" width="${Math.max(1, bw - 2)}" height="${ny(acc) - ny(acc + v)}" rx="2" fill="${c}"><title>${esc(showDay(d))} · ${k}: ${hrs(v)} h</title></rect>`; acc += v; });
+      if (i % Math.ceil(days.length / 7) === 0) bars += `<text x="${x + bw / 2}" y="${Ht - 6}" text-anchor="middle">${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}</text>`;
+    });
+    // donut
+    const parts = [['1X', 'var(--ok)'], ['1.5X', '#f2a900'], ['2X', '#7a4fd1']]; let a0 = -Math.PI / 2, dn = '';
+    const cx = 110, cy = 96, r0 = 66, pt = (a, rr) => (cx + rr * Math.cos(a)).toFixed(1) + ',' + (cy + rr * Math.sin(a)).toFixed(1);
+    parts.forEach(([k, c]) => { const fr = H1 ? mh[k] / H1 : 0; if (fr <= 0) return; const a1 = a0 + Math.min(fr, .9999) * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0; dn += `<path d="M${pt(a0, r0)}A${r0},${r0} 0 ${big} 1 ${pt(a1, r0)}L${pt(a1, r0 - 26)}A${r0 - 26},${r0 - 26} 0 ${big} 0 ${pt(a0, r0 - 26)}Z" fill="${c}"/>`; a0 = a1; });
+    // by section
+    const bySec = {}; paid.forEach(r => { const k = r.sec || r.fn || r.dept; const o = bySec[k] || (bySec[k] = { k, h: 0, '1X': 0, '1.5X': 0, '2X': 0 }); o.h += r.hours; o[multOf(r)] += r.hours; });
+    const secs = Object.values(bySec).sort((a, b) => b.h - a.h).slice(0, 8), smax = secs.length ? secs[0].h : 1;
+    // top people
+    const pp = {}; paid.forEach(r => { const o = pp[r.id] || (pp[r.id] = { id: r.id, name: r.name, sec: r.sec || r.fn || r.dept, h: 0, d: 0, n: 0 }); o.h += r.hours; if (r.delay !== '' && !isNaN(+r.delay)) { o.d += +r.delay; o.n++; } });
+    const topP = Object.values(pp).sort((a, b) => b.h - a.h).slice(0, 10);
+    // status
+    const st = { Approved: 0, wait: 0, Rejected: 0, other: 0 }; list.forEach(r => { if (r.status === 'Approved') st.Approved++; else if (isWait(r)) st.wait++; else if (r.status === 'Rejected') st.Rejected++; else st.other++; });
+    const stRows = [[t('អនុម័ត', 'Approved'), st.Approved, 'var(--ok)'], [t('កំពុងរង់ចាំ', 'Waiting / follow-up'), st.wait, '#f2a900'], [t('បដិសេធ', 'Rejected'), st.Rejected, 'var(--bad)'], [t('កត់ត្រា (ចាស់)', 'Recorded (old)'), st.other, 'var(--muted)']].filter(x => x[1]);
+    const dec = list.filter(r => r.decided && r.record && r.decided > r.record).map(r => (r.decided - r.record) / 3600000).sort((a, b) => a - b);
+    const median = dec.length ? dec[Math.floor(dec.length / 2)] : null;
+    // late-recording buckets
+    const bk = [[t('ក្នុង 1 ម៉ោង', '< 1 h'), 0], ['1–3 h', 0], ['3–12 h', 0], ['12–24 h', 0], ['> 24 h', 0]];
+    withDelay.forEach(r => { const d = +r.delay; bk[d < 1 ? 0 : d < 3 ? 1 : d < 12 ? 2 : d < 24 ? 3 : 4][1]++; });
+    const bmax = Math.max(1, ...bk.map(x => x[1])); let late = '';
+    bk.forEach((x, i) => { const h = 132 * x[1] / bmax, bx = 6 + i * 58; late += `<rect x="${bx + 5}" y="${150 - h}" width="48" height="${h}" rx="4" fill="${i >= 3 ? 'var(--bad)' : 'var(--accent)'}"/><text x="${bx + 29}" y="${146 - h}" text-anchor="middle">${x[1]}</text><text x="${bx + 29}" y="172" text-anchor="middle">${esc(x[0])}</text>`; });
+    // attention
+    const att = [], dayTot = {};
+    paid.forEach(r => { const k = r.id + '|' + r.date; (dayTot[k] = dayTot[k] || { r, h: 0 }).h += r.hours; });
+    Object.values(dayTot).filter(x => x.h > 12).forEach(x => att.push([x.r.name + ' · ' + showDay(x.r.date), t('លើស 12 ម៉ោងក្នុងមួយថ្ងៃ', 'Over 12 h in one day'), x.h, 'bad', t('លើស 12 ម៉ោង', 'over 12 h')]));
+    over48.forEach(r => att.push([r.name + ' · ' + showDay(r.date), t('រង់ចាំអ្នកអនុម័តលើស 48 ម៉ោង', 'Waiting over 48 h for the manager'), r.hours, 'warn', t('រង់ចាំ', 'waiting')]));
+    lateRows.filter(r => +r.delay > 24).forEach(r => att.push([r.name + ' · ' + showDay(r.date), t('កត់ត្រាយឺត ' + Math.round(r.delay) + ' ម៉ោងក្រោយចេញ', 'Recorded ' + Math.round(r.delay) + ' h after check-out'), r.hours, 'warn', t('យឺត', 'late')]));
+    // managers who record late
+    const mg = {}; withDelay.forEach(r => { if (!r.approver) return; const o = mg[r.approver] || (mg[r.approver] = { n: 0, s: 0 }); o.n++; o.s += +r.delay; });
+    const mgr = Object.keys(mg).filter(k => mg[k].n >= 3).map(k => [k, mg[k].s / mg[k].n]).sort((a, b) => b[1] - a[1]).slice(0, 6), mmax = mgr.length ? Math.max(1, mgr[0][1]) : 1;
+    const dOpts = [['', t('ទាំងអស់', 'All')]];
+    const depts = uniq(all, r => r.dept), fns = uniq(all, r => r.fn), secsAll = uniq(all, r => r.sec);
+    const kpi = (lab, val, sub, cls) => `<div class="od-kpi${cls ? ' ' + cls : ''}"><span>${lab}</span><b>${val}</b>${sub || ''}</div>`;
+    show(`${top('📊 ' + t('ផ្ទាំង OT', 'OT Dashboard'), 'oaBack')}
+      <div class="od-filters">
+        ${sel('odCyc', t('វដ្ត', 'Cycle'), cyc.slice().reverse().map(c => [c.key, c.name + ' (' + showDay(c.start).replace(/ \d{4}$/, '') + ' – ' + showDay(c.end).replace(/ \d{4}$/, '') + ')']), cur.key)}
+        ${sel('odDept', t('នាយកដ្ឋាន', 'Department'), dOpts.concat(depts.map(x => [x, x])), D.dept)}
+        ${sel('odFn', t('មុខងារ', 'Function'), dOpts.concat(fns.map(x => [x, x])), D.fn)}
+        ${sel('odSec', t('ផ្នែក', 'Section'), dOpts.concat(secsAll.map(x => [x, x])), D.sec)}
       </div>
-      ${late.length ? `<button type="button" class="oa-warn" id="kLate">⚠ ${t(late.length + ' សំណើរង់ចាំលើស 24 ម៉ោង', late.length + ' requests waiting over 24 hours')} <i>›</i></button>` : ''}
-      <div class="oa-grid">
-        <section class="card"><h2>🏢 ${t('ម៉ោងតាមផ្នែក', 'Hours by department')}</h2>
-          ${depts.length ? depts.map(([k, v]) => `<button type="button" class="oa-hb" data-dept="${esc(k)}"><span>${esc(k)}</span><i style="width:${Math.max(2, Math.round(v / max * 100))}%"></i><em>${hrs(v)}</em></button>`).join('') : `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}
-        </section>
-        <section class="card"><h2>🏅 ${t('បុគ្គលិក OT ច្រើនជាងគេ', 'Top OT staff')}</h2>
-          ${topStaff.length ? topStaff.map((p, i) => `<button type="button" class="oa-li oa-hit" data-q="${esc(p.id)}"><b class="oa-rank">${i + 1}</b><span class="grow"><b>${esc(p.name)}</b><small>${esc(p.id)} · ${esc(p.dept)} · ${p.n} ${t('សំណើ', 'requests')}</small></span><em>${hrs(p.h)} h</em></button>`).join('') : `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}
-        </section>
-        <section class="card"><h2>⏳ ${t('អ្នកអនុម័ត', 'Approvers')}</h2>
-          ${apList.length ? `<div class="oa-li oa-lh"><span class="grow">${t('ឈ្មោះ', 'Name')}</span><span>${t('រង់ចាំ', 'Waiting')}</span><span>${t('ល្បឿនមធ្យម', 'Avg answer')}</span></div>` + apList.map(a => `<button type="button" class="oa-li oa-hit" data-appr="${esc(a.name)}"><span class="grow"><b>${esc(a.name)}</b>${a.late ? `<small class="oa-late">⚠ ${a.late} ${t('លើស 24 ម៉ោង', 'over 24 h')}</small>` : ''}</span><span>${a.wait}</span><span>${a.n ? hrs(a.sumH / a.n) + ' h' : '—'}</span></button>`).join('') : `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}
-        </section>
+      <div class="od-kpis">
+        ${kpi(t('ម៉ោង OT', 'OT hours'), hrs(H1), delta(H1, P1, ' h', true))}
+        ${kpi(t('អ្នកមាន OT', 'People with OT'), nP, `<i class="od-d flat">${list.length} ${t('សំណើ', 'requests')}</i>`)}
+        ${kpi(t('មធ្យម/នាក់', 'Avg per person'), hrs(avg) + ' h', delta(avg, pavg, ' h', true))}
+        ${kpi(t('យប់ + អាទិត្យ (2X)', 'Night + Sunday (2X)'), share2.toFixed(0) + '%', delta(share2, pshare2, '%', true))}
+        ${kpi(t('រង់ចាំអ្នកអនុម័ត', 'Waiting for manager'), wait.length, `<i class="od-d ${over48.length ? 'bad' : 'flat'}">${over48.length} ${t('លើស 48 ម៉ោង', 'over 48 h')}</i>`, wait.length ? 'warn' : '')}
+        ${kpi(t('កត់ត្រាយឺត (> 12 ម៉ោង)', 'Recorded late (> 12 h)'), lateRows.length, `<i class="od-d ${lateRows.length ? 'bad' : 'flat'}">${withDelay.length ? (lateRows.length / withDelay.length * 100).toFixed(1) + '%' : t('មិនទាន់មានទិន្នន័យ', 'no data yet')}</i>`)}
+      </div>
+      <div class="od-grid">
+        <section class="card od-c8"><h2>${t('ម៉ោងតាមថ្ងៃ', 'Hours per day')}</h2><p class="hint">${t('តាមអត្រាបើកប្រាក់', 'Stacked by pay multiplier')}</p>
+          <svg viewBox="0 0 ${W} ${Ht}" role="img" aria-label="Hours per day">${bars}</svg>
+          <div class="od-leg"><span><i style="background:var(--ok)"></i>1X</span><span><i style="background:#f2a900"></i>1.5X</span><span><i style="background:#7a4fd1"></i>2X</span></div></section>
+        <section class="card od-c4"><h2>${t('ចែកអត្រា', 'Pay split')}</h2><p class="hint">${t('ម៉ោងដែលរាប់', 'Counted hours')}</p>
+          <svg viewBox="0 0 220 190" role="img" aria-label="Pay split">${dn}<text x="110" y="100" text-anchor="middle" style="font:700 22px sans-serif;fill:var(--text)">${hrs(H1)}</text><text x="110" y="118" text-anchor="middle">${t('ម៉ោង', 'hours')}</text></svg>
+          <div class="od-leg">${parts.map(([k, c]) => `<span><i style="background:${c}"></i>${k} ${H1 ? Math.round(mh[k] / H1 * 100) : 0}%</span>`).join('')}</div></section>
+        <section class="card od-c6"><h2>${t('ម៉ោងតាមផ្នែក', 'Hours by section')}</h2>
+          ${secs.length ? secs.map(x => `<button type="button" class="oa-hb" data-sec="${esc(x.k)}"><span>${esc(x.k)}</span><i style="width:${Math.max(2, Math.round(x.h / smax * 100))}%"></i><em>${hrs(x.h)}</em></button>`).join('') : `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}</section>
+        <section class="card od-c6"><h2>${t('OT ច្រើនជាងគេ ១០នាក់', 'Top 10 people')}</h2><p class="hint">${t('ក្រហម = លើស 40 ម៉ោងក្នុងវដ្ត', 'Red = over 40 h in the cycle')}</p>
+          <div class="od-tw"><table class="od-t"><tr><th>${t('ឈ្មោះ', 'Name')}</th><th>${t('ផ្នែក', 'Section')}</th><th class="r">${t('ម៉ោង', 'Hours')}</th><th class="r">${t('យឺតមធ្យម', 'Avg delay')}</th></tr>
+          ${topP.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.sec)}</td><td class="r">${x.h > 40 ? `<span class="od-pill bad">${hrs(x.h)}</span>` : hrs(x.h)}</td><td class="r">${x.n ? hrs(x.d / x.n) + ' h' : '—'}</td></tr>`).join('') || `<tr><td colspan="4" class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</td></tr>`}</table></div></section>
+        <section class="card od-c4"><h2>${t('ស្ថានភាពអនុម័ត', 'Approval status')}</h2><p class="hint">${t('សំណើទាំងអស់ក្នុងវដ្ត', 'All requests this cycle')}: ${list.length}</p>
+          ${stRows.map(x => `<div class="od-row"><span>${x[0]}</span><div class="od-track"><b style="width:${Math.round(x[1] / list.length * 100)}%;background:${x[2]}"></b></div><em>${x[1]}</em></div>`).join('') || `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}
+          ${median != null ? `<p class="hint">${t('ពេលអនុម័តកណ្តាល', 'Median time to approve')}: <b>${hrs(median)} h</b></p>` : ''}</section>
+        <section class="card od-c4"><h2>${t('កត់ត្រា OT ពេលណា?', 'When is OT recorded?')}</h2><p class="hint">${t('ម៉ោងពីចេញការងារដល់កត់ត្រា', 'Hours from check-out to recording')}</p>
+          ${withDelay.length ? `<svg viewBox="0 0 300 180" role="img" aria-label="Recording delay">${late}</svg>` : `<p class="hint">${t('ត្រូវ re-paste OT.gs ហើយ run setup() ដើម្បីមានជួរ Record Delay (h)។', 'Needs the Record Delay (h) column: re-paste OT.gs and run setup().')}</p>`}</section>
+        <section class="card od-c4"><h2>${t('អ្នកអនុម័តដែលកត់ត្រាយឺត', 'Managers who record late')}</h2><p class="hint">${t('ពេលយឺតមធ្យម (≥ 3 សំណើ)', 'Average delay (at least 3 requests)')}</p>
+          ${mgr.map(x => `<div class="od-row"><span>${esc(x[0])}</span><div class="od-track"><b style="width:${Math.round(x[1] / mmax * 100)}%;background:${x[1] > 12 ? 'var(--bad)' : 'var(--accent)'}"></b></div><em>${hrs(x[1])} h</em></div>`).join('') || `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}</section>
+        <section class="card od-c12"><h2>${t('ត្រូវយកចិត្តទុកដាក់', 'Needs attention')}</h2>
+          <div class="od-tw"><table class="od-t"><tr><th>${t('អ្នកណា', 'Who')}</th><th>${t('បញ្ហា', 'Issue')}</th><th class="r">${t('ម៉ោង', 'Hours')}</th><th></th></tr>
+          ${att.slice(0, 15).map(x => `<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td class="r">${hrs(x[2])}</td><td><span class="od-pill ${x[3]}">${esc(x[4])}</span></td></tr>`).join('') || `<tr><td colspan="4" class="hint">✅ ${t('គ្មានបញ្ហា', 'Nothing to check')}</td></tr>`}</table></div>
+          ${att.length > 15 ? `<p class="hint">+${att.length - 15} ${t('ទៀតក្នុង Report', 'more in the Report')}</p>` : ''}</section>
       </div>`, renderDash, 'dash');
     wire();
-    $$('[data-oaper]').forEach(b => b.onclick = () => { D.period = b.dataset.oaper; renderDash(); });
-    const goReport = f => { Object.assign(R, { from, to, dept: '', status: '', appr: '', q: '', tab: 'req' }, f); renderReport(); };
-    if ($('#kWait')) $('#kWait').onclick = () => goReport({ from: '', to: '', status: 'wait' });
-    if ($('#kLate')) $('#kLate').onclick = () => goReport({ from: '', to: '', status: 'late' });
-    $$('[data-dept]').forEach(b => b.onclick = () => goReport({ dept: b.dataset.dept }));
-    $$('[data-q]').forEach(b => b.onclick = () => goReport({ q: b.dataset.q }));
-    $$('[data-appr]').forEach(b => b.onclick = () => goReport({ from: '', to: '', appr: b.dataset.appr, status: 'wait' }));
+    const re = (k, id) => { $(id).onchange = e => { D[k] = e.target.value; renderDash(); }; };
+    re('cycle', '#odCyc'); re('dept', '#odDept'); re('fn', '#odFn'); re('sec', '#odSec');
+    $$('[data-sec]').forEach(b => b.onclick = () => { D.sec = b.dataset.sec; renderDash(); });
   }
   function wire() {
     if ($('#oaBack')) $('#oaBack').onclick = () => H.back();
