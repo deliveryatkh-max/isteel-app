@@ -493,6 +493,7 @@
         : !I.kh || !KH_ONLY.test(I.kh) ? t('សូមបញ្ចូលឈ្មោះជាអក្សរខ្មែរ។', 'Enter your full name in Khmer letters.') : '';
       if (I.err) return renderInfo();
       if (force && !I.shift) { toast(t('សូមជ្រើសរើសវេនការងារ។', 'Please choose your shift.')); return; }
+      if (force && !I.photo && !me.hasPhoto && !get(PHOTO)) { toast(t('សូមថតរូបរបស់អ្នក។', 'Please add your photo.')); return; }
       const p = {};
       if (I.id !== me.id) p.id = I.id;
       if (I.phone !== (me.phone || '')) p.phone = I.phone;
