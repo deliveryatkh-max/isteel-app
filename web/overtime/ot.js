@@ -980,7 +980,7 @@
   }
   let menuObs = null;
   const GROUP_OF = ['mOt', 'mSign', 'mMine', 'mInfo', 'mTeam', 'mPlan', 'mMonth', 'mDash', 'mReport', 'mSetting', 'mCheck'];
-  const GROUP_NO = { mOt: 1, mSign: 1, mMine: 1, mInfo: 1, mTeam: 2, mPlan: 2, mMonth: 2, mDash: 2, mReport: 2, mSetting: 3, mCheck: 4 };
+  const GROUP_NO = { mOt: 1, mSign: 1, mMine: 1, mInfo: 1, mTeam: 2, mPlan: 2, mMonth: 2, mDash: 5, mReport: 5, mSetting: 3, mCheck: 4 };
   function applyGroups() {
     const box = $('.menu2'); if (!box) return;
     const have = {};
