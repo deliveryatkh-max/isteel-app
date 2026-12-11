@@ -4092,7 +4092,7 @@ const TEAM_LOG = 'Team Changes';
 const TEAM_LOG_COLS = ['Time', 'By', 'Type', 'Employee ID', 'Name', 'Detail'];
 const RECRUIT_TAB = 'Recruitment';
 const RECRUIT_COLS = ['Request ID', 'Vacancy Title', 'Expected Join Date', 'Warehouse', 'Status', 'Added By', 'Added At', 'Filled By ID', 'Filled At'];
-const TEAM_COLS = ['Last Working Day', 'Resign Reason', 'Resignation Letter', 'Employee Photo', 'Shift'];
+const TEAM_COLS = ['Last Working Day', 'Resign Reason', 'Resignation Letter', 'Employee Photo', 'Shift', 'Khmer Name'];
 const EMP_PHOTO_FOLDER = 'Employee Photos';
 const RESIGN_FOLDER = 'Resignation Letters';
 const KH_ONLY = /^[ក-៿᧠-᧿\s]+$/;
@@ -4130,8 +4130,8 @@ function teamLog_(user, type, id, name, detail) {
 function teamLogRead_(n) {
   const sh = SpreadsheetApp.getActive().getSheetByName(TEAM_LOG);
   if (!sh || sh.getLastRow() < 2) return [];
-  const last = sh.getLastRow(), k = Math.min(n, last - 1);
-  return sh.getRange(last - k + 1, 1, k, TEAM_LOG_COLS.length).getValues().reverse().map(r => ({
+  const last = sh.getLastRow(), k = Math.min(Math.max(n * 3, 60), last - 1);   // 'My info' edits hold phone numbers: they stay in the sheet but are not listed on the screen (Kim, 12 Dec 2026)
+  return sh.getRange(last - k + 1, 1, k, TEAM_LOG_COLS.length).getValues().reverse().filter(r => String(r[2]) !== 'My info').slice(0, n).map(r => ({
     time: r[0] instanceof Date ? r[0].getTime() : 0, by: String(r[1]), type: String(r[2]), id: String(r[3]), name: String(r[4]), detail: String(r[5]),
   }));
 }
@@ -4472,7 +4472,7 @@ const OTA_FIELDS = {
   from: ['from', 'start', 'starttime'], to: ['to', 'end', 'endtime'], hours: ['othr', 'othours', 'hours'],
   reason: ['reasonofot', 'reason', 'otreason'], record: ['datetimerecord', 'submitted'], reqId: ['requestid'],
   status: ['status'], approver: ['approver'], reviewed: ['reviewedby'], decided: ['decisiontime'],
-  rejectReason: ['rejectionreason'], note: ['note'], dept: ['department'], shift: ['shift'],
+  rejectReason: ['rejectionreason'], note: ['note'], dept: ['department'], shift: ['shift'], delay: ['recorddelayh'],
 };
 const OTA_RULES = {
   DATE_TIME_MODE: 'Auto = date is today, Start = end of the shift picked, End = time sent. Manual = staff type them.',
@@ -4553,7 +4553,7 @@ const otaYmd_ = d => d instanceof Date && !isNaN(d) ? Utilities.formatDate(d, Se
 /** Every OT request (compact rows), plus the public holidays and OT rates the payroll split needs. */
 /** Admin, or Role = supervisor: may read the OT Dashboard and Report (not Setting, not fixes). Kim, 9 Dec 2026. */
 /** Admin or HR (Department Human Resources / HR): all people. Everyone else who can open the report sees their own team only. */
-function otSeeAll_(user) { return isAdmin_(user) || /^(hr|human resources?)\b/i.test(String(user.dept || '').trim()); }
+function otSeeAll_(user) { return isAdmin_(user) || user.job === 'ot checker' || /^(hr|human resources?)\b/i.test(String(user.dept || '').trim()); }
 function needOtView_(user) {
   if (!otSeeAll_(user) && user.job !== 'supervisor') throw new Error('NOACCESS: Admins, HR and Supervisors only. / សម្រាប់តែ Admin និង Supervisor ប៉ុណ្ណោះ។');
 }
@@ -4576,7 +4576,7 @@ function otAdmin_(p, user) {
     rows.push([r + 1, date, id, String(g('name') || '').trim(), String(g('kh') || '').trim(), gd('from'), gd('to'), +g('hours') || 0,
       String(g('reason') || '').trim(), String(g('status') || '').trim(), String(g('approver') || g('reviewed') || '').trim(), ms(g('decided')), ms(g('record')),
       String(g('reqId') || ''), String(g('dept') || '').trim(), String(g('shift') || '').trim(), String(g('rejectReason') || '').trim(),
-      String(who.fn || '').trim(), String(who.section || '').trim()]);
+      String(who.fn || '').trim(), String(who.section || '').trim(), m.delay == null ? '' : g('delay')]);
   }
   // Admin and HR see everyone; a supervisor sees only the people under them (Kim, 10 Dec 2026).
   let out = rows;
@@ -4587,8 +4587,8 @@ function otAdmin_(p, user) {
   }
   const set = otaSettingTab_(ss);
   return {
-    cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason', 'fn', 'section'],
-    rows: out, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), workDays: otaWorkDays_(ss), shiftDays: otaShiftDays_(),
+    cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason', 'fn', 'section', 'delay'],
+    rows: out, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), cycles: (function () { try { return otmCycles_(ss); } catch (e) { return []; } })(), workDays: otaWorkDays_(ss), shiftDays: otaShiftDays_(),
   };
 }
 
