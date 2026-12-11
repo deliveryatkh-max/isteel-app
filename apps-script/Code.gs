@@ -142,6 +142,8 @@ const ACTIONS = {
   otPending: otPending_,
   otPlanInit: otPlanInit_,
   otPlanSave: otPlanSave_,
+  otPlanRange: otPlanRange_,
+  otPlanBulk: otPlanBulk_,
   otPlanCompare: otPlanCompare_,
   otMonthCheck: otMonthCheck_,
   otMonthSheet: otMonthSheet_,
@@ -5236,6 +5238,70 @@ function otPlanSave_(p, user) {
     otaLog_(ss, '', 'PLAN', user, date + ': ' + clean.map(r => r.id + ' ' + r.from + '-' + r.to).join(', ') + ' · ' + reason);
   } finally { lock.releaseLock(); }
   return otPlanInit_({ date, manager: p.manager }, user);
+}
+/** The team's plans over a date range (the monthly grid). Same team rule as the day plan. */
+function otPlanRange_(p, user) {
+  const ss = otSS_();
+  const team = otpTeam_(p, user);
+  const ok = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+  const from = ok(p.from) ? p.from : otaYmd_(new Date()), to = ok(p.to) ? p.to : from;
+  if (to < from || (new Date(to) - new Date(from)) / 86400000 > 62) throw new Error('INVALID: Choose a period of up to 2 months. / សូមជ្រើសរយៈពេលមិនលើស ២ ខែ។');
+  const ids = {}; team.forEach(e => { ids[e.id] = 1; });
+  const plans = otpRead_(ss, from, to).filter(r => ids[r.id]);
+  const rn = ss.getSheetByName('OT Reason');
+  const reasons = rn && rn.getLastRow() > 1 ? rn.getRange(2, 1, rn.getLastRow() - 1, 1).getDisplayValues().map(r => String(r[0]).trim()).filter(Boolean) : [];
+  return { team, from, to, plans, reasons, today: otaYmd_(new Date()) };
+}
+
+/** Many days at once (monthly grid or Excel upload). rows = [{ date, id, from, to, reason }]. The team's earlier plan for every
+ *  date in "dates" (and for every date of a saved row) is replaced; earlier rows stay, marked Cancelled. strict = any bad row stops it.
+ *  Otherwise bad rows are skipped and listed in errors (Excel). Reason may be a code like OT10: it is replaced by the full OT Reason text. */
+function otPlanBulk_(p, user) {
+  const today = otaYmd_(new Date());
+  const team = otpTeam_(p, user), byId = {};
+  team.forEach(e => { byId[e.id] = e; });
+  const rows = Array.isArray(p.rows) ? p.rows.slice(0, 1500) : [];
+  const ss = otSS_();
+  const rn = ss.getSheetByName('OT Reason');
+  const reasons = rn && rn.getLastRow() > 1 ? rn.getRange(2, 1, rn.getLastRow() - 1, 1).getDisplayValues().map(r => String(r[0]).trim()).filter(Boolean) : [];
+  const reasonOf = x => {
+    const v = String(x || '').trim();
+    const m = /^OT\s*0*(\d+)\b/i.exec(v);
+    if (m && v.length <= 6) { const hit = reasons.find(r => { const k = /^OT\s*0*(\d+)/i.exec(r); return k && +k[1] === +m[1]; }); if (hit) return hit; }
+    return v;
+  };
+  const clean = [], errors = [], seen = {};
+  const bad = (i, msg) => { if (p.strict) throw new Error('INVALID: ' + msg); errors.push({ row: i + 1, msg }); };
+  rows.forEach((r, i) => {
+    const date = String(r.date || ''), id = otId_(r.id), a = otpHm_(r.from), b = otpHm_(r.to), reason = reasonOf(r.reason);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad(i, 'Date not understood.');
+    if (date < today) return bad(i, id + ': ' + date + ' is in the past.');
+    if (!byId[id]) return bad(i, id + ' is not in your team.');
+    if (a == null || b == null || a === b) return bad(i, byId[id].name + ' ' + date + ': check the times.');
+    if (reason.replace(/\s/g, '').length < 3) return bad(i, byId[id].name + ' ' + date + ': reason missing.');
+    const k = date + '|' + id;
+    if (seen[k]) return bad(i, byId[id].name + ' ' + date + ' is listed twice.');
+    seen[k] = 1; clean.push({ date, id, name: byId[id].name, from: otpTxt_(a), to: otpTxt_(b), reason });
+  });
+  const dates = {};
+  clean.forEach(r => { dates[r.date] = 1; });
+  (Array.isArray(p.dates) ? p.dates : []).forEach(d => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d)) && d >= today) dates[d] = 1; });
+  if (!Object.keys(dates).length) throw new Error('INVALID: Nothing to save. / មិនមានអ្វីត្រូវរក្សាទុក។');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = otpTab_(ss, true);
+    if (sh.getLastRow() > 1) {
+      const v = sh.getRange(2, 1, sh.getLastRow() - 1, OTP_COLS.length).getDisplayValues();
+      v.forEach((r, i) => { if (r[9] === 'Active' && dates[r[1]] && byId[otId_(r[2])]) sh.getRange(i + 2, 10).setValue('Cancelled'); });
+    }
+    const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+    const at = sh.getLastRow() + 1;
+    const out = clean.map((r, i) => ['PL-' + r.date.replace(/-/g, '').slice(2) + '-' + String(at + i).padStart(3, '0'), r.date, r.id, r.name, r.from, r.to, r.reason, user.name || user.email, stamp, 'Active']);
+    if (out.length) sh.getRange(at, 1, out.length, OTP_COLS.length).setNumberFormat('@').setValues(out);
+    otaLog_(ss, '', 'PLAN', user, (p.source === 'excel' ? 'Excel upload: ' : 'Month plan: ') + out.length + ' rows, ' + Object.keys(dates).length + ' days');
+  } finally { lock.releaseLock(); }
+  return { saved: clean.length, errors, days: Object.keys(dates).length };
 }
 /** Plan against the actual OT requests, per person and day, for the team and a date range (default today). */
 function otPlanCompare_(p, user) {
