@@ -38,7 +38,7 @@ const OT = {
 const STATUS = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', FOLLOW: 'Requires Follow-up', CANCELLED: 'Cancelled' };
 
 // Columns added to "OT Data" after the existing ones (in this order, only if missing).
-const NEW_DATA_COLS = ['Request ID', 'Status', 'Approver', 'Decision Time', 'Rejection Reason', 'Telegram Ref', 'Note', 'Department', 'Shift'];
+const NEW_DATA_COLS = ['Request ID', 'Status', 'Approver', 'Decision Time', 'Rejection Reason', 'Telegram Ref', 'Note', 'Department', 'Shift', 'Record Delay (h)'];
 
 // Department QR codes: the form opens only after one of these is scanned.
 // Shifts staff choose from on the form. Staff rotate between shifts, so the shift is picked per request.
@@ -73,7 +73,7 @@ const DATA_FIELDS = {
   kh: ['khmername'], from: ['from', 'start', 'starttime'], to: ['to', 'end', 'endtime'], hours: ['othr', 'othours', 'hours'],
   reason: ['reasonofot', 'reason', 'otreason'], record: ['datetimerecord', 'submitted'], latlong: ['latlong'],
   reviewed: ['reviewedby'], reqId: ['requestid'], status: ['status'], approver: ['approver'], decided: ['decisiontime'],
-  rejectReason: ['rejectionreason'], tgRef: ['telegramref'], note: ['note'], dept: ['department'], shift: ['shift'],
+  rejectReason: ['rejectionreason'], tgRef: ['telegramref'], note: ['note'], dept: ['department'], shift: ['shift'], delay: ['recorddelayh', 'recorddelay'],
 };
 const REQUIRED_DATA = ['date', 'id', 'name', 'from', 'to', 'hours'];
 
@@ -859,6 +859,7 @@ function submit_(p) {
     put('note', [route.ok ? '' : route.msg, pl.note].filter(Boolean).join(' · '));
     put('dept', dept);
     put('shift', shift ? shift.name : '');
+    put('delay', recordDelay_(v.serial, v.s, v.e, now));
 
     ensureRows_(ds.sh, row);
     if (last >= 2) ds.sh.getRange(last, 1, 1, ds.width).copyTo(ds.sh.getRange(row, 1, 1, ds.width), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
@@ -1538,6 +1539,41 @@ function ensureSheet_(name, cols) {
   return sh;
 }
 
+
+/** Sheet serial number (days) of a moment, in the script's time zone. */
+function serialOf_(d) {
+  const off = Number(Utilities.formatDate(d, Session.getScriptTimeZone(), 'Z').replace(/^([+-])(\d\d)(\d\d)$/, (m, sg, h, mi) => (sg === '-' ? -1 : 1) * (+h * 60 + +mi)));
+  return 25569 + (d.getTime() + off * 60000) / 86400000;
+}
+/** Hours between the end of the OT and the moment it was recorded (Kim, 11 Dec 2026): high = recorded long after checking out; negative = before the OT ended. */
+function recordDelay_(dateSerial, startMin, endMin, recorded) {
+  if (typeof dateSerial !== 'number' || typeof startMin !== 'number' || typeof endMin !== 'number' || !(recorded instanceof Date)) return '';
+  const end = Math.floor(dateSerial) + (endMin + (endMin <= startMin ? 1440 : 0)) / 1440;
+  return Math.round((serialOf_(recorded) - end) * 24 * 100) / 100;
+}
+/** Minutes after midnight of a time cell (a Date from Sheets or a day fraction); null when empty. */
+function minsOf_(x) {
+  if (x instanceof Date) return Number(Utilities.formatDate(x, Session.getScriptTimeZone(), 'H')) * 60 + Number(Utilities.formatDate(x, Session.getScriptTimeZone(), 'm'));
+  return typeof x === 'number' ? Math.round((x % 1) * 1440) : null;
+}
+/** Fills "Record Delay (h)" for rows that have none yet (run by setup()). */
+function backfillDelay_() {
+  const ds = dataSheet_();
+  if (ds.map.delay == null) return 0;
+  const last = ds.sh.getLastRow();
+  if (last < 2) return 0;
+  const n = last - 1, m = ds.map;
+  const col = f => ds.sh.getRange(2, m[f] + 1, n, 1).getValues();
+  const dt = col('date'), fr = col('from'), to = col('to'), rec = col('record'), cur = col('delay');
+  const out = cur.map((c, i) => {
+    if (c[0] !== '') return [c[0]];
+    const x = recordDelay_(dt[i][0] instanceof Date ? serialOf_(dt[i][0]) : dt[i][0], minsOf_(fr[i][0]), minsOf_(to[i][0]), rec[i][0]);
+    return [x];
+  });
+  ds.sh.getRange(2, m.delay + 1, n, 1).setValues(out);
+  return n;
+}
+
 /** Step 1. Adds the missing columns and tabs, makes the webhook secret and the 15-minute retry trigger. Safe to run again. */
 function setup() {
   const ss = ss_();
@@ -1552,6 +1588,7 @@ function setup() {
     data.getRange(1, start - 1).copyTo(hdr, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);   // same look as the old headers
     hdr.setValues([add]);
   }
+  try { backfillDelay_(); } catch (e) { console.warn('Record delay: ' + e); }
   ensureSheet_(OT.APPROVERS, APPROVER_COLS).getRange('C:C').setNumberFormat('@');
   ensureSheet_(OT.LOG, LOG_COLS);
   if (!ss.getSheetByName(OT.SETTINGS)) {
