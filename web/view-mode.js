@@ -402,5 +402,26 @@
     } catch (e) { /* never in the way */ }
   }
   window.addEventListener('load', () => setTimeout(usagePing, 3500));
+  // Excel download buttons (Kim, 11 Dec 2026): only Admin and Supervisor see them, in every app. The role is the one the home menu saved
+  // (steel_me.role); uploads, templates and "paste from Excel" are not downloads and stay. The server still decides what each person may open.
+  function hideExcel() {
+    let role = '';
+    try { role = String((JSON.parse(localStorage.getItem('steel_me') || 'null') || {}).role || '').toLowerCase(); } catch (e) { /* private window */ }
+    if (role === 'admin' || role === 'supervisor' || /[?&]demo\b/.test(location.search)) return;
+    const keep = /upload|template|គំរូ|បញ្ចូល|choose|ជ្រើស|paste|បិទភ្ជាប់|outlook|⬆/i;
+    const sweep = root => {
+      (root.querySelectorAll ? root.querySelectorAll('button,a,label,.btn,.fb-btn') : []).forEach(el => {
+        if (el.hasAttribute('data-xl-off')) return;
+        const tx = (el.textContent || '').trim();
+        if (tx.length > 60 || !/excel/i.test(tx) || keep.test(tx) || el.closest('details,summary')) return;
+        el.setAttribute('data-xl-off', '1'); el.style.setProperty('display', 'none', 'important');
+      });
+    };
+    let t = 0;
+    const run = () => { clearTimeout(t); t = setTimeout(() => sweep(document), 60); };
+    new MutationObserver(run).observe(document.documentElement, { childList: true, subtree: true });
+    sweep(document);
+  }
+  hideExcel();
   window.VIEW_MODE = { get, pick, who, logOut, sideMe };
 })();
