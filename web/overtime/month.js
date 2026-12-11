@@ -293,7 +293,7 @@
       ${missing ? `<div class="alert warn oa-noprint">${t('បញ្ជីបុគ្គលិកមិនទាន់មាន Hired Date, Job Rank ទេ (ជួរចុងក្រោយ)។ បំពេញក្នុង Master Data › Employee List។', 'Employee List has no Hired Date or Job Rank yet (last columns). Fill them in Master Data › Employee List.')}</div>` : ''}
       <div class="oa-btns oa-noprint" style="margin-bottom:10px"><button type="button" class="btn ok" id="pPrint">🖨 ${t('បោះពុម្ព / PDF', 'Print / PDF')}</button><button type="button" class="btn" id="pXl">⬇ Excel</button><button type="button" class="btn" id="pEdit">✏️ ${t('កែរបាយការណ៍', 'Edit report')}</button></div>
       <div class="mp-sheet">
-        <div style="text-align:center"><img src="${LOGO}" alt="ISI STEEL" style="height:42px;margin-bottom:4px"></div><h3 class="mp-t">ISI STEEL Co., Ltd.</h3><div class="mp-t2">${esc(title)}</div>
+        <div style="position:relative;min-height:46px"><img src="${LOGO}" alt="ISI STEEL" style="position:absolute;left:0;top:0;height:44px;width:115px;object-fit:contain"><h3 class="mp-t" style="padding-top:2px">ISI STEEL CO.,LTD.</h3><div class="mp-t2">${esc(title)}</div></div>
         <div class="oa-tw"><table class="oa-t mp-tab" data-nosort>
           <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Emp-ID</th><th rowspan="2">Name (EN)</th><th rowspan="2">Department</th><th rowspan="2">Function</th><th rowspan="2">Position</th><th rowspan="2">Job-Rank</th><th rowspan="2">Hired Date</th><th colspan="3">${esc(pm)}</th><th colspan="3">${esc(cm)}</th><th rowspan="2">Total</th></tr>
             <tr><th>1</th><th>1.5</th><th>2</th><th>1</th><th>1.5</th><th>2</th></tr></thead>
@@ -303,7 +303,7 @@
         ${sig}
       </div>
       <div class="mp-sheet mp-break">
-        <div style="text-align:center"><img src="${LOGO}" alt="ISI STEEL" style="height:42px;margin-bottom:4px"></div><h3 class="mp-t">ISI STEEL CO.,LTD.</h3><div class="mp-t2">Summary List of ${esc(d.dept || 'All departments')} OT in ${esc(d.cycle.name.replace(' ', '-'))}</div>
+        <div style="position:relative;min-height:46px"><img src="${LOGO}" alt="ISI STEEL" style="position:absolute;left:0;top:0;height:44px;width:115px;object-fit:contain"><h3 class="mp-t" style="padding-top:2px">ISI STEEL CO.,LTD.</h3><div class="mp-t2">Summary List of ${esc(d.dept || 'All departments')} OT in ${esc(d.cycle.name.replace(' ', '-'))}</div></div>
         <div class="oa-tw"><table class="oa-t mp-tab" data-nosort>
           <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Department</th><th rowspan="2">Section</th><th colspan="3">${esc(pm)}</th><th colspan="3">${esc(cm)}</th><th rowspan="2">Total Amount</th></tr><tr><th>1</th><th>1.5</th><th>2</th><th>1</th><th>1.5</th><th>2</th></tr></thead>
           <tbody>${sm.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.dept)}</td><td>${esc(s.section)}</td>${s.prev.concat(s.cur).map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n"><b>${hrs(sum3(s.prev) + sum3(s.cur))}</b></td></tr>`).join('')}</tbody>
@@ -330,7 +330,7 @@
       + '.bar{position:sticky;top:0;z-index:5;background:#011e41;color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 16px}'
       + '.bar button,.bar select{font:inherit;font-size:14px;font-weight:700;padding:8px 12px;border:0;border-radius:10px;cursor:pointer;background:#e5e9ef;color:#011e41}.bar .on{background:#61cbf4}'
       + '.page{background:#fff;max-width:1123px;margin:14px auto;padding:24px 28px;box-shadow:0 6px 24px rgba(0,0,0,.15)}'
-      + '.mp-sheet{padding:0;margin:0 0 30px}.mp-t{text-align:center;margin:0;font-size:16px}.mp-t2{text-align:center;margin:2px 0 10px;font-weight:700}'
+      + '.mp-sheet{padding:0;margin:0 0 30px}.mp-t{text-align:center;margin:0;font-size:18px}.mp-t2{text-align:center;margin:2px 0 10px;font-weight:700;font-size:14px}'
       + '.mp-tab{width:100%;border-collapse:collapse;font-size:var(--fs,11px)}.mp-tab th,.mp-tab td{border:1px solid #444;padding:3px 5px;background:#fff;white-space:nowrap}.mp-tab th{background:#f2f2f2;text-align:center}.mp-tab .n{text-align:right}.mp-tab tfoot td{font-weight:700}'
       + '.oa-tw{overflow:auto}.mp-sign{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:36px;text-align:left}.mp-sign>div{display:flex;flex-direction:column;gap:4px}.mp-in{border-bottom:1px dotted #888;text-align:left;padding:2px;min-height:18px}.mp-sign span{font-size:11px;margin-top:6px}'
       + '[contenteditable]:focus{outline:2px solid #61cbf4}'
