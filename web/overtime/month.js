@@ -293,7 +293,7 @@
       ${missing ? `<div class="alert warn oa-noprint">${t('បញ្ជីបុគ្គលិកមិនទាន់មាន Hired Date, Job Rank ទេ (ជួរចុងក្រោយ)។ បំពេញក្នុង Master Data › Employee List។', 'Employee List has no Hired Date or Job Rank yet (last columns). Fill them in Master Data › Employee List.')}</div>` : ''}
       <div class="oa-btns oa-noprint" style="margin-bottom:10px"><button type="button" class="btn ok" id="pPrint">🖨 ${t('បោះពុម្ព / PDF', 'Print / PDF')}</button><button type="button" class="btn" id="pXl">⬇ Excel</button><button type="button" class="btn" id="pEdit">✏️ ${t('កែរបាយការណ៍', 'Edit report')}</button></div>
       <div class="mp-sheet">
-        <div style="position:relative;min-height:46px"><img src="${LOGO}" alt="ISI STEEL" style="position:absolute;left:0;top:0;height:44px;width:115px;object-fit:contain"><h3 class="mp-t" style="padding-top:2px">ISI STEEL CO.,LTD.</h3><div class="mp-t2">${esc(title)}</div></div>
+        <div style="position:relative;min-height:46px"><img src="${LOGO}" alt="ISI STEEL" style="position:absolute;left:0;top:0;height:44px;width:115px;object-fit:contain"><h3 class="mp-t" style="padding-top:2px">ISI STEEL CO., LTD.</h3><div class="mp-t2">${esc(title)}</div></div>
         <div class="oa-tw"><table class="oa-t mp-tab" data-nosort>
           <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Emp-ID</th><th rowspan="2">Name (EN)</th><th rowspan="2">Department</th><th rowspan="2">Function</th><th rowspan="2">Position</th><th rowspan="2">Job-Rank</th><th rowspan="2">Hired Date</th><th colspan="3">${esc(pm)}</th><th colspan="3">${esc(cm)}</th><th rowspan="2">Total</th></tr>
             <tr><th>1</th><th>1.5</th><th>2</th><th>1</th><th>1.5</th><th>2</th></tr></thead>
@@ -303,7 +303,7 @@
         ${sig}
       </div>
       <div class="mp-sheet mp-break">
-        <div style="position:relative;min-height:46px"><img src="${LOGO}" alt="ISI STEEL" style="position:absolute;left:0;top:0;height:44px;width:115px;object-fit:contain"><h3 class="mp-t" style="padding-top:2px">ISI STEEL CO.,LTD.</h3><div class="mp-t2">Summary List of ${esc(d.dept || 'All departments')} OT in ${esc(d.cycle.name.replace(' ', '-'))}</div></div>
+        <div style="position:relative;min-height:46px"><img src="${LOGO}" alt="ISI STEEL" style="position:absolute;left:0;top:0;height:44px;width:115px;object-fit:contain"><h3 class="mp-t" style="padding-top:2px">ISI STEEL CO., LTD.</h3><div class="mp-t2">Summary List of ${esc(d.dept || 'All departments')} OT in ${esc(d.cycle.name.replace(' ', '-'))}</div></div>
         <div class="oa-tw"><table class="oa-t mp-tab" data-nosort>
           <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Department</th><th rowspan="2">Section</th><th colspan="3">${esc(pm)}</th><th colspan="3">${esc(cm)}</th><th rowspan="2">Total Amount</th></tr><tr><th>1</th><th>1.5</th><th>2</th><th>1</th><th>1.5</th><th>2</th></tr></thead>
           <tbody>${sm.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.dept)}</td><td>${esc(s.section)}</td>${s.prev.concat(s.cur).map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n"><b>${hrs(sum3(s.prev) + sum3(s.cur))}</b></td></tr>`).join('')}</tbody>
