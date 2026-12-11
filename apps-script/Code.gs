@@ -4204,6 +4204,8 @@ function teamInit_(p, user) {
   const photoUrl = e && m.col('Employee Photo') >= 0 ? String(m.values[i][m.col('Employee Photo')] || '') : '';
   const out = {
     can: teamCan_(user),
+    // Kim, 11 Dec 2026: "Sign up as OT approver" shows only for people listed as a Direct Manager (approver), Telegram or not.
+    appr: !!e && teamManagers_(m).some(x => String(x.name).trim().toLowerCase() === String(e.full || '').trim().toLowerCase()),
     me: e ? { id: e.id, full: e.full, kh: e.kh, phone: e.phone, mgr: e.mgr, dept: deptKey_(e.dept, e.fn), photo: p.noPhoto ? null : photoDataUrl_(photoUrl), hasPhoto: !!photoUrl } : null,
   };
   if (out.can) Object.assign(out, teamLists_());

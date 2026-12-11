@@ -61,10 +61,10 @@
   function refresh() {
     if (!signedIn()) return Promise.resolve();
     if (loading) return loading;
-    const before = JSON.stringify([D && D.can, D && D.me && D.me.id]);
+    const before = JSON.stringify([D && D.can, D && D.me && D.me.id, D && D.appr]);
     loading = api('teamInit', {}).then(d => {
       keep(d);
-      if (JSON.stringify([D.can, D.me && D.me.id]) !== before && H && H.onMenu && H.onMenu()) H.back();
+      if (JSON.stringify([D.can, D.me && D.me.id, D.appr]) !== before && H && H.onMenu && H.onMenu()) H.back();
       if (scr === 'team') renderTeam();
     }).catch(() => { /* keep the saved copy */ }).finally(() => { loading = null; });
     return loading;
@@ -517,5 +517,7 @@
     });
   }
 
-  window.OT_TEAM = { tiles, refresh };
+  /** true / false once the server said whether this person is a listed approver; null while unknown or on an old script (then the tile stays). */
+  const isApprover = () => (D && typeof D.appr === 'boolean') ? D.appr : null;
+  window.OT_TEAM = { tiles, refresh, isApprover };
 })();
