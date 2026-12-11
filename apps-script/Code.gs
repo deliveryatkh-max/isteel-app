@@ -5023,9 +5023,33 @@ function otmRows_(ss, from, to, hol) {
     Object.assign(o, otmType_(o, hol, wd));
     o.counts = otmCounts_(o.status);
     o.waits = otmWaits_(o.status);
-    out.push(o);
+    // Kim, 11 Dec 2026: a request that crosses 10 PM or 5 AM is split by the app, with a remark for the manager (the OT Data row is not changed).
+    const parts = o.check ? otmSplit_(o, hol, wd) : null;
+    if (parts) parts.forEach(x => out.push(x)); else out.push(o);
   }
   return out;
+}
+const otmClock_ = mins => { const m = ((mins % 1440) + 1440) % 1440, h = Math.floor(m / 60); return (h % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + ' ' + (h < 12 ? 'AM' : 'PM'); };
+/** Cuts one request at 22:00 and 05:00 into day and night parts (same hours in total). Null when it does not cross either. */
+function otmSplit_(o, hol, wd) {
+  const g = otmMins_(o.from), h0 = otmMins_(o.to);
+  if (g == null || h0 == null || g === h0) return null;
+  const e = h0 <= g ? h0 + 1440 : h0;
+  const cuts = [300, 1320, 1740, 2760].filter(c => c > g && c < e);
+  if (!cuts.length) return null;
+  const pts = [g].concat(cuts, [e]);
+  const total = e - g, hours = o.hours > 0 ? o.hours : total / 60;
+  const nextDay = d => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
+  const remark = 'Auto-split at 10 PM / 5 AM from ' + o.from + ' – ' + o.to + ' (' + otmR_(o.hours) + ' h)';
+  const parts = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const seg = Object.assign({}, o, { date: a >= 1440 ? nextDay(o.date) : o.date, from: otmClock_(a), to: otmClock_(b), hours: otmR_(hours * (b - a) / total), split: true, remark });
+    Object.assign(seg, otmType_(seg, hol, wd));
+    seg.check = false;
+    parts.push(seg);
+  }
+  return parts.length > 1 ? parts : null;
 }
 function otmHol_(ss) {
   const hol = {};
@@ -5258,7 +5282,7 @@ function otMonth_(p, user) {
   const tot = otmSum_(rows);
   const pending = rows.filter(r => r.waits).length;
   const days = rows.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.from).localeCompare(String(b.from))).map(r => ({
-    id: r.id, row: r.row, date: r.date, from: r.from, to: r.to, hours: r.hours, type: r.type, mult: r.mult, check: r.check, status: r.status || 'Recorded', reason: r.reason, rej: r.rej, reqId: r.reqId, hol: hol[r.date] || '' }));
+    id: r.id, row: r.row, date: r.date, from: r.from, to: r.to, hours: r.hours, type: r.type, mult: r.mult, check: r.check, remark: r.remark || '', status: r.status || 'Recorded', reason: r.reason, rej: r.rej, reqId: r.reqId, hol: hol[r.date] || '' }));
   return { cycle: pick.cur, cycles, manager: w.name, staff: w.team.length, confirmer: user.job === 'supervisor', canDecide: true, people, days, totals: tot, pending, checks: rows.filter(r => r.check && r.counts).length, requests: rows.length,
     confirm: otmConfirmOf_(otmConfirms_(ss), pick.cur.key, w.name, tot.total) };
 }
