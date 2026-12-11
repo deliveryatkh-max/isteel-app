@@ -4210,6 +4210,7 @@ function teamShifts_() {
 /** Kim, 11 Dec 2026: everyone updates their profile once; after that nothing is forced. Done = saved My info once (or the old one-time edit). */
 const profileKey_ = user => 'PROFOK_' + String(user.email || '').trim().toLowerCase();
 function profileDone_(user) {
+  if (/^lean\s+rotha$/i.test(String(user.name || '').trim())) return true;   // Kim, 11 Dec 2026: never force this person
   const pr = PropertiesService.getScriptProperties();
   return !!(pr.getProperty(profileKey_(user)) || pr.getProperty('MYINFO_ONCE_' + String(user.email || '').trim().toLowerCase()));
 }
