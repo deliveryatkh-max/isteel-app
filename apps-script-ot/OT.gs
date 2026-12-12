@@ -1065,7 +1065,6 @@ function requestText_(rec, header) {
     '• OT Time: ' + esc_(rec.from) + ' – ' + esc_(rec.to),
     '• Total OT Hours: <b>' + esc_(rec.hours) + '</b>',
     '• Reason: ' + esc_(rec.reason || '-'),
-    '• Plan or Unplanned OT? <b>' + plan + '</b>',
   ].join('\n');
 }
 
