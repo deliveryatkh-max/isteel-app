@@ -8,6 +8,9 @@
  * Back ‹ and Forward › buttons left of ⚙️ on every screen of every app (Kim, 17 Nov 2026).
  */
 (function () {
+  // Phones (Kim, 12 Dec 2026, "screen isn't auto fit"): a double tap on a tile zooms the page in on iPhone and the screen no longer fits.
+  // touch-action: manipulation turns the double-tap zoom off (pinch still works).
+  try { const st = document.createElement('style'); st.textContent = 'html{touch-action:manipulation;-webkit-text-size-adjust:100%}'; (document.head || document.documentElement).appendChild(st); } catch (e) { /* no DOM yet */ }
   // 3 screens (Kim, 8 Dec 2026, Admin on a PC, Transportation app): each of the three frames is named isteel_scr1..3 and keeps its own
   // sign-in, so the frames can show different people or different apps side by side. Screen 1 starts from the main sign-in.
   if (/^isteel_scr[123]$/.test(window.name)) {
