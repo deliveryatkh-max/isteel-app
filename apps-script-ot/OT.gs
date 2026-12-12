@@ -98,6 +98,7 @@ function doPost(e) {
       case 'plan': return json_({ ok: true, data: planFor_(p) });
       case 'status': return json_({ ok: true, data: statusFor_(p) });
       case 'summary': return json_({ ok: true, data: summary_(p) });
+      case 'view': return json_({ ok: true, data: viewData_(p) });
       case 'signup': return json_({ ok: true, data: signupStart_(p) });
       case 'signupStatus': return json_({ ok: true, data: signupStatus_(p) });
       default: return json_({ ok: false, error: 'Unknown action' });
@@ -1087,23 +1088,64 @@ function otFlags_(rec) {
       const dates = ds.sh.getRange(2, m.date + 1, n, 1).getValues();
       const hrs = ds.sh.getRange(2, m.hours + 1, n, 1).getValues();
       const st = ds.sh.getRange(2, m.status + 1, n, 1).getValues();
-      let sum = +rec.hours || 0, others = 0;
+      const fr = ds.sh.getRange(2, m.from + 1, n, 1).getDisplayValues();
+      const to = ds.sh.getRange(2, m.to + 1, n, 1).getDisplayValues();
+      let sum = +rec.hours || 0;
+      const others = [];
+      const a0 = minutesOf_(rec.from), b0 = minutesOf_(rec.to);
+      let clash = false;
       for (let i = 0; i < n; i++) {
         if (i + 2 === rec.row || idText_(ids[i][0]) !== rec.id) continue;
         if ([STATUS.REJECTED, STATUS.CANCELLED].indexOf(String(st[i][0])) >= 0) continue;
         const d = dates[i][0];
         if (!(d instanceof Date) || fmt_(d, 'yyyy-MM-dd') !== rec.date) continue;
-        sum += +hrs[i][0] || 0; others++;
+        sum += +hrs[i][0] || 0;
+        others.push(fr[i][0] + '–' + to[i][0] + ' (' + (+hrs[i][0] || 0) + ' h, ' + st[i][0] + ')');
+        const a = minutesOf_(fr[i][0]), b = minutesOf_(to[i][0]);
+        if (a != null && b != null && a0 != null && b0 != null && a < (b0 <= a0 ? b0 + 1440 : b0) && a0 < (b <= a ? b + 1440 : b)) clash = true;
       }
       if (sum > 12) out.push('Total ' + sum + ' h on this day (over 12 h)');
-      else if (others) out.push(others + ' other request(s) the same day, total ' + sum + ' h');
+      if (others.length) out.push('This person has ' + others.length + ' other OT request(s) on the same day' + (clash ? ' that OVERLAP this one' : ', none overlapping') + ': ' + others.join('; ') + '. Day total ' + sum + ' h');
     }
   } catch (x) { /* optional */ }
   try { if (rec.date && !planRows_(rec.id, rec.date).length) out.push('Unplanned OT (not in the OT plan)'); } catch (x) { /* optional */ }
   return out;
 }
 
-const KEYBOARD_ = reqId => ({ inline_keyboard: [[{ text: '✅ Approve', callback_data: 'a:' + reqId }, { text: '❌ Reject', callback_data: 'r:' + reqId }]] });
+const KEYBOARD_ = reqId => ({ inline_keyboard: [[{ text: '✅ Approve', callback_data: 'a:' + reqId }, { text: '❌ Reject', callback_data: 'r:' + reqId }],
+  [{ text: '🔍 Details & timeline', url: OT.FORM_URL + 'detail.html?r=' + encodeURIComponent(reqId) + '&k=' + viewToken_(reqId) }]] });
+
+// Read-only detail link for the approver: the token is a keyed hash of the request ID (key kept in Script Properties), so IDs can't be guessed.
+function viewToken_(reqId) {
+  let k = prop_('OT_VIEW_KEY');
+  if (!k) { k = Utilities.getUuid() + Utilities.getUuid(); PropertiesService.getScriptProperties().setProperty('OT_VIEW_KEY', k); }
+  return Utilities.computeHmacSha256Signature(String(reqId), k).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('').slice(0, 24);
+}
+function viewData_(p) {
+  const reqId = String(p.reqId || '');
+  if (!/^[A-Za-z0-9-]{4,30}$/.test(reqId) || String(p.k || '') !== viewToken_(reqId)) fail_('NOACCESS', 'This link is not valid.');
+  const ds = dataSheet_(), row = findRequestRow_(ds, reqId);
+  if (!row) fail_('NOTFOUND', 'Request not found.');
+  const rec = readRow_(ds, row), m = ds.map, n = ds.sh.getLastRow() - 1;
+  let sec = '';
+  try { const e = employeesCached_()[rec.id]; sec = e && e[0] ? e[0].section || '' : ''; } catch (x) { /* optional */ }
+  const day = [];
+  if (n >= 1 && rec.date) {
+    const ids = ds.sh.getRange(2, m.id + 1, n, 1).getValues(), dates = ds.sh.getRange(2, m.date + 1, n, 1).getValues();
+    const fr = ds.sh.getRange(2, m.from + 1, n, 1).getDisplayValues(), to = ds.sh.getRange(2, m.to + 1, n, 1).getDisplayValues();
+    const hrs = ds.sh.getRange(2, m.hours + 1, n, 1).getValues(), st = ds.sh.getRange(2, m.status + 1, n, 1).getValues();
+    const rq = ds.sh.getRange(2, m.reqId + 1, n, 1).getValues(), rs = ds.sh.getRange(2, m.reason + 1, n, 1).getValues();
+    for (let i = 0; i < n; i++) {
+      if (idText_(ids[i][0]) !== rec.id || [STATUS.REJECTED, STATUS.CANCELLED].indexOf(String(st[i][0])) >= 0) continue;
+      const d = dates[i][0];
+      if (!(d instanceof Date) || fmt_(d, 'yyyy-MM-dd') !== rec.date) continue;
+      day.push({ reqId: String(rq[i][0] || ''), from: fr[i][0], to: to[i][0], hours: +hrs[i][0] || 0, status: String(st[i][0] || ''), reason: String(rs[i][0] || ''), me: String(rq[i][0]) === reqId });
+    }
+  }
+  let plan = [];
+  try { plan = planRows_(rec.id, rec.date); } catch (x) { /* optional */ }
+  return { reqId, name: rec.en, kh: rec.kh, id: rec.id, section: sec, shift: rec.shift, date: rec.dateText || rec.date, from: rec.from, to: rec.to, hours: rec.hours, reason: rec.reason, status: rec.status, day, plan, flags: otFlags_(rec) };
+}
 
 function notifyApprover_(reqId, chatId) {
   const ds = dataSheet_();
