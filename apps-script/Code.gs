@@ -4313,7 +4313,7 @@ function teamResign_(p, user) {
     if (letterUrl) mPut_(m, i, 'Resignation Letter', letterUrl);
     mPut_(m, i, 'Off Note', 'Resigned, last day ' + ymdOf_(day) + ' (' + (user.name || user.email) + ')');
     const today = dateOfYmd_(ymdOf_(new Date()));
-    const offNow = day.getTime() < today.getTime();
+    const offNow = true; // blocked at once; no admin approval
     if (offNow) { mPut_(m, i, 'Active', 'No'); mPut_(m, i, 'Off At', new Date()); }
     return { id, name, lastDay: ymdOf_(day), offNow };
   });
