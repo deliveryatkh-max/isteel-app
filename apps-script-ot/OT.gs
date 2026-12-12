@@ -1067,6 +1067,41 @@ function requestText_(rec, header) {
   ].join('\n');
 }
 
+// Red-flag lines for the approver (shown under the request in Telegram). Best effort: any failure just means no flags.
+function otFlags_(rec) {
+  const out = [];
+  try {
+    const g = minutesOf_(rec.from), h = minutesOf_(rec.to);
+    if (g != null && h != null) {
+      const night = (g >= 1320 && h >= g) || (g < 300 && h >= g && h <= 300) || (g >= 1320 && h <= 300);
+      const day = h >= g && g >= 300 && h <= 1320;
+      if (!(night || day)) out.push('Crosses 10 PM or 5 AM (night-rate time)');
+    }
+  } catch (x) { /* optional */ }
+  try {
+    const ds = dataSheet_(), last = ds.sh.getLastRow(), m = ds.map;
+    if (last >= 2 && rec.date) {
+      const n = last - 1;
+      const ids = ds.sh.getRange(2, m.id + 1, n, 1).getValues();
+      const dates = ds.sh.getRange(2, m.date + 1, n, 1).getValues();
+      const hrs = ds.sh.getRange(2, m.hours + 1, n, 1).getValues();
+      const st = ds.sh.getRange(2, m.status + 1, n, 1).getValues();
+      let sum = +rec.hours || 0, others = 0;
+      for (let i = 0; i < n; i++) {
+        if (i + 2 === rec.row || idText_(ids[i][0]) !== rec.id) continue;
+        if ([STATUS.REJECTED, STATUS.CANCELLED].indexOf(String(st[i][0])) >= 0) continue;
+        const d = dates[i][0];
+        if (!(d instanceof Date) || fmt_(d, 'yyyy-MM-dd') !== rec.date) continue;
+        sum += +hrs[i][0] || 0; others++;
+      }
+      if (sum > 12) out.push('Total ' + sum + ' h on this day (over 12 h)');
+      else if (others) out.push(others + ' other request(s) the same day, total ' + sum + ' h');
+    }
+  } catch (x) { /* optional */ }
+  try { if (rec.date && !planRows_(rec.id, rec.date).length) out.push('Unplanned OT (not in the OT plan)'); } catch (x) { /* optional */ }
+  return out;
+}
+
 const KEYBOARD_ = reqId => ({ inline_keyboard: [[{ text: '✅ Approve', callback_data: 'a:' + reqId }, { text: '❌ Reject', callback_data: 'r:' + reqId }]] });
 
 function notifyApprover_(reqId, chatId) {
@@ -1074,9 +1109,10 @@ function notifyApprover_(reqId, chatId) {
   const row = findRequestRow_(ds, reqId);
   if (!row) throw new Error('Request not found');
   const rec = readRow_(ds, row);
+  const flags = otFlags_(rec);
   const msg = tg_('sendMessage', {
     chat_id: chatId, parse_mode: 'HTML', disable_web_page_preview: true,
-    text: requestText_(rec, '🕒 <b>New OT Request — Pending Approval</b>') + '\n\nPlease review this request.',
+    text: requestText_(rec, '🕒 <b>New OT Request — Pending Approval</b>') + (flags.length ? '\n\n🔴 <b>Please check before approving:</b>\n' + flags.map(x => '🔴 ' + esc_(x)).join('\n') : '') + '\n\nPlease review this request.',
     reply_markup: KEYBOARD_(reqId),
   });
   withLock_(() => {
