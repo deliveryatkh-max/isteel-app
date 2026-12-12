@@ -955,7 +955,7 @@
           <small>${t('ស្កេន QR របស់ផ្នែក ហើយស្នើសុំថែមម៉ោង', 'Scan your department QR and request OT')}</small></button>
         <button type="button" class="mtile" id="mSign"><span class="mi">📲</span><b>${t('ចុះឈ្មោះជាអ្នកអនុម័ត OT', 'Sign up as OT approver')}</b>
           <small>${t('សម្រាប់ប្រធានផ្នែក៖ ភ្ជាប់ Telegram ដើម្បីអនុម័តថែមម៉ោង', 'For line managers: link your Telegram to approve OT')}</small></button>
-        <button type="button" class="mtile" id="mMine"><span class="mi">📋</span><b>${t('សំណើរបស់ខ្ញុំ', 'My requests')}</b>
+        <button type="button" class="mtile" id="mMine"><span class="mi">📋</span><b>${t('សំណើ OT របស់ខ្ញុំ', 'My OT requests')}</b>
           <small>${t('មើលស្ថានភាពសំណើថែមម៉ោងរបស់អ្នក', 'See the status of your OT requests')}</small></button>
       </div>`;
     $('#mOt').onclick = openForm;
@@ -979,8 +979,8 @@
     applyGroups();
   }
   let menuObs = null;
-  const GROUP_OF = ['mOt', 'mSign', 'mMine', 'mInfo', 'mTeam', 'mPlan', 'mMonth', 'mDash', 'mReport', 'mSetting', 'mCheck'];
-  const GROUP_NO = { mOt: 1, mSign: 1, mMine: 1, mInfo: 1, mTeam: 2, mPlan: 2, mMonth: 2, mDash: 5, mReport: 5, mSetting: 3, mCheck: 4 };
+  const GROUP_OF = ['mOt', 'mMine', 'mMonth', 'mPlan', 'mSign', 'mInfo', 'mRes', 'mNew', 'mVac', 'mDash', 'mReport', 'mSetting', 'mCheck'];
+  const GROUP_NO = { mOt: 1, mMine: 1, mMonth: 1, mPlan: 1, mSign: 1, mInfo: 2, mRes: 6, mNew: 6, mVac: 6, mDash: 5, mReport: 5, mSetting: 3, mCheck: 4 };   // 1 My OT, 2 Profile, 6 Staff Movement
   function applyGroups() {
     const box = $('.menu2'); if (!box) return;
     const have = {};

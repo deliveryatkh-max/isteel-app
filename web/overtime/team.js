@@ -106,7 +106,11 @@
       return b;
     };
     if (!hidden('info')) add('mInfo', '🪪', 'ព័ត៌មានរបស់ខ្ញុំ', 'My info', 'កែឈ្មោះ និងរូបថតរបស់អ្នក', 'Update your name and photo').onclick = () => renderInfo();
-    if (D && D.can && signedIn() && !hidden('team')) add('mTeam', '👥', 'ក្រុមរបស់ខ្ញុំ', 'My Team', 'បុគ្គលិកលាឈប់ បុគ្គលិកថ្មី និងការជ្រើសរើស', 'Resigned, new comers and vacancies').onclick = () => renderTeam();
+    if (D && D.can && signedIn() && !hidden('team')) {   // Staff Movement (Kim, 12 Dec 2026): three tiles instead of My Team
+      add('mRes', '🚪', 'បុគ្គលិកលាឈប់', 'Resigned employee', 'ស្វែងរកតាមលេខកាត ឬឈ្មោះ', 'Search by ID or name').onclick = () => { R.step = 1; renderResign(); };
+      add('mNew', '🆕', 'បុគ្គលិកថ្មី', 'Newcomer', 'លេខកាត និងឈ្មោះ ខ្មែរ/អង់គ្លេស', 'ID and Khmer / English name').onclick = () => { N.step = 1; renderNew(); };
+      add('mVac', '📣', 'ព័ត៌មានជ្រើសរើស', 'Vacancy / recruitment', 'តំណែងដែលកំពុងជ្រើសរើស', 'Open positions').onclick = () => { V.step = 1; renderVacancy(); };
+    }
     if (D && D.mustProfile && D.me && signedIn()) { renderInfo(); return; }
     refresh();
   }

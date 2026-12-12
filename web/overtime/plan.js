@@ -70,7 +70,7 @@
     if (get(CAN) === '1' && !hidden('plan')) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'mtile'; b.id = 'mPlan';
-      b.innerHTML = `<span class="mi">🗒️</span><b>${t('គ្រោង OT', 'Plan OT')}</b><small>${t('ចុះបញ្ជីអ្នកធ្វើ OT មុនថ្ងៃ', 'List who works OT, before the day')}</small>`;
+      b.innerHTML = `<span class="mi">🗒️</span><b>${t('គ្រោង OT', 'Plan Overtime')}</b><small>${t('ចុះបញ្ជីអ្នកធ្វើ OT មុនថ្ងៃ', 'List who works OT, before the day')}</small>`;
       b.onclick = () => { P.err = ''; P.ok = ''; P.tab = 'plan'; renderPlan(); };
       box.appendChild(b);
     }
