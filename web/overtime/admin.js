@@ -415,7 +415,7 @@
       <section class="card">
         <h2>✏️ ${t('កែសំណើ OT', 'Fix OT request')}</h2>
         <div class="tm-kv">
-          <span>${t('លេខសំណើ', 'Request ID')}</span><b>${esc(r.reqId || '—')}</b>
+          <span>${t('លេខសំណើ', 'Request ID')}</span>${r.day && r.day.length > 1 ? `<select class="in" id="fPick" style="max-width:220px;justify-self:end">${r.day.map(d => `<option value="${esc(d.reqId)}"${d.reqId === r.reqId ? ' selected' : ''}>${esc(d.reqId)} · ${esc(d.from)}–${esc(d.to)} · ${esc(d.status)}</option>`).join('')}</select>` : `<b>${esc(r.reqId || '—')}</b>`}
           <span>${t('បុគ្គលិក', 'Employee')}</span><b>${esc(r.id)} ${esc(r.name)}</b>
           <span>${t('ថ្ងៃ', 'Date')}</span><b>${esc(showDay(r.date))} · ${esc(r.from)} – ${esc(r.to)}</b>
           <span>${t('ផ្នែក', 'Dept')}</span><b>${esc(r.dept)}</b>
@@ -436,6 +436,8 @@
         <button type="button" class="btn ok big" id="fSave">${t('រក្សាទុក', 'Save')}</button>
       </section>` : `<div class="alert warn">${t('ជួរចាស់នេះគ្មានលេខសំណើ ដូច្នេះកែក្នុង Sheet ផ្ទាល់។', 'This old row has no Request ID, so fix it in the sheet itself.')}</div>`}`, () => renderFix(r), 'fix');
     $('#oaBack').onclick = () => (FIXBACK ? FIXBACK() : renderReport());
+    const pk = $('#fPick');
+    if (pk) pk.onchange = () => { const d = r.day.find(z => z.reqId === pk.value); if (d) renderFix(Object.assign({}, r, d, { row: d.row || r.row })); };
     const why = $('#fWhy');
     if (why) { const mark = () => why.classList.toggle('need', !why.value.trim()); why.oninput = mark; mark(); }
     if (!$('#fSave')) return;
