@@ -482,7 +482,7 @@
     $$('#iWh [data-w]').forEach(b => b.onclick = () => {
       keepI();
       const w = b.dataset.w, k = I.wh.indexOf(w);
-      if (k >= 0) I.wh.splice(k, 1); else if (w === 'All') I.wh = ['All']; else { I.wh.push(w); const a = I.wh.indexOf('All'); if (a >= 0) I.wh.splice(a, 1); }
+      I.wh = k >= 0 ? [] : [w];   // one WH Group only (Kim, 12 Dec 2026)
       renderInfo();
     });
     const keepI = () => { I.id = $('#iId').value.replace(/\D/g, ''); I.phone = $('#iPhone').value.replace(/\D/g, ''); I.full = $('#iFull').value.replace(/\s+/g, ' ').trim().toUpperCase(); I.kh = $('#iKh').value.replace(/\s+/g, ' ').trim(); I.shift = $('#iShift').value; };
