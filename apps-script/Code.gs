@@ -4862,7 +4862,7 @@ function otaSaveDept_(ss, p) {
     if (p.fn && head.indexOf('function') >= 0) sh.getRange(row, col('Function')).setValue(String(p.fn).trim());
     sh.getRange(row, col('Department ID')).setValue(id);
     sh.getRange(row, col('QR Link')).setValue(link);
-    sh.getRange(row, col('Print QR')).setValue(formUrl + 'qr.html?d=' + id + '&n=' + encodeURIComponent(name));
+    sh.getRange(row, col('Print QR')).setValue(formUrl + 'qr.html?d=' + id + '&n=' + encodeURIComponent((p.fn && head.indexOf('function') >= 0 ? String(p.fn).trim() : '') || name));
     sh.getRange(row, col('QR Code')).setFormula('=IMAGE("https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=' + encodeURIComponent(link) + '")');
     if (head.indexOf('active') >= 0) sh.getRange(row, col('Active')).setValue('Yes');
     sh.setRowHeight(row, 130);
