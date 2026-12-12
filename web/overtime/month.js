@@ -107,6 +107,7 @@
     };
     if (I && I.manager && !hidden('month')) add('mMonth', '📅', 'OT ក្រុមរបស់ខ្ញុំ', "My team's OT", 'សរុបម៉ោង OT តាមវដ្ត ហើយបញ្ជាក់', 'Hours per cycle, then confirm').onclick = () => { M.err = ''; M.person = ''; renderMonth(); };
     if (isAdmin() && !hidden('check')) add('mCheck', '🧮', 'ពិនិត្យ OT និងបោះពុម្ព', 'OT check & print-out', 'ពិនិត្យតាមផ្នែក ហើយបោះពុម្ពតារាង', 'Check by section, then print the list').onclick = () => { C.err = ''; C.show = 'check'; renderCheck(); };
+    if (isAdmin() && !hidden('check') && !C.loading && (!C.data || Date.now() - (C.at || 0) > 90000)) setTimeout(() => { if (!C.loading && scr !== 'check') loadCheck(); }, 700);   // load it in the background so the tile opens at once
     refreshInit();
     refreshBadge();
   }
@@ -221,7 +222,7 @@
   function loadCheck() {
     C.loading = true; startTick();
     try { const c = !C.data && localStorage.getItem(ckKey()); if (c) { C.data = JSON.parse(c); C.cycle = C.data.cycle.key; if (scr === 'check') setTimeout(renderCheck, 0); } } catch (e) { /* no cache */ }   // show the last result at once, refresh behind it
-    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept, fn: C.fn, sub: C.sub }).then(d => { C.data = d; C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); localStorage.setItem('otchk:|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); } catch (e) { /* too big */ } })
+    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept, fn: C.fn, sub: C.sub }).then(d => { C.data = d; C.at = Date.now(); C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); localStorage.setItem('otchk:|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); } catch (e) { /* too big */ } })
       .catch(e => { C.err = e.message; })
       .finally(() => { C.loading = false; if (scr === 'check') renderCheck(); else if (scr === 'print') renderPrint(); else if (scr === 'flag') renderFlag(); });
   }
@@ -230,7 +231,7 @@
     if (!signedIn()) return needSignIn(renderCheck);
     if (!isAdmin()) return H.back();
     const d = C.data;
-    if (!d && !C.loading && !C.err) loadCheck();
+    if (!C.loading && !C.err && (!d || Date.now() - (C.at || 0) > 90000)) loadCheck();   // shows what it has now, refreshes behind it
     const mg = d ? d.managers : [], ok = mg.filter(m => m.confirm.state === 'confirmed').length;
     const issues = d ? d.issues : [];
     const bySec = {};
