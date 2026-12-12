@@ -30,7 +30,7 @@
   let H = null, scr = '';
   let I = getJ(INIT, null);                  // { manager, admin, name, cycles, cur }
   const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '', pf: '' };   // manager screen
-  const C = { cycle: '', dept: '', fn: '', sub: '', data: null, loading: false, err: '', show: 'check' };    // HR screen
+  const C = { cycle: '', dept: '', fn: '', sub: '', data: null, loading: false, err: '', show: 'check', fk: '', fi: -1 };    // HR screen
   let sign = getJ(SIGN, { prep: '', prepPos: '', checkName: '', checkPos: '', apprName: '', apprPos: '', appr2Name: 'Kao Meng Chhuon', appr2Pos: 'Supply Chain Director' });
 
   // ---------- server ----------
@@ -259,7 +259,7 @@
           ${Object.keys(bySec).sort().map(s => `<div class="tm-sec" style="margin-top:8px">${esc(s)}</div>${bySec[s].map(m => `<div class="oa-li"><span class="grow"><b>${esc(m.name)}</b><small>${m.staff} ${t('នាក់', 'staff')} · ${hrs(m.hours)} h</small></span>${pill(m)}</div>`).join('')}`).join('') || `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}
         </section>
         <section class="card"><h2>⚠ ${t('ត្រូវពិនិត្យ', 'To check')} (${issues.length})</h2>
-          ${issues.slice(0, 60).map(x => `<div class="oa-li"><span class="grow"><b>${esc(x.name)} · ${esc(dm(x.date))}</b><small>${esc(x.from)} – ${esc(x.to)} · ${hrs(x.hours)} h · ${esc(x.mgr || '')}<br>${esc(x.msg)}</small></span>${chip(KIND[x.kind][0], t(KIND[x.kind][1], KIND[x.kind][2]))}</div>`).join('') || `<p class="hint">${t('គ្មានអ្វីត្រូវពិនិត្យ ✓', 'Nothing to check ✓')}</p>`}
+          ${issues.slice(0, 60).map((x, ix) => `<div class="oa-li" data-fi="${ix}" style="cursor:pointer"><span class="grow"><b>${esc(x.name)} · ${esc(dm(x.date))}</b><small>${esc(x.from)} – ${esc(x.to)} · ${hrs(x.hours)} h · ${esc(x.mgr || '')}<br>${esc(x.msg)}</small></span>${chip(KIND[x.kind][0], t(KIND[x.kind][1], KIND[x.kind][2]))}</div>`).join('') || `<p class="hint">${t('គ្មានអ្វីត្រូវពិនិត្យ ✓', 'Nothing to check ✓')}</p>`}
           ${issues.length > 60 ? `<p class="hint">${t('បង្ហាញ 60 ដំបូង', 'Showing the first 60')}</p>` : ''}
           ${issues.length ? `<button type="button" class="btn" id="cCopy" style="width:100%;margin-top:10px">📋 ${t('ចម្លងសារសម្រាប់អ្នកគ្រប់គ្រង', 'Copy message for the managers')}</button>` : ''}
         </section>
@@ -268,6 +268,7 @@
       ${d && d.ms ? `<p class="hint" style="opacity:.6">⏱ ${(d.ms.total / 1000).toFixed(1)}s (open ${(d.ms.open / 1000).toFixed(1)} · people ${((d.ms.people - d.ms.open) / 1000).toFixed(1)} · settings ${((d.ms.setting - d.ms.people) / 1000).toFixed(1)} · OT ${((d.ms.total - d.ms.rowsStart) / 1000).toFixed(1)})</p>` : ''}
       <p class="hint">${t('កែម៉ោង ឬស្ថានភាពនៅ របាយការណ៍ › ចុចលើជួរ។ អ្នកគ្រប់គ្រងត្រូវបញ្ជាក់ម្តងទៀតបន្ទាប់ពីការកែ។', 'Fix hours or status in Report: tap the row. The manager then confirms again.')}</p>`}`, renderCheck, 'check');
     $('#mBack').onclick = () => H.back();
+    document.querySelectorAll('[data-fi]').forEach(el => el.onclick = () => { C.fk = ''; C.fi = C.data.issues.indexOf(issues[+el.dataset.fi]); renderFlag(); });
     $('#cRef').onclick = () => { C.err = ''; loadCheck(); renderCheck(); };
     if ($('#cCycle')) $('#cCycle').onchange = e => { C.cycle = e.target.value; C.data = null; renderCheck(); };
     if ($('#cDept')) $('#cDept').onchange = e => { C.dept = e.target.value; C.fn = ''; C.sub = ''; C.data = null; renderCheck(); };
@@ -376,6 +377,51 @@
       + '<div class="bar"><b>✏️ ' + t('កែរបាយការណ៍ OT', 'Edit OT report') + ' · ' + t('ចុចលើអក្សរដើម្បីកែ', 'click any text to edit') + '</b><span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="oL">▭ ' + t('ផ្តេក', 'Landscape') + '</button><button type="button" id="oP">▯ ' + t('បញ្ឈរ', 'Portrait') + '</button><select id="fs"><option value="9">9 px</option><option value="10">10 px</option><option value="11" selected>11 px</option><option value="12">12 px</option><option value="13">13 px</option></select><button type="button" id="b">B</button><button type="button" id="pdf">⬇ PDF / 🖨</button></span></div>'
       + '<div class="page" id="pg" contenteditable="true">' + clone + '</div><script>' + js + '</' + 'script></body></html>');
     w.document.close();
+  }
+  // ---------- one flag in detail, with Previous / Next (Kim, 12 Dec 2026) ----------
+  const tmin = s => { const m = /(\d+):(\d+)\s*(AM|PM)?/i.exec(String(s || '')); if (!m) return null; let h = +m[1] % 12; if ((m[3] || '').toUpperCase() === 'PM') h += 12; if (!m[3]) h = +m[1]; return h * 60 + +m[2]; };
+  const FEXP = {
+    overlap: ['Two requests of this person at the same time on this day, so the hours would count twice. Reject or correct one of them.', 'សំណើពីរនៃអ្នកនេះនៅម៉ោងជាន់គ្នាក្នុងថ្ងៃតែមួយ ម៉ោងនឹងរាប់ពីរដង។ សូមបដិសេធ ឬកែមួយ។'],
+    long: ['All OT of this person on this day adds up to more than 12 hours. Probably a double entry: the manager should confirm.', 'OT សរុបក្នុងថ្ងៃនេះលើស ១២ ម៉ោង។ ប្រហែលជាបញ្ចូលស្ទួន អ្នកគ្រប់គ្រងគួរបញ្ជាក់។'],
+    check: ['The request runs through 10 PM or 5 AM, where the rate changes. It must be split into two requests.', 'សំណើឆ្លងកាត់ម៉ោង ១០ យប់ ឬ ៥ ព្រឹក ដែលអត្រាប្តូរ។ ត្រូវបំបែកជាពីរ។'],
+    pending: ['Still waiting for the manager to approve or reject.', 'នៅរង់ចាំអ្នកគ្រប់គ្រងអនុម័ត ឬបដិសេធ។']
+  };
+  function renderFlag() {
+    const all = (C.data && C.data.issues) || [];
+    const list = all.filter(x => !C.fk || x.kind === C.fk);
+    let pos = list.indexOf(all[C.fi]);
+    if (pos < 0) { pos = 0; C.fi = list.length ? all.indexOf(list[0]) : -1; }
+    const x = list[pos];
+    const kinds = [['', t('ទាំងអស់', 'All')]].concat(Object.keys(KIND).map(k => [k, t(KIND[k][1], KIND[k][2])]));
+    const chips = kinds.map(k => `<button type="button" class="btn sm${C.fk === k[0] ? ' ok' : ''}" data-fk="${k[0]}">${k[1]} (${k[0] ? all.filter(i => i.kind === k[0]).length : all.length})</button>`).join(' ');
+    if (!x) {
+      show(`<div class="oa-top">${backBtn('mBack')}<h2>⚠ ${t('ត្រូវពិនិត្យ', 'To check')}</h2></div><div style="display:flex;flex-wrap:wrap;gap:6px">${chips}</div><p class="hint">${t('គ្មានអ្វីត្រូវពិនិត្យ ✓', 'Nothing to check ✓')}</p>`, renderFlag, 'flag');
+    } else {
+      const rows = (x.day && x.day.length ? x.day : [{ reqId: x.reqId, from: x.from, to: x.to, hours: x.hours, status: x.status }]);
+      const seg = rows.map(r => { const a = tmin(r.from); let b = tmin(r.to); if (a == null || b == null) return null; if (b <= a) b += 1440; return { r, a, b }; }).filter(Boolean);
+      const lo = Math.max(0, Math.floor(Math.min.apply(null, seg.map(z => z.a).concat([840])) / 60) - 1), hi = Math.min(48, Math.ceil(Math.max.apply(null, seg.map(z => z.b).concat([1200])) / 60) + 1), span = (hi - lo) * 60;
+      const lab = []; for (let h = lo; h <= hi; h += 2) lab.push(`<span style="position:absolute;left:${((h - lo) * 60 / span * 100).toFixed(1)}%;transform:translateX(-50%)">${h % 12 || 12}${h % 24 < 12 ? 'a' : 'p'}</span>`);
+      const total = rows.reduce((a, r) => a + (+r.hours || 0), 0);
+      const bar = z => {
+        const hot = z.r.reqId === x.reqId;
+        return `<div style="display:grid;grid-template-columns:100px 1fr;gap:8px;align-items:center;margin:6px 0"><div style="font-size:12px"><b>${esc(z.r.reqId || '')}</b><br><span style="opacity:.7">${esc(z.r.status || '')} · ${hrs(z.r.hours)} h</span></div><div style="position:relative;height:26px;background:rgba(11,74,162,.1);border-radius:6px"><div style="position:absolute;top:3px;height:20px;left:${((z.a - lo * 60) / span * 100).toFixed(1)}%;width:${((z.b - z.a) / span * 100).toFixed(1)}%;border-radius:6px;background:${hot ? '#b3261e' : '#0b4aa2'};color:#fff;font-size:11px;padding:2px 6px;overflow:hidden;white-space:nowrap">${esc(z.r.from)}–${esc(z.r.to)}${hot ? ' ⚠' : ''}</div></div></div>`;
+      };
+      const ex = FEXP[x.kind] || ['', ''];
+      show(`<div class="oa-top">${backBtn('mBack')}<h2>⚠ ${t('ត្រូវពិនិត្យ', 'To check')}</h2></div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px">${chips}</div>
+        <div style="display:flex;align-items:center;gap:8px;margin:0 0 10px"><button type="button" class="btn" id="fPrev"${pos <= 0 ? ' disabled' : ''}>‹ ${t('មុន', 'Previous')}</button><b style="flex:1;text-align:center">${pos + 1} / ${list.length}</b><button type="button" class="btn ok" id="fNext"${pos >= list.length - 1 ? ' disabled' : ''}>${t('បន្ទាប់', 'Next')} ›</button></div>
+        <section class="card"><h2>${esc(x.name)} · ${esc(dm(x.date))} ${chip(KIND[x.kind][0], t(KIND[x.kind][1], KIND[x.kind][2]))}</h2>
+          <p class="hint">${esc(x.mgr || '')} · ${t('សរុបថ្ងៃនេះ', 'Total this day')}: <b>${hrs(total)} h</b></p>
+          <p>${t(ex[1], ex[0])}</p>
+          <div style="position:relative;height:16px;margin-left:108px;font-size:10px;opacity:.7">${lab.join('')}</div>
+          ${seg.map(bar).join('')}
+          <p class="hint">${t('កែនៅ របាយការណ៍ › ចុចលើជួរ។', 'To fix a request: Report › tap the row.')}</p>
+        </section>`, renderFlag, 'flag');
+      $('#fPrev').onclick = () => { C.fi = all.indexOf(list[pos - 1]); renderFlag(); };
+      $('#fNext').onclick = () => { C.fi = all.indexOf(list[pos + 1]); renderFlag(); };
+    }
+    $('#mBack').onclick = () => renderCheck();
+    document.querySelectorAll('[data-fk]').forEach(b => b.onclick = () => { C.fk = b.dataset.fk; const l = all.filter(i => !C.fk || i.kind === C.fk); C.fi = l.length ? all.indexOf(l[0]) : -1; renderFlag(); });
   }
   function needXlsx() {
     if (window.XLSX) return Promise.resolve();

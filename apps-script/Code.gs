@@ -5593,7 +5593,7 @@ function otMonthCheck_(p, user) {
   }).sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name));
   // Things to check
   const issues = [];
-  const add = (r, kind, msg) => issues.push({ kind, msg, id: r.id, name: info(r.id).full || r.name, mgr: info(r.id).mgr, date: r.date, from: r.from, to: r.to, hours: r.hours, reqId: r.reqId, row: r.row, status: r.status || 'Recorded' });
+  const add = (r, kind, msg) => issues.push({ kind, msg, id: r.id, name: info(r.id).full || r.name, mgr: info(r.id).mgr, date: r.date, from: r.from, to: r.to, hours: r.hours, reqId: r.reqId, row: r.row, status: r.status || 'Recorded', day: (cur[r.id] || []).filter(x => x.date === r.date && (x.counts || x.waits)).map(x => ({ reqId: x.reqId, from: x.from, to: x.to, hours: x.hours, status: x.status || 'Recorded' })) });
   Object.keys(cur).filter(inDept).forEach(id => {
     const list = cur[id].filter(r => r.counts || r.waits);
     list.forEach(r => { if (r.check) add(r, 'check', 'Crosses 10 PM or 5 AM: split into two requests'); if (r.waits) add(r, 'pending', 'Still waiting for the manager'); });
