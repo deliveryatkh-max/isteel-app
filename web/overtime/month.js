@@ -237,6 +237,7 @@
     mg.forEach(m => { (bySec[m.section || '—'] = bySec[m.section || '—'] || []).push(m); });
     const pill = m => m.confirm.state === 'confirmed' ? chip('ok', t('បានបញ្ជាក់', 'Confirmed')) : m.confirm.state === 'changed' ? chip('warn', t('មានការកែ', 'Changed')) : m.pending ? chip('warn', t('រង់ចាំ Telegram', 'Pending')) : chip('', t('មិនទាន់បញ្ជាក់', 'Not confirmed'));
     show(`<div class="oa-top">${backBtn('mBack')}<h2>🧮 ${t('ពិនិត្យ OT', 'OT check')}</h2>
+        <span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${d ? `<button type="button" class="btn ok sm" id="cPrint">🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</button><button type="button" class="btn sm" id="cXl">⬇ Excel</button><button type="button" class="btn sm" id="cSheet">📄 ${t('បង្កើត OT Report', 'Create OT Report')}</button>` : ''}</span>
         <button type="button" class="btn sm" id="cRef">${C.loading ? '<span class="sp"></span>' : '↻'}</button></div>
       ${C.err ? `<div class="alert bad">${esc(C.err)}</div>` : ''}
       ${d && d.ms ? `<p class="hint">⏱ ${Math.round(d.ms.total || 0)} ms (server: open ${Math.round(d.ms.open || 0)}, people ${Math.round((d.ms.people || 0) - (d.ms.open || 0))}, setting ${Math.round((d.ms.setting || 0) - (d.ms.people || 0))}, rows ${Math.round((d.ms.total || 0) - (d.ms.rowsStart || 0))}) · ${t('បើកពីទិន្នន័យចុងក្រោយភ្លាម', 'opens from the last saved result')}</p>` : ''}
@@ -263,7 +264,6 @@
           ${issues.length ? `<button type="button" class="btn" id="cCopy" style="width:100%;margin-top:10px">📋 ${t('ចម្លងសារសម្រាប់អ្នកគ្រប់គ្រង', 'Copy message for the managers')}</button>` : ''}
         </section>
       </div>
-      <div class="oa-btns"><button type="button" class="btn ok" id="cPrint">🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</button><button type="button" class="btn" id="cXl">⬇ Excel</button><button type="button" class="btn" id="cSheet">📄 ${t('បង្កើត OT Report', 'Create OT Report')}</button></div>
       <p class="hint" id="cSheetMsg"></p>
       ${d && d.ms ? `<p class="hint" style="opacity:.6">⏱ ${(d.ms.total / 1000).toFixed(1)}s (open ${(d.ms.open / 1000).toFixed(1)} · people ${((d.ms.people - d.ms.open) / 1000).toFixed(1)} · settings ${((d.ms.setting - d.ms.people) / 1000).toFixed(1)} · OT ${((d.ms.total - d.ms.rowsStart) / 1000).toFixed(1)})</p>` : ''}
       <p class="hint">${t('កែម៉ោង ឬស្ថានភាពនៅ របាយការណ៍ › ចុចលើជួរ។ អ្នកគ្រប់គ្រងត្រូវបញ្ជាក់ម្តងទៀតបន្ទាប់ពីការកែ។', 'Fix hours or status in Report: tap the row. The manager then confirms again.')}</p>`}`, renderCheck, 'check');
