@@ -223,7 +223,7 @@
     try { const c = !C.data && localStorage.getItem(ckKey()); if (c) { C.data = JSON.parse(c); C.cycle = C.data.cycle.key; if (scr === 'check') setTimeout(renderCheck, 0); } } catch (e) { /* no cache */ }   // show the last result at once, refresh behind it
     return api('otMonthCheck', { cycle: C.cycle, dept: C.dept, fn: C.fn, sub: C.sub }).then(d => { C.data = d; C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); localStorage.setItem('otchk:|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); } catch (e) { /* too big */ } })
       .catch(e => { C.err = e.message; })
-      .finally(() => { C.loading = false; if (scr === 'check') renderCheck(); else if (scr === 'print') renderPrint(); });
+      .finally(() => { C.loading = false; if (scr === 'check') renderCheck(); else if (scr === 'print') renderPrint(); else if (scr === 'flag') renderFlag(); });
   }
   const KIND = { check: ['bad', 'ឆ្លងម៉ោង', 'Crosses 10 PM/5 AM'], overlap: ['bad', 'ជាន់គ្នា', 'Overlap'], long: ['warn', 'ថ្ងៃវែង', 'Long day'], pending: ['warn', 'រង់ចាំ', 'Pending'] };
   function renderCheck() {
@@ -409,14 +409,15 @@
       const ex = FEXP[x.kind] || ['', ''];
       show(`<div class="oa-top">${backBtn('mBack')}<h2>⚠ ${t('ត្រូវពិនិត្យ', 'To check')}</h2></div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px">${chips}</div>
-        <div style="display:flex;align-items:center;gap:8px;margin:0 0 10px"><button type="button" class="btn" id="fPrev"${pos <= 0 ? ' disabled' : ''}>‹ ${t('មុន', 'Previous')}</button><b style="flex:1;text-align:center">${pos + 1} / ${list.length}</b><button type="button" class="btn ok" id="fNext"${pos >= list.length - 1 ? ' disabled' : ''}>${t('បន្ទាប់', 'Next')} ›</button></div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px"><button type="button" class="btn" id="fFix" style="background:#b3261e;border-color:#b3261e;color:#fff;font-weight:700">✏️ ${t('ត្រូវកែ', 'Required to Fix')}</button><b style="flex:1;text-align:center">${pos + 1} / ${list.length}</b><button type="button" class="btn" id="fPrev"${pos <= 0 ? ' disabled' : ''}>‹ ${t('មុន', 'Previous')}</button><button type="button" class="btn ok" id="fNext"${pos >= list.length - 1 ? ' disabled' : ''}>${t('បន្ទាប់', 'Next')} ›</button></div>
         <section class="card"><h2>${esc(x.name)} · ${esc(dm(x.date))} ${chip(KIND[x.kind][0], t(KIND[x.kind][1], KIND[x.kind][2]))}</h2>
           <p class="hint">${esc(x.mgr || '')} · ${t('សរុបថ្ងៃនេះ', 'Total this day')}: <b>${hrs(total)} h</b></p>
           <p>${t(ex[1], ex[0])}</p>
           <div style="position:relative;height:16px;margin-left:108px;font-size:10px;opacity:.7">${lab.join('')}</div>
           ${seg.map(bar).join('')}
-          <p class="hint">${t('កែនៅ របាយការណ៍ › ចុចលើជួរ។', 'To fix a request: Report › tap the row.')}</p>
+          <p class="hint">${t('ចុច «ត្រូវកែ» ដើម្បីកែ។', 'Press “Required to Fix” to change it.')}</p>
         </section>`, renderFlag, 'flag');
+      $('#fFix').onclick = () => { if (window.OT_ADMIN && OT_ADMIN.fix) OT_ADMIN.fix(Object.assign({}, x, { approver: x.mgr }), () => { renderFlag(); loadCheck(); }); else toast(t('សូមកែនៅ របាយការណ៍', 'Fix it in Report')); };
       $('#fPrev').onclick = () => { C.fi = all.indexOf(list[pos - 1]); renderFlag(); };
       $('#fNext').onclick = () => { C.fi = all.indexOf(list[pos + 1]); renderFlag(); };
     }
