@@ -421,7 +421,7 @@
   }
 
   // Khmer names for the WH Group boxes. Display only: the saved value stays the code in the master list.
-  const WH_KH = { 'WH IB': 'ឃ្លាំងទទួលចូល', 'WH OB': 'ឃ្លាំងដឹកចេញ', 'WH GVM': 'ឃ្លាំង GVM', 'WH BDM': 'ឃ្លាំង BDM', 'WH METAL': 'ឃ្លាំងដែក', 'FLEET': 'យានយន្ត', 'LOG': 'ភស្តុភារ', 'All': 'ទាំងអស់' };
+  const WH_KH = { 'WH IB': 'ឃ្លាំងទទួលចូល', 'WH OB': 'ឃ្លាំងដឹកចេញ', 'WH GVM': 'ឃ្លាំង GVM', 'WH BDM': 'ឃ្លាំង BDM', 'WH METAL': 'ឃ្លាំងដែក', 'FLEET': 'ក្រុមដឹកជញ្ជូន', 'LOG': 'ភស្តុភារ', 'All': 'ទាំងអស់' };
   const whName = w => (window.LANG ? LANG.get() : 'km') === 'en' || !WH_KH[w] ? w : WH_KH[w] + ' (' + w + ')';
   // ---------- My info (everyone) ----------
   const I = { id: null, full: null, kh: null, phone: null, shift: null, wh: null, photo: null, err: '', edit: false };
