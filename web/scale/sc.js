@@ -2676,7 +2676,7 @@
     // footer
     font(22, 400); g.fillStyle = '#777';
     g.fillText('Weighed by ' + (x.op || '') + ' · weight read from the scale indicator (Keli XK3118K8)', M, H - M - 40);
-    g.fillText('iSteel · Truck Scale · ' + ticketUrl(x).replace(/^https?:\/\//, ''), M, H - M - 8);
+    g.fillText('SteelApp · Truck Scale · ' + ticketUrl(x).replace(/^https?:\/\//, ''), M, H - M - 8);
     if (x.agn) { font(26, 700); g.fillStyle = '#6b3fa0'; g.fillText('SCALE AGAIN #' + x.agn + ' · truck still on site, not the final ticket', M, sy - 40); }
     if (x.status === 'Void' || [x.s1, x.s2].indexOf('Simulator') >= 0) {
       g.save(); g.translate(W / 2, H / 2); g.rotate(-Math.PI / 6); font(150, 700); g.fillStyle = 'rgba(179,38,30,.22)'; g.textAlign = 'center';

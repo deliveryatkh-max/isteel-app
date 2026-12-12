@@ -688,7 +688,7 @@
         ${list.map(r => { const m = minutes(r); return `<tr class="${r.id === EDIT ? 'cur' : ''}">
           <td><b>${esc(r.vehicle)}</b></td><td>${esc(r.company || '')}</td><td>${esc(r.ticket)}</td><td class="r">${kg(r.gross)} kg</td><td class="r">${kg(r.tare)} kg</td><td class="r net">${kg(r.net)} kg</td>
           <td>${showDate(r.date)}</td><td>${showTime(r.inTime)}</td><td>${showTime(r.outTime)}</td><td class="${m > 120 ? 'long' : ''}">${showMin(m)}</td>
-          <td class="st">${r.scale ? `<span title="${t('ពីជញ្ជីងឡាន iSteel', 'From the iSteel Truck Scale')}">⚖️ ${r.type === 'In' ? t('ចូល', 'In') : t('ចេញ', 'Out')}</span>` : `<span title="Google Sheet" class="${r.sheet ? '' : 'off'}">📤</span><span title="${t('ឯកសារ Excel', 'Local file')}" class="${r.local ? '' : 'off'}">💾</span><span title="Email" class="${r.mailed ? '' : 'off'}">✉️</span>`}</td>
+          <td class="st">${r.scale ? `<span title="${t('ពីជញ្ជីងឡាន SteelApp', 'From the SteelApp Truck Scale')}">⚖️ ${r.type === 'In' ? t('ចូល', 'In') : t('ចេញ', 'Out')}</span>` : `<span title="Google Sheet" class="${r.sheet ? '' : 'off'}">📤</span><span title="${t('ឯកសារ Excel', 'Local file')}" class="${r.local ? '' : 'off'}">💾</span><span title="Email" class="${r.mailed ? '' : 'off'}">✉️</span>`}</td>
           <td>${canEdit() && !r.scale ? `<button type="button" class="ib" data-edit="${r.id}" title="${t('កែ', 'Edit')}">✎</button><button type="button" class="ib" data-del="${r.id}" title="${t('លុប', 'Delete')}">🗑️</button>` : ''}</td></tr>`; }).join('')}
         </tbody></table>` : `<div class="empty">${t('មិនទាន់មានកំណត់ត្រា', 'No records yet')}</div>`}</div></div>`;
   }

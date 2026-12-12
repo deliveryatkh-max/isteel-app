@@ -2573,7 +2573,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const by = Array.from(new Set(due.map(r => r.by))).join(', '), whs = Array.from(new Set(due.map(r => String(r.bin).split('-')[0]))).join(', ');
     const dates = Array.from(new Set(due.map(r => r.date))).sort(), today = dAgo(0), note = (due.find(r => r.note) || {}).note || '';
     const el = document.createElement('div'); el.id = 'tkCall'; el.className = 'tkcall';
-    el.innerHTML = `<div class="tkc-in"><small>iSteel · ${T('ការរាប់ស្តុក', 'Stock Count')}</small><div class="tkc-ring">📋</div>
+    el.innerHTML = `<div class="tkc-in"><small>SteelApp · ${T('ការរាប់ស្តុក', 'Stock Count')}</small><div class="tkc-ring">📋</div>
       <h2>${T('ការរាប់ស្តុកពី', 'Stock count from')} ${esc(by)}</h2><p>${due.length} ${T('ទីតាំង', due.length > 1 ? 'bins' : 'bin')} · ${esc(whs)} · ${esc(dates.map(d => (d === today ? T('ថ្ងៃនេះ', 'today') : dmy2(d))).join(', '))}</p>
       ${note ? `<p class="tkc-note">“${esc(note)}”</p>` : ''}
       <div class="tkc-acts"><div><button type="button" class="tkc-no" id="tkLater">⏰</button>${T('ពេលក្រោយ', 'Later')}</div><div><button type="button" class="tkc-yes" id="tkStart">✓</button>${T('ចាប់ផ្តើម', 'Start')}</div></div></div>`;
