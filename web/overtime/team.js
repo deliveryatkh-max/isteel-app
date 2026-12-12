@@ -470,7 +470,7 @@
           <label class="f" for="iShift">${t('វេនការងារ', 'Shift')}</label>
           <select class="in${rc}" id="iShift"${I.edit ? '' : ' disabled'}><option value="">–</option>${((D && D.shifts) || []).map(x => `<option value="${esc(x.name)}"${x.name === I.shift ? ' selected' : ''}>${esc(x.name)}${x.from ? ' · ' + esc(x.from) + '–' + esc(x.to) : ''}</option>`).join('')}</select>
           <div class="field"><label class="f">🏭 ${t('ក្រុមឃ្លាំង (WH Group)', 'WH Group')}</label>
-            <div class="tm-wh" id="iWh">${((D && D.whGroups && D.whGroups.length ? D.whGroups : ['WH IB', 'WH OB', 'WH GVM', 'WH BDM', 'WH METAL', 'All'])).map(w => `<button type="button" class="tm-whb${I.wh.indexOf(w) >= 0 ? ' on' : ''}" data-w="${esc(w)}"${I.edit ? '' : ' disabled'}>${I.wh.indexOf(w) >= 0 ? '☑' : '☐'} ${esc(whName(w))}</button>`).join('')}</div></div>
+            <div class="tm-wh" id="iWh">${((D && D.whGroups && D.whGroups.length ? D.whGroups : ['WH IB', 'WH OB', 'WH GVM', 'WH BDM', 'WH METAL'])).filter(w => w !== 'All').map(w => `<button type="button" class="tm-whb${I.wh.indexOf(w) >= 0 ? ' on' : ''}" data-w="${esc(w)}"${I.edit ? '' : ' disabled'}>${I.wh.indexOf(w) >= 0 ? '☑' : '☐'} ${esc(whName(w))}</button>`).join('')}</div></div>
           ${I.edit ? `<p class="hint">${t('វេនប្តូរបានគ្រប់ពេល ហើយនឹងកែក្នុងបញ្ជីបុគ្គលិក។', 'You can change your shift any time; it updates the employee list.')}</p>` : ''}
         </div>
         ${I.err ? `<p class="msg-err" role="alert">${esc(I.err)}</p>` : ''}
