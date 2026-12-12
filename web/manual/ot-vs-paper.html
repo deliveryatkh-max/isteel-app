@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="km">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT App vs Paper OT · កម្មវិធី OT ធៀបនឹងក្រដាស</title>
+<link rel="stylesheet" href="../isi-font.css">
+<style>
+:root{--ink:#011e41;--blue:#0b4aa2;--teal:#0b76a0;--soft:#eaf1fb;--mut:#546274;--red:#b3261e;--redbg:#fdf0ef;--grn:#1b7f3b;--grnbg:#e8f5ec}
+*{box-sizing:border-box}
+body{margin:0;background:#dfe6ef;font:16px/1.55 "ABC Ginto","MiSans Khmer","Noto Sans Khmer",system-ui,sans-serif;color:var(--ink)}
+.bar{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center}
+.bar b{margin-right:auto}.bar button{font:inherit;background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px 40px}
+.hero{background:linear-gradient(135deg,#011e41,#0b4aa2);color:#fff;border-radius:18px;padding:28px 26px;margin:16px 0}
+.hero img{height:44px;background:#fff;border-radius:8px;padding:4px 8px}
+.hero h1{font-size:34px;line-height:1.2;margin:18px 0 6px}.hero p{margin:0;opacity:.9;font-size:17px}
+h2{font-size:24px;color:var(--blue);margin:30px 0 4px}.sub{color:var(--mut);margin:0 0 12px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{background:#fff;border-radius:16px;padding:18px;box-shadow:0 1px 3px rgba(1,30,65,.08)}
+.card.bad{border-top:6px solid var(--red)}.card.good{border-top:6px solid var(--grn)}
+.card h3{margin:0 0 4px;font-size:19px}.card.bad h3{color:var(--red)}.card.good h3{color:var(--grn)}
+.flow{list-style:none;margin:10px 0 0;padding:0;counter-reset:s}
+.flow li{counter-increment:s;position:relative;padding:7px 0 7px 38px;border-top:1px solid #e3e9f2}
+.flow li:first-child{border-top:0}
+.flow li:before{content:counter(s);position:absolute;left:0;top:7px;width:26px;height:26px;border-radius:50%;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
+.bad .flow li:before{background:var(--red)}.good .flow li:before{background:var(--grn)}
+.flow small{display:block;color:var(--mut)}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;margin-left:6px}
+.bad .tag{background:var(--redbg);color:var(--red)}.good .tag{background:var(--grnbg);color:var(--grn)}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(1,30,65,.08)}
+th,td{padding:10px 12px;text-align:left;vertical-align:top;border-top:1px solid #e3e9f2}
+th{background:var(--ink);color:#fff;border:0;font-size:14px}
+td:nth-child(2){background:var(--redbg)}td:nth-child(3){background:var(--grnbg)}
+td small{display:block;color:var(--mut)}
+.ctl{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.ctl .card{display:flex;gap:12px;align-items:flex-start}
+.ic{flex:none;width:42px;height:42px;border-radius:12px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:22px}
+.ctl b{display:block}.ctl small{color:var(--mut);display:block}
+.who{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.who .card h3{color:var(--blue);font-size:17px}.who ul{margin:6px 0 0;padding-left:18px;font-size:14px}.who li{margin:0 0 4px}
+.note{background:var(--soft);border-left:6px solid var(--blue);border-radius:10px;padding:14px 16px;margin:16px 0}
+.next li{margin:0 0 6px}
+@media(max-width:820px){.cols,.ctl{grid-template-columns:1fr}.who{grid-template-columns:1fr 1fr}.hero h1{font-size:26px}table{font-size:14px}}
+@media(max-width:520px){.who{grid-template-columns:1fr}}
+@media print{@page{size:A4;margin:10mm}body{background:#fff}.bar{display:none}.card,table,.hero{break-inside:avoid;box-shadow:none}.hero{background:var(--ink)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}td,th,.card.bad,.card.good{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head>
+<body>
+<div class="bar"><b>📊 OT App vs Paper OT</b><button id="p" type="button">បោះពុម្ព / Print</button></div>
+<div class="wrap">
+
+<div class="hero">
+  <img src="../icons/isi-steel-logo.png" alt="ISI STEEL">
+  <h1>កម្មវិធីថែមម៉ោង (OT) ធៀបនឹងកំណត់ត្រាលើក្រដាស<br><span style="font-size:22px;font-weight:500">OT App vs the traditional paper OT record</span></h1>
+  <p>ត្រួតពិនិត្យត្រឹមត្រូវ មិនស្ទួន និងគ្មានការវាយចូល Excel ដោយដៃ · Proper control, no duplicates, no manual Excel keying</p>
+</div>
+
+<h2>1. ដំណើរការ ៖ ក្រដាស ធៀប កម្មវិធី <span style="font-weight:400;font-size:16px;color:var(--mut)">/ The process: paper vs app</span></h2>
+<div class="cols">
+  <div class="card bad"><h3>📄 តាមក្រដាស / Traditional paper</h3>
+    <ol class="flow">
+      <li>បុគ្គលិកសរសេរពាក្យសុំ OT លើក្រដាស<small>Employee writes the OT on a paper form</small></li>
+      <li>ប្រធានផ្នែកចុះហត្ថលេខា (ពេលខ្លះក្រោយថ្ងៃធ្វើការ)<small>Manager signs, sometimes days later</small></li>
+      <li>ប្រមូលក្រដាស ហើយបញ្ជូនទៅ Admin<small>Papers collected and sent to Admin</small></li>
+      <li>Admin វាយចូល Excel ដោយដៃ<small>Admin keys everything into Excel by hand <span class="tag">កំហុសអាចកើតមាន</span></small></li>
+      <li>គណនា OT ដោយដៃ ឬរូបមន្ត<small>OT calculated manually or by formula</small></li>
+      <li>រកឃើញកំណត់ត្រាស្ទួនពេលចុងក្រោយ<small>Duplicates found only at the end, if at all <span class="tag">យឺត</span></small></li>
+    </ol></div>
+  <div class="card good"><h3>📱 កម្មវិធី OT / OT App</h3>
+    <ol class="flow">
+      <li>ស្កេន QR ផ្នែក ហើយស្នើសុំលើទូរស័ព្ទ<small>Scan the department QR and request on the phone</small></li>
+      <li>ប្រព័ន្ធពិនិត្យដោយស្វ័យប្រវត្តិ (ស្ទួន ម៉ោង ទីតាំង)<small>The app checks duplicates, times and location instantly <span class="tag">ភ្លាមៗ</span></small></li>
+      <li>ប្រធានផ្ទាល់អនុម័តលើ Telegram ដោយចុចមួយដង<small>Own line manager approves in Telegram, one tap</small></li>
+      <li>ទិន្នន័យចូលក្នុង Sheet ដោយស្វ័យប្រវត្តិ ហើយ OT checker ត្រួតពិនិត្យ និងបោះពុម្ព/Excel<small>Data lands in the sheet by itself; the OT checker reviews, prints or exports Excel <span class="tag">គ្មានវាយដៃ</span></small></li>
+    </ol></div>
+</div>
+
+<h2>2. ការប្រៀបធៀបលម្អិត <span style="font-weight:400;font-size:16px;color:var(--mut)">/ Side by side</span></h2>
+<table>
+  <tr><th style="width:24%">ចំណុច / Point</th><th>📄 ក្រដាស / Paper</th><th>📱 កម្មវិធី / App</th></tr>
+  <tr><td><b>OT ស្ទួន / Duplicate OT</b></td><td>រកឃើញកំណត់ត្រាស្ទួនរួចហើយ<small>Duplicates have been found in the paper records</small></td><td>មិនអាចស្នើពេលវេលាត្រួតគ្នាបាន ប្រព័ន្ធបដិសេធភ្លាម<small>An overlapping request for the same person is refused on the spot</small></td></tr>
+  <tr><td><b>ការវាយចូល / Data entry</b></td><td>Admin វាយ Excel ដោយដៃ<small>Admin re-types every line</small></td><td>ទិន្នន័យចូលតែម្តង គ្មានវាយឡើងវិញ<small>Entered once, never re-typed</small></td></tr>
+  <tr><td><b>អ្នកអនុម័ត / Approver</b></td><td>ហត្ថលេខាអាចចុះក្រោយ ឬដោយមិនបានពិនិត្យ<small>Signature can be late or without checking</small></td><td>មានតែប្រធានផ្ទាល់ (OT Approver) ទេ ហើយមានពេលវេលាកត់ត្រា<small>Only the named approver, with a decision time stamp</small></td></tr>
+  <tr><td><b>ម៉ោង OT / OT time</b></td><td>បុគ្គលិកសរសេរម៉ោងខ្លួនឯង<small>Employee writes any time</small></td><td>ចាប់ផ្តើមតាមម៉ោងចប់វេន ចប់តាមម៉ោងស្នើ គ្មានបំភ្លៃ<small>Starts at shift end, ends at submit time (Auto mode)</small></td></tr>
+  <tr><td><b>វត្តមាន / Presence</b></td><td>មិនអាចបញ្ជាក់<small>Cannot be verified</small></td><td>ត្រូវស្កេន QR នៅឃ្លាំង និងនៅក្នុងរង្វង់ GPS<small>Must scan the QR on site and be within the GPS radius</small></td></tr>
+  <tr><td><b>ផែនការ / Plan</b></td><td>គ្មានការប្រៀបធៀបនឹងផែនការ<small>No comparison to a plan</small></td><td>សម្គាល់ Planned / Unplanned ហើយបង្ហាញជូនអ្នកអនុម័ត<small>Marked Planned or Unplanned and shown to the approver</small></td></tr>
+  <tr><td><b>ការកែ / Corrections</b></td><td>គូស ឬសរសេរពីលើ គ្មានប្រវត្តិ<small>Crossed out, no history</small></td><td>ការកែត្រូវមានមូលហេតុ ហើយកត់ត្រាក្នុង OT Log<small>Every fix needs a reason and is logged</small></td></tr>
+  <tr><td><b>ពិនិត្យចុងខែ / Month check</b></td><td>ពិនិត្យដោយដៃ យឺត<small>Manual and slow</small></td><td>ក្តារ OT check បង្ហាញបញ្ហា (ឆ្លងម៉ោង ១០យប់/៥ព្រឹក, លើស ១២ម៉ោង, រង់ចាំ) ភ្លាមៗ<small>OT check lists issues at once: crossing 10 PM / 5 AM, over 12 h, still pending</small></td></tr>
+  <tr><td><b>ស្ថានភាព / Visibility</b></td><td>មិនដឹងថាក្រដាសនៅណា<small>Nobody knows where the paper is</small></td><td>បុគ្គលិក អ្នកអនុម័ត និង HR ឃើញស្ថានភាពភ្លាមៗ<small>Employee, approver and HR see the status live</small></td></tr>
+  <tr><td><b>ឯកសារ / Records</b></td><td>ក្រដាសអាចបាត់ ឬខូច<small>Paper gets lost or damaged</small></td><td>រក្សាទុកក្នុង Google Sheet មានប្រវត្តិពេញលេញ<small>Stored in Google Sheets with a full audit trail</small></td></tr>
+</table>
+
+<h2>3. ការគ្រប់គ្រងដែលមានក្នុងកម្មវិធី <span style="font-weight:400;font-size:16px;color:var(--mut)">/ Controls built into the app</span></h2>
+<div class="ctl">
+  <div class="card"><div class="ic">🔁</div><div><b>ទប់ស្កាត់ OT ស្ទួន / No duplicates</b><small>Same person, overlapping time: refused. The approver message also lists the person's other requests that day.</small></div></div>
+  <div class="card"><div class="ic">📍</div><div><b>QR ផ្នែក + GPS / Department QR + GPS</b><small>The QR must be scanned every time, and the phone must be near the site.</small></div></div>
+  <div class="card"><div class="ic">✅</div><div><b>អ្នកអនុម័តត្រឹមត្រូវ / Right approver only</b><small>Each request goes only to the OT Approver named in the Employee List. Reminders go out if it waits.</small></div></div>
+  <div class="card"><div class="ic">🔴</div><div><b>សញ្ញាព្រមានក្នុង Telegram / Red flags in Telegram</b><small>Overlaps, over 12 h a day, night-rate crossing and Unplanned OT are flagged, with a Details button and day timeline.</small></div></div>
+  <div class="card"><div class="ic">⏱️</div><div><b>កាលកំណត់ / Time rules</b><small>Back-dating limited, auto start and end time, split request when crossing 10 PM or 5 AM.</small></div></div>
+  <div class="card"><div class="ic">🧾</div><div><b>ប្រវត្តិពេញលេញ / Full audit trail</b><small>Who requested, who decided, when, why rejected, and every admin fix with its reason.</small></div></div>
+  <div class="card"><div class="ic">🚪</div><div><b>បុគ្គលិកលាឈប់ / Resigned staff</b><small>When a supervisor reports a resignation, that ID is blocked from the apps at once.</small></div></div>
+  <div class="card"><div class="ic">📅</div><div><b>វដ្ត OT ២១–២០ / 21st–20th cycle</b><small>Month check, print-out and Excel follow the company OT cycle and 1X / 1.5X / 2X groups.</small></div></div>
+</div>
+
+<h2>4. អត្ថប្រយោជន៍តាមតួនាទី <span style="font-weight:400;font-size:16px;color:var(--mut)">/ Benefits by role</span></h2>
+<div class="who">
+  <div class="card"><h3>👷 បុគ្គលិក / Employee</h3><ul><li>ស្នើក្នុងទូរស័ព្ទ ខ្មែរ/English / Request on the phone, Khmer or English</li><li>ឃើញស្ថានភាពភ្លាមៗ / See the status live</li><li>មិនបាត់ក្រដាស / No lost papers</li><li>មានមូលហេតុ បើត្រូវបដិសេធ / Clear reason if rejected</li></ul></div>
+  <div class="card"><h3>✍️ អ្នកអនុម័ត / Approver</h3><ul><li>អនុម័តមួយចុចក្នុង Telegram / One tap in Telegram</li><li>ឃើញព័ត៌មាន ផែនការ និងសញ្ញាព្រមាន / See details, plan and red flags</li><li>Timeline ថ្ងៃនោះ / Timeline of the day</li><li>គ្រោងខែទាំងមូលបាន / Plan the whole month</li></ul></div>
+  <div class="card"><h3>🔎 OT checker / HR</h3><ul><li>គ្មានវាយ Excel ដោយដៃ / No manual keying</li><li>ក្តារ OT check បង្ហាញបញ្ហា / Issues listed for you</li><li>បោះពុម្ព និង Excel តាមទម្រង់ក្រុមហ៊ុន / Print-out and Excel in the company template</li><li>កែបានជាមួយមូលហេតុ / Fix with a logged reason</li></ul></div>
+  <div class="card"><h3>🏢 គ្រប់គ្រង / Management</h3><ul><li>ទិន្នន័យពិតតាមពេលវេលា / Real-time data</li><li>ចំណាយ OT ត្រួតពិនិត្យបាន / OT cost under control</li><li>ត្រួតពិនិត្យបានពេលសវនកម្ម / Audit-ready</li><li>មូលដ្ឋានសម្រាប់ដាក់ផែនការកម្លាំង / Base for staffing plans</li></ul></div>
+</div>
+
+<div class="note"><b>ចំណាំ / Note:</b> ដំណាក់កាលប្រើប្រាស់ដំបូង។ យើងស្នើតាមដាន ១ ខែ ដោយប្រៀបធៀប (១) ចំនួន OT ស្ទួនដែលរកឃើញ (២) ម៉ោងដែល Admin ចំណាយលើការវាយ Excel (៣) ពេលពីស្នើ ដល់អនុម័ត ដើម្បីបង្ហាញលទ្ធផលជាលេខពិត។<br>
+This is an early rollout. We suggest tracking one month: (1) duplicate OT found, (2) Admin hours spent keying Excel, (3) time from request to approval, so the results can be shown with real numbers.</div>
+
+<h2>5. ជំហានបន្ទាប់ <span style="font-weight:400;font-size:16px;color:var(--mut)">/ Proposed next steps</span></h2>
+<div class="card"><ol class="next">
+  <li>ប្រើកម្មវិធីជាផ្លូវការជំនួសក្រដាស ចាប់ផ្តើមពីផ្នែកសាកល្បង / Use the app instead of paper, starting with the pilot department</li>
+  <li>បញ្ចប់ការចុះឈ្មោះអ្នកអនុម័តទាំងអស់ក្នុង Telegram / Finish approver sign-up in Telegram</li>
+  <li>ធ្វើបច្ចុប្បន្នភាព OT Approver ក្នុង Employee List ឲ្យត្រឹមត្រូវ / Keep the OT Approver column in the Employee List correct</li>
+  <li>ពិនិត្យលទ្ធផល ១ ខែ ហើយពង្រីកទៅផ្នែកផ្សេង / Review after one month, then roll out to other departments</li>
+</ol></div>
+
+</div>
+<script>document.getElementById('p').onclick = function () { window.print(); };</script>
+</body></html>
