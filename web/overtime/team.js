@@ -421,7 +421,7 @@
   }
 
   // ---------- My info (everyone) ----------
-  const I = { id: null, full: null, kh: null, phone: null, shift: null, photo: null, err: '', edit: false };
+  const I = { id: null, full: null, kh: null, phone: null, shift: null, wh: null, photo: null, err: '', edit: false };
   function renderInfo() {
     if (!signedIn()) return needSignIn(renderInfo);
     const me = D && D.me;
@@ -432,7 +432,7 @@
       if (!D || loading) refresh().then(() => { if (scr === 'info') renderInfo(); });
       return;
     }
-    if (I.full === null) { I.id = me.id || ''; I.full = me.full || ''; I.kh = me.kh || ''; I.phone = me.phone || ''; I.shift = (D && D.mustProfile) ? '' : (me.shift || ''); }
+    if (I.full === null) { I.id = me.id || ''; I.full = me.full || ''; I.kh = me.kh || ''; I.phone = me.phone || ''; I.shift = (D && D.mustProfile) ? '' : (me.shift || ''); I.wh = (me.wh || []).slice(); }
     const force = !!(D && D.mustProfile);   // Kim, 11 Dec 2026: the first time, everyone checks and saves their profile
     if (force) I.edit = true;
     const pic = I.photo || get(PHOTO);
@@ -466,16 +466,24 @@
         <div class="field">
           <label class="f" for="iShift">${t('វេនការងារ', 'Shift')}</label>
           <select class="in${rc}" id="iShift"${I.edit ? '' : ' disabled'}><option value="">–</option>${((D && D.shifts) || []).map(x => `<option value="${esc(x.name)}"${x.name === I.shift ? ' selected' : ''}>${esc(x.name)}${x.from ? ' · ' + esc(x.from) + '–' + esc(x.to) : ''}</option>`).join('')}</select>
+          <div class="field"><label class="f">🏭 ${t('ក្រុមឃ្លាំង (WH Group)', 'WH Group')}</label>
+            <div class="tm-wh" id="iWh">${((D && D.whGroups) || []).map(w => `<button type="button" class="tm-whb${I.wh.indexOf(w) >= 0 ? ' on' : ''}" data-w="${esc(w)}"${I.edit ? '' : ' disabled'}>${I.wh.indexOf(w) >= 0 ? '☑' : '☐'} ${esc(w)}</button>`).join('')}</div></div>
           ${I.edit ? `<p class="hint">${t('វេនប្តូរបានគ្រប់ពេល ហើយនឹងកែក្នុងបញ្ជីបុគ្គលិក។', 'You can change your shift any time; it updates the employee list.')}</p>` : ''}
         </div>
         ${I.err ? `<p class="msg-err" role="alert">${esc(I.err)}</p>` : ''}
       </section>
       ${I.edit ? `<button type="button" class="btn ok big" id="iSave">${t('រក្សាទុក', 'Save')}</button>${force ? '' : `<button type="button" class="btn big" id="iCancel" style="margin-top:8px">${t('បោះបង់', 'Cancel')}</button>`}` : ''}`, renderInfo, 'info');
     if ($('#iEdit')) $('#iEdit').onclick = () => { I.edit = true; I.err = ''; renderInfo(); };
-    if ($('#iCancel')) $('#iCancel').onclick = () => { Object.assign(I, { full: null, shift: null, photo: null, err: '', edit: false }); renderInfo(); };
+    if ($('#iCancel')) $('#iCancel').onclick = () => { Object.assign(I, { full: null, shift: null, wh: null, photo: null, err: '', edit: false }); renderInfo(); };
     liveNeed();
+    $$('#iWh [data-w]').forEach(b => b.onclick = () => {
+      keepI();
+      const w = b.dataset.w, k = I.wh.indexOf(w);
+      if (k >= 0) I.wh.splice(k, 1); else if (w === 'All') I.wh = ['All']; else { I.wh.push(w); const a = I.wh.indexOf('All'); if (a >= 0) I.wh.splice(a, 1); }
+      renderInfo();
+    });
     const keepI = () => { I.id = $('#iId').value.replace(/\D/g, ''); I.phone = $('#iPhone').value.replace(/\D/g, ''); I.full = $('#iFull').value.replace(/\s+/g, ' ').trim().toUpperCase(); I.kh = $('#iKh').value.replace(/\s+/g, ' ').trim(); I.shift = $('#iShift').value; };
-    if ($('#tmBack')) $('#tmBack').onclick = () => { Object.assign(I, { id: null, full: null, kh: null, phone: null, shift: null, photo: null, err: '', edit: false }); H.back(); };
+    if ($('#tmBack')) $('#tmBack').onclick = () => { Object.assign(I, { id: null, full: null, kh: null, phone: null, shift: null, wh: null, photo: null, err: '', edit: false }); H.back(); };
     ['#iId', '#iPhone'].forEach(k => $(k).addEventListener('input', e => { const v = e.target.value.replace(/\D/g, ''); if (v !== e.target.value) e.target.value = v; }));   // numbers only
     if (!I.edit) return;
     $('#iPic').onchange = async e => {
@@ -501,14 +509,15 @@
       if (I.kh !== me.kh) p.kh = I.kh;
       if (I.photo) p.photo = I.photo;
       if (I.shift !== (me.shift || '')) p.shift = I.shift;
+      if (I.wh.slice().sort().join(',') !== (me.wh || []).slice().sort().join(',')) p.wh = I.wh;
       if (force) p.confirm = true;
       if (!Object.keys(p).length) { toast(t('គ្មានអ្វីត្រូវកែទេ។', 'Nothing to change.')); return; }
       const b = $('#iSave'); busyBtn(b, true);
       try {
         await api('myInfoSave', p);
         if (I.photo) set(PHOTO, I.photo);
-        keep({ mustProfile: false, me: Object.assign({}, me, { id: I.id, phone: I.phone, full: I.full, kh: I.kh, shift: I.shift, hasPhoto: me.hasPhoto || !!I.photo }) });
-        Object.assign(I, { full: null, kh: null, shift: null, photo: null, err: '', edit: false });
+        keep({ mustProfile: false, me: Object.assign({}, me, { id: I.id, phone: I.phone, full: I.full, kh: I.kh, shift: I.shift, wh: I.wh.slice(), hasPhoto: me.hasPhoto || !!I.photo }) });
+        Object.assign(I, { full: null, kh: null, shift: null, wh: null, photo: null, err: '', edit: false });
         toast('✅ ' + t('បានរក្សាទុក', 'Saved'));
         H.back();
       } catch (err) { I.err = err.message; busyBtn(b, false); renderInfo(); }

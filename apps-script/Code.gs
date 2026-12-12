@@ -4240,10 +4240,11 @@ function teamInit_(p, user) {
   const out = {
     can: teamCan_(user),
     shifts: teamShifts_(),
+    whGroups: IB_WAREHOUSES.concat(rowsOf_(m).reduce((a, r) => a.concat(r.ibWh), []).filter((x, k, all) => x !== 'All' && IB_WAREHOUSES.indexOf(x) < 0 && all.indexOf(x) === k), ['All']),
     mustProfile: !!e && !profileDone_(user),
     // Kim, 11 Dec 2026: "Sign up as OT approver" shows only for people listed as a Direct Manager (approver), Telegram or not.
     appr: !!e && teamIsOtApprover_(m, e),
-    me: e ? { id: e.id, full: e.full, kh: e.kh, phone: e.phone, shift: e.shift, mgr: e.mgr, dept: deptKey_(e.dept, e.fn), photo: p.noPhoto ? null : photoDataUrl_(photoUrl), hasPhoto: !!photoUrl } : null,
+    me: e ? { id: e.id, full: e.full, kh: e.kh, phone: e.phone, shift: e.shift, wh: e.ibWh, mgr: e.mgr, dept: deptKey_(e.dept, e.fn), photo: p.noPhoto ? null : photoDataUrl_(photoUrl), hasPhoto: !!photoUrl } : null,
   };
   if (out.can) Object.assign(out, teamLists_());
   return out;
@@ -4414,6 +4415,7 @@ function myInfoSave_(p, user) {
   }
   const shiftNew = p.shift === undefined ? undefined : String(p.shift || '').trim();
   if (shiftNew && !teamShifts_().some(x => x.name === shiftNew)) throw new Error('This shift is not in the Working Shift list. / វេនការងារនេះមិនមានក្នុងបញ្ជីទេ។');
+  const whNew = p.wh === undefined ? undefined : ibWhList_(Array.isArray(p.wh) ? p.wh.join(',') : p.wh);   // WH Group ticks (Kim, 12 Dec 2026); changeable any time
   const changes = [];
   let id = '', name = '';
   umRun_(() => {
@@ -4436,6 +4438,13 @@ function myInfoSave_(p, user) {
     if (shiftNew !== undefined && shiftNew !== e.shift && m.col('Shift') >= 0) {
       m.sh.getRange(i + 2, m.col('Shift') + 1).setValue(shiftNew);
       changes.push('Shift: ' + (e.shift || '–') + ' → ' + (shiftNew || '–'));
+    }
+    if (whNew !== undefined && whNew.join(', ') !== e.ibWh.join(', ') && m.col('WH Group') >= 0) {
+      const okWh = IB_WAREHOUSES.concat(rowsOf_(m).reduce((a, r) => a.concat(r.ibWh), []), ['All']);
+      if (whNew.some(x => okWh.indexOf(x) < 0)) throw new Error('Unknown WH Group. / មិនស្គាល់ក្រុមឃ្លាំងនេះ។');
+      mPut_(m, i, 'WH Group', whNew.indexOf('All') >= 0 ? 'All' : whNew.join(', '));
+      if (m.col('Inbound Warehouse') >= 0 && String(m.values[i][m.col('Inbound Warehouse')] || '').trim()) mPut_(m, i, 'Inbound Warehouse', '');
+      changes.push('WH Group: ' + (e.ibWh.join(', ') || '–') + ' → ' + (whNew.join(', ') || '–'));
     }
     if (blob) {
       const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss');
