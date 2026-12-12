@@ -588,6 +588,21 @@ function depts_() {
   return out;
 }
 
+// The Function written on each QR row (column "Function"), by code. Used to refuse a scan of another function's QR.
+function deptFunctions_() {
+  const out = {};
+  const sh = ss_().getSheetByName(OT.DEPTS);
+  if (!sh || sh.getLastRow() < 2) return out;
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(norm_);
+  const cId = head.indexOf('departmentid'), cFn = head.indexOf('function');
+  if (cId < 0 || cFn < 0) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getDisplayValues().forEach(r => {
+    const id = String(r[cId]).trim().toUpperCase(), fn = String(r[cFn]).trim();
+    if (id && fn) out[id] = fn;
+  });
+  return out;
+}
+
 // Fingerprints of the active department codes (SHA-256 → name), so the phone can check a scan at once
 // without a server round trip. The codes themselves are never sent; submit_ checks the real code again.
 function deptKeys_() {
@@ -806,7 +821,8 @@ function submit_(p) {
   const v = validate_(p, cfg);
   const deptList = depts_();
   let dept = '';
-  if (Object.keys(deptList).length) dept = deptPublic_(p.dept).name;   // the department QR must have been scanned
+  let qrFn = '';
+  if (Object.keys(deptList).length) { const dp = deptPublic_(p.dept); dept = dp.name; qrFn = deptFunctions_()[dp.code] || ''; }   // the department QR must have been scanned
 
   const saved = withLock_(() => {
     // Same form sent again (double tap, refresh, retry after a dropped connection) → the first result, never a 2nd row.
@@ -817,6 +833,8 @@ function submit_(p) {
     const route = resolveApprover_(id, employees, readApprovers_());
     if (!route.ok && (route.code === 'NOTFOUND' || route.code === 'DUPLICATE')) fail_(route.code, route.msg);
     const emp = route.emp;
+    // Kim, 12 Dec 2026: a QR of another Function is refused (E&E staff cannot use the Admin QR). Skipped when either side has no Function on file.
+    if (qrFn && emp.fn && norm_(qrFn) !== norm_(emp.fn) && TEST_IDS.indexOf(String(id)) < 0) fail_('WRONG_QR', 'This QR code is for ' + qrFn + ', but you are in ' + emp.fn + '. Please scan your own function QR code. / QR នេះជារបស់ផ្នែក ' + qrFn + ' មិនមែនផ្នែករបស់អ្នកទេ។');
     const ds = dataSheet_();
     const clash = TEST_IDS.indexOf(String(id)) >= 0 ? null : findOverlap_(ds, id, v);   // test people may send as many requests as they like (Kim, 29 Nov)
     if (clash) fail_('DUPLICATE_OT', 'You already have OT on this date from ' + clash.from + ' to ' + clash.to + (clash.reqId ? ' (' + clash.reqId + ')' : '') + '.');
