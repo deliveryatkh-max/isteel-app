@@ -16,8 +16,9 @@
     .bar button, .bar a { font: inherit; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.3); border-radius: 10px; padding: 7px 12px; cursor: pointer; text-decoration: none; }
     .page { width: min(100% - 32px, 560px); margin: 20px auto; background: #fff; border-radius: 18px; border: 1px solid var(--line); padding: 28px 24px; text-align: center; }
     .head { display: flex; align-items: center; justify-content: center; gap: 12px; }
-    .head img { width: 54px; height: 54px; border-radius: 50%; }
-    .head div { text-align: left; }
+    .head { flex-direction: column; gap: 8px; }
+    .head img { height: 64px; width: auto; }
+    .head div { text-align: center; }
     .head b { display: block; font-size: 24px; line-height: 1.2; }
     .head small { color: var(--muted); font-size: 14px; }
     .dept { margin: 18px 0 6px; font-size: 30px; font-weight: 700; color: var(--brand); line-height: 1.25; word-break: break-word; }
@@ -63,7 +64,7 @@
     const qr = window.qrcode(0, 'M');
     qr.addData(link); qr.make();
     page.innerHTML = `
-      <div class="head"><img src="../icons/isi-logo.png" alt="ISI"><div><b>ថែមម៉ោង</b><small>OT Request</small></div></div>
+      <div class="head"><img src="../icons/isi-steel-logo.png" alt="ISI STEEL"><div><b>ថែមម៉ោង</b><small>OT Request</small></div></div>
       <div class="dept">${esc(name || code)}</div>
       <div class="qr">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
       <div class="steps">📷 ស្កេន QR នេះ ដើម្បីស្នើសុំថែមម៉ោង<div class="en">Scan this QR code to request overtime</div></div>
