@@ -4633,6 +4633,7 @@ function calMy_(p, user) {
 
 /** Admin fix of one request: status and/or hours, with a reason. The old values go in Note and in OT Log. */
 function otFix_(p, user) {
+  otmBust_();
   needAdmin_(user);
   const why = String(p.why || '').trim();
   if (why.length < 3) throw new Error('Please type the reason for the change. / សូមសរសេរមូលហេតុនៃការកែ។');
@@ -5421,6 +5422,7 @@ function otMonth_(p, user) {
 }
 
 function otMonthConfirm_(p, user) {
+  otmBust_();
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -5472,6 +5474,7 @@ function otmDecide_(p, user) {
     sh.getRange(r + 1, m.decided + 1).setValue(new Date()).setNumberFormat('d-mmm-yy h:mm am/pm');
     SpreadsheetApp.flush();
     otaLog_(ss, reqId, next.toUpperCase(), user, who.name + ' (in app)');
+    otmBust_();
     return { reqId, status: next };
   } finally { lock.releaseLock(); }
 }
@@ -5558,7 +5561,35 @@ function otmCached_(key, fn) {
   try { cache.put(key, JSON.stringify(v), 120); } catch (e) { /* too big to keep: fine */ }
   return v;
 }
+/** OT check answers from a 60 s cache (Kim, 12 Dec 2026, "still running slow"): the sheet read takes 3 to 8 s, so the same
+ *  cycle / filters are served from the cache. Saved in pieces (a cache entry holds 100 KB). Any decision, fix or confirm
+ *  changes the version number, and the Refresh button (p.fresh) skips the cache. */
+function otmVer_() { try { return CacheService.getScriptCache().get('otm_ver') || '0'; } catch (e) { return '0'; } }
+function otmBust_() { try { CacheService.getScriptCache().put('otm_ver', String(Date.now()), 21600); } catch (e) { /* ignore */ } }
 function otMonthCheck_(p, user) {
+  needAdmin_(user);
+  const cache = CacheService.getScriptCache();
+  const key = 'otmchk:' + otmVer_() + ':' + [p.cycle, p.dept, p.fn, p.sub].map(x => String(x || '')).join('|');
+  if (!p.fresh) {
+    try {
+      const n = +cache.get(key + '#n');
+      if (n > 0) {
+        const keys = []; for (let i = 0; i < n; i++) keys.push(key + '#' + i);
+        const got = cache.getAll(keys); let txt = '', ok = true;
+        for (let i = 0; i < n; i++) { const c = got[key + '#' + i]; if (c == null) { ok = false; break; } txt += c; }
+        if (ok) { const hit = JSON.parse(txt); hit.ms = { total: 0, cached: true }; return hit; }
+      }
+    } catch (e) { /* read again */ }
+  }
+  const out = otMonthCheckRaw_(p, user);
+  try {
+    const txt = JSON.stringify(out), SZ = 90000, put = {}; let n = 0;
+    for (let i = 0; i < txt.length; i += SZ) put[key + '#' + (n++)] = txt.slice(i, i + SZ);
+    if (n <= 20) { put[key + '#n'] = String(n); cache.putAll(put, 60); }
+  } catch (e) { /* too big to keep: fine */ }
+  return out;
+}
+function otMonthCheckRaw_(p, user) {
   needAdmin_(user);
   const t0 = Date.now(), ms = {};
   const ss = otSS_();

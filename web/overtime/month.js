@@ -219,10 +219,10 @@
     clearInterval(tickT); const t0 = Date.now();
     tickT = setInterval(() => { const el = $('#cTick'); if (!el || !C.loading) { clearInterval(tickT); return; } const n = Math.round((Date.now() - t0) / 1000); el.textContent = n + ' s' + (n > 25 ? ' · ' + t('ម៉ាស៊ីនមេយឺតខុសធម្មតា', 'the server is slow; Code.gs may need a New version') : ''); }, 1000);
   }
-  function loadCheck() {
-    C.loading = true; startTick();
+  function loadCheck(fresh) {
+    C.fresh = !!fresh; C.loading = true; startTick();
     try { const c = !C.data && localStorage.getItem(ckKey()); if (c) { C.data = JSON.parse(c); C.cycle = C.data.cycle.key; if (scr === 'check') setTimeout(renderCheck, 0); } } catch (e) { /* no cache */ }   // show the last result at once, refresh behind it
-    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept, fn: C.fn, sub: C.sub }).then(d => { C.data = d; C.at = Date.now(); C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); localStorage.setItem('otchk:|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); } catch (e) { /* too big */ } })
+    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept, fn: C.fn, sub: C.sub, fresh: C.fresh ? 1 : 0 }).then(d => { C.data = d; C.at = Date.now(); C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); localStorage.setItem('otchk:|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); } catch (e) { /* too big */ } })
       .catch(e => { C.err = e.message; })
       .finally(() => { C.loading = false; if (scr === 'check') renderCheck(); else if (scr === 'print') renderPrint(); else if (scr === 'flag') renderFlag(); });
   }
@@ -270,7 +270,7 @@
       <p class="hint">${t('កែម៉ោង ឬស្ថានភាពនៅ របាយការណ៍ › ចុចលើជួរ។ អ្នកគ្រប់គ្រងត្រូវបញ្ជាក់ម្តងទៀតបន្ទាប់ពីការកែ។', 'Fix hours or status in Report: tap the row. The manager then confirms again.')}</p>`}`, renderCheck, 'check');
     $('#mBack').onclick = () => H.back();
     document.querySelectorAll('[data-fi]').forEach(el => el.onclick = () => { C.fk = ''; C.fi = C.data.issues.indexOf(issues[+el.dataset.fi]); renderFlag(); });
-    $('#cRef').onclick = () => { C.err = ''; loadCheck(); renderCheck(); };
+    $('#cRef').onclick = () => { C.err = ''; loadCheck(true); renderCheck(); };
     if ($('#cCycle')) $('#cCycle').onchange = e => { C.cycle = e.target.value; C.data = null; renderCheck(); };
     if ($('#cDept')) $('#cDept').onchange = e => { C.dept = e.target.value; C.fn = ''; C.sub = ''; C.data = null; renderCheck(); };
     if ($('#cFn')) $('#cFn').onchange = e => { C.fn = e.target.value; C.sub = ''; C.data = null; renderCheck(); };
