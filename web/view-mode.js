@@ -407,7 +407,7 @@
   function hideExcel() {
     let role = '', job = '';
     try { const me = JSON.parse(localStorage.getItem('steel_me') || 'null') || {}; role = String(me.role || '').toLowerCase(); job = String(me.job || '').toLowerCase(); } catch (e) { /* private window */ }   // a supervisor has role 'reviewer' and job 'supervisor'
-    if (role === 'admin' || role === 'supervisor' || job === 'admin' || job === 'supervisor' || /[?&]demo\b/.test(location.search)) return;
+    if (role === 'admin' || role === 'reviewer' || role === 'supervisor' || job === 'admin' || job === 'supervisor' || job === 'reviewer' || job === 'executive' || /[?&]demo\b/.test(location.search)) return;
     const keep = /upload|template|គំរូ|បញ្ចូល|choose|ជ្រើស|paste|បិទភ្ជាប់|outlook|⬆/i;
     const sweep = root => {
       (root.querySelectorAll ? root.querySelectorAll('button,a,label,.btn,.fb-btn') : []).forEach(el => {
