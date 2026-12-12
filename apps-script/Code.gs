@@ -4723,7 +4723,7 @@ function otSettings_(p, user) {
   try {
     const o = otEmpSheet_(), seen = {};
     for (let r = 1; r < o.values.length; r++) {
-      const mgr = (o.c.otAppr >= 0 && String(o.values[r][o.c.otAppr] || '').trim()) || String(o.values[r][o.c.mgr] || '').trim(), tg = o.c.tg >= 0 ? String(o.values[r][o.c.tg] || '').trim() : '';
+      const mgr = o.c.otAppr >= 0 ? String(o.values[r][o.c.otAppr] || '').trim() : String(o.values[r][o.c.mgr] || '').trim(), tg =   /* only the OT Approver column when it exists (Kim, 12 Dec 2026) */  o.c.tg >= 0 ? String(o.values[r][o.c.tg] || '').trim() : '';
       if (!mgr || isVacancy_(mgr)) continue;
       const k = mgr.toLowerCase();
       if (seen[k]) { seen[k].staff++; continue; }
