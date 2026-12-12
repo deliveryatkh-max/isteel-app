@@ -1,0 +1,34 @@
+/* Holiday + my OT calendar (Kim, 12 Dec 2026). Colours: approved green, rejected light red, waiting light yellow, no OT white. */
+:root { --cal-ok: #cdeed8; --cal-okink: #0d5a2c; --cal-no: #fbd9d6; --cal-noink: #8a1c14; --cal-wait: #fff1c2; --cal-ph: #d93025; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cal-ok: #16452b; --cal-okink: #9be8b8; --cal-no: #4a1f1c; --cal-noink: #ffb4ad; --cal-wait: #3a3010; --cal-ph: #ff6b61; } }
+:root[data-theme="dark"] { --cal-ok: #16452b; --cal-okink: #9be8b8; --cal-no: #4a1f1c; --cal-noink: #ffb4ad; --cal-wait: #3a3010; --cal-ph: #ff6b61; }
+.cal { max-width: 560px; margin: 0 auto; padding: 10px 12px 90px; }
+.cal-hd { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 10px; }
+.cal-hd h1 { margin: 0; font-size: 24px; }
+.cal-nav { display: flex; gap: 6px; }
+.cal-nav button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 5px 12px; cursor: pointer; }
+.cal-g { display: grid; grid-template-columns: repeat(7, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.cal-g .h { padding: 8px 0; text-align: center; font-size: 12px; color: var(--muted, #546274); border-bottom: 1px solid var(--line); }
+.cal-d { min-height: 58px; padding: 5px 2px; text-align: center; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); cursor: pointer; position: relative; background: transparent; font: inherit; color: var(--text); border-top: 0; border-left: 0; }
+.cal-d:nth-child(7n) { border-right: 0; }
+.cal-d b { font-size: 17px; display: block; }
+.cal-d small { display: block; font-size: 9px; line-height: 1.15; margin-top: 2px; overflow: hidden; max-height: 22px; }
+.cal-d.sun b { color: var(--cal-ph); }
+.cal-d.ph b { color: var(--cal-ph); }
+.cal-d.ph::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--cal-ph); }
+.cal-d.ok { background: var(--cal-ok); }
+.cal-d.no { background: var(--cal-no); }
+.cal-d.wait { background: var(--cal-wait); }
+.cal-d.today b { text-decoration: underline; }
+.cal-d.sel { outline: 2px solid var(--accent, #0b4aa2); outline-offset: -2px; }
+.cal-d.off { cursor: default; }
+.cal-leg { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; margin: 10px 0; }
+.cal-leg i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -2px; margin-right: 4px; border: 1px solid var(--line); }
+.cal-ev { display: grid; gap: 8px; margin-top: 8px; }
+.cal-e { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.cal-e .t { font-weight: 700; }
+.cal-e small { display: block; color: var(--muted, #546274); margin-top: 2px; }
+.cal-st { display: inline-block; font-size: 11px; border-radius: 20px; padding: 1px 8px; margin-left: 6px; }
+.cal-st.ok { background: var(--cal-ok); color: var(--cal-okink); }
+.cal-st.no { background: var(--cal-no); color: var(--cal-noink); }
+.cal-st.wait { background: var(--cal-wait); }

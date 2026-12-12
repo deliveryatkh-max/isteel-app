@@ -143,6 +143,7 @@ const ACTIONS = {
   otPlanInit: otPlanInit_,
   otPlanSave: otPlanSave_,
   otPlanRange: otPlanRange_,
+  calMy: calMy_,
   otPlanBulk: otPlanBulk_,
   otPlanCompare: otPlanCompare_,
   otMonthCheck: otMonthCheck_,
@@ -178,6 +179,7 @@ const HOME_APPS = [
   { key: 'dataentry', col: 'បញ្ចូលទិន្នន័យ' },
   { key: 'safety', col: 'សុវត្ថិភាព' },
   { key: 'scale', col: 'ជញ្ជីង' },
+  { key: 'calendar', col: 'ប្រតិទិន' },   // holidays + my OT by day (Kim, 12 Dec 2026), ticked for everyone
 ];
 // Ticked for every user by default (Kim, 10 Oct 2026). Dashboard stays for reviewers and admins.
 // Incident Report: anyone can report, so it starts ticked too (Kim, 25 Oct 2026); untick to hide it.
@@ -185,8 +187,9 @@ const HOME_APPS = [
 // Agent Data Entry (weighing tickets to Excel, 31 Oct 2026) is not a default either: tick បញ្ចូលទិន្នន័យ.
 // Safety Walk & 5S (4 Nov 2026) is not a default: tick សុវត្ថិភាព for walkers, area leaders and the safety officer.
 // Truck Scale (6 Nov 2026) is not a default: tick ជញ្ជីង for the weighbridge operators.
-const DEFAULT_APPS = ['fuel', 'transport', 'overtime', 'incident'];
+const DEFAULT_APPS = ['fuel', 'transport', 'overtime', 'incident', 'calendar'];
 const ACTION_APP = {
+  calMy: 'calendar',
   config: 'fuel', submit: 'fuel', update: 'fuel', mine: 'fuel', all: 'fuel', review: 'fuel', saver: 'fuel', sapPost: 'fuel', reportCols: 'fuel',
   // Ads (ads, adMedia, adSeen) show in every app, so they need no app tick box; the manager actions are admin only.
   dashboard: 'dashboard', dashboardSave: 'dashboard',
@@ -4605,6 +4608,27 @@ function otAdmin_(p, user) {
     cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason', 'fn', 'section', 'delay'],
     rows: out, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), cycles: (function () { try { return otmCycles_(ss); } catch (e) { return []; } })(), workDays: otaWorkDays_(ss), shiftDays: otaShiftDays_(),
   };
+}
+
+/** Holiday calendar (Kim, 12 Dec 2026): the public holidays plus the signed-in person's own OT requests, for the Calendar tile. */
+function calMy_(p, user) {
+  const ss = otSS_();
+  const hol = otaHolidays_(otaSettingTab_(ss)).list.filter(h => h.date).map(h => ({ date: h.date, en: h.en, kh: h.kh }));
+  let id = '';
+  try { const m = master_(), i = myRow_(m, user); if (i >= 0) id = otId_(mRow_(m, m.values[i], i).id); } catch (e) { /* no Employee ID: holidays only */ }
+  const mine = [];
+  if (id) {
+    const sh = otaTab_(ss, 'OT Data'), rng = sh.getDataRange(), v = rng.getValues(), d = rng.getDisplayValues();
+    const m = otaMap_(v[0] || [], OTA_FIELDS);
+    for (let r = 1; r < v.length; r++) {
+      if (m.id == null || otId_(v[r][m.id]) !== id) continue;
+      const date = otaYmd_(m.date == null ? '' : v[r][m.date]);
+      if (!date) continue;
+      const g = f => m[f] == null ? '' : d[r][m[f]];
+      mine.push({ date, from: g('from'), to: g('to'), hours: +v[r][m.hours] || 0, reason: String(g('reason') || '').trim(), status: String(g('status') || 'Pending').trim() || 'Pending', reqId: String(g('reqId') || ''), rejectReason: String(g('rejectReason') || '').trim() });
+    }
+  }
+  return { holidays: hol, mine, id };
 }
 
 /** Admin fix of one request: status and/or hours, with a reason. The old values go in Note and in OT Log. */
