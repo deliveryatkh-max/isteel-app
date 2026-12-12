@@ -349,6 +349,7 @@ function readEmployees_() {
     tg: col(k => k.indexOf('telegram') >= 0 && k.indexOf('chat') < 0),
     shift: col(k => k === 'shift' || k === 'shiftname'),
     fn: col(k => k === 'function'),
+    sec: col(k => k === 'section'),
     shiftTime: col(k => k.indexOf('workingtime') >= 0 || k === 'shifttime' || k === 'shifthours'),
   };
   if (c.en === undefined) c.en = -1;
@@ -368,6 +369,7 @@ function readEmployees_() {
       telegram: c.tg >= 0 ? String(values[r][c.tg] || '').trim() : '',
       shift: c.shift >= 0 ? String(values[r][c.shift] || '').trim() : '',
       fn: c.fn >= 0 ? String(values[r][c.fn] || '').trim() : '',
+      section: c.sec >= 0 ? String(values[r][c.sec] || '').trim() : '',
       shiftTime: c.shiftTime >= 0 ? shiftText_(values[r][c.shiftTime]) : '',
     };
     (byId[id] = byId[id] || []).push(rec);
@@ -1049,14 +1051,14 @@ const safeErr_ = e => String(e && e.message || e).replace(/bot\d+:[A-Za-z0-9_-]+
 
 function requestText_(rec, header) {
   let fn = '', plan = '';
-  try { const e = employeesCached_()[rec.id]; fn = e && e[0] ? e[0].fn || '' : ''; } catch (x) { /* optional */ }
+  try { const e = employeesCached_()[rec.id]; fn = e && e[0] ? e[0].section || '' : ''; } catch (x) { /* optional */ }
   try { plan = rec.date && planRows_(rec.id, rec.date).length ? 'Planned' : 'Unplanned'; } catch (x) { /* optional */ }
   return [
     header,
     '',
     '• Request ID: <b>' + esc_(rec.reqId) + '</b>',
     '• Employee Name: ' + esc_(rec.en),
-    '• Function: ' + esc_(fn),
+    '• Section: ' + esc_(fn),
     '• Shift: ' + esc_(rec.shift),
     '• OT Date: ' + esc_(rec.dateText || rec.date),
     '• OT Time: ' + esc_(rec.from) + ' – ' + esc_(rec.to),
