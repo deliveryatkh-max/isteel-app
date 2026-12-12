@@ -29,7 +29,7 @@
 
   let H = null, scr = '';
   let I = getJ(INIT, null);                  // { manager, admin, name, cycles, cur }
-  const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '' };   // manager screen
+  const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '', pf: '' };   // manager screen
   const C = { cycle: '', dept: '', fn: '', sub: '', data: null, loading: false, err: '', show: 'check' };    // HR screen
   let sign = getJ(SIGN, { prep: '', prepPos: '', checkName: '', checkPos: '', apprName: '', apprPos: '', appr2Name: 'Kao Meng Chhuon', appr2Pos: 'Supply Chain Director' });
 
@@ -164,15 +164,31 @@
     const d = M.data;
     if (!d) { M.person = ''; return renderMonth(); }
     const p = d.people.find(x => x.id === M.person) || { name: M.person };
-    const days = d.days.filter(x => x.id === M.person);
+    const all = d.days.filter(x => x.id === M.person);
+    const pend = x => x.status === 'Pending' || x.status === 'Requires Follow-up';
+    const days = all.filter(x => !M.pf || (M.pf === 'Pending' ? pend(x) : x.status === M.pf));
+    const cnt = k => all.filter(x => !k || (k === 'Pending' ? pend(x) : x.status === k)).length;
+    const chips = [['', t('ទាំងអស់', 'All')], ['Approved', t('អនុម័ត', 'Approved')], ['Rejected', t('បដិសេធ', 'Rejected')], ['Pending', t('រង់ចាំ', 'Pending')]]
+      .map(c => `<button type="button" class="btn${M.pf === c[0] ? ' ok' : ''}" data-pf="${c[0]}">${c[1]} (${cnt(c[0])})</button>`).join(' ');
     const stCls = s => s === 'Approved' || s === 'Recorded' ? 'ok' : s === 'Rejected' ? 'bad' : 'warn';
     show(`<div class="oa-top">${backBtn('mBack')}<h2>${esc(p.name)}</h2></div>
       <p class="hint">${esc(M.person)} · ${esc(dmy(d.cycle.start))} – ${esc(dmy(d.cycle.end))}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px">${chips} <button type="button" class="btn" id="pDl" style="margin-left:auto">⬇ ${t('ទាញយក', 'Download')}</button></div>
       <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ម៉ោង', 'Time')}</th><th class="n">${t('ម៉ោង OT', 'OT h')}</th><th>${t('ប្រភេទ', 'Type')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th><th>${t('មូលហេតុបដិសេធ', 'Reject reason')}</th><th>${t('សម្រេច', 'Decide')}</th></tr></thead>
         <tbody>${days.map(x => `<tr><td>${esc(dm(x.date))}${x.hol ? ' 🎌' : ''}</td><td>${esc(x.from)} – ${esc(x.to)}${x.check ? ' ⚠' : ''}${x.remark ? `<small title="${esc(x.remark)}">✂ ${esc(t('បំបែកដោយស្វ័យប្រវត្តិ ១០ យប់ / ៥ ព្រឹក', 'Auto-split at 10 PM / 5 AM'))}<br>${esc(x.remark.replace(/^Auto-split at 10 PM \/ 5 AM from /, t('ដើម៖ ', 'Was: ')))}</small>` : ''}</td><td class="n">${hrs(x.hours)}</td><td>${esc(x.mult)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td><td>${esc(x.rej || '')}</td><td>${d.canDecide && x.reqId && (x.status === 'Pending' || x.status === 'Requires Follow-up') ? `<button type="button" class="btn ok" data-dec="approve" data-req="${esc(x.reqId)}">✓</button> <button type="button" class="btn" data-dec="reject" data-req="${esc(x.reqId)}">✕</button>` : ''}</td></tr>`).join('')}</tbody>
         <tfoot><tr style="font-weight:700"><td colspan="2">${t('សរុប', 'Total')}</td><td class="n">${hrs(days.filter(x => x.status !== 'Rejected').reduce((a, x) => a + (+x.hours || 0), 0))}</td><td colspan="5" style="font-weight:400;opacity:.7">${t('មិនរាប់ដែលបានបដិសេធ', 'Rejected not counted')}</td></tr></tfoot></table></div>
       <p class="hint">⚠ ${t('ឆ្លងកាត់ម៉ោង 10 យប់ ឬ 5 ព្រឹក', 'Crosses 10 PM or 5 AM')} · 🎌 ${t('ថ្ងៃបុណ្យ', 'Public holiday')}</p>`, renderPerson, 'person');
-    $('#mBack').onclick = () => { M.person = ''; renderMonth(); };
+    $('#mBack').onclick = () => { M.person = ''; M.pf = ''; renderMonth(); };
+    document.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { M.pf = b.dataset.pf; renderPerson(); });
+    $('#pDl').onclick = async () => {
+      try {
+        await needXlsx();
+        const rows = [['Date', 'From', 'To', 'OT h', 'Type', 'Status', 'Reason', 'Reject reason']].concat(days.map(x => [dmy(x.date), x.from, x.to, +x.hours || 0, x.mult, x.status, x.reason, x.rej || '']));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'OT');
+        XLSX.writeFile(wb, 'OT ' + (p.name || M.person) + ' ' + d.cycle.key + (M.pf ? ' ' + M.pf : '') + '.xlsx');
+      } catch (e) { toast(e.message); }
+    };
     const decide = async (reqId, decision, reason) => {
       document.querySelectorAll('[data-dec]').forEach(x => { x.disabled = true; });
       try { await api('otMonthDecide', { reqId, decision, reason: reason || '' }); }
