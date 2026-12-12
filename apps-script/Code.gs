@@ -4037,13 +4037,19 @@ function umOt_(p, user) {
   needAdmin_(user);
   try {
     const o = otEmpSheet_();
+    const ac = o.c.otAppr >= 0 ? o.c.otAppr : o.c.mgr;   // the OT Approver column (Direct Manager only if that column is missing)
+    const tgByName = {};
+    for (let r = 1; r < o.values.length; r++) {
+      const en = o.c.en >= 0 ? String(o.values[r][o.c.en] || '').trim() : '';
+      if (en && o.c.tg >= 0) tgByName[en] = String(o.values[r][o.c.tg] || '').trim();
+    }
     const byId = {}, seen = {}, managers = [];
     for (let r = 1; r < o.values.length; r++) {
       const id = otId_(o.values[r][o.c.id]);
-      const mgr = String(o.values[r][o.c.mgr] || '').trim();
-      const tg = o.c.tg >= 0 ? String(o.values[r][o.c.tg] || '').trim() : '';
-      if (id) byId[id] = { manager: mgr, tg: tg, name: o.c.en >= 0 ? String(o.values[r][o.c.en] || '').trim() : '' };
-      if (mgr && !seen[mgr + '|' + tg]) { seen[mgr + '|' + tg] = 1; managers.push({ name: mgr, tg: tg }); }
+      const ap = String(o.values[r][ac] || '').trim();
+      const tg = tgByName[ap] || '';
+      if (id) byId[id] = { manager: ap, tg: tg, name: o.c.en >= 0 ? String(o.values[r][o.c.en] || '').trim() : '' };
+      if (ap && !seen[ap]) { seen[ap] = 1; managers.push({ name: ap, tg: tg }); }
     }
     managers.sort((a, b) => a.name.localeCompare(b.name));
     return { ok: true, byId, managers };
@@ -4056,33 +4062,31 @@ function umOtSave_(p, user) {
   needAdmin_(user);
   const id = otId_(p.empId);
   if (!id) throw new Error('Employee ID is required.');
+  const want = String(p.manager || '').trim();
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   let before = '', name = '';
   try {
     const o = otEmpSheet_();
-    // Only a manager already in the list, with the Telegram that goes with them, so requests still reach the right person.
-    const pick = [];
-    for (let r = 1; r < o.values.length; r++) {
-      const m = String(o.values[r][o.c.mgr] || '').trim(), t = o.c.tg >= 0 ? String(o.values[r][o.c.tg] || '').trim() : '';
-      if (m === String(p.manager || '').trim() && t === String(p.tg || '').trim()) { pick.push(m, t); break; }
-    }
-    if (!pick.length) throw new Error('Choose an approver from the list.');
+    if (o.c.otAppr < 0) throw new Error('The Employee List has no "OT Approver" column.');
+    // Only a name already used as OT Approver, so requests still reach a real person.
+    let ok = false;
+    for (let r = 1; r < o.values.length && !ok; r++) if (String(o.values[r][o.c.otAppr] || '').trim() === want) ok = true;
+    if (!ok) throw new Error('Choose an approver from the list.');
     let n = 0;
     for (let r = 1; r < o.values.length; r++) {
       if (otId_(o.values[r][o.c.id]) !== id) continue;
-      before = String(o.values[r][o.c.mgr] || '');
+      before = String(o.values[r][o.c.otAppr] || '');
       name = o.c.en >= 0 ? String(o.values[r][o.c.en] || '') : '';
-      o.sh.getRange(r + 1, o.c.mgr + 1).setValue(pick[0]);
-      if (o.c.tg >= 0) o.sh.getRange(r + 1, o.c.tg + 1).setValue(pick[1]);
+      o.sh.getRange(r + 1, o.c.otAppr + 1).setValue(want);
       n++;
     }
     if (!n) throw new Error('Employee ID ' + id + ' is not in the OT employee list.');
   } finally {
     lock.releaseLock();
   }
-  const log = umLog_(user.name || user.email, String(p.email || ''), name, ['OT approver: ' + (before || '–') + ' → ' + p.manager]);
-  return { manager: p.manager, tg: p.tg, log };
+  const log = umLog_(user.name || user.email, String(p.email || ''), name, ['OT approver: ' + (before || '–') + ' → ' + want]);
+  return { manager: want, tg: p.tg, log };
 }
 
 // ---------- Overtime › My Team and My info (Kim, 26 Nov 2026, option C) ----------
