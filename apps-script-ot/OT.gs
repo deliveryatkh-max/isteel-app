@@ -1055,7 +1055,6 @@ function requestText_(rec, header) {
     header,
     '',
     '• Request ID: <b>' + esc_(rec.reqId) + '</b>',
-    '• Employee ID: ' + esc_(rec.id),
     '• Employee Name: ' + esc_(rec.en),
     '• Function: ' + esc_(fn),
     '• Shift: ' + esc_(rec.shift),
