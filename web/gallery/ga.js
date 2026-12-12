@@ -466,7 +466,7 @@
     view(`<div class="um-head"><h1>⚙️ ${t('ការកំណត់ការផ្សាយ', 'Ad settings')}</h1></div>
       <div class="sec">📱 ${t('ការផ្សាយពេលបើកកម្មវិធី', 'Startup ads in each app')}</div>
       <div class="card apps2">${APPS.map(x => `<div class="aline">${appIcon(x[0], 30)}<span class="at"><b>${esc(t(x[1], x[2]))}</b>
-          <small>${x[0] === 'home' ? t('លោតនៅទំព័រដើម iSteel', 'Shows on the iSteel home menu') : t('លោតពេលបើកកម្មវិធី', 'Shows when the app opens')}</small></span>
+          <small>${x[0] === 'home' ? t('លោតនៅទំព័រដើម SteelApp', 'Shows on the SteelApp home menu') : t('លោតពេលបើកកម្មវិធី', 'Shows when the app opens')}</small></span>
           <button type="button" class="sw${on(x[0]) ? ' on' : ''}" role="switch" aria-checked="${on(x[0])}" data-sapp="${x[0]}" aria-label="${esc(t(x[1], x[2]))}"></button></div>`).join('')}</div>
       <div class="sec">🧰 ${t('ផ្សេងៗ', 'More')}</div>
       <div class="card apps2">
