@@ -17,6 +17,17 @@ h2{margin:0;text-align:center;font-size:17pt;color:var(--ink);font-weight:700}
 .s{display:flex;align-items:center;gap:5mm;background:var(--soft);border-radius:5mm;padding:3mm 5mm}
 .n{flex:none;width:13mm;height:13mm;border-radius:50%;background:var(--blue);color:#fff;font-size:26pt;font-weight:900;display:flex;align-items:center;justify-content:center}
 .s b{display:block;font-size:16.5pt;line-height:1.25}.s small{display:block;font-size:11.5pt;color:var(--mut)}
+.flow{display:flex;margin-top:3mm}
+.flow .c{flex:1;background:var(--soft);padding:4mm 5mm 4mm 9mm;margin-left:-3mm;text-align:center;clip-path:polygon(0 0,calc(100% - 6mm) 0,100% 50%,calc(100% - 6mm) 100%,0 100%,6mm 50%);position:relative;min-height:78mm}
+.flow .c:first-child{margin-left:0;padding-left:5mm;clip-path:polygon(0 0,calc(100% - 6mm) 0,100% 50%,calc(100% - 6mm) 100%,0 100%)}
+.flow .c.dec{background:#fff1c9}
+.flow .n{display:flex;margin:0 auto 1mm;width:8mm;height:8mm;border-radius:50%;background:var(--blue);color:#fff;font-size:14pt;font-weight:900;align-items:center;justify-content:center}
+.flow .ic{display:block;font-size:54pt;line-height:1.15;margin:1mm 0}
+.flow b{display:block;font-size:12.5pt;line-height:1.25}.flow small{display:block;font-size:9.5pt;color:var(--mut);margin-top:1mm}
+.fork{display:flex;gap:4mm;margin-top:3mm}.fk{flex:1;display:flex;gap:4mm;align-items:center;border-radius:5mm;padding:3mm 5mm}
+.fk.ok{background:#e3f4ea;border:2px solid #1a7f43}.fk.no{background:#fbe9e7;border:2px solid #b3261e}
+.fk .ic2{font-size:28pt}.fk b{display:block;font-size:15pt}.fk small{display:block;font-size:10.5pt;color:var(--mut)}
+@media print{.flow .c,.fk{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .warn{border:2px solid #b3261e;color:#b3261e;border-radius:5mm;padding:3mm 5mm;font-size:14pt;font-weight:700}
 .warn{text-align:left}.warn ul{margin:2mm 0 0;padding-left:6mm}.warn li{font-size:13pt;font-weight:700;margin-bottom:2mm}.warn small{display:block;font-weight:400;font-size:11pt}
 .foot{margin-top:auto;display:flex;align-items:center;gap:8mm;border-top:2px solid var(--soft);padding-top:5mm}
@@ -30,13 +41,14 @@ h2{margin:0;text-align:center;font-size:17pt;color:var(--ink);font-weight:700}
   <div class="top"><img src="../icons/isi-steel-logo.png" alt="ISI STEEL"></div>
   <h1>ស្នើសុំថែមម៉ោង</h1>
   <h2>How to request overtime</h2>
-  <div class="steps">
-    <div class="s"><span class="n">1</span><div><b>បើកកម្មវិធី SteelApp ចុច «ថែមម៉ោង»</b><small>Open the SteelApp and tap “Overtime”</small></div></div>
-    <div class="s"><span class="n">2</span><div><b>ស្កេន QR ផ្នែករបស់អ្នក (ផ្នែកខ្លួនឯងប៉ុណ្ណោះ)</b><small>Scan the QR code of your own function</small></div></div>
-    <div class="s"><span class="n">3</span><div><b>ពិនិត្យឈ្មោះ និងវេន ជ្រើសថ្ងៃ ម៉ោងចាប់ផ្តើម ម៉ោងបញ្ចប់</b><small>Check your name and shift, then choose the date, start and end time</small></div></div>
-    <div class="s"><span class="n">4</span><div><b>ជ្រើសមូលហេតុ រួចចុច «ផ្ញើសំណើថែមម៉ោង»</b><small>Choose the reason, then press “Submit OT Request”</small></div></div>
-    <div class="s"><span class="n">5</span><div><b>រង់ចាំអ្នកអនុម័តតាម Telegram · មើលស្ថានភាពនៅ «សំណើរបស់ខ្ញុំ»</b><small>Wait for your approver on Telegram · check status in “My requests”</small></div></div>
+  <div class="flow">
+    <div class="c"><span class="n">1</span><span class="ic">📱</span><b>បើក SteelApp</b><small>Open SteelApp<br>→ Overtime</small></div>
+    <div class="c"><span class="n">2</span><span class="ic">📷</span><b>ស្កេន QR ផ្នែកខ្លួន</b><small>Scan your own<br>function QR</small></div>
+    <div class="c"><span class="n">3</span><span class="ic">📝</span><b>ជ្រើសម៉ោង និងមូលហេតុ</b><small>Pick time<br>and reason</small></div>
+    <div class="c"><span class="n">4</span><span class="ic">📤</span><b>ផ្ញើសំណើ</b><small>Submit<br>the same day</small></div>
+    <div class="c dec"><span class="n">5</span><span class="ic">👤</span><b>អ្នកអនុម័តសម្រេច</b><small>Approver decides<br>on Telegram</small></div>
   </div>
+  <div class="fork"><div class="fk ok"><span class="ic2">✅</span><div><b>អនុម័ត</b><small>Approved</small></div></div><div class="fk no"><span class="ic2">❌</span><div><b>បដិសេធ + មូលហេតុ</b><small>Rejected with a remark · see it in “My requests”</small></div></div></div>
   <div class="warn">ចំណាំ · Important
     <ul><li>ស្នើសុំថែមម៉ោងក្នុងថ្ងៃធ្វើជាក់ស្តែងពេលចាកចេញពីការិយាល័យ ឬរោងចក្រ។ ស្នើថ្ងៃបន្ទាប់នឹងត្រូវបដិសេធ។<small>Submit on the day of OT, when you actually leave the office or factory. Next-day requests are rejected.</small></li>
     <li>ស្កេន QR ផ្នែកខ្លួនឯង ហើយស្នើក្នុងចម្ងាយមិនលើស ៥០ ម៉ែត្រពី QR។<small>Scan your own function QR and submit within 50 m of the QR code.</small></li></ul></div>
