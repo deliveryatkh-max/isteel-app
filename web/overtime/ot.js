@@ -1102,7 +1102,18 @@
     $('#themeBtn').title = t('ពន្លឺ / ងងឹត', 'Light / Dark');
     if (DEMO) { $('#demo').hidden = false; $('#demo').textContent = t('DEMO · ទិន្នន័យមិនត្រូវបានរក្សាទុក ហើយមិនផ្ញើ Telegram ទេ', 'DEMO · nothing is saved and no Telegram message is sent'); }
   }
-  document.querySelectorAll('.tab[data-grp]').forEach(b => b.onclick = () => { stopSignupPoll(); state.group = +b.dataset.grp; renderMenu(); });
+  // Each tab remembers the screen you were in (Kim, 12 Dec 2026): switching away and back returns to it, not to the menu. Clicking the tab you are already on goes to its menu.
+  const GR = {};
+  document.querySelectorAll('.tab[data-grp]').forEach(b => b.onclick = () => {
+    stopSignupPoll();
+    const g = +b.dataset.grp;
+    if (g !== state.group && state.tab !== 'menu' && state.tab !== 'new') GR[state.group] = { tab: state.tab, redraw };
+    const m = g !== state.group ? GR[g] : null;
+    GR[g] = null;
+    state.group = g;
+    if (m && typeof m.redraw === 'function') { state.tab = m.tab; paintTabs(); redraw = m.redraw; m.redraw(); return; }
+    renderMenu();
+  });
 
   const prefersDark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   function paintTheme() { const th = document.documentElement.getAttribute('data-theme') || (prefersDark() ? 'dark' : 'light'); $('#themeBtn').textContent = th === 'dark' ? '☀️' : '🌙'; }
