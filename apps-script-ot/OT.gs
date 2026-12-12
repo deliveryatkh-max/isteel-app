@@ -1065,7 +1065,6 @@ function requestText_(rec, header) {
     '• OT Time: ' + esc_(rec.from) + ' – ' + esc_(rec.to),
     '• Total OT Hours: <b>' + esc_(rec.hours) + '</b>',
     '• Reason: ' + esc_(rec.reason || '-'),
-    '• Plan or Unplanned OT? <b>' + plan + '</b>',
   ].join('\n');
 }
 
@@ -1088,6 +1087,7 @@ function otFlags_(rec) {
       const dates = ds.sh.getRange(2, m.date + 1, n, 1).getValues();
       const hrs = ds.sh.getRange(2, m.hours + 1, n, 1).getValues();
       const st = ds.sh.getRange(2, m.status + 1, n, 1).getValues();
+      const rqs = ds.sh.getRange(2, m.reqId + 1, n, 1).getValues();
       const fr = ds.sh.getRange(2, m.from + 1, n, 1).getDisplayValues();
       const to = ds.sh.getRange(2, m.to + 1, n, 1).getDisplayValues();
       let sum = +rec.hours || 0;
@@ -1095,7 +1095,7 @@ function otFlags_(rec) {
       const a0 = minutesOf_(rec.from), b0 = minutesOf_(rec.to);
       let clash = false;
       for (let i = 0; i < n; i++) {
-        if (i + 2 === rec.row || idText_(ids[i][0]) !== rec.id) continue;
+        if (i + 2 === rec.row || idText_(ids[i][0]) !== rec.id || String(rqs[i][0]) === String(rec.reqId)) continue;
         if ([STATUS.REJECTED, STATUS.CANCELLED].indexOf(String(st[i][0])) >= 0) continue;
         const d = dates[i][0];
         if (!(d instanceof Date) || fmt_(d, 'yyyy-MM-dd') !== rec.date) continue;
@@ -1105,7 +1105,7 @@ function otFlags_(rec) {
         if (a != null && b != null && a0 != null && b0 != null && a < (b0 <= a0 ? b0 + 1440 : b0) && a0 < (b <= a ? b + 1440 : b)) clash = true;
       }
       if (sum > 12) out.push('Total ' + sum + ' h on this day (over 12 h)');
-      if (others.length) out.push('This person has ' + others.length + ' other OT request(s) on the same day' + (clash ? ' that OVERLAP this one' : ', none overlapping') + ': ' + others.join('; ') + '. Day total ' + sum + ' h');
+      if (others.length) out.push(others.length + ' other OT request(s) on the same day' + (clash ? ' that OVERLAP this one' : ' (none overlap)') + ':\n\n' + others.map((x, k) => (k + 1) + '. ' + x).join('\n') + '\n\nDay total ' + sum + ' h');
     }
   } catch (x) { /* optional */ }
   try { if (rec.date && !planRows_(rec.id, rec.date).length) out.push('Unplanned OT (not in the OT plan)'); } catch (x) { /* optional */ }
