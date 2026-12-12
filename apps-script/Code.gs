@@ -5467,6 +5467,7 @@ function otmDecide_(p, user) {
     if (status !== 'Pending' && status !== 'Requires Follow-up') throw new Error('DONE: This request is already ' + (status || 'decided') + '.');
     const next = approve ? 'Approved' : 'Rejected';
     sh.getRange(r + 1, m.status + 1).setValue(next);
+    if (!approve && m.rejectReason != null) sh.getRange(r + 1, m.rejectReason + 1).setValue(String(p.reason || '').trim().slice(0, 200));
     sh.getRange(r + 1, m.reviewed + 1).setValue(who.name);
     sh.getRange(r + 1, m.decided + 1).setValue(new Date()).setNumberFormat('d-mmm-yy h:mm am/pm');
     SpreadsheetApp.flush();
