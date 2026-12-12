@@ -42,10 +42,10 @@ td small{display:block;color:var(--mut)}
 .next li{margin:0 0 6px}
 @media(max-width:820px){.cols,.ctl{grid-template-columns:1fr}.who{grid-template-columns:1fr 1fr}.hero h1{font-size:26px}table{font-size:14px}}
 @media(max-width:520px){.who{grid-template-columns:1fr}}
-@media print{@page{size:A4;margin:10mm}body{background:#fff}.bar{display:none}.card,table,.hero{break-inside:avoid;box-shadow:none}.hero{background:var(--ink)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}td,th,.card.bad,.card.good{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{h2{break-after:avoid}.cols,.ctl{grid-template-columns:1fr 1fr!important}.who{grid-template-columns:1fr 1fr!important}body{font-size:13px}.hero h1{font-size:24px!important}table{font-size:12px!important}tr{break-inside:avoid}@page{size:A4;margin:10mm}body{background:#fff}.bar{display:none}.card,table,.hero{break-inside:avoid;box-shadow:none}.hero{background:var(--ink)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}td,th,.card.bad,.card.good{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head>
 <body>
-<div class="bar"><b>📊 OT App vs Paper OT</b><button id="p" type="button">បោះពុម្ព / Print</button></div>
+<div class="bar"><b>📊 OT App vs Paper OT</b><button id="p" type="button">📄 PDF</button></div>
 <div class="wrap">
 
 <div class="hero">
@@ -86,6 +86,8 @@ td small{display:block;color:var(--mut)}
   <tr><td><b>ការកែ / Corrections</b></td><td>គូស ឬសរសេរពីលើ គ្មានប្រវត្តិ<small>Crossed out, no history</small></td><td>ការកែត្រូវមានមូលហេតុ ហើយកត់ត្រាក្នុង OT Log<small>Every fix needs a reason and is logged</small></td></tr>
   <tr><td><b>ពិនិត្យចុងខែ / Month check</b></td><td>ពិនិត្យដោយដៃ យឺត<small>Manual and slow</small></td><td>ក្តារ OT check បង្ហាញបញ្ហា (ឆ្លងម៉ោង ១០យប់/៥ព្រឹក, លើស ១២ម៉ោង, រង់ចាំ) ភ្លាមៗ<small>OT check lists issues at once: crossing 10 PM / 5 AM, over 12 h, still pending</small></td></tr>
   <tr><td><b>ស្ថានភាព / Visibility</b></td><td>មិនដឹងថាក្រដាសនៅណា<small>Nobody knows where the paper is</small></td><td>បុគ្គលិក អ្នកអនុម័ត និង HR ឃើញស្ថានភាពភ្លាមៗ<small>Employee, approver and HR see the status live</small></td></tr>
+  <tr><td><b>បុគ្គលិកលាឈប់ / Resigned staff</b></td><td>នៅតែស្នើបាន រហូតដល់ HR ដំណើរការ<small>Can still request until HR acts</small></td><td>ត្រូវបិទដោយស្វ័យប្រវត្តិភ្លាមៗពេលប្រធានរាយការណ៍<small>Blocked at once when the supervisor reports it</small></td></tr>
+  <tr><td><b>ពេលវេលា Admin / Admin time</b></td><td>ចំណាយពេលវាយ និងពិនិត្យស្ទួន<small>Time spent keying and hunting duplicates</small></td><td>សន្សំពេល ហើយទិន្នន័យអាចប្រើជាផែនការកម្លាំង<small>Time saved; the data also feeds OT and staffing plans</small></td></tr>
   <tr><td><b>ឯកសារ / Records</b></td><td>ក្រដាសអាចបាត់ ឬខូច<small>Paper gets lost or damaged</small></td><td>រក្សាទុកក្នុង Google Sheet មានប្រវត្តិពេញលេញ<small>Stored in Google Sheets with a full audit trail</small></td></tr>
 </table>
 
