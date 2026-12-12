@@ -173,12 +173,25 @@
         <tfoot><tr style="font-weight:700"><td colspan="2">${t('សរុប', 'Total')}</td><td class="n">${hrs(days.filter(x => x.status !== 'Rejected').reduce((a, x) => a + (+x.hours || 0), 0))}</td><td colspan="5" style="font-weight:400;opacity:.7">${t('មិនរាប់ដែលបានបដិសេធ', 'Rejected not counted')}</td></tr></tfoot></table></div>
       <p class="hint">⚠ ${t('ឆ្លងកាត់ម៉ោង 10 យប់ ឬ 5 ព្រឹក', 'Crosses 10 PM or 5 AM')} · 🎌 ${t('ថ្ងៃបុណ្យ', 'Public holiday')}</p>`, renderPerson, 'person');
     $('#mBack').onclick = () => { M.person = ''; renderMonth(); };
-    document.querySelectorAll('[data-dec]').forEach(b => b.onclick = async () => {
+    const decide = async (reqId, decision, reason) => {
       document.querySelectorAll('[data-dec]').forEach(x => { x.disabled = true; });
-      try { await api('otMonthDecide', { reqId: b.dataset.req, decision: b.dataset.dec }); }
+      try { await api('otMonthDecide', { reqId, decision, reason: reason || '' }); }
       catch (e) { toast(e.message); }
       refreshBadge();
       loadMonth();
+    };
+    document.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => {
+      if (b.dataset.dec === 'approve') return decide(b.dataset.req, 'approve');
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50';
+      box.innerHTML = `<div class="card" style="background:var(--card,#fff);max-width:360px;width:100%;padding:16px;border-radius:12px">
+        <b>${t('មូលហេតុបដិសេធ', 'Reason for rejecting')}</b>
+        <textarea class="in" id="rjWhy" maxlength="200" rows="3" style="width:100%;margin:8px 0" placeholder="${t('ជាជម្រើស', 'Optional')}"></textarea>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="rjNo">${t('បោះបង់', 'Cancel')}</button><button type="button" class="btn ok" id="rjOk">${t('បដិសេធ', 'Reject')}</button></div></div>`;
+      document.body.appendChild(box);
+      box.querySelector('#rjWhy').focus();
+      box.querySelector('#rjNo').onclick = () => box.remove();
+      box.querySelector('#rjOk').onclick = () => { const w = box.querySelector('#rjWhy').value; box.remove(); decide(b.dataset.req, 'reject', w); };
     });
   }
 
