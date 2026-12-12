@@ -384,7 +384,7 @@
     let qt = 0;
     $('#rQ').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { R.q = $('#rQ').value; renderReport(); const q = $('#rQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); };
     $$('[data-oatab]').forEach(b => b.onclick = () => { R.tab = b.dataset.oatab; renderReport(); });
-    $$('tr[data-k]').forEach(tr => tr.onclick = () => renderFix(list[+tr.dataset.k]));
+    $$('tr[data-k]').forEach(tr => tr.onclick = () => { FIXBACK = null; renderFix(list[+tr.dataset.k]); });
     $('#oaXl').onclick = () => excel(head, body, foot);
     $('#oaPrint').onclick = () => window.print();
   }
@@ -406,6 +406,7 @@
   }
 
   // Admin fix of one request: status and/or hours, with a reason (logged; the old values go in Note).
+  let FIXBACK = null;   // set when opened from OT check (month.js): where Back / Save return to
   function renderFix(r) {
     if (!r) return;
     const st = ['Pending', 'Approved', 'Rejected', 'Requires Follow-up'];
@@ -434,7 +435,7 @@
         <div id="fErr" class="msg-err"></div>
         <button type="button" class="btn ok big" id="fSave">${t('រក្សាទុក', 'Save')}</button>
       </section>` : `<div class="alert warn">${t('ជួរចាស់នេះគ្មានលេខសំណើ ដូច្នេះកែក្នុង Sheet ផ្ទាល់។', 'This old row has no Request ID, so fix it in the sheet itself.')}</div>`}`, () => renderFix(r), 'fix');
-    $('#oaBack').onclick = () => renderReport();
+    $('#oaBack').onclick = () => (FIXBACK ? FIXBACK() : renderReport());
     const why = $('#fWhy');
     if (why) { const mark = () => why.classList.toggle('need', !why.value.trim()); why.oninput = mark; mark(); }
     if (!$('#fSave')) return;
@@ -444,9 +445,10 @@
       busyBtn($('#fSave'), true);
       try {
         await api('otFix', { row: r.row, reqId: r.reqId, id: r.id, status, hours: +hours === r.hours ? '' : hours, why: w });
-        const raw = A.rows.find(x => x[0] === r.row);
+        const raw = A && A.rows && A.rows.find(x => x[0] === r.row);
         if (raw) { raw[A.cols.indexOf('status')] = status; raw[A.cols.indexOf('hours')] = +hours; ROWS = null; set(CACHE, JSON.stringify(A)); }
         toast(t('បានរក្សាទុក ✓', 'Saved ✓'));
+        if (FIXBACK) { FIXBACK(); return; }
         renderReport();
         load();
       } catch (e) { $('#fErr').textContent = e.message; busyBtn($('#fSave'), false); }
@@ -677,5 +679,5 @@ const dayOpts = sel => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
       || `<p class="hint center" style="margin:6px 0">${t('មិនទាន់មានការផ្លាស់ប្តូរ។', 'No changes yet.')}</p>`}</section>`;
   }
 
-  window.OT_ADMIN = { tiles };
+  window.OT_ADMIN = { tiles, fix: (r, back) => { FIXBACK = back || null; renderFix(r); } };
 })();
