@@ -1541,7 +1541,7 @@ function ensureSheet_(name, cols) {
 
 
 /** Sheet serial number (days) of a moment, in the script's time zone. */
-function serialOf_(d) {
+function momentSerial_(d) {
   const off = Number(Utilities.formatDate(d, Session.getScriptTimeZone(), 'Z').replace(/^([+-])(\d\d)(\d\d)$/, (m, sg, h, mi) => (sg === '-' ? -1 : 1) * (+h * 60 + +mi)));
   return 25569 + (d.getTime() + off * 60000) / 86400000;
 }
@@ -1549,7 +1549,7 @@ function serialOf_(d) {
 function recordDelay_(dateSerial, startMin, endMin, recorded) {
   if (typeof dateSerial !== 'number' || typeof startMin !== 'number' || typeof endMin !== 'number' || !(recorded instanceof Date)) return '';
   const end = Math.floor(dateSerial) + (endMin + (endMin <= startMin ? 1440 : 0)) / 1440;
-  return Math.round((serialOf_(recorded) - end) * 24 * 100) / 100;
+  return Math.round((momentSerial_(recorded) - end) * 24 * 100) / 100;
 }
 /** Minutes after midnight of a time cell (a Date from Sheets or a day fraction); null when empty. */
 function minsOf_(x) {
@@ -1567,7 +1567,7 @@ function backfillDelay_() {
   const dt = col('date'), fr = col('from'), to = col('to'), rec = col('record'), cur = col('delay');
   const out = cur.map((c, i) => {
     if (c[0] !== '') return [c[0]];
-    const x = recordDelay_(dt[i][0] instanceof Date ? serialOf_(dt[i][0]) : dt[i][0], minsOf_(fr[i][0]), minsOf_(to[i][0]), rec[i][0]);
+    const x = recordDelay_(dt[i][0] instanceof Date ? momentSerial_(dt[i][0]) : dt[i][0], minsOf_(fr[i][0]), minsOf_(to[i][0]), rec[i][0]);
     return [x];
   });
   ds.sh.getRange(2, m.delay + 1, n, 1).setValues(out);
