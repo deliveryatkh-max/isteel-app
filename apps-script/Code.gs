@@ -4097,7 +4097,7 @@ const RECRUIT_COLS = ['Request ID', 'Vacancy Title', 'Expected Join Date', 'Ware
 const TEAM_COLS = ['Last Working Day', 'Resign Reason', 'Resignation Letter', 'Employee Photo', 'Shift', 'Khmer Name'];
 const EMP_PHOTO_FOLDER = 'Employee Photos';
 const RESIGN_FOLDER = 'Resignation Letters';
-const KH_ONLY = /^[ក-៿᧠-᧿\s]+$/;
+const KH_ONLY = /^[ក-៿᧠-᧿\s\u200b-\u200d\u00a0\ufeff]+$/;   // pasted Khmer often carries zero-width spaces (12 Dec 2026)
 
 /** Placeholder rows in the employee list ("Vacancy …") are not people (Kim, 26 Nov 2026). */
 const isVacancy_ = s => /^\s*vacan/i.test(String(s || ''));

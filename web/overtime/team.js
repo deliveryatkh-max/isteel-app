@@ -24,7 +24,7 @@
   const showDay = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd || ''); return m ? `${+m[3]} ${MON[+m[2] - 1]} ${m[1]}` : ''; };
   const showTime = ms => { if (!ms) return ''; const d = new Date(ms); return `${d.getDate()} ${MON[d.getMonth()]} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
   const todayYmd = () => { const d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
-  const KH_ONLY = /^[ក-៿᧠-᧿\s]+$/;
+  const KH_ONLY = /^[ក-៿᧠-᧿\s\u200b-\u200d\u00a0\ufeff]+$/;   // pasted Khmer often carries zero-width spaces (12 Dec 2026)
   const EN_ONLY = /^[A-Za-z .'-]+$/;
 
   let D = getJ(CACHE, null);   // { can, me, log, open, titles, warehouses }: opens at once from the last visit
