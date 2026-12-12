@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="km">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#011e41">
+<title>OT detail · ថែមម៉ោង</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="../icons/favicon.png">
+<style>
+:root{--bg:#eef2f8;--card:#fff;--fg:#0b1f3a;--mut:#5b6b82;--bl:#0b4aa2;--rd:#b3261e;--gr:#1b7f3b;--ln:#d5deeb}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1626;--card:#13233a;--fg:#e8eef8;--mut:#9fb0c8;--bl:#5b9cf0;--rd:#ff6b61;--gr:#5fd388;--ln:#27405f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 "Noto Sans Khmer",system-ui,sans-serif;padding:0 0 24px}
+header{background:#011e41;color:#fff;padding:12px 16px;font-weight:700}
+main{max-width:640px;margin:0 auto;padding:12px 16px}
+.card{background:var(--card);border-radius:12px;padding:14px;margin:0 0 12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+h2{margin:0 0 8px;font-size:16px}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:4px 10px}.kv span{color:var(--mut)}.kv b{word-break:break-word}
+.flag{color:var(--rd);font-weight:600;margin:6px 0}
+.row{display:grid;grid-template-columns:92px 1fr;gap:8px;align-items:center;margin:8px 0;font-size:12px}
+.trk{position:relative;height:28px;background:rgba(11,74,162,.1);border-radius:6px}
+.bar{position:absolute;top:3px;height:22px;border-radius:6px;background:var(--bl);color:#fff;font-size:11px;padding:3px 6px;overflow:hidden;white-space:nowrap}
+.bar.me{background:var(--rd)}.plan{position:absolute;top:0;height:28px;border:2px dashed var(--gr);border-radius:6px;background:rgba(27,127,59,.12)}
+.ax{display:flex;justify-content:space-between;color:var(--mut);font-size:11px;margin:2px 0 0 100px}
+.err{color:var(--rd);padding:20px 4px}small{color:var(--mut)}
+</style>
+</head>
+<body>
+<header>ISI STEEL · ថែមម៉ោង / OT detail</header>
+<main id="m"><p>Loading… / កំពុងផ្ទុក…</p></main>
+<script src="config.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), m = document.getElementById('m');
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var mins = function (s) { var x = /(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/.exec(String(s || '')); if (!x) return null; var h = +x[1]; if (x[3]) h = (h % 12) + (/p/i.test(x[3]) ? 12 : 0); return h * 60 + +x[2]; };
+  var hm = function (v) { v = ((v % 1440) + 1440) % 1440; return ('0' + Math.floor(v / 60)).slice(-2) + ':' + ('0' + v % 60).slice(-2); };
+  function fail(t) { m.innerHTML = '<p class="err">' + esc(t) + '</p>'; }
+  var API = window.OT_CONFIG && OT_CONFIG.OT_API_URL;
+  if (!API || !q.get('r') || !q.get('k')) return fail('Link not valid. / តំណមិនត្រឹមត្រូវ។');
+  fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'view', payload: { reqId: q.get('r'), k: q.get('k') } }) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(String(j.error || '').replace(/^[A-Z_]+:\s*/, '')); draw(j.data); })
+    .catch(function (e) { fail(e.message || 'Could not load. / មិនអាចផ្ទុកបាន។'); });
+  function draw(d) {
+    var items = d.day.map(function (x) { var a = mins(x.from), b = mins(x.to); if (a == null || b == null) return null; return { x: x, a: a, b: b <= a ? b + 1440 : b }; }).filter(Boolean);
+    var plans = (d.plan || []).map(function (x) { var a = mins(x.from), b = mins(x.to); return a == null || b == null ? null : { a: a, b: b <= a ? b + 1440 : b }; }).filter(Boolean);
+    var all = items.concat(plans);
+    var lo = Math.floor((Math.min.apply(null, all.map(function (z) { return z.a; }).concat([1e9])) - 60) / 60) * 60, hi = Math.ceil((Math.max.apply(null, all.map(function (z) { return z.b; }).concat([0])) + 60) / 60) * 60;
+    if (!all.length) { lo = 480; hi = 1200; }
+    var span = hi - lo;
+    var pct = function (v) { return ((v - lo) / span * 100).toFixed(1); };
+    var planHtml = plans.map(function (p) { return '<div class="plan" style="left:' + pct(p.a) + '%;width:' + ((p.b - p.a) / span * 100).toFixed(1) + '%"></div>'; }).join('');
+    var rows = items.map(function (z) {
+      return '<div class="row"><div><b>' + esc(z.x.reqId) + '</b><br><span style="color:var(--mut)">' + esc(z.x.status) + ' · ' + z.x.hours + ' h</span></div><div class="trk">' + planHtml +
+        '<div class="bar' + (z.x.me ? ' me' : '') + '" style="left:' + pct(z.a) + '%;width:' + ((z.b - z.a) / span * 100).toFixed(1) + '%">' + esc(z.x.from) + '–' + esc(z.x.to) + (z.x.me ? ' ◀' : '') + '</div></div></div>';
+    }).join('');
+    var total = d.day.reduce(function (s, x) { return s + (+x.hours || 0); }, 0);
+    m.innerHTML =
+      '<div class="card"><h2>' + esc(d.name) + (d.kh ? ' · ' + esc(d.kh) : '') + '</h2><div class="kv">' +
+      '<span>ID</span><b>' + esc(d.id) + '</b><span>Section / ផ្នែក</span><b>' + esc(d.section || '—') + '</b>' +
+      '<span>Date / ថ្ងៃ</span><b>' + esc(d.date) + '</b><span>Shift / វេន</span><b>' + esc(d.shift || '—') + '</b>' +
+      '<span>This request</span><b>' + esc(d.reqId) + ' · ' + esc(d.from) + '–' + esc(d.to) + ' · ' + esc(d.hours) + ' h</b>' +
+      '<span>Reason / មូលហេតុ</span><b>' + esc(d.reason || '—') + '</b><span>Status</span><b>' + esc(d.status) + '</b></div></div>' +
+      (d.flags && d.flags.length ? '<div class="card"><h2>🔴 Check / ត្រូវពិនិត្យ</h2>' + d.flags.map(function (f) { return '<div class="flag">🔴 ' + esc(f) + '</div>'; }).join('') + '</div>' : '') +
+      '<div class="card"><h2>Timeline of the day / កាលវិភាគថ្ងៃនោះ</h2>' + rows +
+      '<div class="ax"><span>' + hm(lo) + '</span><span>' + hm(lo + span / 2) + '</span><span>' + hm(hi) + '</span></div>' +
+      '<p><small><span style="color:var(--rd)">■</span> this request · <span style="color:var(--bl)">■</span> other requests · <span style="color:var(--gr)">▭</span> OT plan' + (plans.length ? '' : ' (none: unplanned)') + ' · Day total ' + total + ' h</small></p></div>' +
+      '<p><small>Go back to Telegram to Approve or Reject. / ត្រឡប់ទៅ Telegram ដើម្បីអនុម័ត ឬបដិសេធ។</small></p>';
+  }
+})();
+</script>
+</body>
+</html>
