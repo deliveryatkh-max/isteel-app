@@ -8,18 +8,18 @@
 :root{--ink:#011e41;--blue:#0b4aa2;--soft:#eaf1fb;--mut:#546274}
 *{box-sizing:border-box}body{margin:0;background:#dfe6ef;font:16px/1.4 "Noto Sans Khmer",system-ui,sans-serif;color:var(--ink)}
 .bar{position:sticky;top:0;background:#011e41;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center}.bar b{margin-right:auto}.bar button{font:inherit;background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:10px;padding:6px 12px;cursor:pointer}
-.sheet{width:210mm;min-height:297mm;margin:16px auto;background:#fff;padding:9mm 14mm;display:flex;flex-direction:column;gap:4.5mm}
+.sheet{width:210mm;min-height:297mm;margin:16px auto;background:#fff;padding:8mm 14mm;display:flex;flex-direction:column;gap:3.5mm}
 .top{display:flex;align-items:center;justify-content:space-between}.top img{height:16mm}
-h1{margin:0;text-align:center;font-size:40pt;line-height:1.15;color:var(--blue);font-weight:900}
-h2{margin:0;text-align:center;font-size:20pt;color:var(--ink);font-weight:700}
+h1{margin:0;text-align:center;font-size:34pt;line-height:1.15;color:var(--blue);font-weight:900}
+h2{margin:0;text-align:center;font-size:17pt;color:var(--ink);font-weight:700}
 .steps{display:grid;gap:4mm;margin-top:2mm}
-.s{display:flex;align-items:center;gap:5mm;background:var(--soft);border-radius:5mm;padding:4mm 5mm}
-.n{flex:none;width:15mm;height:15mm;border-radius:50%;background:var(--blue);color:#fff;font-size:26pt;font-weight:900;display:flex;align-items:center;justify-content:center}
-.s b{display:block;font-size:19pt;line-height:1.25}.s small{display:block;font-size:13pt;color:var(--mut)}
-.warn{border:2px solid #b3261e;color:#b3261e;border-radius:5mm;padding:3mm 5mm;font-size:14pt;font-weight:700;text-align:center}
-.warn small{display:block;font-weight:400;font-size:11.5pt}
+.s{display:flex;align-items:center;gap:5mm;background:var(--soft);border-radius:5mm;padding:3mm 5mm}
+.n{flex:none;width:13mm;height:13mm;border-radius:50%;background:var(--blue);color:#fff;font-size:26pt;font-weight:900;display:flex;align-items:center;justify-content:center}
+.s b{display:block;font-size:16.5pt;line-height:1.25}.s small{display:block;font-size:11.5pt;color:var(--mut)}
+.warn{border:2px solid #b3261e;color:#b3261e;border-radius:5mm;padding:3mm 5mm;font-size:14pt;font-weight:700}
+.warn{text-align:left}.warn ul{margin:2mm 0 0;padding-left:6mm}.warn li{font-size:13pt;font-weight:700;margin-bottom:2mm}.warn small{display:block;font-weight:400;font-size:11pt}
 .foot{margin-top:auto;display:flex;align-items:center;gap:8mm;border-top:2px solid var(--soft);padding-top:5mm}
-.qr{width:38mm;flex:none}.qr svg{width:100%;height:auto;display:block}
+.qr{width:30mm;flex:none}.qr svg{width:100%;height:auto;display:block}
 .foot div b{font-size:17pt;display:block}.foot div small{font-size:12pt;color:var(--mut)}
 @media print{@page{size:A4;margin:0}body{background:#fff}.bar{display:none}.sheet{margin:0;width:210mm;height:297mm;min-height:0}}
 </style></head>
@@ -36,7 +36,9 @@ h2{margin:0;text-align:center;font-size:20pt;color:var(--ink);font-weight:700}
     <div class="s"><span class="n">4</span><div><b>ជ្រើសមូលហេតុ រួចចុច «ផ្ញើសំណើថែមម៉ោង»</b><small>Choose the reason, then press “Submit OT Request”</small></div></div>
     <div class="s"><span class="n">5</span><div><b>រង់ចាំអ្នកអនុម័តតាម Telegram · មើលស្ថានភាពនៅ «សំណើរបស់ខ្ញុំ»</b><small>Wait for your approver on Telegram · check status in “My requests”</small></div></div>
   </div>
-  <div class="warn">ស្ថិតនៅកន្លែងធ្វើការ ហើយស្កេន QR ផ្នែកខ្លួនឯង · QR ផ្នែកផ្សេងប្រើមិនបានទេ<small>You must be at the workplace. A QR of another function will be refused.</small></div>
+  <div class="warn">ចំណាំ · Important
+    <ul><li>ស្នើសុំថែមម៉ោងក្នុងថ្ងៃធ្វើការនោះ ពេលចាកចេញពីការិយាល័យ ឬរោងចក្រ។ ស្នើថ្ងៃបន្ទាប់នឹងត្រូវបដិសេធ។<small>Submit on the day of OT, when you actually leave the office or factory. Next-day requests are rejected.</small></li>
+    <li>ស្កេន QR ផ្នែកខ្លួនឯង ហើយស្នើក្នុងចម្ងាយមិនលើស ៥០ ម៉ែត្រពី QR។<small>Scan your own function QR and submit within 50 m of the QR code.</small></li></ul></div>
   <div class="foot"><div class="qr" id="qr"></div><div><b>isteel-app.pages.dev</b><small>បើកលើទូរស័ព្ទ ហើយចុច «បន្ថែមទៅអេក្រង់ដើម» · Open on your phone and add to home screen</small></div></div>
 </div>
 <script src="../vendor/qrcode.min.js"></script>
