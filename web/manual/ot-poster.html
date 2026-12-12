@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="km">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT Poster · ស្នើសុំថែមម៉ោង</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#011e41;--blue:#0b4aa2;--soft:#eaf1fb;--mut:#546274}
+*{box-sizing:border-box}body{margin:0;background:#dfe6ef;font:16px/1.4 "Noto Sans Khmer",system-ui,sans-serif;color:var(--ink)}
+.bar{position:sticky;top:0;background:#011e41;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center}.bar b{margin-right:auto}.bar button{font:inherit;background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:10px;padding:6px 12px;cursor:pointer}
+.sheet{width:210mm;min-height:297mm;margin:16px auto;background:#fff;padding:12mm 14mm;display:flex;flex-direction:column;gap:6mm}
+.top{display:flex;align-items:center;justify-content:space-between}.top img{height:16mm}
+h1{margin:0;text-align:center;font-size:40pt;line-height:1.15;color:var(--blue);font-weight:900}
+h2{margin:0;text-align:center;font-size:20pt;color:var(--ink);font-weight:700}
+.steps{display:grid;gap:4mm;margin-top:2mm}
+.s{display:flex;align-items:center;gap:5mm;background:var(--soft);border-radius:5mm;padding:4mm 5mm}
+.n{flex:none;width:15mm;height:15mm;border-radius:50%;background:var(--blue);color:#fff;font-size:26pt;font-weight:900;display:flex;align-items:center;justify-content:center}
+.s b{display:block;font-size:19pt;line-height:1.25}.s small{display:block;font-size:13pt;color:var(--mut)}
+.warn{border:2px solid #b3261e;color:#b3261e;border-radius:5mm;padding:3mm 5mm;font-size:14pt;font-weight:700;text-align:center}
+.warn small{display:block;font-weight:400;font-size:11.5pt}
+.foot{margin-top:auto;display:flex;align-items:center;gap:8mm;border-top:2px solid var(--soft);padding-top:5mm}
+.qr{width:38mm;flex:none}.qr svg{width:100%;height:auto;display:block}
+.foot div b{font-size:17pt;display:block}.foot div small{font-size:12pt;color:var(--mut)}
+@media print{@page{size:A4;margin:0}body{background:#fff}.bar{display:none}.sheet{margin:0;width:210mm;height:297mm;min-height:0}}
+</style></head>
+<body>
+<div class="bar"><b>🖨 OT poster · A4</b><button id="p" type="button">បោះពុម្ព / Print</button></div>
+<div class="sheet">
+  <div class="top"><img src="../icons/isi-steel-logo.png" alt="ISI STEEL"></div>
+  <h1>ស្នើសុំថែមម៉ោង</h1>
+  <h2>How to request overtime</h2>
+  <div class="steps">
+    <div class="s"><span class="n">1</span><div><b>បើកកម្មវិធី iSteel ចុច «ថែមម៉ោង»</b><small>Open the iSteel app and tap “Overtime”</small></div></div>
+    <div class="s"><span class="n">2</span><div><b>ស្កេន QR ផ្នែករបស់អ្នក (ផ្នែកខ្លួនឯងប៉ុណ្ណោះ)</b><small>Scan the QR code of your own function</small></div></div>
+    <div class="s"><span class="n">3</span><div><b>ពិនិត្យឈ្មោះ និងវេន ជ្រើសថ្ងៃ ម៉ោងចាប់ផ្តើម ម៉ោងបញ្ចប់</b><small>Check your name and shift, then choose the date, start and end time</small></div></div>
+    <div class="s"><span class="n">4</span><div><b>ជ្រើសមូលហេតុ រួចចុច «ផ្ញើសំណើថែមម៉ោង»</b><small>Choose the reason, then press “Submit OT Request”</small></div></div>
+    <div class="s"><span class="n">5</span><div><b>រង់ចាំអ្នកអនុម័តតាម Telegram · មើលស្ថានភាពនៅ «សំណើរបស់ខ្ញុំ»</b><small>Wait for your approver on Telegram · check status in “My requests”</small></div></div>
+  </div>
+  <div class="warn">ស្ថិតនៅកន្លែងធ្វើការ ហើយស្កេន QR ផ្នែកខ្លួនឯង · QR ផ្នែកផ្សេងប្រើមិនបានទេ<small>You must be at the workplace. A QR of another function will be refused.</small></div>
+  <div class="foot"><div class="qr" id="qr"></div><div><b>isteel-app.pages.dev</b><small>បើកលើទូរស័ព្ទ ហើយចុច «បន្ថែមទៅអេក្រង់ដើម» · Open on your phone and add to home screen</small></div></div>
+</div>
+<script src="../vendor/qrcode.min.js"></script>
+<script>
+(function(){try{var q=window.qrcode(0,'M');q.addData('https://isteel-app.pages.dev/');q.make();document.getElementById('qr').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});}catch(e){}
+document.getElementById('p').onclick=function(){window.print()};})();
+</script>
+</body></html>
