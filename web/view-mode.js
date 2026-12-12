@@ -405,9 +405,9 @@
   // Excel download buttons (Kim, 11 Dec 2026): only Admin and Supervisor see them, in every app. The role is the one the home menu saved
   // (steel_me.role); uploads, templates and "paste from Excel" are not downloads and stay. The server still decides what each person may open.
   function hideExcel() {
-    let role = '';
-    try { role = String((JSON.parse(localStorage.getItem('steel_me') || 'null') || {}).role || '').toLowerCase(); } catch (e) { /* private window */ }
-    if (role === 'admin' || role === 'supervisor' || /[?&]demo\b/.test(location.search)) return;
+    let role = '', job = '';
+    try { const me = JSON.parse(localStorage.getItem('steel_me') || 'null') || {}; role = String(me.role || '').toLowerCase(); job = String(me.job || '').toLowerCase(); } catch (e) { /* private window */ }   // a supervisor has role 'reviewer' and job 'supervisor'
+    if (role === 'admin' || role === 'supervisor' || job === 'admin' || job === 'supervisor' || /[?&]demo\b/.test(location.search)) return;
     const keep = /upload|template|គំរូ|បញ្ចូល|choose|ជ្រើស|paste|បិទភ្ជាប់|outlook|⬆/i;
     const sweep = root => {
       (root.querySelectorAll ? root.querySelectorAll('button,a,label,.btn,.fb-btn') : []).forEach(el => {
