@@ -1643,7 +1643,8 @@ function makeDepartmentQR() {
     }
     const link = OT.FORM_URL + '?d=' + id;
     sh.getRange(row, col('QR Link')).setValue(link);
-    sh.getRange(row, col('Print QR')).setValue(OT.FORM_URL + 'qr.html?d=' + id + '&n=' + encodeURIComponent(name));
+    const fnName = col('Function') > 0 ? String(r[col('Function') - 1] || '').trim() : '';   // the poster shows the Function (column B), else the Department
+    sh.getRange(row, col('Print QR')).setValue(OT.FORM_URL + 'qr.html?d=' + id + '&n=' + encodeURIComponent(fnName || name));
     sh.getRange(row, col('QR Code')).setFormula('=IMAGE("https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=' + encodeURIComponent(link) + '")');
     if (!String(r[col('Active') - 1]).trim()) sh.getRange(row, col('Active')).setValue('Yes');
     sh.setRowHeight(row, 130);
