@@ -75,7 +75,6 @@
     var op = document.getElementById('op'); if (op) op.onclick = function () { stop(); location.href = F.app; };
     say(s.id, s.en);
   }
-  var mu = document.getElementById('mute'); if (mu) mu.style.display = 'none';
-  if (0) document.getElementById('mute').onclick = function () { snd = !snd; this.textContent = snd ? '🔊' : '🔇'; if (!snd) stop(); };
+  
   home();
 })();
