@@ -490,8 +490,10 @@
     const old = v.querySelector('.pstrip'); if (old) return;
     const n = state.result ? 3 : v.querySelector('.gate') ? 1 : 2;
     v.insertAdjacentHTML('afterbegin', stepStrip(n));
-    const b = n === 2 ? v.querySelector('#sendBtn') : null;
-    if (b) { b.classList.add('ppush'); b.style.setProperty('--c', '#1b7f3b'); b.dataset.next = '3'; }
+    const b = n === 2 ? v.querySelector('#sendBtn') : n === 1 ? v.querySelector('#scanBtn') : null;
+    if (b) { b.classList.add('ppush'); b.style.setProperty('--c', n === 1 ? '#0b4aa2' : '#1b7f3b'); b.dataset.next = String(n + 1); }
+    const me = getJ('steel_me', null);
+    if (n === 1 && !(me && me.role === 'admin')) { const pb = v.querySelector('#photoBtn'); if (pb) pb.hidden = true; }
   }
   const _renderNew = renderNew;
   renderNew = function (keep) { _renderNew(keep); paintSteps(); };

@@ -528,6 +528,7 @@ input.in.ro { background: #e9edf2; color: #4a5a70; border-color: transparent; fo
 .pline{flex:0 0 18px;height:3px;background:#bbb;margin-bottom:14px}
 .pbig{width:84px;height:84px;border-radius:50%;color:#fff;font-size:52px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:6px auto 10px}
 .ppush{animation:ppulse 1.2s infinite;background:var(--c)!important}
-.ppush::after{content:" ➜ 3";font-weight:800}
+.ppush::after{content:" ➜ " attr(data-next);font-weight:800}
 @keyframes ppulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 body.picmode #form .in.need,body.picmode .shifts.need,body.picmode #otStartBox:has(.need),body.picmode #otEndBox:has(.need){animation:ppulse 1.2s infinite;outline:2px solid var(--bad);border-radius:12px}
+.btn.photo[hidden]{display:none}
