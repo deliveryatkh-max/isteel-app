@@ -399,9 +399,9 @@
     const oneCd = cdSet.size === 1 ? Array.from(cdSet)[0] : '';
     // Kim, 3 Dec: header always shows the Last count date: "On hand (30/11)", or "On hand (26/11–30/11)" when the lines were counted on different days.
     const cdList = Array.from(cdSet).sort(), cdTxt = !cdList.length ? '' : oneCd ? dm(oneCd) : dm(cdList[0]) + '–' + dm(cdList[cdList.length - 1]);
-    const ohHead = `<th class="ohc">${T('ស្តុក', 'On hand')}${cdTxt ? `<small class="thd">${esc(cdTxt)}</small>` : ''}</th>`;
+    const ohHead = `<th class="ohc">${T('ស្តុកពេលរាប់', 'OH at count')}${cdTxt ? `<small class="thd">${esc(cdTxt)}</small>` : ''}</th>`;
     const ohCell = (v, cd) => `<td class="num mono ohc">${v == null || v === '' ? '' : fmtQty(v) + (!oneCd && cd ? `<small>${esc(cd)}</small>` : '')}</td>`;
-    const ohHeadCsv = 'On hand' + (cdTxt ? ' (' + cdTxt + ')' : '');
+    const ohHeadCsv = 'OH at count' + (cdTxt ? ' (' + cdTxt + ')' : '');
     // Kim, 4 Dec: small dd/mm under On hand (today, or the As-of date) and under Counted Qty (the count date(s)).
     const nowTxt = dm(F.asof || dAgo(0));
     const ohNowHead = `<th>${T('ស្តុក', 'On hand')}<small class="thd">${esc(nowTxt)}</small></th>`;
@@ -426,6 +426,8 @@
       <div class="sumline">${STK_BACK && byBin ? `<button type="button" class="fb-btn" id="stkBack">‹ ${T('ត្រឡប់ទៅបញ្ជីសម្ភារៈ', 'Back to material list')}</button> ` : ''}${asOfNote(F.asof, F.asof ? stockAt(F.asof, 'stock') : 1)} ${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
         · <span class="muted">${byBin ? T('តាមទីតាំង', 'By bin') : T('សរុបតាមសម្ភារៈ (ជ្រើសទីតាំង ដើម្បីមើលតាមទីតាំង)', 'Totals by material (pick a bin to see each bin)')}</span></div>
       <section class="screp">${table}</section>
+      <p class="muted stk-legend">${T('<b>ស្តុក (ថ្ងៃ)</b> = ស្តុកក្នុងកម្មវិធីនៅថ្ងៃដែលបានជ្រើស · <b>ស្តុកពេលរាប់</b> = ស្តុកក្នុងកម្មវិធីនៅពេលរាប់ចុងក្រោយ · <b>ចំនួនរាប់បាន</b> = ចំនួនដែលអ្នករាប់រកឃើញ · <b>ខុសគ្នា</b> = ចំនួនរាប់បាន − ស្តុកពេលរាប់',
+        '<b>On hand (date)</b> = app stock on the date you picked · <b>OH at count</b> = app stock at the last count · <b>Counted Qty</b> = what the counter found · <b>Difference</b> = Counted Qty − OH at count')}</p>
       ${oldNote()}<p class="muted">${byBin ? T('ចុចលើជួរ ដើម្បីបើកទីតាំង។', 'Tap a row to open the bin.') : T('ចុចលើជួរ ដើម្បីមើលទីតាំងដែលមានសម្ភារៈនេះ។', 'Tap a row to see the bins that hold this material.')}</p>`);
     pvWire('stock', stock);
     setTimeout(fitRep, 0);
