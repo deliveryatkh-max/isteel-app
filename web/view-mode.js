@@ -62,14 +62,20 @@
     const u = new URL(location.href);
     u.searchParams.set('vm', 'in');
     // Transportation app, Kim 8 Dec 2026 (option A): light grey-blue around the phone frame; dark mode keeps the navy.
+    // Kim, 13 Dec 2026 (option B): every app in phone view sits inside an iPhone 15 Pro Max body (430 x 932 screen, black bezel,
+    // Dynamic Island, home bar); a shorter window shrinks the whole phone so it is never cut off.
     let ft = ''; try { ft = localStorage.getItem('fr_theme') || ''; } catch (e) { /* private window */ }
-    const outer = /\/delivery(\/|$)/.test(location.pathname) && (ft ? ft !== 'dark' : !matchMedia('(prefers-color-scheme: dark)').matches) ? '#e6ebf2' : '#0b1a2e';
-    document.write('<style>html,body{margin:0;height:100%;background:' + outer + '}body{display:flex;justify-content:center;align-items:stretch}' +
-      // Transportation (Delivery) app, Kim 8 Dec 2026: exactly an iPhone 17 Pro Max (440 x 956 pt), centred; smaller windows shrink it.
-      (/\/delivery(\/|$)/.test(location.pathname)
-        ? '#vmFrame{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,100%);height:min(956px,100%);border:0;border-radius:28px;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.45)}</style>'
-        : '#vmFrame{position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);width:min(430px,100%);height:100%;border:0;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.45)}</style>') +
-      '<iframe class="vmf" id="vmFrame" title="Phone view" src="' + u.href.replace(/"/g, '&quot;') + '"></iframe><plaintext hidden>');
+    const outer = (ft ? ft !== 'dark' : !matchMedia('(prefers-color-scheme: dark)').matches) ? '#e6ebf2' : '#0b1a2e';
+    document.write('<style>html,body{margin:0;height:100%;background:' + outer + '}' +
+      '#vmPhone{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);height:min(960px,calc(100% - 16px));aspect-ratio:458/960;max-width:calc(100% - 8px);box-sizing:border-box;padding:14px;border-radius:64px;background:#111;box-shadow:0 0 0 3px #3a3f47,0 20px 60px rgba(0,0,0,.45)}' +
+      '#vmPhone .scr{width:100%;height:100%;border-radius:50px;overflow:hidden;background:#011e41;display:flex;flex-direction:column}' +
+      '#vmPhone .vmf{display:block;flex:1;min-height:0;width:100%;border:0;background:#fff}' +
+      '#vmPhone .bt{flex:none;height:22px;background:#111}' +
+      '#vmPhone i{position:absolute;pointer-events:none;z-index:2}' +
+      '#vmPhone .tp{flex:none;height:44px}' +
+      '#vmPhone .isl{top:24px;left:50%;transform:translateX(-50%);width:27%;height:26px;border-radius:20px;background:#000}' +
+      '#vmPhone .hm{bottom:22px;background:#9aa4b2!important;left:50%;transform:translateX(-50%);width:31%;height:5px;border-radius:3px;background:#0f2340;opacity:.75}</style>' +
+      '<div id="vmPhone"><div class="scr"><div class="tp"></div><iframe class="vmf" id="vmFrame" title="Phone view" src="' + u.href.replace(/"/g, '&quot;') + '"></iframe><div class="bt"></div></div><i class="isl"></i><i class="hm"></i></div><plaintext hidden>');
     return;
   }
   // Computer look on a phone.
