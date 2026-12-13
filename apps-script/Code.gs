@@ -210,7 +210,7 @@ function canUse_(user, key) {
 
 // Picture mode (Kim, 13 Dec 2026): big pictures + voice for drivers who cannot read. On for every user with the Driver role, the test user 666666, and for anyone whose
 // "Picture Mode" cell in the Employee List is TRUE/Yes (an explicit No/FALSE turns it off, even for the test user).
-const PIC_TEST_IDS = ['666666'];
+const PIC_TEST_IDS = [];   // test list is empty now (Kim, 13 Dec): picture mode = Driver role or Picture Mode = Yes
 function picMode_(user) {
   try {
     if (user.role === 'admin') return false;   // Admin always gets the normal menu (Kim, 13 Dec)
