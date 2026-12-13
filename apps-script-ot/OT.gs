@@ -1508,6 +1508,7 @@ function onButton_(q) {
     return;
   }
   const r = out.rec;
+  pushOt_(r);   // phone notification to the requester (needs PUSH_URL and PUSH_SECRET; silent if not set)
   const line = r.status === STATUS.APPROVED ? '✅ <b>Approved</b> by ' + esc_(r.reviewed) + ' · ' + esc_(r.decided) : '❌ <b>Rejected</b> by ' + esc_(r.reviewed) + ' · ' + esc_(r.decided);
   if (msgRef) {
     try {
@@ -1846,4 +1847,29 @@ function checkData() {
     'Line managers not yet signed up on the bot: ' + (unreg.join(', ') || 'none') + (unreg.length ? ' (OT App → Approver sign-up links)' : ''),
   ];
   return lines.join('\n');
+}
+
+
+// ---------- Phone notification to the requester (Kim, 13 Dec 2026) ----------
+// Phones that tapped Allow are saved in the "Push Subs" tab (by Code.gs). Script properties: PUSH_URL, PUSH_SECRET (same as Code.gs).
+function pushOt_(r) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const url = props.getProperty('PUSH_URL'), secret = props.getProperty('PUSH_SECRET');
+    if (!url || !secret) return;
+    const sh = ss_().getSheetByName('Push Subs');
+    if (!sh || sh.getLastRow() < 2) return;
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().filter(x => idText_(x[0]) === String(r.id) && x[1]);
+    if (!rows.length) return;
+    const ok = r.status === STATUS.APPROVED;
+    const when = (r.dateText || r.date) + ' · ' + r.from + '–' + r.to + ' · ' + r.hours + ' h';
+    const res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ secret: secret, subs: rows.map(x => ({ endpoint: String(x[1]), p256dh: String(x[2]), auth: String(x[3]) })),
+        title: ok ? '✅ OT approved' : '❌ OT rejected', body: when + (ok ? '. Approved' : '. Rejected') + ' by ' + (r.reviewed || 'your manager') + '.', url: './overtime/', tag: 'ot-' + r.reqId }) });
+    const out = JSON.parse(res.getContentText() || '{}');
+    if (out.dead && out.dead.length) {
+      const eps = sh.getRange(2, 2, sh.getLastRow() - 1, 1).getValues();
+      for (let i = eps.length - 1; i >= 0; i--) if (out.dead.indexOf(String(eps[i][0])) >= 0) sh.deleteRow(i + 2);
+    }
+  } catch (e) { console.warn('push failed: ' + e); }
 }

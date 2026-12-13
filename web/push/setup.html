@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Push setup</title><style>
+body{font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;padding:16px;background:#e4ebf5;color:#0b2a5b}
+h1{font-size:20px}.box{background:#fff;border-radius:12px;padding:12px;margin:10px 0}code,textarea{width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;word-break:break-all}
+textarea{height:70px}button{background:#1b7f3b;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px}label{font-weight:700;font-size:13px;display:block;margin-top:8px}
+.warn{background:#fff4d6;border:1px solid #f0c75e;padding:8px;border-radius:8px;font-size:13px}
+</style></head><body>
+<h1>🔔 Push notification keys (one time)</h1>
+<p class="warn">Made in your browser only. Nothing is sent or saved anywhere. Copy the values into the places below, then close this page. Do not share the private key.</p>
+<button id="go">Make my keys</button>
+<div id="out" hidden>
+<div class="box"><b>A. Cloudflare</b> → Workers &amp; Pages → isteel-app → Settings → Variables and Secrets → add 4 (type Secret), then redeploy:
+<label>VAPID_PUBLIC</label><textarea id="pub" readonly></textarea>
+<label>VAPID_PRIVATE</label><textarea id="priv" readonly></textarea>
+<label>PUSH_SECRET</label><textarea id="sec" readonly></textarea>
+<label>VAPID_SUBJECT</label><textarea id="sub" readonly>mailto:deliveryatkh@gmail.com</textarea></div>
+<div class="box"><b>B. Master App script</b> (Code.gs) → Project Settings → Script properties → add 3:
+<label>PUSH_URL</label><textarea readonly>https://isteel-app.pages.dev/push/send</textarea>
+<label>PUSH_SECRET</label><textarea class="sec2" readonly></textarea>
+<label>PUSH_PUBLIC</label><textarea class="pub2" readonly></textarea></div>
+<div class="box"><b>C. OT script</b> (OT.gs in SSK_OT_DATA) → Script properties → add 2:
+<label>PUSH_URL</label><textarea readonly>https://isteel-app.pages.dev/push/send</textarea>
+<label>PUSH_SECRET</label><textarea class="sec2" readonly></textarea></div>
+</div>
+<script>
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+document.getElementById('go').onclick=async()=>{
+  const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+  const jwk=await crypto.subtle.exportKey('jwk',k.privateKey), pub=b64u(await crypto.subtle.exportKey('raw',k.publicKey));
+  const sec=b64u(crypto.getRandomValues(new Uint8Array(24)));
+  document.getElementById('pub').value=pub; document.getElementById('priv').value=jwk.d; document.getElementById('sec').value=sec;
+  document.querySelectorAll('.sec2').forEach(e=>e.value=sec); document.querySelectorAll('.pub2').forEach(e=>e.value=pub);
+  document.getElementById('out').hidden=false; document.getElementById('go').hidden=true;
+};
+</script></body></html>

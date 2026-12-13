@@ -127,6 +127,11 @@ const ACTIONS = {
   umInfoReopen: umInfoReopen_,
   loginBgSave: loginBgSave_,
   usagePing: usagePing_,
+  pushKey: pushKey_,
+  pushSave: pushSave_,
+  pushOff: pushOff_,
+  annSend: annSend_,
+  annList: annList_,
   usageData: usageData_,
   teamInit: teamInit_,
   teamFind: teamFind_,
@@ -5942,4 +5947,102 @@ function tasksSendMail_(p, user) {
   if (user.email) opt.replyTo = user.email;
   MailApp.sendEmail(opt);
   return { ok: true, to: to };
+}
+
+
+// ---------- Push notifications (Kim, 13 Dec 2026) ----------
+// A phone taps Allow once (web/push.js) and its address is saved in the "Push Subs" tab of SSK_OT_DATA (one row per phone, with the
+// Employee ID). OT.gs reads the same tab to tell staff "OT approved / rejected"; 📣 Announcements (admin) goes through annSend_.
+// The sending itself is done by the free Cloudflare function /push/send (it needs the VAPID keys). Script properties used here:
+// PUSH_URL (https://isteel-app.pages.dev/push/send), PUSH_SECRET (same as the Cloudflare variable), PUSH_PUBLIC (the VAPID public key).
+const PUSH_TAB = 'Push Subs', ANN_TAB = 'Announcements';
+const PUSH_HEAD = ['Employee ID', 'Endpoint', 'p256dh', 'auth', 'Created', 'Device'];
+const ANN_HEAD = ['Date', 'Time', 'By', 'Title', 'Message', 'Audience', 'People', 'Phones'];
+const pp_ = k => PropertiesService.getScriptProperties().getProperty(k) || '';
+function pushTab_(name, head, textCols) {
+  const ss = otSS_();
+  let sh = ss.getSheetByName(name);
+  if (sh) return sh;
+  sh = ss.insertSheet(name);
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
+  (textCols || []).forEach(c => sh.getRange(1, c, sh.getMaxRows(), 1).setNumberFormat('@'));
+  sh.setFrozenRows(1);
+  return sh;
+}
+function pushKey_() { return { key: pp_('PUSH_PUBLIC'), on: !!(pp_('PUSH_URL') && pp_('PUSH_SECRET') && pp_('PUSH_PUBLIC')) }; }
+function pushSave_(p, user) {
+  const id = String(user.employeeId || '').trim();
+  const sub = p.sub || {}, ep = String(sub.endpoint || ''), k = sub.keys || {};
+  if (!id) throw new Error('Your Employee ID is not linked to this sign-in yet.');
+  if (!/^https:\/\//.test(ep) || !k.p256dh || !k.auth) throw new Error('Bad push subscription.');
+  const sh = pushTab_(PUSH_TAB, PUSH_HEAD, [1]);
+  const last = sh.getLastRow();
+  const eps = last > 1 ? sh.getRange(2, 2, last - 1, 1).getValues() : [];
+  const row = [id, ep, String(k.p256dh), String(k.auth), new Date(), p.device === 'phone' ? 'phone' : 'computer'];
+  const at = eps.findIndex(r => String(r[0]) === ep);
+  if (at >= 0) sh.getRange(at + 2, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+  return { ok: true };
+}
+function pushOff_(p, user) {
+  const ep = String(p.endpoint || '');
+  const sh = pushTab_(PUSH_TAB, PUSH_HEAD, [1]);
+  const last = sh.getLastRow();
+  if (last < 2 || !ep) return { ok: true };
+  const v = sh.getRange(2, 1, last - 1, 2).getValues();
+  for (let i = v.length - 1; i >= 0; i--) if (String(v[i][1]) === ep && String(v[i][0]) === String(user.employeeId || '')) sh.deleteRow(i + 2);
+  return { ok: true };
+}
+/** Phones saved for these Employee IDs (null = everyone). */
+function pushSubsFor_(ids) {
+  const sh = pushTab_(PUSH_TAB, PUSH_HEAD, [1]);
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const want = ids ? {} : null;
+  if (ids) ids.forEach(i => { want[String(i)] = 1; });
+  return sh.getRange(2, 1, last - 1, 4).getValues().filter(r => r[1] && (!want || want[String(r[0])])).map(r => ({ id: String(r[0]), endpoint: String(r[1]), p256dh: String(r[2]), auth: String(r[3]) }));
+}
+/** Sends one notification to these phones through the Cloudflare function; phones that are gone are removed. Returns how many were sent. */
+function pushSend_(subs, title, body, url, tag) {
+  if (!subs.length || !pp_('PUSH_URL') || !pp_('PUSH_SECRET')) return 0;
+  try {
+    const res = UrlFetchApp.fetch(pp_('PUSH_URL'), { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ secret: pp_('PUSH_SECRET'), subs: subs.map(s => ({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth })), title: title, body: body, url: url || './', tag: tag || '' }) });
+    const out = JSON.parse(res.getContentText() || '{}');
+    if (out.dead && out.dead.length) {
+      const sh = pushTab_(PUSH_TAB, PUSH_HEAD, [1]);
+      const last = sh.getLastRow();
+      const eps = last > 1 ? sh.getRange(2, 2, last - 1, 1).getValues() : [];
+      for (let i = eps.length - 1; i >= 0; i--) if (out.dead.indexOf(String(eps[i][0])) >= 0) sh.deleteRow(i + 2);
+    }
+    return out.sent || 0;
+  } catch (e) { console.warn('push failed: ' + e); return 0; }
+}
+/** 📣 Admin: send an announcement. audience = { kind: 'all' | 'drivers' | 'dept', dept }. */
+function annSend_(p, user) {
+  needAdmin_(user);
+  const title = String(p.title || '').trim().slice(0, 80), body = String(p.body || '').trim().slice(0, 300);
+  if (!title || !body) throw new Error('Please write a title and a message.');
+  const aud = p.audience || {}, kind = ['drivers', 'dept', 'me'].indexOf(aud.kind) >= 0 ? aud.kind : 'all';
+  const dept = String(aud.dept || '').trim();
+  if (kind === 'dept' && !dept) throw new Error('Please choose a department.');
+  const m = master_();
+  let rows = rowsOf_(m).filter(r => r.id && r.active !== false);
+  if (kind === 'drivers') rows = rows.filter(r => r.role.toLowerCase() === 'driver');
+  if (kind === 'dept') rows = rows.filter(r => r.dept === dept);
+  if (kind === 'me') rows = rows.filter(r => r.id === String(user.employeeId || ''));
+  const ids = rows.map(r => r.id);
+  const subs = kind === 'all' ? pushSubsFor_(null) : pushSubsFor_(ids);
+  const phones = pushSend_(subs, '📣 ' + title, body, './', 'ann');
+  const now = new Date();
+  pushTab_(ANN_TAB, ANN_HEAD, [1, 2]).appendRow([Utilities.formatDate(now, USAGE_TZ, 'yyyy-MM-dd'), Utilities.formatDate(now, USAGE_TZ, 'HH:mm'), user.name || user.email, title, body, kind === 'dept' ? 'Department: ' + dept : kind === 'drivers' ? 'Drivers' : kind === 'me' ? 'Test: only me' : 'Everyone', kind === 'all' ? '' : ids.length, phones]);
+  return { ok: true, phones: phones, configured: !!(pp_('PUSH_URL') && pp_('PUSH_SECRET')) };
+}
+function annList_(p, user) {
+  needAdmin_(user);
+  const sh = pushTab_(ANN_TAB, ANN_HEAD, [1, 2]);
+  const last = sh.getLastRow();
+  const rows = last > 1 ? sh.getRange(Math.max(2, last - 29), 1, Math.min(30, last - 1), ANN_HEAD.length).getDisplayValues().reverse() : [];
+  const depts = {};
+  rowsOf_(master_()).forEach(r => { if (r.dept) depts[r.dept] = 1; });
+  return { rows: rows, depts: Object.keys(depts).sort(), phones: pushSubsFor_(null).length, configured: !!(pp_('PUSH_URL') && pp_('PUSH_SECRET') && pp_('PUSH_PUBLIC')) };
 }
