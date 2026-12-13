@@ -445,10 +445,13 @@
     if ($('#stkBack')) $('#stkBack').onclick = () => { F.mat = STK_BACK.mat; F.bin = STK_BACK.bin; STK_BACK = null; stock(); };
     if (!byBin) STK_BACK = null;
     $$('tr.go[data-mi]').forEach(tr => { tr.onclick = () => { const g = mrows[Number(tr.dataset.mi)]; STK_BACK = { mat: asArr(F.mat).slice(), bin: asArr(F.bin).slice() }; F.mat = [g.material]; F.bin = Array.from(g.bins).sort(); stock(); }; });
+    // Kim, 13 Dec: file name = [Warehouse] Stock Report [Stock as of date], e.g. "GCS Stock Report 2026-12-12".
+    const whs = Array.from(new Set(rows.map(l => l.wh).filter(Boolean))).sort();
+    const xname = ((whs.length && whs.length <= 3 ? whs.join('+') : 'All') + ' Stock Report ' + (F.asof || dAgo(0))).replace(/[\\/:*?"<>|]/g, '-') + '.csv';
     if ($('#exp')) $('#exp').onclick = () => (byBin
-      ? download('stock-on-hand.csv', [['Bin', 'Warehouse', 'Zone', 'Material Group L1', 'Material Group L2', 'Material Type', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'On hand', 'UoM', 'Stock Date', 'Count Date', ohHeadCsv, 'Counted Qty', 'Difference', 'Counted By']]
+      ? download(xname, [['Bin', 'Warehouse', 'Zone', 'Material Group L1', 'Material Group L2', 'Material Type', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'On hand', 'UoM', 'Stock Date', 'Count Date', ohHeadCsv, 'Counted Qty', 'Difference', 'Counted By']]
         .concat(rows.map(l => [l.bin, l.wh, l.zone, l.g1 || '', l.g2 || '', l.mtype || '', l.material, l.desc, l.size, l.batch, l.sloc, l.book, l.uom, l.sd, l.cd, l.ohc, l.counted == null ? '' : l.counted, l.diff == null ? '' : l.diff, l.by])))
-      : download('stock-by-material.csv', [['Material', 'Description', 'Size', 'Material Group L1', 'Material Group L2', 'Material Type', 'Bins', 'On hand', 'UoM', ohHeadCsv, 'Counted Qty', 'Difference', 'Last count']]
+      : download(xname, [['Material', 'Description', 'Size', 'Material Group L1', 'Material Group L2', 'Material Type', 'Bins', 'On hand', 'UoM', ohHeadCsv, 'Counted Qty', 'Difference', 'Last count']]
         .concat(mrows.map(g => [g.material, g.desc, g.size, g.g1, g.g2, g.mtype, g.bins.size, g.book, g.uom, g.ohc == null ? '' : g.ohc, g.counted == null ? '' : g.counted, g.diff == null ? '' : g.diff, g.cd]))));
   }
   // Table | Pivot switch on Stock list and Movements (Kim, 20 Nov: drag and drop like an Excel pivot table).
