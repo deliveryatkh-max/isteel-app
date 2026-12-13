@@ -6061,3 +6061,11 @@ function clearMyInfoOnce() {
   all.forEach(k => { if (k.indexOf('MYINFO_ONCE_') === 0) { sp.deleteProperty(k); n++; } });
   Logger.log('Removed ' + n + ' MYINFO_ONCE_ marks');
 }
+
+// Run once from the editor: removes every PROFOK_ and MYINFO_ONCE_ mark (Kim, 13 Dec 2026; both are unused now).
+function clearProfileMarks() {
+  const sp = PropertiesService.getScriptProperties();
+  let n = 0;
+  sp.getKeys().forEach(k => { if (k.indexOf('PROFOK_') === 0 || k.indexOf('MYINFO_ONCE_') === 0) { sp.deleteProperty(k); n++; } });
+  Logger.log('Removed ' + n + ' marks');
+}
