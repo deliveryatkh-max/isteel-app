@@ -209,7 +209,7 @@
     $('#tkLate').onclick = () => { F.card = F.card === 'late' ? '' : 'late'; saveF(); render(); };
     $('#tkAppr').onclick = () => { F.card = F.card === 'appr' ? '' : 'appr'; saveF(); render(); };
   }
-  document.addEventListener('click', e => { if (TOPEN && document.contains(e.target) && !e.target.closest('.tkpanel, #tkTop, .tk-pop, .tk-dd, .tk-back')) { TOPEN = ''; render(); } });
+  document.addEventListener('click', e => { if (TOPEN && document.contains(e.target) && !e.target.closest('.tkpanel, #tkTop button, #tkTop input, .tk-pop, .tk-dd, .tk-back')) { TOPEN = ''; render(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && TOPEN) { TOPEN = ''; render(); } });
   let TOPEN = '';   // which top-bar panel is open: '' | 'kpi' | 'flt'
   function topClear() { const tp = document.getElementById('tkTop'); if (tp) tp.innerHTML = ''; $$('.tkpanel').forEach(x => x.remove()); }
