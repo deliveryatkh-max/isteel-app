@@ -69,7 +69,9 @@
 
   // ---------- Screens ----------
   let screen = null;   // redraws the current screen when the language changes
-  function renderMenu(d) {
+  function renderMenu(d, fromCache) {
+    // Saved copy says picture mode: wait for the fresh answer first (it may have changed, e.g. Admin)
+    if (fromCache && d && d.user && d.user.pic) { $('#view').innerHTML = '<div class="spinner"></div>'; return; }
     screen = () => renderMenu(d);
     $('#outBtn').hidden = false;
     const name = (d.user && d.user.name) || email();
@@ -278,7 +280,7 @@
     let cached = null;
     try { cached = JSON.parse(get(key) || 'null'); } catch (e) { /* ignore */ }
     if (!quiet) {
-      if (cached) renderMenu(cached); else $('#view').innerHTML = '<div class="spinner"></div>';
+      if (cached) renderMenu(cached, true); else $('#view').innerHTML = '<div class="spinner"></div>';
       $('#bar').classList.add('busy');
     }
     try {
@@ -288,7 +290,7 @@
       if (tw) d.badges = Object.assign({}, d.badges, { transport: tw });
       set(key, JSON.stringify(d));
       if (window.MENUS && Array.isArray(d.menusOff)) MENUS.set(d.menusOff);   // who sees which menu (👥 Users › Menus)
-      if (JSON.stringify(d) !== JSON.stringify(cached)) renderMenu(d);
+      if (JSON.stringify(d) !== JSON.stringify(cached) || (cached && cached.user && cached.user.pic)) renderMenu(d);
       transportCount(d, key);
     } catch (e) {
       if (e.code === 'AUTH') { set(TOKEN_KEY, null); renderLogin(); }
