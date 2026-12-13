@@ -6002,12 +6002,18 @@ function pushSubsFor_(ids) {
   return sh.getRange(2, 1, last - 1, 4).getValues().filter(r => r[1] && (!want || want[String(r[0])])).map(r => ({ id: String(r[0]), endpoint: String(r[1]), p256dh: String(r[2]), auth: String(r[3]) }));
 }
 /** Sends one notification to these phones through the Cloudflare function; phones that are gone are removed. Returns how many were sent. */
+var PUSH_ERR_ = '';
 function pushSend_(subs, title, body, url, tag) {
-  if (!subs.length || !pp_('PUSH_URL') || !pp_('PUSH_SECRET')) return 0;
+  PUSH_ERR_ = '';
+  if (!subs.length) { PUSH_ERR_ = 'No phone is saved for this person.'; return 0; }
+  if (!pp_('PUSH_URL') || !pp_('PUSH_SECRET')) { PUSH_ERR_ = 'PUSH_URL or PUSH_SECRET is missing in Master App.'; return 0; }
   try {
     const res = UrlFetchApp.fetch(pp_('PUSH_URL'), { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       payload: JSON.stringify({ secret: pp_('PUSH_SECRET'), subs: subs.map(s => ({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth })), title: title, body: body, url: url || './', tag: tag || '' }) });
-    const out = JSON.parse(res.getContentText() || '{}');
+    let out = {};
+    try { out = JSON.parse(res.getContentText() || '{}'); } catch (e2) { PUSH_ERR_ = 'Cloudflare answered HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 60); return 0; }
+    if (res.getResponseCode() !== 200) PUSH_ERR_ = 'Cloudflare says: ' + String(out.error || res.getResponseCode()).slice(0, 120);
+    else if (!out.sent) PUSH_ERR_ = 'Push service refused the message (' + JSON.stringify(out).slice(0, 120) + ')';
     if (out.dead && out.dead.length) {
       const sh = pushTab_(PUSH_TAB, PUSH_HEAD, [1]);
       const last = sh.getLastRow();
@@ -6015,7 +6021,7 @@ function pushSend_(subs, title, body, url, tag) {
       for (let i = eps.length - 1; i >= 0; i--) if (out.dead.indexOf(String(eps[i][0])) >= 0) sh.deleteRow(i + 2);
     }
     return out.sent || 0;
-  } catch (e) { console.warn('push failed: ' + e); return 0; }
+  } catch (e) { PUSH_ERR_ = 'Push failed: ' + String(e).slice(0, 120); console.warn(PUSH_ERR_); return 0; }
 }
 /** 📣 Admin: send an announcement. audience = { kind: 'all' | 'drivers' | 'dept', dept }. */
 function annSend_(p, user) {
@@ -6035,7 +6041,7 @@ function annSend_(p, user) {
   const phones = pushSend_(subs, '📣 ' + title, body, './', 'ann');
   const now = new Date();
   pushTab_(ANN_TAB, ANN_HEAD, [1, 2]).appendRow([Utilities.formatDate(now, USAGE_TZ, 'yyyy-MM-dd'), Utilities.formatDate(now, USAGE_TZ, 'HH:mm'), user.name || user.email, title, body, kind === 'dept' ? 'Department: ' + dept : kind === 'drivers' ? 'Drivers' : kind === 'me' ? 'Test: only me' : 'Everyone', kind === 'all' ? '' : ids.length, phones]);
-  return { ok: true, phones: phones, configured: !!(pp_('PUSH_URL') && pp_('PUSH_SECRET')) };
+  return { ok: true, phones: phones, note: phones ? '' : PUSH_ERR_, configured: !!(pp_('PUSH_URL') && pp_('PUSH_SECRET')) };
 }
 function annList_(p, user) {
   needAdmin_(user);

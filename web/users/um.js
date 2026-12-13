@@ -1079,7 +1079,7 @@
       if (!title || !body) return toast(t('សូមសរសេរចំណងជើង និងសារ។', 'Please write a title and a message.'));
       if (nwKind === 'dept' && !dept) return toast(t('សូមជ្រើសផ្នែក។', 'Please choose a department.'));
       $('#nwSend').disabled = true;
-      try { const r = await api('annSend', { title, body, audience: { kind: nwKind, dept } }); toast(t('បានផ្ញើទៅទូរស័ព្ទ ', 'Sent to phones: ') + r.phones); nwKind = 'all'; renderNews(); }
+      try { const r = await api('annSend', { title, body, audience: { kind: nwKind, dept } }); toast(r.phones ? t('បានផ្ញើទៅទូរស័ព្ទ ', 'Sent to phones: ') + r.phones : '⚠ ' + (r.note || 'Not sent')); nwKind = 'all'; renderNews(); }
       catch (e) { $('#nwSend').disabled = false; toast(e.message); }
     };
   }
