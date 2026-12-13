@@ -101,7 +101,7 @@
     if (document.getElementById('idlpCss')) return;
     const st = document.createElement('style');
     st.id = 'idlpCss';
-    st.textContent = '.idlp{position:fixed;left:0;right:0;bottom:0;top:0;z-index:40;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}' +
+    st.textContent = '.idlp{position:fixed;left:0;right:0;bottom:0;top:0;z-index:4;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}' +
       '.idlp-box{position:absolute;top:0;background:center/100% 100% no-repeat}' +
       '.idlp-f{position:absolute;color:#fff}.idlp-f.mid{transform:translateY(-50%)}.idlp-f.card{background:rgba(1,30,65,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:18px;padding:18px}' +
       '.idlp .idl{max-width:none;margin:0}.idlp .idl-or{color:rgba(255,255,255,.85)}.idlp .idl-or:before,.idlp .idl-or:after{background:rgba(255,255,255,.45)}' +
