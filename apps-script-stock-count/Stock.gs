@@ -1052,7 +1052,7 @@ function pmList_() {
   const get = (r, names) => { for (const k in r) if (names.indexOf(norm(k)) >= 0 && r[k] !== '') return r[k]; return ''; };
   const out = objs_(SH.PM, PM_COLS).filter(r => get(r, ['material', 'materialcode', 'sku'])).map(r => ({
     material: get(r, ['material', 'materialcode', 'sku']), desc: get(r, ['description', 'materialdescription']),
-    group: get(r, ['materialgroupl4', 'group']), group2: get(r, ['materialgroupl2']), group3: get(r, ['materialgroupl3']), group1: get(r, ['materialgroupl1']), size: get(r, ['size', 'pipesize']),
+    group: get(r, ['materialgroupl4', 'group']), group2: get(r, ['materialgroupl2']), group3: get(r, ['materialgroupl3']), group1: get(r, ['materialgroupl1']), mtype: get(r, ['materialtype']), size: get(r, ['size', 'pipesize']),
     ppb: num_(get(r, ['pcbundle', 'pcsbundle', 'pcsperbundle', 'pcperbundle'])), kg: num_(get(r, ['kgpc', 'kgperpc', 'kgpcs', 'kgperpcs'])),
     uom: String(get(r, ['uom', 'sapuom', 'baseuom', 'unit'])).toUpperCase() }));
   try { cache.put('pml', JSON.stringify(out), 600); } catch (e) { /* too big for the cache: read each time */ }
