@@ -438,7 +438,19 @@ const pwNewKey_ = id => 'PWNEW_' + id;
 // Kim, 10 Dec 2026: EVERY Employee ID password must be changed once by its owner (the master-sheet password is only a starting
 // one). The mark PWOK_<ID> says the person has done it; no mark = must change, for old and new people alike.
 const pwOkKey_ = id => 'PWOK_' + id;
-const pwMustChange_ = id => { const pr = PropertiesService.getScriptProperties(); return !!pr.getProperty(pwNewKey_(id)) || !pr.getProperty(pwOkKey_(id)); };
+const pwMustChange_ = id => {
+  const pr = PropertiesService.getScriptProperties();
+  if (!pr.getProperty(pwNewKey_(id)) && pwHasEmail_(id)) return false;   // Kim, 13 Dec 2026: people who already sign in with an email are never forced to change
+  return !!pr.getProperty(pwNewKey_(id)) || !pr.getProperty(pwOkKey_(id));
+};
+/** True when the person's row already has a real email (not the <ID>@id.isteel login). */
+function pwHasEmail_(id) {
+  try {
+    const m = master_(), i = rowById_(m, id), c = m.col('Email');
+    if (i < 0 || c < 0) return false;
+    return emailsOf_(m.values[i][c] || '').some(e => !isIdLogin_(e));
+  } catch (e) { return false; }
+}
 
 // Password column (Kim, 28 Nov 2026): Kim added "Password" to the master Employee List and wants the app to use it for
 // every employee. A filled cell is that person's password (it wins over a hash set before); a blank cell falls back to
