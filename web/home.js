@@ -113,8 +113,52 @@
     fitGrid();
     askPassword(d);
     askProfile(d);
+    askPush(d);
     document.querySelectorAll('[data-soon]').forEach(b => b.onclick = () => toast(b.dataset.soon + ' · ' + t('មកដល់ឆាប់ៗ', 'Coming soon')));
     if ($('#retry')) $('#retry').onclick = load;
+  }
+
+  // ---------- Phone notifications (Kim, 13 Dec 2026): OT approved / rejected and Admin announcements, free web push ----------
+  const b64ToU8 = s => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const r = atob(s), o = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; };
+  const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent);
+  async function pushSubscribe(key) {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) });
+    await api('pushSave', { sub: sub.toJSON(), device: /Mobi|Android|iPhone/.test(navigator.userAgent) ? 'phone' : 'computer' });
+    set('push_saved', String(Date.now()));
+  }
+  async function askPush(d) {
+    try {
+      if (!pushOk() || !d.user || !d.user.employeeId || document.getElementById('pushCard')) return;
+      if (Notification.permission === 'denied') return;
+      const k = await api('pushKey', {});
+      if (!k || !k.on || !k.key) return;
+      if (Notification.permission === 'granted') {   // already allowed: keep this phone's address fresh once a day
+        if (Date.now() - Number(get('push_saved') || 0) > 86400000) pushSubscribe(k.key).catch(() => {});
+        return;
+      }
+      if (Date.now() - Number(get('push_later') || 0) < 7 * 86400000) return;
+      const needHome = isIos() && !standalone();
+      const box = document.createElement('div');
+      box.id = 'pushCard'; box.className = 'card';
+      box.style.cssText = 'background:#fff4d6;border:1px solid #f0c75e;color:#5a4000;margin:8px 0;padding:12px;border-radius:14px';
+      box.innerHTML = `<b>🔔 ${t('ទទួលការជូនដំណឹងលើទូរស័ព្ទ', 'Get alerts on your phone')}</b><div style="margin:4px 0 8px;font-size:13px">${t('OT ត្រូវបានអនុម័ត ឬបដិសេធ និងព័ត៌មានពី Admin។', 'OT approved or rejected, and news from Admin.')}${needHome ? '<br>' + t('សូមបន្ថែមកម្មវិធីទៅ Home Screen ជាមុនសិន (ចុច Share → Add to Home Screen)។', 'First add the app to your Home Screen (Share → Add to Home Screen).') : ''}</div>
+        <div style="display:flex;gap:8px">${needHome ? '' : `<button type="button" class="btn ok" id="pushYes">${t('អនុញ្ញាត', 'Allow')}</button>`}<button type="button" class="btn" id="pushNo">${t('ពេលក្រោយ', 'Not now')}</button></div>`;
+      const v = document.getElementById('view');
+      v.insertBefore(box, v.firstChild);
+      box.querySelector('#pushNo').onclick = () => { set('push_later', String(Date.now())); box.remove(); };
+      const yes = box.querySelector('#pushYes');
+      if (yes) yes.onclick = async () => {
+        yes.disabled = true;
+        try {
+          const r = await Notification.requestPermission();
+          if (r === 'granted') { await pushSubscribe(k.key); box.remove(); toast('🔔 ' + t('បានបើកការជូនដំណឹង', 'Notifications are on')); }
+          else { set('push_later', String(Date.now())); box.remove(); }
+        } catch (e) { yes.disabled = false; toast(String((e && e.message) || e)); }
+      };
+    } catch (e) { /* the card is optional: the menu works without it */ }
   }
 
   // First login (Kim, 8 Dec 2026): a password the admin set asks the person to change it. "Later" hides it for this visit only.

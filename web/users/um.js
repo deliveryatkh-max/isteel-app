@@ -412,6 +412,7 @@
     if (h === 'stock') return renderStock();
     if (h === 'bg') return renderBg();
     if (h === 'usage') return renderUsage();
+    if (h === 'news') return renderNews();
     if (h === 'new') return renderEdit(null);
     if (h.indexOf('u/') === 0) return renderEdit(h.slice(2));
     return renderList();
@@ -465,7 +466,7 @@
     const nF = [F.dept, F.fn, F.sec, F.role, F.stock, F.ib, F.chip && F.chip !== 'all' ? F.chip : ''].filter(Boolean).length + (F.q ? 1 : 0);
     const dot = nF ? `<i class="hdot">${nF}</i>` : '';
     FB.onClear('users', () => { F.q = ''; F.dept = ''; F.fn = ''; F.sec = ''; F.chip = 'all'; F.role = ''; F.stock = ''; F.ib = ''; sel.clear(); renderList(); });
-    const isW = wide(), reqLab = t('សំណើថ្មី', 'New requests'), usageLab = t('ការប្រើប្រាស់', 'Usage'), bgLab = t('រូបផ្ទាំងចូល', 'Sign-in picture'), clrLab = t('សម្អាតទាំងអស់', 'Clear all');
+    const isW = wide(), reqLab = t('សំណើថ្មី', 'New requests'), usageLab = t('ការប្រើប្រាស់', 'Usage'), newsLab = t('ប្រកាស', 'Announcements'), bgLab = t('រូបផ្ទាំងចូល', 'Sign-in picture'), clrLab = t('សម្អាតទាំងអស់', 'Clear all');
     const pickLab = PICK ? '✕ ' + t('បោះបង់', 'Cancel') : '☑ ' + t('ជ្រើសច្រើន', 'Select');
     view(`<div class="um-head"><h1>👥 ${t('គ្រប់គ្រងអ្នកប្រើ', 'User Management')}</h1>
         <span class="hbtns"><button type="button" class="hb" id="qBtn" title="${t('ស្វែងរក', 'Search')}" aria-label="${t('ស្វែងរក', 'Search')}">🔍</button>
@@ -473,10 +474,10 @@
         <span class="tcslot" id="tcSlot"></span>
         ${isW ? `<button type="button" class="hb" data-fbclr="users" title="${clrLab}" aria-label="${clrLab}">✕</button>
         ${waiting ? `<a class="hb warn" href="#/req" title="${reqLab}" aria-label="${reqLab}">📨<i class="hdot">${waiting}</i></a>` : ''}
-        <a class="hb" href="#/usage" title="${usageLab}" aria-label="${usageLab}">📈</a><a class="hb" href="#/bg" title="${bgLab}" aria-label="${bgLab}">🖼</a>` :
+        <a class="hb" href="#/news" title="${newsLab}" aria-label="${newsLab}">📣</a><a class="hb" href="#/usage" title="${usageLab}" aria-label="${usageLab}">📈</a><a class="hb" href="#/bg" title="${bgLab}" aria-label="${bgLab}">🖼</a>` :
         `<span class="hmw"><button type="button" class="hb" id="moreBtn" aria-label="${t('ផ្សេងៗ', 'More')}">⋯${waiting ? '<i class="hdot">' + waiting + '</i>' : ''}</button>
           <div class="hmenu" id="hmenu" hidden><button type="button" id="pickBtn">${pickLab}</button><button type="button" data-fbclr="users">✕ ${clrLab}</button>
-          ${waiting ? `<a href="#/req">📨 ${reqLab} (${waiting})</a>` : ''}<a href="#/usage">📈 ${usageLab}</a><a href="#/bg">🖼 ${bgLab}</a></div></span>`}
+          ${waiting ? `<a href="#/req">📨 ${reqLab} (${waiting})</a>` : ''}<a href="#/news">📣 ${newsLab}</a><a href="#/usage">📈 ${usageLab}</a><a href="#/bg">🖼 ${bgLab}</a></div></span>`}
         <a class="btn ok add" href="#/new" aria-label="${t('បន្ថែម', 'Add')}">＋<span class="hlab"> ${t('បន្ថែម', 'Add')}</span></a></span></div>
       <div class="qrow"${F.q ? '' : ' hidden'} id="qrow">${FB.search('q', t('ស្វែងរក ឈ្មោះ អ៊ីមែល ID ផ្នែក…', 'Search name, email, ID, department…'), F.q)}</div>
       <div class="fb-wrap">${FB.panel('users', FB.field(t('ផ្នែក', 'Department'), `<select id="fDeptF"><option value="">${t('គ្រប់ផ្នែក', 'All departments')}</option>${deptNames().map(d => `<option value="${esc(d)}" ${F.dept === d ? 'selected' : ''}>${esc(d)} (${D.users.filter(u => u.dept === d && !isWaiting(u)).length})</option>`).join('')}${D.users.some(u => !u.dept) ? `<option value="-" ${F.dept === '-' ? 'selected' : ''}>${t('គ្មានផ្នែក', 'No department')}</option>` : ''}</select>`) +
@@ -1049,6 +1050,37 @@
       if (!BG.v) { BG = { v: '', pos: 'left', src: BG_DEF }; renderBg(); return; }
       if (!confirm(t('ប្រើរូបដើមវិញ?', 'Go back to the default picture?'))) return;
       run({ reset: true }, t('បានប្រើរូបដើមវិញ', 'Default picture back'));
+    };
+  }
+
+  // ------------------------------------------------------------------ 📣 announcements (Kim, 13 Dec 2026)
+  // Admin writes a title and message, picks who gets it, and it appears on their phone lock screen (web push, free).
+  let NW = null, nwKind = 'all', nwErr = '';
+  async function renderNews() {
+    paintTabs('list');
+    view(`<div class="um-head"><h1>📣 ${t('ប្រកាស', 'Announcements')}</h1><a class="btn add" href="#/">‹ ${t('ត្រឡប់', 'Back')}</a></div><div id="nwBody"><div class="spinner"></div></div>`);
+    try { NW = await api('annList', {}); nwErr = ''; } catch (e) { nwErr = e.message; }
+    if (location.hash !== '#/news') return;
+    const b = $('#nwBody'); if (!b) return;
+    if (!NW) { b.innerHTML = `<div class="alert bad">${esc(nwErr)}</div>`; return; }
+    const kinds = [['all', t('គ្រប់គ្នា', 'Everyone')], ['drivers', t('អ្នកបើកបរ', 'Drivers')], ['dept', t('តាមផ្នែក', 'By department')], ['me', t('តែខ្ញុំ (សាកល្បង)', 'Only me (test)')]];
+    b.innerHTML = `${NW.configured ? '' : `<div class="alert warn">${t('មិនទាន់បើកការជូនដំណឹងទេ (ត្រូវដាក់កូដ Push ក្នុង Script)។', 'Push is not switched on yet (the push keys are not set in the script).')}</div>`}
+      <div class="card"><label class="f">${t('ចំណងជើង', 'Title')}</label><input class="in" id="nwT" maxlength="80">
+        <label class="f">${t('សារ', 'Message')}</label><textarea class="in" id="nwB" rows="3" maxlength="300"></textarea>
+        <label class="f">${t('ផ្ញើទៅ', 'Send to')}</label>
+        <div class="chips" id="nwK">${kinds.map(k => `<button type="button" class="chip${nwKind === k[0] ? ' on' : ''}" data-k="${k[0]}">${k[1]}</button>`).join('')}</div>
+        ${nwKind === 'dept' ? `<select class="in" id="nwD"><option value="">${t('ជ្រើសផ្នែក', 'Choose department')}</option>${(NW.depts || []).map(d => `<option>${esc(d)}</option>`).join('')}</select>` : ''}
+        <div class="hint">📱 ${NW.phones} ${t('ទូរស័ព្ទបានបើកការជូនដំណឹង', 'phones have allowed notifications')}</div>
+        <button type="button" class="btn ok big" id="nwSend">${t('ផ្ញើឥឡូវ', 'Send now')} ➜</button></div>
+      <div class="card"><b>${t('ប្រវត្តិ', 'History')}</b>${(NW.rows || []).length ? NW.rows.map(r => `<div class="meta" style="margin-top:6px">${esc(r[0])} ${esc(r[1])} · <b>${esc(r[3])}</b> · ${esc(r[5])} · ${t('ទូរស័ព្ទ', 'phones')} ${esc(r[7])}</div>`).join('') : `<div class="hint">${t('មិនទាន់មាន', 'Nothing sent yet')}</div>`}</div>`;
+    $$('#nwK [data-k]').forEach(x => x.onclick = () => { const keep = { t: $('#nwT').value, b: $('#nwB').value }; nwKind = x.dataset.k; renderNews().then(() => { $('#nwT').value = keep.t; $('#nwB').value = keep.b; }); });
+    $('#nwSend').onclick = async () => {
+      const title = $('#nwT').value.trim(), body = $('#nwB').value.trim(), dept = $('#nwD') ? $('#nwD').value : '';
+      if (!title || !body) return toast(t('សូមសរសេរចំណងជើង និងសារ។', 'Please write a title and a message.'));
+      if (nwKind === 'dept' && !dept) return toast(t('សូមជ្រើសផ្នែក។', 'Please choose a department.'));
+      $('#nwSend').disabled = true;
+      try { const r = await api('annSend', { title, body, audience: { kind: nwKind, dept } }); toast(t('បានផ្ញើទៅទូរស័ព្ទ ', 'Sent to phones: ') + r.phones); nwKind = 'all'; renderNews(); }
+      catch (e) { $('#nwSend').disabled = false; toast(e.message); }
     };
   }
 
