@@ -6052,3 +6052,11 @@ function annList_(p, user) {
   rowsOf_(master_()).forEach(r => { if (r.dept) depts[r.dept] = 1; });
   return { rows: rows, depts: Object.keys(depts).sort(), phones: pushSubsFor_(null).length, configured: !!(pp_('PUSH_URL') && pp_('PUSH_SECRET') && pp_('PUSH_PUBLIC')) };
 }
+
+// Run once from the editor to remove every MYINFO_ONCE_ mark (Kim, 13 Dec 2026). Each person can then edit My info once more.
+function clearMyInfoOnce() {
+  const sp = PropertiesService.getScriptProperties(), all = sp.getKeys();
+  let n = 0;
+  all.forEach(k => { if (k.indexOf('MYINFO_ONCE_') === 0) { sp.deleteProperty(k); n++; } });
+  Logger.log('Removed ' + n + ' MYINFO_ONCE_ marks');
+}
