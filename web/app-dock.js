@@ -10,7 +10,7 @@
     ['stockcount', 'ការរាប់ស្តុក', 'Stock Count', 'stock-count/'], ['dataentry', 'បញ្ចូលទិន្នន័យ', 'Data Entry', 'dataentry/'], ['safety', 'សុវត្ថិភាព', 'Safety & 5S', 'safety/'],
     ['scale', 'ជញ្ជីងឡាន', 'Truck Scale', 'scale/'], ['dashboard', 'Dashboard', 'Dashboards', 'dashboards/'], ['users', 'អ្នកប្រើប្រាស់', 'Users', 'users/']
   ];
-  var W = 76, TOP = 54;
+  var W = 56, TOP = 54;
   var mq = window.matchMedia('(min-width: 1100px)');
   function isAdmin() { try { var me = JSON.parse(localStorage.getItem('steel_me') || 'null') || {}; return String(me.role || '').toLowerCase() === 'admin'; } catch (e) { return false; } }
   function allowed() {   // apps this admin can open: the last home answer, else all
@@ -28,9 +28,9 @@
   css.textContent =
     '#appdock{position:fixed;top:' + TOP + 'px;right:0;bottom:0;width:' + W + 'px;background:#091f3f;border-left:1px solid rgba(255,255,255,.12);z-index:9;display:none;flex-direction:column;gap:4px;padding:8px 4px;overflow-y:auto;scrollbar-width:none}' +
     '#appdock::-webkit-scrollbar{display:none}' +
-    '#appdock button{background:none;border:0;border-radius:12px;color:rgba(255,255,255,.85);font:inherit;font-size:11px;line-height:1.2;padding:7px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px}' +
+    '#appdock button{background:none;border:0;border-radius:12px;color:rgba(255,255,255,.85);font:inherit;font-size:11px;line-height:1.2;padding:8px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px}' +
     '#appdock button:hover{background:rgba(255,255,255,.12)}#appdock button.on{background:rgba(97,203,244,.25);color:#fff}' +
-    '#appdock img{width:30px;height:30px}#appdock b{font-weight:600;max-width:' + (W - 8) + 'px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '#appdock img{width:32px;height:32px}#appdock b{display:none}#appdock .dtop{display:flex;flex-direction:column;gap:4px;padding-bottom:6px;margin-bottom:2px;border-bottom:1px solid rgba(255,255,255,.15)}#appdock .dtop:empty{display:none}#appdock .dtop button{font-size:20px;padding:6px 2px;color:#fff}' +
     '#dockhost{position:fixed;top:' + TOP + 'px;right:' + W + 'px;bottom:0;left:0;z-index:7;display:none;background:var(--bg,#eef2f7)}' +
     '#dockhost iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none;background:var(--bg,#eef2f7)}#dockhost iframe.on{display:block}' +
     'body.adock{padding-right:' + W + 'px}' +
@@ -84,6 +84,7 @@
     if (!isAdmin() || document.getElementById('appdock')) return;
     dock = document.createElement('div'); dock.id = 'appdock'; dock.setAttribute('aria-label', 'Apps');
     var ok = allowed();
+    var top = document.createElement('div'); top.className = 'dtop'; top.id = 'dockTop'; dock.appendChild(top);   // pages can put their own icon buttons here (Tasks: view switch)
     APPS.forEach(function (a) {
       if (ok && ok.indexOf(a[0]) < 0) return;
       var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-k', a[0]); b.title = label(a);
