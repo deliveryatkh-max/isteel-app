@@ -572,6 +572,8 @@
       view.hidden = true;
       msg.textContent = t('មិនអាចបើកកាមេរ៉ាបានទេ។ សូមអនុញ្ញាតកាមេរ៉ា ឬថតរូប QR ខាងក្រោម។', 'Cannot open the camera. Allow the camera, or take a photo of the QR below.');
       $('#scanBtn').innerHTML = '📷 ' + t('ស្កេន QR Code', 'Scan QR code');
+      const pb = $('#photoBtn'); if (pb) pb.hidden = false;   // camera blocked: the photo is the way in, for everyone
+      if (e && /NotAllowed|Permission|Security/i.test(e.name || e.message || '')) msg.textContent += ' ' + t('(ចុចរូបចាក់សោ 🔒 ក្បែរអាសយដ្ឋាន → ការអនុញ្ញាត → កាមេរ៉ា → អនុញ្ញាត)', '(Tap the lock 🔒 next to the address → Permissions → Camera → Allow)');
     }
   }
 
