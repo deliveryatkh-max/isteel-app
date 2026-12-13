@@ -4525,7 +4525,7 @@ const OTA_RULES = {
   MAX_DAYS_IN_PAST: 'How many days back an OT date may be (today counts as 0). Blank = 7.',
   MAX_DAYS_IN_FUTURE: 'How many days ahead an OT date may be. Blank = no limit.',
   ALLOW_OVERNIGHT: 'Yes = End time earlier than Start means the next morning.',
-  SITE_LATLONG: 'Site GPS as "lat, long". Blank = no location check.',
+  SITE_LATLONG: 'Site GPS as "lat, long". Several sites: separate with ; . Blank = no location check.',
   SITE_RADIUS_M: 'How close to the site (metres) the phone must be when SITE_LATLONG is set.',
   REMIND_AFTER_H: 'Remind the line manager on Telegram once when a request is still Pending after this many hours. Blank = off.',
   UNPLANNED_OT: 'Staff who are not in the supervisor\'s OT plan for that date: Allow = request as usual, Tag = request is marked Unplanned, Block = cannot request.',
@@ -4845,7 +4845,7 @@ function otaSaveRules_(ss, values) {
     else if (k === 'UNPLANNED_OT') val = /^block/i.test(val) ? 'Block' : /^tag/i.test(val) ? 'Tag' : 'Allow';
     else if (k === 'ALLOW_OVERNIGHT') val = /^(no|n|false|0)$/i.test(val) ? 'No' : 'Yes';
     else if (k === 'WORKING_DAYS') { const w = otaDays_(val); if (val && !w.length) throw new Error('Working days must look like Mon-Fri. / ថ្ងៃធ្វើការត្រូវតែដូចជា Mon-Fri។'); val = w.map(n => OTA_DAYN[n]).join(','); }
-    else if (k === 'SITE_LATLONG') { if (val && !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(val)) throw new Error('Site GPS must look like 11.5564, 104.9282.'); }
+    else if (k === 'SITE_LATLONG') { if (val && !val.split(/[;\n]+/).every(x => /^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(x))) throw new Error('Site GPS must look like 11.5564, 104.9282 (several sites: separate with ;).'); }
     else if (val !== '' && (isNaN(+val) || +val < 0)) throw new Error(k + ' must be a number. / ត្រូវតែជាលេខ។');
     const i = keys.findIndex(r => String(r[0]).trim() === k);
     if (i >= 0) {

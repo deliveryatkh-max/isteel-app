@@ -59,7 +59,7 @@ const SETTING_ROWS = [
   ['MAX_DAYS_IN_PAST', '7', 'How many days back an OT date may be (today counts as 0). Blank = 7.'],
   ['MAX_DAYS_IN_FUTURE', '', 'How many days ahead an OT date may be. Blank = no limit.'],
   ['ALLOW_OVERNIGHT', 'Yes', 'Yes = End time earlier than Start means the next morning (e.g. 10:00 PM – 12:30 AM).'],
-  ['SITE_LATLONG', '', 'Site GPS as "lat, long" (e.g. 11.5564, 104.9282). Blank = no location check.'],
+  ['SITE_LATLONG', '', 'Site GPS as "lat, long" (e.g. 11.5564, 104.9282). Several sites: separate with ; . Blank = no location check.'],
   ['SITE_RADIUS_M', '100', 'How close to the site (metres) the phone must be when SITE_LATLONG is set.'],
   ['REMIND_AFTER_H', '', 'Remind the line manager on Telegram once when a request is still Pending after this many hours. Blank = off.'],
   ['UNPLANNED_OT', 'Allow', 'Staff who are not in the supervisor\'s OT plan for that date (tab OT Plan). Allow = request as usual. Tag = request is saved with the note Unplanned. Block = cannot request.'],
@@ -200,14 +200,17 @@ function settings_() {
     sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().forEach(r => { if (r[0]) out[String(r[0]).trim()] = String(r[1]).trim(); });
   }
   const num = k => (out[k] === '' || isNaN(+out[k]) ? null : +out[k]);
-  const ll = String(out.SITE_LATLONG || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  // Several sites allowed (Kim, 13 Dec 2026): separate them with ; or a new line. The phone must be near ANY of them.
+  const rad = num('SITE_RADIUS_M') || 100;
+  const sites = String(out.SITE_LATLONG || '').split(/[;\n]+/).map(x => x.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/)).filter(Boolean).map(m => ({ lat: +m[1], lng: +m[2], radius: rad }));
   return {
     timeMode: /^manual/i.test(out.DATE_TIME_MODE || '') ? 'manual' : 'auto',
     maxHours: num('MAX_HOURS_PER_REQUEST'),
     maxPast: num('MAX_DAYS_IN_PAST') == null ? 7 : num('MAX_DAYS_IN_PAST'),   // Kim 2026-10-10: back-dating up to 7 days
     maxFuture: num('MAX_DAYS_IN_FUTURE'),
     overnight: !/^(no|n|false|0)$/i.test(out.ALLOW_OVERNIGHT || 'Yes'),
-    site: ll ? { lat: +ll[1], lng: +ll[2], radius: num('SITE_RADIUS_M') || 100 } : null,
+    site: sites[0] || null,
+    sites: sites,
     remindH: num('REMIND_AFTER_H'),
     unplanned: /^block/i.test(out.UNPLANNED_OT || '') ? 'block' : /^tag/i.test(out.UNPLANNED_OT || '') ? 'tag' : 'allow',
     planTol: num('PLAN_TOL_MIN') == null ? 15 : num('PLAN_TOL_MIN'),
@@ -257,7 +260,7 @@ function publicConfig_() {
   }
   return {
     reasons, reasonsEn, maxHours: s.maxHours, maxPast: s.maxPast, maxFuture: s.maxFuture, overnight: s.overnight,
-    needGps: !!s.site, radius: s.site ? s.site.radius : null, site: s.site ? { lat: s.site.lat, lng: s.site.lng } : null, today: todayYmd_(), holidays: holidays_(),
+    needGps: !!s.site, radius: s.site ? s.site.radius : null, site: s.site ? { lat: s.site.lat, lng: s.site.lng } : null, sites: (s.sites || []).map(x => ({ lat: x.lat, lng: x.lng })), today: todayYmd_(), holidays: holidays_(),
     needDept: Object.keys(depts_()).length > 0, deptKeys: deptKeys_(),
     timeMode: s.timeMode, serverNow: now_().getTime(), maxAutoHours: AUTO_MAX_HOURS, workDays: s.workDays,
     shifts: shifts_().map(x => ({ name: x.name, time: x.time, otStart: hhmm24_(x.end), workDays: x.workDays })),
@@ -710,8 +713,8 @@ function validate_(p, cfg) {
   if (cfg.site) {
     const lat = +p.lat, lng = +p.lng;
     if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) fail_('GPS', 'Location is needed. Please allow location and try again.');
-    const dist = distanceM_(lat, lng, cfg.site.lat, cfg.site.lng);
-    if (dist > cfg.site.radius) fail_('GPS', 'You are ' + Math.round(dist) + ' m from the site. OT can only be requested within ' + cfg.site.radius + ' m.');
+    const dist = Math.min.apply(null, (cfg.sites && cfg.sites.length ? cfg.sites : [cfg.site]).map(x => distanceM_(lat, lng, x.lat, x.lng)));
+    if (dist > cfg.site.radius) fail_('GPS', 'You are ' + Math.round(dist) + ' m from the nearest site. OT can only be requested within ' + cfg.site.radius + ' m.');
     latlong = lat.toFixed(6) + ', ' + lng.toFixed(6);
   }
   return { date, serial, s, e, overnight, minutes, hours, reason, latlong };
