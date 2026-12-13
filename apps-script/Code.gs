@@ -208,13 +208,26 @@ function canUse_(user, key) {
   return user.apps[key];
 }
 
+// Picture mode (Kim, 13 Dec 2026): big pictures + voice for drivers who cannot read. On for the test user 666666, and for anyone whose
+// "Picture Mode" cell in the Employee List is TRUE/Yes (an explicit No/FALSE turns it off, even for the test user).
+const PIC_TEST_IDS = ['666666'];
+function picMode_(user) {
+  try {
+    const id = idText_(user.employeeId || (isIdLogin_(user.email) ? String(user.email).slice(0, -ID_LOGIN.length) : ''));
+    if (!id) return false;
+    const m = master_(), c = m.col('Picture Mode'), i = rowById_(m, id);
+    if (c >= 0 && i >= 0) { const v = String(m.values[i][c] == null ? '' : m.values[i][c]).trim().toLowerCase(); if (v) return ['true', 'yes', 'y', '1'].indexOf(v) >= 0; }
+    return PIC_TEST_IDS.indexOf(id) >= 0;
+  } catch (e) { return false; }
+}
+
 function homeApps_(p, user) {
   ensureRecapTrigger_();
   ensurePhotoCheckTrigger_();
   ensureTelegramSettings_();
   ensureUserSync_();
   const out = {
-    user: { name: user.name, role: user.role, job: user.job || '', dept: user.dept || '', employeeId: user.employeeId || '', mustProfile: !!user.employeeId && !profileDone_(user), mustPw: isIdLogin_(user.email) && pwMustChange_(String(user.email).slice(0, -ID_LOGIN.length)) },
+    user: { name: user.name, role: user.role, job: user.job || '', dept: user.dept || '', employeeId: user.employeeId || '', mustProfile: !!user.employeeId && !profileDone_(user), pic: picMode_(user), mustPw: isIdLogin_(user.email) && pwMustChange_(String(user.email).slice(0, -ID_LOGIN.length)) },
     menusOff: user.menusOff || [],
     apps: HOME_APPS.map(a => a.key).filter(k => canUse_(user, k)),
   };

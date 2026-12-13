@@ -71,6 +71,8 @@
   let screen = null;   // redraws the current screen when the language changes
   function renderMenu(d) {
     screen = () => renderMenu(d);
+    // Picture mode (Kim, 13 Dec 2026): drivers who cannot read go to big-picture screens. ?classic=1 shows the normal menu.
+    if (d.user && d.user.pic && !/[?&]classic=1/.test(location.search)) { location.replace('picture/'); return; }
     $('#outBtn').hidden = false;
     const name = (d.user && d.user.name) || email();
     $('#who').textContent = name;
