@@ -6036,7 +6036,7 @@ function annSend_(p, user) {
   if (kind === 'drivers') rows = rows.filter(r => r.role.toLowerCase() === 'driver');
   if (kind === 'dept') rows = rows.filter(r => r.dept === dept);
   if (kind === 'me') rows = rows.filter(r => r.id === String(user.employeeId || ''));
-  const ids = rows.map(r => r.id);
+  const ids = kind === 'me' ? [String(user.employeeId || '').trim()] : rows.map(r => r.id);
   const subs = kind === 'all' ? pushSubsFor_(null) : pushSubsFor_(ids);
   const phones = pushSend_(subs, '📣 ' + title, body, './', 'ann');
   const now = new Date();
