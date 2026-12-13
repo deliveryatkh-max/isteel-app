@@ -213,6 +213,7 @@ function canUse_(user, key) {
 const PIC_TEST_IDS = ['666666'];
 function picMode_(user) {
   try {
+    if (user.role === 'admin') return false;   // Admin always gets the normal menu (Kim, 13 Dec)
     const id = idText_(user.employeeId || (isIdLogin_(user.email) ? String(user.email).slice(0, -ID_LOGIN.length) : ''));
     if (!id) return false;
     const m = master_(), c = m.col('Picture Mode'), i = rowById_(m, id);
