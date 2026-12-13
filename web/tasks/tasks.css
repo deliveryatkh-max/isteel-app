@@ -252,3 +252,17 @@ body.adock .tk-views { display: none; }   /* on computers the switch sits at the
 .szt input { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.3); }
 .afl { color: #eaf2ff; } .rec .tk-big { color: #fff; } .rec-l h4 { color: #fff; } .tk-muted { color: #a9c4ea; }
 .tk-form textarea, .tk-dlg textarea { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.3); }
+
+/* ---- computers: numbers, search, filters and buttons in the top bar (option C) ---- */
+body.tk-topmode .tk-hero { display: none; }
+body.tk-topmode .apptabs { flex: 0 1 auto; margin-right: 6px; }
+#tkTop { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; margin: 0 10px 0 0; align-self: center; }
+.tk-tchip { font: inherit; font-size: 14px; padding: 5px 11px; border-radius: 99px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.14); color: #fff; cursor: pointer; white-space: nowrap; flex: none; }
+.tk-tchip b { margin: 0 2px; } .tk-tchip.on { background: #61cbf4; color: #011e41; border-color: #61cbf4; } .tk-tchip.has { border-color: #61cbf4; } .tk-tchip.bad b { color: #ff9a9a; } .tk-tchip.on.bad b { color: #8b1a1a; }
+#tkTop .tk-tsearch { flex: 1 1 140px; min-width: 100px; max-width: 260px; font: inherit; font-size: 13.5px; padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.14); color: #fff; }
+#tkTop .tk-hbtns { display: flex; gap: 6px; margin-left: auto; align-items: center; flex: none; }
+#tkTop .tk-hbtns .lb { display: none; } #tkTop .tk-hbtns .tk-btn { padding: 5px 9px; font-size: 15px; }
+.tkpanel { position: fixed; z-index: 9990; background: #082446; border: 1px solid rgba(255,255,255,.3); border-radius: 16px; padding: 12px; box-shadow: 0 14px 40px rgba(0,10,40,.55); color: #eaf2ff; }
+.tkpanel .tk-cards { margin: 0; grid-template-columns: repeat(3, 1fr); } .tkpanel .tk-bar { margin: 0; }
+.tkpanel .tk-pop { z-index: 9995; }
+body.tk-topmode .tbl-wrap, body.tk-topmode .sl, body.tk-topmode .sp { max-height: calc(100vh - 150px) !important; }
