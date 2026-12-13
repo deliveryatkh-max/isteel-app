@@ -137,7 +137,7 @@
       const k = await api('pushKey', {});
       if (!k || !k.on || !k.key) return;
       if (Notification.permission === 'granted') {   // already allowed: keep this phone's address fresh once a day
-        if (Date.now() - Number(get('push_saved') || 0) > 86400000) pushSubscribe(k.key).catch(() => {});
+        if (/[?&]push=1/.test(location.search) || get('push_user') !== String(d.user.employeeId) || Date.now() - Number(get('push_saved') || 0) > 86400000) { set('push_user', String(d.user.employeeId)); pushSubscribe(k.key).catch(() => {}); }
         return;
       }
       if (!/[?&]push=1/.test(location.search) && Date.now() - Number(get('push_later') || 0) < 7 * 86400000) return;
