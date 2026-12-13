@@ -37,12 +37,15 @@
     var p = a.play();
     if (p && p.catch) p.catch(fallback);
   }
+  // Only the apps this person may use (saved by the home menu); with no list saved, show all three.
+  var MY = (function () { try { return JSON.parse(localStorage.getItem('pic_apps') || 'null'); } catch (e) { return null; } })();
+  var OK = function (k) { return !MY || MY.indexOf(k) >= 0; };
   function home() {
     stop(); ttl.textContent = 'STEEL';
     scr.innerHTML = '<div class="tiles">' +
-      '<button class="tile t1" data-f="fuel"><span class="e">⛽</span>Fuel<small>ចាក់សាំង</small></button>' +
-      '<button class="tile t2" data-f="del"><span class="e">🚚</span>Delivery<small>ដឹកជញ្ជូន</small></button>' +
-      '<button class="tile t3" data-f="ot"><span class="e">🕒</span>Overtime<small>ថែមម៉ោង</small></button>' +
+      (OK('fuel') ? '<button class="tile t1" data-f="fuel"><span class="e">⛽</span>Fuel<small>ចាក់សាំង</small></button>' : '') +
+      (OK('transport') ? '<button class="tile t2" data-f="del"><span class="e">🚚</span>Delivery<small>ដឹកជញ្ជូន</small></button>' : '') +
+      (OK('overtime') ? '<button class="tile t3" data-f="ot"><span class="e">🕒</span>Overtime<small>ថែមម៉ោង</small></button>' : '') +
       '<button class="tile t4" id="help"><span class="e">📞</span>Help<small>ហៅជំនួយ</small></button></div>' +
       '<p class="hint"><a href="../?classic=1" style="color:inherit">Normal menu</a></p>';
     scr.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { flow(b.dataset.f, 0); }; });
