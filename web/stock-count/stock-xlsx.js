@@ -133,20 +133,76 @@
     let n = 1; while (xml.indexOf('Id="rId' + n + '"') >= 0) n++;
     const id = 'rId' + n; return [xml.replace('</Relationships>', '<Relationship Id="' + id + '" Type="' + type + '" Target="' + target + '"/></Relationships>'), id];
   }
-  function slicers(buf, T) {
+
+  // Pivot table on the Charts sheet (sheet2) fed by the StockCount table, plus a pie pivot chart (Kim's template, 13 Dec).
+  // The layout is written in full; refreshOnLoad makes Excel rebuild it from the table when the file opens.
+  function pivot(zip, P, ct, wbx, wbr, cr, cdPath, cdx, cdrPath, cdr) {
+    const NAMES = ['Group L2', 'Material Type', 'Material Detail', 'Material', 'Description', 'UoM', P.dataSrc, 'OH last count', 'Counted Qty', 'Difference', '%', 'Result', 'Remark'];
+    const AX = [0, 1, 4, 5];   // row fields: Group L2, Material Type, Description, UoM
+    const items = AX.map((f, j) => Array.from(new Set(P.rows.map(o => o.a[j]))).sort((a, b) => a.localeCompare(b)));
+    const idx = items.map(list => { const m = {}; list.forEach((v, i) => { m[v] = i; }); return m; });
+    const fields = NAMES.map((n, i) => { const j = AX.indexOf(i);
+      if (j >= 0) return '<cacheField name="' + xe(n) + '" numFmtId="0"><sharedItems count="' + items[j].length + '">' + items[j].map(v => '<s v="' + xe(v) + '"/>').join('') + '</sharedItems></cacheField>';
+      if (i >= 6 && i <= 10) return '<cacheField name="' + xe(n) + '" numFmtId="0"><sharedItems containsString="0" containsBlank="1" containsNumber="1" minValue="-1E+15" maxValue="1E+15"/></cacheField>';
+      return '<cacheField name="' + xe(n) + '" numFmtId="0"><sharedItems containsBlank="1"/></cacheField>'; });
+    zip.file('xl/pivotCache/pivotCacheDefinition1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" saveData="0" refreshOnLoad="1" createdVersion="6" refreshedVersion="6" minRefreshableVersion="3" recordCount="0">'
+      + '<cacheSource type="worksheet"><worksheetSource name="StockCount"/></cacheSource><cacheFields count="' + NAMES.length + '">' + fields.join('') + '</cacheFields></pivotCacheDefinition>');
+    const pf = NAMES.map((n, i) => { const j = AX.indexOf(i);
+      if (j >= 0) return '<pivotField axis="axisRow" compact="0" outline="0" showAll="0" defaultSubtotal="0"><items count="' + items[j].length + '">' + items[j].map((v, k) => '<item x="' + k + '"/>').join('') + '</items></pivotField>';
+      if (i === 6) return '<pivotField dataField="1" compact="0" outline="0" showAll="0"/>';
+      return '<pivotField compact="0" outline="0" showAll="0"/>'; });
+    let prev = null; const ri = P.rows.map(o => { const x = o.a.map((v, j) => idx[j][v]); let r0 = 0; if (prev) while (r0 < 3 && prev[r0] === x[r0]) r0++; prev = x;
+      return '<i' + (r0 ? ' r="' + r0 + '"' : '') + '>' + x.slice(r0).map(v => (v ? '<x v="' + v + '"/>' : '<x/>')).join('') + '</i>'; });
+    ri.push('<i t="grand"><x/></i>');
+    zip.file('xl/pivotTables/pivotTable1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="StockPivot" cacheId="1" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" updatedVersion="6" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="6" indent="0" compact="0" compactData="0" gridDropZones="1" multipleFieldFilters="0" chartFormat="1">'
+      + '<location ref="A' + P.first + ':E' + P.last + '" firstHeaderRow="1" firstDataRow="1" firstDataCol="4"/>'
+      + '<pivotFields count="' + NAMES.length + '">' + pf.join('') + '</pivotFields>'
+      + '<rowFields count="4">' + AX.map(f => '<field x="' + f + '"/>').join('') + '</rowFields><rowItems count="' + ri.length + '">' + ri.join('') + '</rowItems>'
+      + '<colItems count="1"><i/></colItems><dataFields count="1"><dataField name="' + xe(P.data) + '" fld="6" baseField="0" baseItem="0" numFmtId="4"/></dataFields>'
+      + '<chartFormats count="1"><chartFormat chart="0" format="0" series="1"><pivotArea type="data" outline="0" fieldPosition="0"><references count="1"><reference field="4294967294" count="1" selected="0"><x v="0"/></reference></references></pivotArea></chartFormat></chartFormats>'
+      + '<pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>');
+    zip.file('xl/pivotTables/_rels/pivotTable1.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + RELS + '"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>');
+    ct = ct.replace('</Types>', '<Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>'
+      + '<Override PartName="/xl/pivotTables/pivotTable1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/>'
+      + '<Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>');
+    let cid; [wbr, cid] = addRel(wbr, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition', 'pivotCache/pivotCacheDefinition1.xml');
+    const pc = '<pivotCaches><pivotCache cacheId="1" r:id="' + cid + '"/></pivotCaches>';
+    wbx = /<calcPr[^>]*\/>/.test(wbx) ? wbx.replace(/(<calcPr[^>]*\/>)/, '$1' + pc) : wbx.replace(/(<extLst>|<\/workbook>)/, pc + '$1');
+    [cr] = addRel(cr, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable', '../pivotTables/pivotTable1.xml');
+    zip.file('xl/worksheets/_rels/sheet2.xml.rels', cr);
+    // pie pivot chart over F5:O25 (as in the template)
+    const a = P.first + 1, b = P.last - 1, tx = t => '<c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1400" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1400" b="1"/><a:t>' + xe(t) + '</a:t></a:r></a:p></c:rich></c:tx>';
+    zip.file('xl/charts/chart1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+      + '<c:date1904 val="0"/><c:lang val="en-US"/><c:roundedCorners val="0"/><c:pivotSource><c:name>[' + xe(P.file) + ']Charts!StockPivot</c:name><c:fmtId val="0"/></c:pivotSource>'
+      + '<c:chart><c:title>' + tx(P.data) + '<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:pivotFmts><c:pivotFmt><c:idx val="0"/></c:pivotFmt></c:pivotFmts>'
+      + '<c:plotArea><c:layout/><c:pieChart><c:varyColors val="1"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:strRef><c:f>Charts!$E$' + P.first + '</c:f></c:strRef></c:tx>'
+      + '<c:cat><c:multiLvlStrRef><c:f>Charts!$A$' + a + ':$D$' + b + '</c:f></c:multiLvlStrRef></c:cat><c:val><c:numRef><c:f>Charts!$E$' + a + ':$E$' + b + '</c:f></c:numRef></c:val></c:ser><c:firstSliceAng val="0"/></c:pieChart></c:plotArea>'
+      + '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>'
+      + '<c:extLst><c:ext uri="{781A3756-C4B2-4CAC-9D66-4F8BD8637D16}" xmlns:c14="http://schemas.microsoft.com/office/drawing/2007/8/2/chart"><c14:pivotOptions><c14:dropZoneFilter val="1"/><c14:dropZoneCategories val="1"/><c14:dropZoneData val="1"/><c14:dropZoneSeries val="1"/><c14:dropZonesVisible val="1"/></c14:pivotOptions></c:ext></c:extLst></c:chartSpace>');
+    cdr = cdr || '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + RELS + '"></Relationships>';
+    let chId; [cdr, chId] = addRel(cdr, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart', '../charts/chart1.xml');
+    zip.file(cdrPath, cdr);
+    if (!/xmlns:a=/.test(cdx.slice(0, 600))) cdx = cdx.replace('<xdr:wsDr ', '<xdr:wsDr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ');
+    zip.file(cdPath, cdx.replace('</xdr:wsDr>', '<xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>328611</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>9525</xdr:rowOff></xdr:from><xdr:to><xdr:col>14</xdr:col><xdr:colOff>352424</xdr:colOff><xdr:row>24</xdr:row><xdr:rowOff>142875</xdr:rowOff></xdr:to>'
+      + '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="200" name="Stock chart"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>'
+      + '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="' + chId + '"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>'));
+    return [ct, wbx, wbr];
+  }
+  function slicers(buf, T, P) {
     if (!T) return buf;
     return zipLib().then(Z => Z.loadAsync(buf)).then(zip => {
       const f = p => zip.file(p) ? zip.file(p).async('string') : Promise.resolve(null);
       const sh = 'xl/worksheets/sheet' + T.sheet + '.xml', shR = 'xl/worksheets/_rels/sheet' + T.sheet + '.xml.rels';
-      return Promise.all([f('[Content_Types].xml'), f('xl/workbook.xml'), f('xl/_rels/workbook.xml.rels'), f(sh), f(shR)]).then(([ct, wbx, wbr, sx, sr]) => {
+      return Promise.all([f('[Content_Types].xml'), f('xl/workbook.xml'), f('xl/_rels/workbook.xml.rels'), f(sh), f(shR), f('xl/worksheets/_rels/sheet2.xml.rels')]).then(([ct, wbx, wbr, sx, sr, cr]) => {
         sr = sr || '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + RELS + '"></Relationships>';
         const dm = /Target="\.\.\/drawings\/(drawing\d+\.xml)"/.exec(sr);
         const dPath = dm ? 'xl/drawings/' + dm[1] : null;
-        return (dPath ? f(dPath) : Promise.resolve(null)).then(dx => {
+        const cm = cr && /Target="\.\.\/drawings\/(drawing\d+\.xml)"/.exec(cr), cdPath = cm ? 'xl/drawings/' + cm[1] : null, cdrPath = cm ? 'xl/drawings/_rels/' + cm[1] + '.rels' : null;
+        return Promise.all([dPath ? f(dPath) : null, cdPath ? f(cdPath) : null, cdrPath ? f(cdrPath) : null]).then(([dx, cdx, cdr]) => {
           // the table
           const tPath = 'xl/tables/table1.xml';
           zip.file(tPath, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="StockCount" displayName="StockCount" ref="' + T.ref + '" totalsRowShown="0">'
-            + '<autoFilter ref="' + T.ref + '"/><tableColumns count="' + T.names.length + '">' + T.names.map((n, i) => '<tableColumn id="' + (i + 1) + '" name="' + xe(n) + '"/>').join('') + '</tableColumns>'
+            + '<autoFilter ref="' + T.ref + '">' + T.names.map((n, i) => '<filterColumn colId="' + i + '" hiddenButton="1"/>').join('') + '</autoFilter><tableColumns count="' + T.names.length + '">' + T.names.map((n, i) => '<tableColumn id="' + (i + 1) + '" name="' + xe(n) + '"/>').join('') + '</tableColumns>'
             + '<tableStyleInfo name="TableStyleLight1" showFirstColumn="0" showLastColumn="0" showRowStripes="0" showColumnStripes="0"/></table>');
           ct = ct.replace('</Types>', '<Override PartName="/' + tPath + '" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/></Types>');
           let tId; [sr, tId] = addRel(sr, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/table', '../tables/table1.xml');
@@ -155,13 +211,14 @@
           T.slicers.forEach(([name, col], i) => {
             const cache = 'Slicer_' + name.replace(/[^A-Za-z0-9]/g, '_'), cp = 'xl/slicerCaches/slicerCache' + (i + 1) + '.xml';
             zip.file(cp, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<slicerCacheDefinition xmlns="' + SL14 + '" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x" xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="' + cache + '" sourceName="' + xe(name) + '">'
-              + '<extLst><x:ext uri="{2F2917AC-EB37-4324-AD4E-5DD8C200BD13}" xmlns:x15="' + X15 + '"><x15:tableSlicerCache tableId="1" column="' + col + '"/></x:ext></extLst></slicerCacheDefinition>');
+              + '<extLst><x:ext uri="{2F2917AC-EB37-4324-AD4E-5DD8C200BD13}" xmlns:x15="' + X15 + '"><x15:tableSlicerCache tableId="1" column="' + col + '"/></x:ext>'
+              + '<x:ext uri="{470722E0-AACD-4C17-9CDC-17EF765DBC7E}" xmlns:x15="' + X15 + '"><x15:slicerCacheHideItemsWithNoData/></x:ext></extLst></slicerCacheDefinition>');
             ct = ct.replace('</Types>', '<Override PartName="/' + cp + '" ContentType="application/vnd.ms-excel.slicerCache+xml"/></Types>');
             let rid; [wbr, rid] = addRel(wbr, 'http://schemas.microsoft.com/office/2007/relationships/slicerCache', 'slicerCaches/slicerCache' + (i + 1) + '.xml');
             caches.push('<x14:slicerCache r:id="' + rid + '"/>'); defs.push('<definedName name="' + cache + '">#N/A</definedName>');
           });
           zip.file('xl/slicers/slicer1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<slicers xmlns="' + SL14 + '" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x" xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            + T.slicers.map(([name]) => '<slicer name="' + xe(name) + '" cache="Slicer_' + name.replace(/[^A-Za-z0-9]/g, '_') + '" caption="' + xe(name) + '" rowHeight="241300"/>').join('') + '</slicers>');
+            + T.slicers.map(([name, , cc]) => '<slicer name="' + xe(name) + '" cache="Slicer_' + name.replace(/[^A-Za-z0-9]/g, '_') + '" caption="' + xe(name) + '" columnCount="' + (cc || 1) + '" rowHeight="241300"/>').join('') + '</slicers>');
           ct = ct.replace('</Types>', '<Override PartName="/xl/slicers/slicer1.xml" ContentType="application/vnd.ms-excel.slicer+xml"/></Types>');
           let sId; [sr, sId] = addRel(sr, 'http://schemas.microsoft.com/office/2007/relationships/slicer', '../slicers/slicer1.xml');
           // workbook: defined names + slicer cache list
@@ -177,18 +234,19 @@
           if (!/xmlns:r=/.test(sx.slice(0, 600))) sx = sx.replace('<worksheet ', '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
           // drawing: one frame per slicer, right of the table
           if (dx) {
-            let id = 100;
-            const frames = T.slicers.map(([name], i) => { const c0 = T.col + i * 3, r0 = T.row;
-              return '<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>' + c0 + '</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + r0 + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
-                + '<xdr:to><xdr:col>' + (c0 + 3) + '</xdr:col><xdr:colOff>-95250</xdr:colOff><xdr:row>' + (r0 + 14) + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+            const id0 = 100; let id = id0;
+            // places from Kim's template: in the title band, Group L2 over E1:G3, Material Type over G1:L3
+            const frames = T.slicers.map(([name, , , A]) => '<xdr:twoCellAnchor editAs="absolute"><xdr:from><xdr:col>' + A[0] + '</xdr:col><xdr:colOff>' + A[1] + '</xdr:colOff><xdr:row>' + A[2] + '</xdr:row><xdr:rowOff>' + A[3] + '</xdr:rowOff></xdr:from>'
+                + '<xdr:to><xdr:col>' + A[4] + '</xdr:col><xdr:colOff>' + A[5] + '</xdr:colOff><xdr:row>' + A[6] + '</xdr:row><xdr:rowOff>' + A[7] + '</xdr:rowOff></xdr:to>'
                 + '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:sle15="http://schemas.microsoft.com/office/drawing/2012/slicer" Requires="sle15">'
                 + '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="' + (id++) + '" name="' + xe(name) + '"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>'
                 + '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2010/slicer"><sle:slicer xmlns:sle="http://schemas.microsoft.com/office/drawing/2010/slicer" name="' + xe(name) + '"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice>'
                 + '<mc:Fallback><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="0" name=""/><xdr:cNvSpPr><a:spLocks noTextEdit="1"/></xdr:cNvSpPr></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="2524125"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>'
-                + '<xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"/><a:t>Slicer: needs Excel 2013 or newer.</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent><xdr:clientData/></xdr:twoCellAnchor>'; });
+                + '<xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"/><a:t>Slicer: needs Excel 2013 or newer.</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent><xdr:clientData/></xdr:twoCellAnchor>');
             if (!/xmlns:a=/.test(dx.slice(0, 600))) dx = dx.replace('<xdr:wsDr ', '<xdr:wsDr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ');
             zip.file(dPath, dx.replace('</xdr:wsDr>', frames.join('') + '</xdr:wsDr>'));
           }
+          if (P && cr && cdx) [ct, wbx, wbr] = pivot(zip, P, ct, wbx, wbr, cr, cdPath, cdx, cdrPath, cdr);
           zip.file('[Content_Types].xml', ct); zip.file('xl/workbook.xml', wbx); zip.file('xl/_rels/workbook.xml.rels', wbr); zip.file(sh, sx); zip.file(shR, sr);
           return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
         });
@@ -196,8 +254,9 @@
     }).catch(e => { if (window.console) console.warn('slicers skipped', e); return buf; });
   }
 
+  const H2name = ctx => 'On hand ' + dmy(ctx.asOf).slice(0, 6);
   window.stockXlsx = function (ctx) {
-    let tableInfo = null;
+    let tableInfo = null, pivotInfo = null;
     return Promise.all([lib(), logo()]).then(([X, png]) => {
       const wb = new X.Workbook(); wb.creator = 'iSteel Stock Count'; wb.created = new Date();
       const img = png ? wb.addImage({ buffer: png, extension: 'png' }) : null;
@@ -238,64 +297,70 @@
       Object.values(bk).sort((a, b) => String(a.bin).localeCompare(String(b.bin)) || a.uom.localeCompare(b.uom)).forEach(b => {
         bodyRow(s1, r++, [b.bin, b.zone, b.lines, b.mats.size, b.book, b.uom, b.cnt, b.lines ? b.cnt / b.lines : 0, b.cd ? dmy(b.cd) : '—'], { pct: [8] }); });
       r += 1; const f1 = s1.getCell(r, 1); f1.value = 'Printed: ' + printed; f1.font = { name: 'Arial', size: 8, color: { argb: 'FF777777' } };
-      print(s1, 0, 9);
+      print(s1, 0, 9); s1.views = [{ state: 'frozen', ySplit: 12, showGridLines: false }];   // Kim's template: key figures stay on screen
 
 
       // ---------------- Charts
+      // Kim's template (13 Dec): a pivot table of On hand by Group L2 / Material Type / Description / UoM with a pie pivot chart,
+      // and the "Biggest differences" picture. The pivot is written with its layout and Excel refreshes it from the StockCount table on open.
       const sc = wb.addWorksheet('Charts', { properties: { tabColor: { argb: GREEN } } });
-      sc.columns = Array.from({ length: 16 }, () => ({ width: 10 }));
-      head(wb, sc, img, 'STOCK REPORT · CHARTS', meta, 16);
-      const nC = L.filter(l => l.cd).length, nDiff = L.filter(l => num(l.diff)).length;
-      const ch = [];
-      ch.push(donut('Count coverage', 'Lines (bin × material) counted at least once', [{ label: 'Counted', value: nC - nDiff, color: '#137a3a' }, { label: 'Counted with a difference', value: nDiff, color: '#c62828' }, { label: 'Never counted', value: L.length - nC, color: '#c9d2de' }].filter((p, i) => i === 0 || p.value), L.length ? nC / L.length : 0, 'counted'));
-      const units = Object.keys(byU(L, 'book')).sort((a, b) => (byU(L, 'book')[b]) - (byU(L, 'book')[a])).slice(0, 2);
-      units.forEach(u => { const o = {}; L.filter(l => String(l.uom || '').toUpperCase() === u).forEach(l => { const k = (l.g2 || l.g1 || '—'); o[k] = r3((o[k] || 0) + (num(l.book) || 0)); });
-        ch.push(bars('On hand by Material Group L2 (' + u + ')', 'Stock as of ' + dmy(ctx.asOf), Object.keys(o).map(k => ({ label: k, value: o[k], unit: u })).sort((a, b) => b.value - a.value).slice(0, 10))); });
-      const cov = {}; L.forEach(l => { const k = l.bin || '—'; const b = cov[k] || (cov[k] = { n: 0, c: 0 }); b.n++; if (l.cd) b.c++; });
-      ch.push(bars('Count coverage by bin', 'Share of lines counted', Object.keys(cov).map(k => ({ label: k, value: cov[k].c / cov[k].n, color: cov[k].c === cov[k].n ? '#137a3a' : '#1e6fd9' })).sort((a, b) => a.value - b.value).slice(0, 10), { pct: true }));
-      ch.push(bars('Biggest differences (top 10)', 'Counted Qty − OH last count, by material', M.filter(g => num(g.diff)).sort((a, b) => Math.abs(num(b.diff)) - Math.abs(num(a.diff))).slice(0, 10)
-        .map(g => ({ label: g.material + ' ' + (g.desc || ''), value: num(g.diff), unit: g.uom, color: num(g.diff) < 0 ? '#c62828' : '#a15c00' }))));
-      ch.forEach((cv, i) => { const id = wb.addImage({ base64: toPng(cv), extension: 'png' });
-        sc.addImage(id, { tl: { col: (i % 2) * 8, row: 4 + Math.floor(i / 2) * 15 }, ext: { width: 600, height: 280 } }); });
-      print(sc, 0, 16); sc.pageSetup.fitToHeight = 1;
+      sc.columns = [{ width: 22 }, { width: 16 }, { width: 46 }, { width: 8 }, { width: 14 }].concat(Array.from({ length: 10 }, () => ({ width: 10 })));
+      head(wb, sc, img, 'STOCK REPORT · CHARTS', meta, 15);
+      const pk = {}; M.forEach(g => { const a = [g.g2 || '—', g.mtype || '—', g.desc || '', String(g.uom || '')]; const k = a.join('\u0001'); (pk[k] = pk[k] || { a, v: 0 }).v = r3(pk[k].v + (num(g.book) || 0)); });
+      const pRows = Object.values(pk).sort((x, y) => { for (let i = 0; i < 4; i++) { const c = x.a[i].localeCompare(y.a[i]); if (c) return c; } return 0; });
+      const pHead = ['Group L2', 'Material Type', 'Description', 'UoM'], pData = 'Sum of ' + H2name(ctx);
+      headRow(sc, 5, pHead.concat([pData]), [5]);
+      let pr = 6, prev = [];
+      pRows.forEach(o => { const row = sc.getRow(pr++); o.a.forEach((v, i) => { const same = prev.slice(0, i + 1).join('\u0001') === o.a.slice(0, i + 1).join('\u0001');
+        row.getCell(i + 1).value = same ? null : v; row.getCell(i + 1).font = { name: 'Arial', size: 10 }; });
+        row.getCell(5).value = o.v; row.getCell(5).numFmt = NF; row.getCell(5).font = { name: 'Arial', size: 10 }; prev = o.a; });
+      const gt = sc.getRow(pr); gt.getCell(1).value = 'Grand Total'; gt.getCell(5).value = r3(pRows.reduce((a, o) => a + o.v, 0)); gt.getCell(5).numFmt = NF;
+      [1, 2, 3, 4, 5].forEach(c => { gt.getCell(c).font = { name: 'Arial', size: 10, bold: true }; gt.getCell(c).fill = fill(TOTAL); });
+      pivotInfo = { rows: pRows, head: pHead, data: pData, dataSrc: H2name(ctx), first: 5, last: pr, file: ctx.name };
+      const big = bars('Biggest differences (top 10)', 'Counted Qty − OH last count, by material', M.filter(g => num(g.diff)).sort((a, b) => Math.abs(num(b.diff)) - Math.abs(num(a.diff))).slice(0, 10)
+        .map(g => ({ label: g.material + ' ' + (g.desc || ''), value: num(g.diff), unit: g.uom, color: num(g.diff) < 0 ? '#c62828' : '#a15c00' })));
+      sc.addImage(wb.addImage({ base64: toPng(big), extension: 'png' }), { tl: { col: 5.3, row: 26 }, ext: { width: 600, height: 280 } });
+      print(sc, 0, 15);
 
       // ---------------- 2. Stock Count Report (SAP check report look)
       const s2 = wb.addWorksheet('Stock Count Report', { properties: { tabColor: { argb: BLUE } } });
       // Kim, 13 Dec: no group rows; Group L2 + Material Type columns in front; the list is an Excel Table with slicers (added after ExcelJS, see slicers()).
-      const H2 = ['Group L2', 'Material Type', 'Material', 'Description', 'UoM', 'On hand ' + dmy(ctx.asOf).slice(0, 6), 'OH last count', 'Counted Qty', 'Difference', '%', 'Result', 'Last count', 'Remark'];
+      // Kim's template (13 Dec): Material Detail column (left blank to fill by hand), no Last count column.
+      const H2 = ['Group L2', 'Material Type', 'Material Detail', 'Material', 'Description', 'UoM', H2name(ctx), 'OH last count', 'Counted Qty', 'Difference', '%', 'Result', 'Remark'];
       const NC = H2.length;
-      s2.columns = [{ width: 20 }, { width: 18 }, { width: 14 }, { width: 38 }, { width: 7 }, { width: 18 }, { width: 14 }, { width: 13 }, { width: 12 }, { width: 9 }, { width: 13 }, { width: 13 }, { width: 20 }];
+      s2.columns = [{ width: 20 }, { width: 18 }, { width: 18 }, { width: 14 }, { width: 38 }, { width: 7 }, { width: 18 }, { width: 14 }, { width: 13 }, { width: 12 }, { width: 9 }, { width: 13 }, { width: 20 }];
       head(wb, s2, img, 'STOCK COUNT REPORT', 'Stock Date: ' + dmy(ctx.asOf) + '   |   Warehouse: ' + (ctx.wh || 'All') + '   |   SLoc: ' + (ctx.sloc || 'All') + '   |   By Material', NC);
-      r = 5; const hr = r; headRow(s2, r++, H2, [6, 7, 8, 9, 10]);
+      r = 5; const hr = r; headRow(s2, r++, H2, [7, 8, 9, 10, 11]);
       const M2 = M.slice().sort((a, b) => String(a.g2 || '').localeCompare(String(b.g2 || '')) || String(a.mtype || '').localeCompare(String(b.mtype || '')) || String(a.material).localeCompare(String(b.material)));
       const d1 = r;
       M2.forEach(g => {
         const ohc = num(g.ohc), cnt = num(g.counted), dif = num(g.diff), res = result(cnt, dif);
-        const row = bodyRow(s2, r++, [g.g2 || '—', g.mtype || '—', String(g.material), g.desc, g.uom, num(g.book), ohc, cnt, dif, ohc && dif != null ? dif / ohc : (cnt != null ? 0 : null), res, g.cd ? dmy(g.cd) : '—', ''], { pct: [10] });
+        const row = bodyRow(s2, r++, [g.g2 || '—', g.mtype || '—', '', String(g.material), g.desc, g.uom, num(g.book), ohc, cnt, dif, ohc && dif != null ? dif / ohc : (cnt != null ? 0 : null), res, ''], { pct: [11] });
         row.getCell(1).alignment = { horizontal: 'left' };
-        row.getCell(11).font = { name: 'Arial', size: 10, bold: true, color: { argb: resColor(res) } };
-        if (dif) row.getCell(9).font = { name: 'Arial', size: 10, bold: true, color: { argb: dif < 0 ? RED : AMBER } }; });
+        row.getCell(12).font = { name: 'Arial', size: 10, bold: true, color: { argb: resColor(res) } };
+        if (dif) row.getCell(10).font = { name: 'Arial', size: 10, bold: true, color: { argb: dif < 0 ? RED : AMBER } }; });
       if (!M2.length) bodyRow(s2, r++, ['No data'].concat(Array(NC - 1).fill(null)));
       const d2 = r - 1, colL = n => String.fromCharCode(64 + n);
-      tableInfo = { sheet: 3, ref: 'A' + hr + ':' + colL(NC) + d2, names: H2, slicers: [['Group L2', 1], ['Material Type', 2]], col: NC + 1, row: hr - 1 };
+      tableInfo = { sheet: 3, ref: 'A' + hr + ':' + colL(NC) + d2, names: H2, slicers: [['Group L2', 1, 2, [4, 123825, 0, 19050, 6, 57150, 2, 47625]], ['Material Type', 2, 5, [6, 76199, 0, 9525, 11, 533399, 2, 40005]]] };
       // Grand total per UoM; follows the slicers / filters (SUBTOTAL only adds the rows left visible).
       r++;
       const tB = byU(M2, 'book'), tO = byU(M2, 'ohc'), tC = byU(M2, 'counted'), tD = byU(M2, 'diff');
       Object.keys(tB).sort().forEach((u, i) => {
-        const vis = c => ({ formula: 'SUMPRODUCT(SUBTOTAL(109,OFFSET(' + c + '$' + d1 + ',ROW(' + c + '$' + d1 + ':' + c + '$' + d2 + ')-ROW(' + c + '$' + d1 + '),0))*($E$' + d1 + ':$E$' + d2 + '="' + u.replace(/"/g, '""') + '"))' });
-        const row = bodyRow(s2, r++, [i ? '' : 'Grand total (shown rows)', '', '', '', u, 0, 0, 0, 0, null, '', '', ''], { bold: true, fill: TOTAL });
-        [['F', tB], ['G', tO], ['H', tC], ['I', tD]].forEach(([c, o], j) => { const cell = row.getCell(6 + j); cell.value = Object.assign(vis(c), { result: o[u] || 0 }); cell.numFmt = NF; }); });
+        const vis = c => ({ formula: 'SUMPRODUCT(SUBTOTAL(109,OFFSET(' + c + '$' + d1 + ',ROW(' + c + '$' + d1 + ':' + c + '$' + d2 + ')-ROW(' + c + '$' + d1 + '),0))*($F$' + d1 + ':$F$' + d2 + '="' + u.replace(/"/g, '""') + '"))' });
+        const row = bodyRow(s2, r++, [i ? '' : 'Grand total (shown rows)', '', '', '', '', u, 0, 0, 0, 0, null, '', ''], { bold: true, fill: TOTAL });
+        [['G', tB], ['H', tO], ['I', tC], ['J', tD]].forEach(([c, o], j) => { const cell = row.getCell(7 + j); cell.value = Object.assign(vis(c), { result: o[u] || 0 }); cell.numFmt = NF; }); });
       r++; section(s2, r++, '⚠ Needs attention', NC);
       const att = L.filter(l => num(l.diff)).sort((a, b) => Math.abs(num(b.diff)) - Math.abs(num(a.diff)));
       if (!att.length) { const c = s2.getCell(r++, 1); c.value = '✓ Nothing to check: every counted line matches'; c.font = { name: 'Arial', size: 10, bold: true, color: { argb: GREEN } }; }
-      else { headRow(s2, r++, ['Group L2', 'Material Type', 'Material', 'Description', 'UoM', 'Bin', 'OH last count', 'Counted Qty', 'Difference', '%', 'Result', 'Count date', 'Counted by'], [7, 8, 9, 10]);
+      else { headRow(s2, r++, ['Group L2', 'Material Type', 'Bin', 'Material', 'Description', 'UoM', 'Count date', 'OH last count', 'Counted Qty', 'Difference', '%', 'Result', 'Counted by'], [8, 9, 10, 11]);
         att.forEach(l => { const o = num(l.ohc), d = num(l.diff), res = result(num(l.counted), d);
-          const row = bodyRow(s2, r++, [l.g2 || '—', l.mtype || '—', String(l.material), l.desc, l.uom, l.bin, o, num(l.counted), d, o ? d / o : null, res, l.cd ? dmy(l.cd) : '', l.by || ''], { pct: [10] });
-          row.getCell(11).font = { name: 'Arial', size: 10, bold: true, color: { argb: resColor(res) } }; }); }
+          const row = bodyRow(s2, r++, [l.g2 || '—', l.mtype || '—', l.bin, String(l.material), l.desc, l.uom, l.cd ? dmy(l.cd) : '', o, num(l.counted), d, o ? d / o : null, res, l.by || ''], { pct: [11] });
+          row.getCell(12).font = { name: 'Arial', size: 10, bold: true, color: { argb: resColor(res) } }; }); }
       r += 2; r = sign(s2, r, NC, ctx.user);
       r++; const f2 = s2.getCell(r, 1); f2.value = 'Physical Stock Count › Stock list · ' + ctx.name.replace(/\.xlsx$/, ''); f2.font = { name: 'Arial', size: 8, color: { argb: 'FF777777' } };
       const p2 = s2.getCell(r, NC - 1); p2.value = 'Printed: ' + printed; p2.font = { name: 'Arial', size: 8, bold: true };
-      print(s2, hr, NC); s2.pageSetup.printArea = 'A1:' + colL(NC) + r;   // slicers sit right of the print area
+      print(s2, hr, NC); s2.pageSetup.printArea = 'A1:' + colL(NC) + r;
+      s2.views = [{ state: 'frozen', xSplit: 2, ySplit: 5, topLeftCell: 'C6', showGridLines: false }];
 
       // ---------------- 3. Data
       const s3 = wb.addWorksheet('Data', { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -306,7 +371,7 @@
       s3.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' };
 
       wb.calcProperties = { fullCalcOnLoad: true };
-      return wb.xlsx.writeBuffer().then(buf => slicers(buf, tableInfo)).then(buf => new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      return wb.xlsx.writeBuffer().then(buf => slicers(buf, tableInfo, pivotInfo)).then(buf => new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     });
   };
 })();
