@@ -71,13 +71,14 @@
   let screen = null;   // redraws the current screen when the language changes
   function renderMenu(d) {
     screen = () => renderMenu(d);
-    // Picture mode (Kim, 13 Dec 2026): drivers who cannot read go to big-picture screens. ?classic=1 shows the normal menu.
-    if (d.user && d.user.pic && !/[?&]classic=1/.test(location.search)) { location.replace('picture/'); return; }
     $('#outBtn').hidden = false;
     const name = (d.user && d.user.name) || email();
     $('#who').textContent = name;
     // The OT form starts on the signed-in person's own Employee ID (Kim, 2026-10-11).
     if (d.user && 'employeeId' in d.user) set('steel_me', JSON.stringify({ id: d.user.employeeId || '', role: d.user.role || '', job: d.user.job || '', dept: d.user.dept || '', name: d.user.name || '' }));   // role: 💬 Comment button for admins
+    // Picture mode (Kim, 13 Dec 2026): drivers who cannot read go to big-picture screens (after steel_me is saved, so the apps know who is signed in). ?classic=1 shows the normal menu.
+    if (d.user && d.user.pic) { try { localStorage.setItem('pic_apps', JSON.stringify(d.apps || [])); } catch (e) { /* ignore */ } }
+    if (d.user && d.user.pic && !/[?&]classic=1/.test(location.search)) { location.replace('picture/'); return; }
     // One 🖼️ Gallery tile (Kim, 1 Nov 2026): the Gallery Manager lives inside it as admin-only tabs,
     // so admins always get the tile (even with the Gallery switched off for everyone) and no separate manager tile.
     const admin = (d.user && d.user.role === 'admin') || d.apps.indexOf('adsmgr') >= 0;
