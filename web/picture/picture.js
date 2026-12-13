@@ -26,6 +26,7 @@
 
   function stop() { try { if (audio) { audio.pause(); audio = null; } if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
   function say(id, text) {
+    return; // voice removed (Kim, 13 Dec)
     if (!snd) return;
     stop();
     var a = new Audio('voice/' + VOICE_LANG + '/' + id + '.mp3');
@@ -68,13 +69,13 @@
       '<div class="num" style="background:' + c + '">' + (i + 1) + '</div>' +
       '<div class="big">' + s.e + '</div><p class="say" style="color:' + c + '">' + s.en + '</p><p class="say2">' + s.kh + '</p>' +
       '<button class="go push" id="go" style="background:' + nc + ';--pc:' + nc + '">' + (last ? '✅ ' + s.last : '<span class="gn">' + (i + 2) + '</span> 👉') + '</button>' +
-      '<div class="row2"><button id="bk" aria-label="Back">' + (i ? '⬅️ ' + i : '🏠') + '</button><button id="sp" aria-label="Play voice">🔊</button>' + (last ? '' : '<button id="op" aria-label="Open the app">📂</button>') + '</div></div>';
-    document.getElementById('sp').onclick = function () { say(s.id, s.en); };
+      '<div class="row2"><button id="bk" aria-label="Back">' + (i ? '⬅️ ' + i : '🏠') + '</button>' + (last ? '' : '<button id="op" aria-label="Open the app">📂</button>') + '</div></div>';
     document.getElementById('go').onclick = function () { if (last) { stop(); location.href = F.app; } else flow(f, i + 1); };
     document.getElementById('bk').onclick = function () { if (i) flow(f, i - 1); else home(); };
     var op = document.getElementById('op'); if (op) op.onclick = function () { stop(); location.href = F.app; };
     say(s.id, s.en);
   }
-  document.getElementById('mute').onclick = function () { snd = !snd; this.textContent = snd ? '🔊' : '🔇'; if (!snd) stop(); };
+  var mu = document.getElementById('mute'); if (mu) mu.style.display = 'none';
+  if (0) document.getElementById('mute').onclick = function () { snd = !snd; this.textContent = snd ? '🔊' : '🔇'; if (!snd) stop(); };
   home();
 })();
