@@ -1026,10 +1026,10 @@ function stock_(bin) {
   const pm = pm_();
   return objs_(SH.STK, STK_COLS).filter(r => r.Bin && (!bin || r.Bin.toUpperCase() === bin.toUpperCase())).map(r => {
     const m = pm[String(r.Material).toUpperCase()] || {};
-    // Pcs per Bundle typed in Stock On Hand wins; blank (or 1 on a pipe) falls back to the Product Master.
+    // Product Master (the one master, Kim 13 Dec 2026) wins; the value typed in Stock On Hand is only used when the master has none.
     const typed = num_(r['Pcs per Bundle']);
     return { bin: r.Bin, material: r.Material, desc: r.Description, batch: r.Batch, sloc: r.SLOC, uom: r.UoM || 'PC',
-      pcsPerBundle: (typed > 1 ? typed : m.ppb) || typed || 1, kgPerPc: m.kg || 0, book: num_(r['Book Qty']),
+      pcsPerBundle: m.ppb > 0 ? m.ppb : typed || 1, kgPerPc: m.kg || 0, book: num_(r['Book Qty']),
       group: m.group || '', countDate: [r['Count Date'] || '', r['Count Time'] || ''].join(' ').trim(),
       // Counted Qty column (new) or, for counts before it, book + Difference; blank when never counted.
       counted: r['Counted Qty'] !== undefined && r['Counted Qty'] !== '' ? num_(r['Counted Qty']) : (r.Difference !== undefined && r.Difference !== '' && r['Count Date'] ? num_(r['Book Qty']) + num_(r.Difference) : ''),
