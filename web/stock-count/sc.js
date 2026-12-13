@@ -1244,8 +1244,9 @@
       <button type="button" class="btn ghost big" id="back">${T('ត្រឡប់', 'Back')}</button>`);
 
     const refresh = () => {
-      let ok = true, needPhoto = false;
+      let ok = true, needPhoto = false, nFilled = 0;
       const statuses = [];
+      const anyFilled = isCount && (b.lines || []).some((x, j) => { const cj = comb(j); return !(cj.bundles === '' && cj.kg === '' && cj.pieces === ''); });   // partial count: blank lines are simply not counted
       (b.lines || []).forEach((l, i) => {
         const cell = document.querySelector(`.diff[data-i="${i}"]`);
         if (isCount) {
@@ -1254,7 +1255,7 @@
           ['bundles', 'kg', 'pieces'].forEach(f => {
             const bn = document.querySelector(`.cbox [data-i="${i}"][data-box="${f}"]`);
             bn.querySelector('b').textContent = fv(i, (dm ? 'd' : '') + f);
-            bn.classList.toggle('need', empty);
+            bn.classList.toggle('need', empty && !anyFilled);
             bn.classList.toggle('on', !!cAct && cAct.i === i && cAct.f === f);
           });
           document.querySelectorAll(`.cmode [data-i="${i}"]`).forEach(bn => { bn.classList.toggle('on', bn.dataset.mode === (dm ? 'dmg' : 'good')); });
@@ -1266,6 +1267,8 @@
           const sl = document.querySelector(`[data-sl="${i}"]`);
           if (sl) { sl.innerHTML = (shortB[i] || []).map((v, j) => `<button type="button" class="chip" data-srm="${i}:${j}">${v} pcs ✕</button>`).join('');
             sl.querySelectorAll('[data-srm]').forEach(x => { x.onclick = () => { const a = x.dataset.srm.split(':'); shortB[a[0]].splice(Number(a[1]), 1); refresh(); }; }); }
+          if (empty) return;   // not counted this time
+          nFilled++;
           if (!lineOk(c) || (dq && !dType[i]) || (shortB[i] || []).length > Number(fv(i, 'bundles') || 0)) { ok = false; return; }
           if (comparable(c, l.uom)) statuses.push(statusOf(countedQty(c, l.uom, l.pcsPerBundle) - l.book, 0));   // status only for the photo rule
         } else {
@@ -1298,7 +1301,7 @@
         $('#photoRow').classList.toggle('need', needPhoto && !S.photo);
         $('#needTxt').textContent = needPhoto && !S.photo ? T('ត្រូវថតរូបមុនបញ្ជូន', 'Photo needed before submit') : '';
       }
-      $('#submit').disabled = !ok || (needPhoto && !S.photo) || (!isCount && !anyOut());
+      $('#submit').disabled = !ok || (needPhoto && !S.photo) || (!isCount && !anyOut()) || (isCount && !nFilled);
     };
     // Form 5 on the count screen (Kim, 19 Nov): tap Bundle / Kg / Pcs of a line, the keypad moves under that line.
     const cEx = {}, cMode = {}, dType = {}, shortB = {};
@@ -1373,7 +1376,7 @@
         return Object.assign(base, x.c, { remark: [rem.trim(), x.short.length ? shortTxt(x.short, l.pcsPerBundle) : '', dTxt].filter(Boolean).join(' · '), damaged: x.dmg });
       }
       return Object.assign(base, { outQty: Number((document.querySelector(`[data-i="${i}"][data-f="outQty"]`) || { value: 0 }).value) || 0 });
-    });
+    }).filter(x => !isCount || !(x.bundles === '' && x.kg === '' && x.pieces === ''));   // a count sends only the lines that were counted
   }
 
   async function submitCount() {
@@ -1401,12 +1404,13 @@
 
   function demoCount(b, lines) {
     const now = new Date();
-    const out = (b.lines || []).map((l, i) => {
-      if (!comparable(lines[i], l.uom)) return { material: l.material, desc: l.desc, uom: l.uom, book: l.book, counted: null, diff: null, status: '' };
-      const counted = countedQty(lines[i], l.uom, l.pcsPerBundle);
+    const out = (b.lines || []).map((l, i0) => {
+      const li = lines.find(x => x.material === l.material && x.batch === l.batch && x.sloc === l.sloc) || { bundles: '', kg: '', pieces: '' };
+      if (!comparable(li, l.uom)) return { material: l.material, desc: l.desc, uom: l.uom, book: l.book, counted: null, diff: null, status: '' };
+      const counted = countedQty(li, l.uom, l.pcsPerBundle);
       const diff = round3(counted - l.book);
       if (DEMO) DEMO_COUNTS.unshift({ id: 'SC' + dAgo(0).slice(2).replace(/-/g, '') + '-' + String(DEMO_COUNTS.length + 1).padStart(4, '0'), date: dAgo(0), time: now.toTimeString().slice(0, 5), bin: b.bin,
-        material: l.material, desc: l.desc, batch: l.batch, sloc: l.sloc, uom: l.uom, book: l.book, counted: counted, variance: diff, status: diff === 0 ? 'Approved' : 'Submitted', by: 'demo@isi', remark: lines[i].remark || '' });
+        material: l.material, desc: l.desc, batch: l.batch, sloc: l.sloc, uom: l.uom, book: l.book, counted: counted, variance: diff, status: diff === 0 ? 'Approved' : 'Submitted', by: 'demo@isi', remark: li.remark || '' });
       return { material: l.material, desc: l.desc, uom: l.uom, book: l.book, counted: counted, diff: diff, status: statusOf(diff, 0) };
     });
     return { status: worstOf(out.map(x => x.status)), lines: out, accuracy: null };
