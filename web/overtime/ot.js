@@ -486,6 +486,7 @@
   }
   function paintSteps() {
     const v = $('#view'); if (!v || !picOn()) return;
+    document.body.classList.add('picmode');
     const old = v.querySelector('.pstrip'); if (old) return;
     const n = state.result ? 3 : v.querySelector('.gate') ? 1 : 2;
     v.insertAdjacentHTML('afterbegin', stepStrip(n));

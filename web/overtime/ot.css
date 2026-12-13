@@ -530,3 +530,4 @@ input.in.ro { background: #e9edf2; color: #4a5a70; border-color: transparent; fo
 .ppush{animation:ppulse 1.2s infinite;background:var(--c)!important}
 .ppush::after{content:" ➜ 3";font-weight:800}
 @keyframes ppulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+body.picmode #form .in.need,body.picmode .shifts.need,body.picmode #otStartBox:has(.need),body.picmode #otEndBox:has(.need){animation:ppulse 1.2s infinite;outline:2px solid var(--bad);border-radius:12px}
