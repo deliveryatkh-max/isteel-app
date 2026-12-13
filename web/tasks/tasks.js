@@ -181,7 +181,40 @@
     if (/action|remark/.test(k)) return `<td class="wide">${esc(v)}</td>`;
     return `<td class="nw">${esc(v)}</td>`;
   }
+  // ---------------------------------------------------------------- computers: numbers, search, filters and buttons live in the top bar (PK picked C, 13 Dec 2026)
+  function topbar(rows) {
+    const hdr = document.querySelector('header.bar'), wide = window.innerWidth >= 900;
+    let top = document.getElementById('tkTop');
+    if (!wide || !hdr) { if (top) top.remove(); document.body.classList.remove('tk-topmode'); return; }
+    document.body.classList.add('tk-topmode');
+    if (!top) { top = document.createElement('div'); top.id = 'tkTop'; hdr.insertBefore(top, hdr.querySelector('.bar-right')); }
+    { const at = document.getElementById('apptabs'); if (at && top.previousElementSibling !== at) at.after(top); }
+    const nOpen = ROWS.filter(r => !isClosed(val(r, 'Status'))).length, nLate = ROWS.filter(isLate).length, nAppr = ROWS.filter(isAppr).length;
+    const nF = ['type', 'st', 'owner', 'pri', 'cat', 'grp', 'dept', 'appr', 'due'].filter(k => F[k]).length;
+    const mk = (id, html, cls, title) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'tk-tchip ' + (cls || ''); b.innerHTML = html; if (title) b.title = title; return b; };
+    top.appendChild(mk('tkKpi', `📂 <b>${nOpen}</b> ▾`, TOPEN === 'kpi' ? 'on' : '', t('លេខសង្ខេប', 'Summary numbers')));
+    const fq = $('#fq'); if (fq) { fq.classList.add('tk-tsearch'); top.appendChild(fq); }
+    top.appendChild(mk('tkFlt', `🎛${nF ? ' <b>' + nF + '</b>' : ''} ▾`, (TOPEN === 'flt' ? 'on ' : '') + (nF ? 'has' : ''), t('តម្រង', 'Filters')));
+    top.appendChild(mk('tkLate', `⏰ <b>${nLate}</b>`, (F.card === 'late' ? 'on ' : '') + (nLate ? 'bad' : ''), t('ហួសកំណត់', 'Overdue')));
+    top.appendChild(mk('tkAppr', `⏳ <b>${nAppr}</b>`, F.card === 'appr' ? 'on' : '', t('រង់ចាំអនុម័ត', 'Pending approval')));
+    const hb = $('.tk-hbtns'); if (hb) { hb.classList.add('in-top'); top.appendChild(hb); }
+    const place = (panel, btn) => { const r = btn.getBoundingClientRect(), w = Math.min(panel.id === 'kpiPanel' ? 700 : 820, window.innerWidth - 24); panel.style.cssText = 'width:' + w + 'px;left:' + Math.max(12, Math.min(r.left, window.innerWidth - w - 12)) + 'px;top:' + (r.bottom + 8) + 'px'; };
+    const kp = document.createElement('div'); kp.className = 'tkpanel'; kp.id = 'kpiPanel'; const cards = $('.tk-cards'); if (cards) kp.appendChild(cards);
+    const fp = document.createElement('div'); fp.className = 'tkpanel'; fp.id = 'fltPanel'; const bar = $('.tk-bar'); if (bar) fp.appendChild(bar);
+    document.body.appendChild(kp); document.body.appendChild(fp);
+    kp.style.display = TOPEN === 'kpi' ? 'block' : 'none'; fp.style.display = TOPEN === 'flt' ? 'block' : 'none';
+    if (TOPEN === 'kpi') place(kp, $('#tkKpi')); if (TOPEN === 'flt') place(fp, $('#tkFlt'));
+    $('#tkKpi').onclick = () => { TOPEN = TOPEN === 'kpi' ? '' : 'kpi'; render(); };
+    $('#tkFlt').onclick = () => { TOPEN = TOPEN === 'flt' ? '' : 'flt'; render(); };
+    $('#tkLate').onclick = () => { F.card = F.card === 'late' ? '' : 'late'; saveF(); render(); };
+    $('#tkAppr').onclick = () => { F.card = F.card === 'appr' ? '' : 'appr'; saveF(); render(); };
+  }
+  document.addEventListener('click', e => { if (TOPEN && document.contains(e.target) && !e.target.closest('.tkpanel, #tkTop, .tk-pop, .tk-dd, .tk-back')) { TOPEN = ''; render(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && TOPEN) { TOPEN = ''; render(); } });
+  let TOPEN = '';   // which top-bar panel is open: '' | 'kpi' | 'flt'
+  function topClear() { const tp = document.getElementById('tkTop'); if (tp) tp.innerHTML = ''; $$('.tkpanel').forEach(x => x.remove()); }
   function render() {
+    topClear();
     const view = $('#view');
     if (!HEAD.length) { view.innerHTML = ERR ? `<div class="tk-err">${esc(ERR)}</div>` : '<div class="spinner" role="status"></div>'; return; }
     const n = f => ROWS.filter(f).length;
@@ -199,7 +232,7 @@
     view.innerHTML = `${ERR ? `<div class="tk-err">${esc(ERR)}</div>` : ''}
       <div class="tk-hero slim"><h1>${esc(hello)} 👋</h1>
         <div class="tk-cards">${cards.map(c => `<button type="button" class="tk-card ${c[3]}${F.card === c[0] ? ' on' : ''}" data-card="${c[0]}"><span>${c[1]}</span><b>${c[2]}</b></button>`).join('')}</div>
-        <div class="tk-hbtns"><span class="tk-views" id="hViews">${viewBtns()}</span><button type="button" class="tk-btn pri" id="hChase" title="${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}"${nLate ? '' : ' disabled'}>✉ ${t('ទាមទារ', 'Chase')}</button><button type="button" class="tk-btn" id="hNew" title="${t('កិច្ចការថ្មី', 'New task / minute')}">➕ ${t('ថ្មី', 'New')}</button><button type="button" class="tk-btn" id="hAlert" title="${t('ការជូនដំណឹង', 'Alerts')}">⏰</button><button type="button" class="tk-btn" id="hCheck" title="${t('ពិនិត្យទិន្នន័យ', 'Data check')}">🩺 ${ROWS.filter(r => issuesOf(r).length).length}</button><button type="button" class="tk-btn" id="hIcs" title="${t('ប្រតិទិន', 'Calendar')}">📅</button></div></div>
+        <div class="tk-hbtns"><span class="tk-views" id="hViews">${viewBtns()}</span><button type="button" class="tk-btn pri" id="hChase" title="${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}"${nLate ? '' : ' disabled'}>✉<span class="lb"> ${t('ទាមទារ', 'Chase')}</span></button><button type="button" class="tk-btn" id="hNew" title="${t('កិច្ចការថ្មី', 'New task / minute')}">➕<span class="lb"> ${t('ថ្មី', 'New')}</span></button><button type="button" class="tk-btn" id="hAlert" title="${t('ការជូនដំណឹង', 'Alerts')}">⏰</button><button type="button" class="tk-btn" id="hCheck" title="${t('ពិនិត្យទិន្នន័យ', 'Data check')}">🩺 ${ROWS.filter(r => issuesOf(r).length).length}</button><button type="button" class="tk-btn" id="hIcs" title="${t('ប្រតិទិន', 'Calendar')}">📅</button></div></div>
       <div class="tk-layout"><aside class="tk-focus"><h3>🎯 ${t('ត្រូវធ្វើថ្ងៃនេះ', 'Today focus')} <small>${focus.length}</small></h3>${focus.length ? focus.slice(0, 12).map(fItem).join('') : `<p class="tk-muted">${t('គ្មាន', 'Nothing urgent.')}</p>`}</aside><section class="tk-body">
       <div class="tk-bar">
         <input type="search" id="fq" data-live-ok placeholder="${t('ស្វែងរក...', 'Search task, owner, remark...')}" value="${esc(F.q)}">
@@ -215,8 +248,8 @@
     { const old = document.getElementById('tkSide'); if (old) old.remove();   // Today focus lives in the empty part of the side menu on computers (PK, 3 Dec 2026)
       const fa = $('.tk-focus'), nav = document.querySelector('nav.tabs');
       if (fa && nav && window.innerWidth >= 900) { fa.id = 'tkSide'; fa.classList.add('in-nav'); nav.appendChild(fa); $('.tk-layout').classList.add('nofocus'); } }
-    wireCols(); wireSel(); wireHero(rows); wireViews(rows);
-    $$('.tk-card').forEach(b => { b.onclick = () => { F.card = F.card === b.dataset.card ? '' : b.dataset.card; saveF(); render(); }; });
+    topbar(rows); wireCols(); wireSel(); wireHero(rows); wireViews(rows);
+    $$('.tk-card').forEach(b => { b.onclick = () => { F.card = F.card === b.dataset.card ? '' : b.dataset.card; TOPEN = ''; saveF(); render(); }; });
     const bind = (id, key) => { $(id).onchange = e => { F[key] = e.target.value; saveF(); render(); }; };
     bind('#fow', 'owner');
     $$('.pill-more').forEach(b => { b.onclick = () => { OPEN_ROW[b.dataset.k] = !OPEN_ROW[b.dataset.k]; render(); }; });
