@@ -4251,6 +4251,7 @@ function teamShifts_() {
 /** Kim, 11 Dec 2026: everyone updates their profile once; after that nothing is forced. Done = saved My info once (or the old one-time edit). */
 const profileKey_ = user => 'PROFOK_' + String(user.email || '').trim().toLowerCase();
 function profileDone_(user) {
+  return true;   // Kim, 13 Dec 2026: no more forcing; everyone edits My info whenever they like (old PROFOK_ marks are unused)
   if (/^lean\s+rotha$/i.test(String(user.name || '').trim())) return true;   // Kim, 11 Dec 2026: never force this person
   const pr = PropertiesService.getScriptProperties();
   return !!(pr.getProperty(profileKey_(user)) || pr.getProperty('MYINFO_ONCE_' + String(user.email || '').trim().toLowerCase()));
@@ -4431,7 +4432,7 @@ function myInfoSave_(p, user) {
   const onceKey = 'MYINFO_ONCE_' + String(user.email || '').trim().toLowerCase();
   // Shift (Kim, 11 Dec 2026) may be changed any time; the names, ID, phone and photo only once.
   const otherEdit = ['full', 'kh', 'id', 'phone', 'photo'].some(k => p[k] !== undefined);
-  if (otherEdit && PropertiesService.getScriptProperties().getProperty(onceKey)) throw new Error('ONCE: You have already edited your info. Ask the admin to reopen it. / អ្នកបានកែព័ត៌មានរួចហើយ។ សូមសួរ Admin។');
+  if (false && otherEdit && PropertiesService.getScriptProperties().getProperty(onceKey)) throw new Error('ONCE: You have already edited your info. Ask the admin to reopen it. / អ្នកបានកែព័ត៌មានរួចហើយ។ សូមសួរ Admin។');
   const full = p.full === undefined ? undefined : String(p.full || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 100);
   const kh = p.kh === undefined ? undefined : String(p.kh || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   if (full !== undefined && (!full || !/^[A-Z .'-]+$/.test(full))) throw new Error('Full name in English letters is required. / សូមបញ្ចូលឈ្មោះជាអក្សរឡាតាំង។');
