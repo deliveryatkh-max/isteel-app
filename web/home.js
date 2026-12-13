@@ -126,6 +126,10 @@
   async function pushSubscribe(key) {
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
+    try {   // a phone allowed under an older key must be renewed
+      const want = b64ToU8(key), have = sub && sub.options && sub.options.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+      if (sub && (!have || have.length !== want.length || have.some((v, i) => v !== want[i]))) { await sub.unsubscribe(); sub = null; }
+    } catch (e) {}
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) });
     await api('pushSave', { sub: sub.toJSON(), device: /Mobi|Android|iPhone/.test(navigator.userAgent) ? 'phone' : 'computer' });
     set('push_saved', String(Date.now()));
