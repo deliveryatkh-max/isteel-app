@@ -421,7 +421,7 @@
           || `<tr><td class="muted" colspan="13">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
         <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th>${'<th></th>'.repeat(5)}<th class="num">${new Set(rows.map(l => l.bin)).size}</th><th class="num mono">${sumU('book')}</th><th></th><th class="num mono">${sumU('ohc')}</th><th class="num mono">${sumU('counted')}</th><th class="num mono">${sumU('diff')}</th><th></th></tr></tfoot></table>`;
     view(`${catNote()}
-      <div class="fb-wrap">${repHead('stock', '📦 ' + T('បញ្ជីស្តុក', 'Stock list') + `<span class="stk-hsearch">${FB.search('fq', T('ស្វែងរក ទីតាំង សម្ភារៈ ឬ Batch', 'Search bin, material or batch'), F.q)}</span>`, can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '',
+      <div class="fb-wrap">${repHead('stock', '📦 ' + T('បញ្ជីស្តុក', 'Stock list') + `<span class="stk-hsearch">${FB.search('fq', T('ស្វែងរក ទីតាំង សម្ភារៈ ឬ Batch', 'Search bin, material or batch'), F.q)}</span>`, can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button><button type="button" class="fb-btn" id="stkMail">📧 ${T('ផ្ញើអ៊ីមែល', 'Send Email')}</button>` : '',
         () => { FILTERS.forEach(f => { F[f[2]] = f[4] ? [] : ''; }); F.mat = []; F.bin = []; F.qty = 'pos'; F.grp = ''; F.q = ''; F.asof = ''; stock(); })}
       ${FB.panel('stock', asOfField('fasof', F.asof) + FILTERS.map(f => (f[0] === 'fcd' ? `<div class="fb-field">${f[1]}<button type="button" class="msel-btn calbtn${F.cd ? ' on' : ''}" id="fcd">${esc(cdLabel(F.cd))}</button></div>` : f[4] ? msel(f[0], f[1], f[3], F[f[2]]) : FB.field(f[1], `<select id="${f[0]}">${f[3].map(o => `<option value="${esc(o[0])}"${o[0] === F[f[2]] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`))).join('')
         )}</div>
@@ -462,6 +462,63 @@
         .then(blob => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = xname; document.body.appendChild(a); a.click(); a.remove(); toast(T('បានទាញយក ', 'Downloaded ') + xname); },
           () => { toast(T('បើក Excel មិនបាន · ទាញយក CSV ជំនួស', 'Excel not ready · CSV downloaded instead')); download(xname.replace(/\.xlsx$/, '.csv'), [d.head].concat(d.rows)); })
         .then(() => { b.disabled = false; b.innerHTML = was; });
+    };
+    // 📧 Send Email (Kim, 13 Dec): an Outlook draft (.eml) with the Excel attached, To/CC from the Users list, subject and summary filled in.
+    if ($('#stkMail')) $('#stkMail').onclick = () => {
+      const oneOf = k => { const v = Array.from(new Set(rows.map(l => l[k]).filter(Boolean))).sort(); return v.length && v.length <= 3 ? v.join(', ') : 'All'; };
+      const d = xData(), ctx = { name: xname, asOf: asOfX, wh: oneOf('wh'), sloc: oneOf('sloc'), lines: rows, mats: mrows, byBin, dataHead: d.head, dataRows: d.rows, user: (S.user && (S.user.fullName || S.user.name)) || '' };
+      stockMail(ctx, rows, mrows);
+    };
+  }
+  // Summary e-mail of the Stock list (Kim, 13 Dec). Lines "- Label: value" become a table in Outlook (rptMailHtml).
+  function stockMailText(ctx, rows, mrows) {
+    const n = v => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
+    const byU = (arr, f) => { const o = {}; arr.forEach(l => { const v = n(l[f]); if (v == null) return; const u = String(l.uom || '').toUpperCase() || '-'; o[u] = Math.round(((o[u] || 0) + v) * 1000) / 1000; });
+      return Object.keys(o).sort().map(u => o[u].toLocaleString('en-US', { maximumFractionDigits: 3 }) + ' ' + u).join(' · ') || '0'; };
+    const cnt = rows.filter(l => l.cd), match = cnt.filter(l => n(l.diff) === 0 || (n(l.diff) == null && n(l.counted) != null && n(l.counted) === n(l.ohc))).length;
+    const short = cnt.filter(l => n(l.diff) < 0).length, over = cnt.filter(l => n(l.diff) > 0).length;
+    const dm = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '-' + 'JanFebMarAprMayJunJulAugSepOctNovDec'.substr((Number(m[2]) - 1) * 3, 3) + '-' + m[1] : v; };
+    return ['Dear all,', '', 'Please find attached the ' + ctx.name.replace(/\.xlsx$/, '') + ' (stock as of ' + dm(ctx.asOf) + ', end of day).', '',
+      'Summary', '- Warehouse: ' + ctx.wh, '- SLoc: ' + ctx.sloc, '- Materials: ' + mrows.length.toLocaleString('en-US'), '- Lines (bin × material): ' + rows.length.toLocaleString('en-US'),
+      '- On hand: ' + byU(rows, 'book'), '- Lines counted: ' + cnt.length + (rows.length ? ' (' + Math.round(cnt.length / rows.length * 100) + '%)' : ''), '- Not counted: ' + (rows.length - cnt.length),
+      '- Match / Short / Over: ' + match + ' / ' + short + ' / ' + over, '- Net difference: ' + byU(cnt.filter(l => n(l.diff)), 'diff'), '',
+      'Best regards,', ctx.user || ''].join('\n');
+  }
+  function stockMail(ctx, rows, mrows) {
+    let last = {}; try { last = JSON.parse(localStorage.getItem('sc_stk_mail') || '{}'); } catch (e) { last = {}; }
+    const subj = ctx.name.replace(/\.xlsx$/, '');
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet stkmail" role="dialog" aria-modal="true"><div class="sheet-top"><b>📧 ${T('ផ្ញើអ៊ីមែល', 'Send Email')} · ${esc(subj)}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
+      <datalist id="stkPpl"></datalist>
+      <label>${T('ទៅកាន់', 'To')}<input id="smTo" type="email" multiple list="stkPpl" autocomplete="off" value="${esc(last.to || '')}" placeholder="${esc(T('វាយឈ្មោះ ឬអ៊ីមែល · ច្រើននាក់ ដាក់ ,', 'Type a name or email · several: use ,'))}"></label>
+      <label>CC<input id="smCc" type="email" multiple list="stkPpl" autocomplete="off" value="${esc(last.cc || '')}"></label>
+      <label>${T('ប្រធានបទ', 'Subject')}<input id="smSub" type="text" value="${esc(subj)}"></label>
+      <label>${T('សារ (កែបាន)', 'Message (you can edit)')}<textarea id="smBody" rows="14">${esc(stockMailText(ctx, rows, mrows))}</textarea></label>
+      <p class="muted">📎 ${esc(ctx.name)}</p>
+      <div class="stkmail-act"><button type="button" class="btn ghost" data-close>${T('បោះបង់', 'Cancel')}</button><button type="button" class="btn" id="smGo">📧 ${T('បើកក្នុង Outlook', 'Open in Outlook')}</button></div>
+      <p class="muted" id="smMsg"></p></div>`;
+    const onKey = e => { if (e.key === 'Escape') shut(); };
+    const shut = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
+    bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]')) shut(); };
+    document.addEventListener('keydown', onKey); document.body.appendChild(bg);
+    (DEMO ? Promise.resolve([{ name: 'Demo Manager', email: 'manager@example.com' }, { name: 'Inventory', email: 'inventory@example.com' }]) : SC.api('mailPeople', {}))
+      .then(pp => { const dl = bg.querySelector('#stkPpl'); if (dl) dl.innerHTML = (pp || []).map(p => `<option value="${esc(p.email)}">${esc(p.name)}</option>`).join(''); }, () => {});
+    const list = v => String(v || '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
+    bg.querySelector('#smGo').onclick = () => {
+      const to = list(bg.querySelector('#smTo').value), cc = list(bg.querySelector('#smCc').value), msg = bg.querySelector('#smMsg'), b = bg.querySelector('#smGo');
+      if (!to.length) { bg.querySelector('#smTo').classList.add('need'); msg.textContent = T('សូមបញ្ចូលអ៊ីមែលយ៉ាងហោចណាស់មួយ', 'Add at least one email in To'); return; }
+      try { localStorage.setItem('sc_stk_mail', JSON.stringify({ to: to.join(', '), cc: cc.join(', ') })); } catch (e) { /* private window */ }
+      if (!window.stockXlsx) { msg.textContent = T('Excel មិនទាន់រួចរាល់', 'Excel is not ready, try again'); return; }
+      b.disabled = true; msg.textContent = '⏳ ' + T('កំពុងរៀបចំ Excel…', 'Preparing the Excel…');
+      const sub = bg.querySelector('#smSub').value.trim() || subj, body = bg.querySelector('#smBody').value;
+      window.stockXlsx(Object.assign({}, ctx))
+        .then(blob => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = no; fr.readAsDataURL(blob); }))
+        .then(b64 => {
+          const eml = rptEml(to, cc, sub, body.replace(/\*\*/g, ''), { name: ctx.name, b64: b64, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, rptMailHtml(sub, body));
+          const url = URL.createObjectURL(new Blob([eml], { type: 'message/rfc822' })), a = document.createElement('a');
+          a.href = url; a.download = subj.replace(/[\\/:*?"<>|]/g, '-') + '.eml'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 600000);
+          msg.textContent = '✓ ' + T('បើ Outlook មិនបើកខ្លួនឯង៖ ចុចលើឯកសារ .eml នៅផ្នែកទាញយក រួចជ្រើស "Always open files of this type" (ធ្វើតែម្តង)', 'If Outlook does not open by itself: click the .eml file in the downloads, then pick "Always open files of this type" (one time only)');
+          b.disabled = false; }, () => { msg.textContent = '⚠️ ' + T('បង្កើត Excel មិនបាន', 'Could not make the Excel'); b.disabled = false; });
     };
   }
   // Table | Pivot switch on Stock list and Movements (Kim, 20 Nov: drag and drop like an Excel pivot table).
@@ -1688,7 +1745,7 @@ h2{font-size:13px;color:#011e41;margin:14px 0 6px}.att{border:1px solid #fde2c8;
       'Content-Type: multipart/mixed; boundary="' + k + '"', '', '--' + k, 'Content-Type: multipart/alternative; boundary="' + a + '"', '', '--' + a,
       'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(b64(body)), '--' + a,
       'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(b64('<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>' + html + '</body></html>')), '--' + a + '--', '--' + k,
-      'Content-Type: application/pdf; name="' + pdf.name + '"', 'Content-Disposition: attachment; filename="' + pdf.name + '"', 'Content-Transfer-Encoding: base64', '', wrap(pdf.b64), '--' + k + '--', '']
+      'Content-Type: ' + (pdf.type || 'application/pdf') + '; name="' + pdf.name + '"', 'Content-Disposition: attachment; filename="' + pdf.name + '"', 'Content-Transfer-Encoding: base64', '', wrap(pdf.b64), '--' + k + '--', '']
       .filter((x, i) => x !== '' || i > 2).join('\r\n');
   }
   // The PDF made on the server (email / Outlook) can't use the browser's page footer, so (Kim, 7 Dec) the report is cut into
