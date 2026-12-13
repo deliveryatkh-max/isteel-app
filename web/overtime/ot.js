@@ -480,7 +480,7 @@
       return `<div class="pstep ${st}" style="--c:${C[i]}"><b>${st === 'done' ? '✓' : k}</b><span>${t(l[0], l[1])}</span></div>`;
     }).join('<i class="pline"></i>');
     const big = `<div class="pbig" style="background:${C[n - 1]}">${n}</div>`;
-    return `<div class="pstrip">${chips}</div>${big}`;
+    return `<div class="pstrip">${chips}</div>`;
   }
   function paintSteps() {
     const v = $('#view'); if (!v || !picOn()) return;
