@@ -325,7 +325,7 @@
       // ---------------- 2. Stock Count Report (SAP check report look)
       const s2 = wb.addWorksheet('Stock Count Report', { properties: { tabColor: { argb: BLUE } } });
       // Kim, 13 Dec: no group rows; Group L2 + Material Type columns in front; the list is an Excel Table with slicers (added after ExcelJS, see slicers()).
-      // Kim's template (13 Dec): Material Detail column (left blank to fill by hand), no Last count column.
+      // Kim's template (13 Dec): Material Detail column (from the Product Master), no Last count column.
       const H2 = ['Group L2', 'Material Type', 'Material Detail', 'Material', 'Description', 'UoM', H2name(ctx), 'OH last count', 'Counted Qty', 'Difference', '%', 'Result', 'Remark'];
       const NC = H2.length;
       s2.columns = [{ width: 20 }, { width: 18 }, { width: 18 }, { width: 14 }, { width: 38 }, { width: 7 }, { width: 18 }, { width: 14 }, { width: 13 }, { width: 12 }, { width: 9 }, { width: 13 }, { width: 20 }];
@@ -335,7 +335,7 @@
       const d1 = r;
       M2.forEach(g => {
         const ohc = num(g.ohc), cnt = num(g.counted), dif = num(g.diff), res = result(cnt, dif);
-        const row = bodyRow(s2, r++, [g.g2 || '—', g.mtype || '—', '', String(g.material), g.desc, g.uom, num(g.book), ohc, cnt, dif, ohc && dif != null ? dif / ohc : (cnt != null ? 0 : null), res, ''], { pct: [11] });
+        const row = bodyRow(s2, r++, [g.g2 || '—', g.mtype || '—', g.mdetail || '', String(g.material), g.desc, g.uom, num(g.book), ohc, cnt, dif, ohc && dif != null ? dif / ohc : (cnt != null ? 0 : null), res, ''], { pct: [11] });
         row.getCell(1).alignment = { horizontal: 'left' };
         row.getCell(12).font = { name: 'Arial', size: 10, bold: true, color: { argb: resColor(res) } };
         if (dif) row.getCell(10).font = { name: 'Arial', size: 10, bold: true, color: { argb: dif < 0 ? RED : AMBER } }; });

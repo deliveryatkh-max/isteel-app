@@ -351,7 +351,7 @@
     // Kim, 13 Dec: filters Material Group L1 / L2 + Material Type (from the Product Master).
     const PMX = {}; (S.products || []).forEach(p => { PMX[String(p.material).toUpperCase()] = p; });
     const pOf = l => PMX[String(l.material).toUpperCase()] || {};
-    const all = base.map(l => Object.assign({}, l, { wh: whOf(l.bin), zone: zoneOf(l.bin), grp: groupOf(l), size: sizeOf(l), g1: pOf(l).group1 || '', g2: pOf(l).group2 || '', mtype: pOf(l).mtype || '', sd: dt.sd[lineKey(l)] || '', cd: l.countDate || dt.cd[lineKey(l)] || '',
+    const all = base.map(l => Object.assign({}, l, { wh: whOf(l.bin), zone: zoneOf(l.bin), grp: groupOf(l), size: sizeOf(l), g1: pOf(l).group1 || '', g2: pOf(l).group2 || '', mtype: pOf(l).mtype || '', mdetail: pOf(l).mdetail || '', sd: dt.sd[lineKey(l)] || '', cd: l.countDate || dt.cd[lineKey(l)] || '',
       counted: l.counted != null && l.counted !== '' ? l.counted : (dt.cr[lineKey(l)] || {}).counted, diff: l.diff != null && l.diff !== '' ? l.diff : (dt.cr[lineKey(l)] || {}).variance,
       by: l.countedBy || String((dt.cr[lineKey(l)] || {}).by || '').split('@')[0] }));
     // On hand (dd/mm) (Kim, 3 Dec): the app stock when the line was counted = Counted Qty - Difference (Difference is saved at count time).
@@ -389,7 +389,7 @@
     const nCounted = rows.filter(l => l.cd).length;
     // Totals by material (and unit) when no bin is picked.
     const grp = {};
-    rows.forEach(l => { const k = l.material + '|' + l.uom; const g = grp[k] || (grp[k] = { material: l.material, desc: l.desc, size: l.size, grp: l.grp, g1: l.g1 || '', g2: l.g2 || '', mtype: l.mtype || '', uom: l.uom, bins: new Set(), book: 0, counted: null, diff: null, ohc: null, cd: '' });
+    rows.forEach(l => { const k = l.material + '|' + l.uom; const g = grp[k] || (grp[k] = { material: l.material, desc: l.desc, size: l.size, grp: l.grp, g1: l.g1 || '', g2: l.g2 || '', mtype: l.mtype || '', mdetail: l.mdetail || '', uom: l.uom, bins: new Set(), book: 0, counted: null, diff: null, ohc: null, cd: '' });
       g.bins.add(l.bin); g.book = SC.round3(g.book + (Number(l.book) || 0));
       if (l.counted != null && l.counted !== '') g.counted = SC.round3((g.counted || 0) + Number(l.counted));
       if (l.diff != null && l.diff !== '') g.diff = SC.round3((g.diff || 0) + Number(l.diff));
