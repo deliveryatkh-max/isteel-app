@@ -448,11 +448,14 @@
     // Kim, 13 Dec: file name = [Warehouse] Stock Report [Stock as of date], e.g. "GCS Stock Report 2026-12-12".
     const whs = Array.from(new Set(rows.map(l => l.wh).filter(Boolean))).sort();
     const xname = ((whs.length && whs.length <= 3 ? whs.join('+') : 'All') + ' Stock Report ' + (F.asof || dAgo(0))).replace(/[\\/:*?"<>|]/g, '-') + '.csv';
+    // Kim, 13 Dec: Excel only (not the table): Stock as of, Count Date, Warehouse, SLoc, Bin Zone at the end.
+    const asOfX = F.asof || dAgo(0);
+    const mExtra = g => { const ls = rows.filter(l => l.material === g.material && l.uom === g.uom); const j = k => Array.from(new Set(ls.map(l => l[k]).filter(Boolean))).sort().join(', '); return [j('wh'), j('sloc'), j('zone')]; };
     if ($('#exp')) $('#exp').onclick = () => (byBin
-      ? download(xname, [['Bin', 'Warehouse', 'Zone', 'Material Group L1', 'Material Group L2', 'Material Type', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'On hand', 'UoM', 'Stock Date', 'Count Date', ohHeadCsv, 'Counted Qty', 'Difference', 'Counted By']]
-        .concat(rows.map(l => [l.bin, l.wh, l.zone, l.g1 || '', l.g2 || '', l.mtype || '', l.material, l.desc, l.size, l.batch, l.sloc, l.book, l.uom, l.sd, l.cd, l.ohc, l.counted == null ? '' : l.counted, l.diff == null ? '' : l.diff, l.by])))
-      : download(xname, [['Material', 'Description', 'Size', 'Material Group L1', 'Material Group L2', 'Material Type', 'Bins', 'On hand', 'UoM', ohHeadCsv, 'Counted Qty', 'Difference', 'Last count']]
-        .concat(mrows.map(g => [g.material, g.desc, g.size, g.g1, g.g2, g.mtype, g.bins.size, g.book, g.uom, g.ohc == null ? '' : g.ohc, g.counted == null ? '' : g.counted, g.diff == null ? '' : g.diff, g.cd]))));
+      ? download(xname, [['Bin', 'Warehouse', 'Zone', 'Material Group L1', 'Material Group L2', 'Material Type', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'On hand', 'UoM', 'Stock Date', 'Count Date', ohHeadCsv, 'Counted Qty', 'Difference', 'Counted By', 'Stock as of']]
+        .concat(rows.map(l => [l.bin, l.wh, l.zone, l.g1 || '', l.g2 || '', l.mtype || '', l.material, l.desc, l.size, l.batch, l.sloc, l.book, l.uom, l.sd, l.cd, l.ohc, l.counted == null ? '' : l.counted, l.diff == null ? '' : l.diff, l.by, asOfX])))
+      : download(xname, [['Material', 'Description', 'Size', 'Material Group L1', 'Material Group L2', 'Material Type', 'Bins', 'On hand', 'UoM', ohHeadCsv, 'Counted Qty', 'Difference', 'Last count', 'Stock as of', 'Count Date', 'Warehouse', 'SLoc', 'Bin Zone']]
+        .concat(mrows.map(g => [g.material, g.desc, g.size, g.g1, g.g2, g.mtype, g.bins.size, g.book, g.uom, g.ohc == null ? '' : g.ohc, g.counted == null ? '' : g.counted, g.diff == null ? '' : g.diff, g.cd, asOfX, g.cds ? Array.from(g.cds).sort().join(', ') : (g.cd || ''), ...mExtra(g)]))));
   }
   // Table | Pivot switch on Stock list and Movements (Kim, 20 Nov: drag and drop like an Excel pivot table).
   const pvMode = id => { try { return localStorage.getItem('sc_view_' + id) === 'pivot'; } catch (e) { return false; } };
