@@ -389,7 +389,7 @@
     const nCounted = rows.filter(l => l.cd).length;
     // Totals by material (and unit) when no bin is picked.
     const grp = {};
-    if (!byBin) rows.forEach(l => { const k = l.material + '|' + l.uom; const g = grp[k] || (grp[k] = { material: l.material, desc: l.desc, size: l.size, grp: l.grp, g1: l.g1 || '', g2: l.g2 || '', mtype: l.mtype || '', uom: l.uom, bins: new Set(), book: 0, counted: null, diff: null, ohc: null, cd: '' });
+    rows.forEach(l => { const k = l.material + '|' + l.uom; const g = grp[k] || (grp[k] = { material: l.material, desc: l.desc, size: l.size, grp: l.grp, g1: l.g1 || '', g2: l.g2 || '', mtype: l.mtype || '', uom: l.uom, bins: new Set(), book: 0, counted: null, diff: null, ohc: null, cd: '' });
       g.bins.add(l.bin); g.book = SC.round3(g.book + (Number(l.book) || 0));
       if (l.counted != null && l.counted !== '') g.counted = SC.round3((g.counted || 0) + Number(l.counted));
       if (l.diff != null && l.diff !== '') g.diff = SC.round3((g.diff || 0) + Number(l.diff));
@@ -447,15 +447,22 @@
     $$('tr.go[data-mi]').forEach(tr => { tr.onclick = () => { const g = mrows[Number(tr.dataset.mi)]; STK_BACK = { mat: asArr(F.mat).slice(), bin: asArr(F.bin).slice() }; F.mat = [g.material]; F.bin = Array.from(g.bins).sort(); stock(); }; });
     // Kim, 13 Dec: file name = [Warehouse] Stock Report [Stock as of date], e.g. "GCS Stock Report 2026-12-12".
     const whs = Array.from(new Set(rows.map(l => l.wh).filter(Boolean))).sort();
-    const xname = ((whs.length && whs.length <= 3 ? whs.join('+') : 'All') + ' Stock Report ' + (F.asof || dAgo(0))).replace(/[\\/:*?"<>|]/g, '-') + '.csv';
+    const xname = ((whs.length && whs.length <= 3 ? whs.join('+') : 'All') + ' Stock Report ' + (F.asof || dAgo(0))).replace(/[\\/:*?"<>|]/g, '-') + '.xlsx';
     // Kim, 13 Dec: Excel only (not the table): Stock as of, Count Date, Warehouse, SLoc, Bin Zone at the end.
     const asOfX = F.asof || dAgo(0);
     const mExtra = g => { const ls = rows.filter(l => l.material === g.material && l.uom === g.uom); const j = k => Array.from(new Set(ls.map(l => l[k]).filter(Boolean))).sort().join(', '); return [j('wh'), j('sloc'), j('zone')]; };
-    if ($('#exp')) $('#exp').onclick = () => (byBin
-      ? download(xname, [['Bin', 'Warehouse', 'Zone', 'Material Group L1', 'Material Group L2', 'Material Type', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'On hand', 'UoM', 'Stock Date', 'Count Date', ohHeadCsv, 'Counted Qty', 'Difference', 'Counted By', 'Stock as of']]
-        .concat(rows.map(l => [l.bin, l.wh, l.zone, l.g1 || '', l.g2 || '', l.mtype || '', l.material, l.desc, l.size, l.batch, l.sloc, l.book, l.uom, l.sd, l.cd, l.ohc, l.counted == null ? '' : l.counted, l.diff == null ? '' : l.diff, l.by, asOfX])))
-      : download(xname, [['Material', 'Description', 'Size', 'Material Group L1', 'Material Group L2', 'Material Type', 'Bins', 'On hand', 'UoM', ohHeadCsv, 'Counted Qty', 'Difference', 'Last count', 'Stock as of', 'Count Date', 'Warehouse', 'SLoc', 'Bin Zone']]
-        .concat(mrows.map(g => [g.material, g.desc, g.size, g.g1, g.g2, g.mtype, g.bins.size, g.book, g.uom, g.ohc == null ? '' : g.ohc, g.counted == null ? '' : g.counted, g.diff == null ? '' : g.diff, g.cd, asOfX, g.cds ? Array.from(g.cds).sort().join(', ') : (g.cd || ''), ...mExtra(g)]))));
+    // Kim, 13 Dec: the button gives a real Excel file with Summary, Charts, Stock Count Report and Data sheets (web/stock-count/stock-xlsx.js), ready to print.
+    const xData = () => (byBin ? { head: ['Bin', 'Warehouse', 'Zone', 'Material Group L1', 'Material Group L2', 'Material Type', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'On hand', 'UoM', 'Stock Date', 'Count Date', ohHeadCsv, 'Counted Qty', 'Difference', 'Counted By', 'Stock as of'], rows: rows.map(l => [l.bin, l.wh, l.zone, l.g1 || '', l.g2 || '', l.mtype || '', l.material, l.desc, l.size, l.batch, l.sloc, l.book, l.uom, l.sd, l.cd, l.ohc, l.counted == null ? '' : l.counted, l.diff == null ? '' : l.diff, l.by, asOfX]) }
+      : { head: ['Material', 'Description', 'Size', 'Material Group L1', 'Material Group L2', 'Material Type', 'Bins', 'On hand', 'UoM', ohHeadCsv, 'Counted Qty', 'Difference', 'Last count', 'Stock as of', 'Count Date', 'Warehouse', 'SLoc', 'Bin Zone'], rows: mrows.map(g => [g.material, g.desc, g.size, g.g1, g.g2, g.mtype, g.bins.size, g.book, g.uom, g.ohc == null ? '' : g.ohc, g.counted == null ? '' : g.counted, g.diff == null ? '' : g.diff, g.cd, asOfX, g.cds ? Array.from(g.cds).sort().join(', ') : (g.cd || ''), ...mExtra(g)]) });
+    if ($('#exp')) $('#exp').onclick = () => {
+      const b = $('#exp'), d = xData(), oneOf = k => { const v = Array.from(new Set(rows.map(l => l[k]).filter(Boolean))).sort(); return v.length && v.length <= 3 ? v.join(', ') : 'All'; };
+      if (!window.stockXlsx) { download(xname.replace(/\.xlsx$/, '.csv'), [d.head].concat(d.rows)); return; }
+      b.disabled = true; const was = b.innerHTML; b.innerHTML = '⏳ Excel…';
+      window.stockXlsx({ name: xname, asOf: asOfX, wh: oneOf('wh'), sloc: oneOf('sloc'), lines: rows, mats: mrows, byBin, dataHead: d.head, dataRows: d.rows, user: (S.user && (S.user.fullName || S.user.name)) || '' })
+        .then(blob => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = xname; document.body.appendChild(a); a.click(); a.remove(); toast(T('បានទាញយក ', 'Downloaded ') + xname); },
+          () => { toast(T('បើក Excel មិនបាន · ទាញយក CSV ជំនួស', 'Excel not ready · CSV downloaded instead')); download(xname.replace(/\.xlsx$/, '.csv'), [d.head].concat(d.rows)); })
+        .then(() => { b.disabled = false; b.innerHTML = was; });
+    };
   }
   // Table | Pivot switch on Stock list and Movements (Kim, 20 Nov: drag and drop like an Excel pivot table).
   const pvMode = id => { try { return localStorage.getItem('sc_view_' + id) === 'pivot'; } catch (e) { return false; } };
