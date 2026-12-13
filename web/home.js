@@ -140,7 +140,7 @@
         if (Date.now() - Number(get('push_saved') || 0) > 86400000) pushSubscribe(k.key).catch(() => {});
         return;
       }
-      if (Date.now() - Number(get('push_later') || 0) < 7 * 86400000) return;
+      if (!/[?&]push=1/.test(location.search) && Date.now() - Number(get('push_later') || 0) < 7 * 86400000) return;
       const needHome = isIos() && !standalone();
       const box = document.createElement('div');
       box.id = 'pushCard'; box.className = 'card';
