@@ -167,6 +167,11 @@ const ACTIONS = {
   tasksUpdate: tasksUpdate_,
   tasksAdd: tasksAdd_,
   tasksSendMail: tasksSendMail_,
+  trkSave: trkSave_,
+  trkLog: trkLog_,
+  trkUpload: trkUpload_,
+  trkVerify: trkVerify_,
+  trkDemo: trkDemo_,
 };
 
 // ---------- Home menu: which apps each user can open ----------
@@ -5691,7 +5696,14 @@ function otMonthCheckRaw_(p, user) {
 // Read-only. Only admins can use it. Alerts go to a private Telegram bot (TASK_TG_TOKEN in Script Properties) and email.
 // Setup once: Script Properties TASK_TG_TOKEN; message the bot /start; in the dashboard press ⏰ Alerts > Connect Telegram.
 const TASKS_SHEET_ID = '1FUXPcXkJ88umXIoBaHoXi8bAGof1mg-y0U6Sr63ZEPo';
-const TASK_COLS = ['Task ID', 'Meeting Date', 'Action Item', 'Owner', 'Due Date', 'Priority', 'Status', 'Approval Status', 'Next Follow-up', 'Last Updated', 'Remarks', 'Task Category'];
+const TASK_COLS_OLD = ['Task ID', 'Meeting Date', 'Action Item', 'Owner', 'Due Date', 'Priority', 'Status', 'Approval Status', 'Next Follow-up', 'Last Updated', 'Remarks', 'Task Category'];
+// Master Tracker columns (PK, 13 Dec 2026): added to the right of the old ones; missing columns are created in the sheet when first saved.
+const TRK_COLS = ['Record Type', 'Description', 'Department', 'Location', 'Date Raised', 'Specification', 'Required Qty', 'Unit', 'Completed Qty', 'Unit Cost', 'Estimated Cost', 'Approved Budget', 'Actual Cost', 'Supplier / Team', 'Approver', 'Approval Date', 'Target Date', 'Manual %', 'Size Details', 'Verified By', 'Verified Date'];
+const TASK_COLS = TASK_COLS_OLD.concat(TRK_COLS);
+const LOG_TAB = 'Progress Log', ATT_TAB = 'Attachments';
+const LOG_HEAD = ['Log ID', 'Record ID', 'Update Date', 'Updated By', 'Comment', 'Cumulative Qty', 'Progress %', 'Blockers', 'Next Action', 'Status', 'Size Details', 'Logged At'];
+const ATT_HEAD = ['Att ID', 'Record ID', 'Log ID', 'Kind', 'File Name', 'Mime', 'Drive File ID', 'Uploaded By', 'Uploaded At'];
+const TRK_PREFIX = { 'Task': 'TSK', 'Meeting Action': 'MTG', 'Equipment Purchase': 'PUR', 'Build': 'BLD', 'Improvement': 'IMP' };
 const TASK_TZ = 'Asia/Phnom_Penh';
 const TASK_WATCH = 'tasksWatch';
 const TASK_DEFAULTS = { digest: true, overdue: true, high: true, due3: true, stale: true, weekly: true, tg: true, email: true, address: '' };
@@ -5720,7 +5732,7 @@ function tasksList_(p, user) {
   ensureTasksTrigger_();
   const cache = CacheService.getScriptCache();
   if (!p.fresh) { const hit = cache.get('tasks_v1'); if (hit) return JSON.parse(hit); }
-  const out = { cols: TASK_COLS, rows: tasksRead_(), at: new Date().toISOString(), settings: tasksSettings_(), tg: !!tasksChat_() };
+  const out = { cols: TASK_COLS, rows: tasksRead_(), log: trkTab_(LOG_TAB, LOG_HEAD), att: trkTab_(ATT_TAB, ATT_HEAD), at: new Date().toISOString(), settings: tasksSettings_(), tg: !!tasksChat_() };
   try { cache.put('tasks_v1', JSON.stringify(out), 30); } catch (e) { /* too big for the cache: fine */ }
   return out;
 }
@@ -6069,4 +6081,151 @@ function clearProfileMarks() {
   let n = 0;
   sp.getKeys().forEach(k => { if (k.indexOf('PROFOK_') === 0 || k.indexOf('MYINFO_ONCE_') === 0 || k.indexOf('PWOK_') === 0) { sp.deleteProperty(k); n++; } });
   Logger.log('Removed ' + n + ' marks');
+}
+
+
+// ---------- Master Tracker: record types, progress log, attachments (PK, 13 Dec 2026) ----------
+// Records live in the Tasks tab (old tasks keep working; new columns are added on the right). Each progress update is a row in the
+// "Progress Log" tab; photos and files go to the Drive folder "iSteel Tracker Files" and are listed in the "Attachments" tab.
+// Costs live ONLY on the record (Tasks tab), never in the log, so totals can't be counted twice.
+function trkSS_() { try { return SpreadsheetApp.openById(TASKS_SHEET_ID); } catch (e) { throw new Error('The Tasks sheet cannot be opened. Share it as Editor with the account that owns this script.'); } }
+function trkTab_(name, head) {   // read a side tab as objects (empty list when the tab does not exist yet)
+  const sh = trkSS_().getSheetByName(name); if (!sh || sh.getLastRow() < 2) return [];
+  const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(x => String(x).trim());
+  return sh.getRange(2, 1, sh.getLastRow() - 1, h.length).getDisplayValues().filter(r => String(r[0]).trim()).map(r => { const o = {}; head.forEach(c => { const i = h.indexOf(c); o[c] = i < 0 ? '' : String(r[i]); }); return o; });
+}
+function trkTabSheet_(name, head) {
+  const ss = trkSS_(); let sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+function trkMain_() {   // Tasks tab with every Master Tracker column present
+  const sh = trkSS_().getSheetByName('Tasks') || trkSS_().getSheets()[0];
+  let head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim());
+  const miss = TRK_COLS.filter(c => head.indexOf(c) < 0);
+  if (miss.length) { sh.getRange(1, head.length + 1, 1, miss.length).setValues([miss]).setFontWeight('bold'); head = head.concat(miss); }
+  return { sh: sh, head: head };
+}
+function trkFind_(m, id) {
+  const idC = m.head.indexOf('Task ID') + 1; if (!idC) throw new Error('Task ID column not found.');
+  const n = m.sh.getLastRow(); if (n < 2) throw new Error('Record ' + id + ' not found.');
+  const ids = m.sh.getRange(2, idC, n - 1, 1).getDisplayValues().map(r => String(r[0]).trim());
+  const at = ids.indexOf(String(id).trim()); if (at < 0) throw new Error('Record ' + id + ' not found.');
+  return at + 2;
+}
+function trkNum_(v) { const x = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isNaN(x) ? 0 : x; }
+function trkNextId_(m, type) {
+  const pre = TRK_PREFIX[type] || 'TSK', idC = m.head.indexOf('Task ID') + 1, n = m.sh.getLastRow();
+  let max = 0;
+  if (n >= 2) m.sh.getRange(2, idC, n - 1, 1).getDisplayValues().forEach(r => { const x = String(r[0]).match(/^([A-Za-z]+)-(\d+)$/); if (x && x[1].toUpperCase() === pre) max = Math.max(max, Number(x[2])); });
+  return pre + '-' + String(max + 1).padStart(3, '0');
+}
+const TRK_FIELDS = { type: 'Record Type', title: 'Action Item', desc: 'Description', owner: 'Owner', dept: 'Department', loc: 'Location', pri: 'Priority', raised: 'Date Raised', due: 'Due Date', status: 'Status', appr: 'Approval Status', remarks: 'Remarks',
+  spec: 'Specification', req: 'Required Qty', unit: 'Unit', ucost: 'Unit Cost', est: 'Estimated Cost', budget: 'Approved Budget', actual: 'Actual Cost', supplier: 'Supplier / Team', approver: 'Approver', apprDate: 'Approval Date', target: 'Target Date', manual: 'Manual %', sizes: 'Size Details', cat: 'Task Category' };
+function trkSave_(p, user) {   // create (no id) or edit (id) one record
+  tasksAdmin_(user);
+  const f = p.f || {}, type = String(f.type || 'Task'); if (!TRK_PREFIX[type]) throw new Error('Unknown record type.');
+  if (!String(f.title || '').trim()) throw new Error('Write the title first.');
+  const m = trkMain_(), today = Utilities.formatDate(new Date(), TASK_TZ, 'yyyy-MM-dd');
+  let row, id = String(p.id || '').trim();
+  if (id) row = trkFind_(m, id);
+  else { id = trkNextId_(m, type); row = m.sh.getLastRow() + 1; m.sh.getRange(row, m.head.indexOf('Task ID') + 1).setNumberFormat('@').setValue(id); if (!f.raised) f.raised = today; if (!f.status) f.status = 'Open'; }
+  try {
+    Object.keys(TRK_FIELDS).forEach(k => {
+      if (f[k] === undefined) return;
+      const c = m.head.indexOf(TRK_FIELDS[k]) + 1; if (c) m.sh.getRange(row, c).setNumberFormat('@').setValue(String(f[k]));
+    });
+    const lu = m.head.indexOf('Last Updated') + 1; if (lu) m.sh.getRange(row, lu).setValue(today);
+  } catch (e) { throw new Error('Cannot save. Share the Tasks sheet as Editor with the account that owns this script.'); }
+  CacheService.getScriptCache().remove('tasks_v1');
+  return { id: id };
+}
+function trkLog_(p, user) {   // add one progress update; the record gets the new cumulative quantity / % / status
+  tasksAdmin_(user);
+  const id = String(p.id || '').trim(), m = trkMain_(), row = trkFind_(m, id), tz = TASK_TZ, now = new Date();
+  const cell = n => m.sh.getRange(row, m.head.indexOf(n) + 1);
+  const get = n => m.head.indexOf(n) < 0 ? '' : String(cell(n).getDisplayValue()).trim();
+  const req0 = trkNum_(get('Required Qty')), sizes = p.sizes ? String(p.sizes) : '';
+  let cum = p.cum === '' || p.cum == null ? null : trkNum_(p.cum), req = req0, ucost = trkNum_(get('Unit Cost'));
+  if (sizes) { try { const a = JSON.parse(sizes); cum = a.reduce((n, x) => n + trkNum_(x.r), 0); req = a.reduce((n, x) => n + trkNum_(x.q), 0) || req0; } catch (e) { throw new Error('Size details are not valid.'); } }
+  const manual = String(p.pct === undefined ? '' : p.pct).trim();
+  let pct = req > 0 && cum !== null ? Math.round(cum / req * 1000) / 10 : (manual !== '' ? trkNum_(manual) : '');
+  let status = String(p.status || get('Status') || 'Open');
+  const typed = get('Record Type') && get('Record Type') !== 'Task' && get('Record Type') !== 'Meeting Action';
+  if (/complete|done|close/i.test(status) && (typed || req > 0) && !get('Verified By')) status = pct >= 100 ? 'Pending verification' : 'In Progress';   // completing needs the Verify step
+  else if (req > 0 && pct >= 100 && !/complete|done|close|cancel/i.test(status)) status = 'Pending verification';
+  else if (/^open$/i.test(status) && ((cum || 0) > 0 || Number(pct) > 0)) status = 'In Progress';
+  const sh = trkTabSheet_(LOG_TAB, LOG_HEAD), logId = 'L' + Utilities.formatDate(now, tz, 'yyMMddHHmmss') + String(Math.floor(Math.random() * 90) + 10);
+  try {
+    sh.appendRow([logId, id, String(p.date || Utilities.formatDate(now, tz, 'yyyy-MM-dd')), String(p.by || user.name || user.email || ''), String(p.comment || ''), cum === null ? '' : cum, pct, String(p.blockers || ''), String(p.next || ''), status, sizes, Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm')]);
+    if (cum !== null && m.head.indexOf('Completed Qty') >= 0) cell('Completed Qty').setNumberFormat('@').setValue(String(cum));
+    if (sizes) {
+      cell('Size Details').setNumberFormat('@').setValue(sizes);
+      if (req > 0) cell('Required Qty').setNumberFormat('@').setValue(String(req));
+      if (ucost > 0) { cell('Actual Cost').setNumberFormat('@').setValue(String(Math.round(cum * ucost * 100) / 100)); }
+    }
+    if (manual !== '' && !(req > 0)) cell('Manual %').setNumberFormat('@').setValue(manual);
+    cell('Status').setValue(status);
+    cell('Last Updated').setValue(Utilities.formatDate(now, tz, 'yyyy-MM-dd'));
+    if (p.next) cell('Next Follow-up').setValue(String(p.next));
+    const note = String(p.comment || '').trim();
+    if (note || manual !== '') { const rc = cell('Remarks'), old = String(rc.getValue() || '').trim(); const line = '[' + Utilities.formatDate(now, tz, 'dd-MMM') + (pct !== '' ? ' ' + pct + '%' : '') + '] ' + note; rc.setValue(old ? old + '\n' + line : line); }
+  } catch (e) { throw new Error('Cannot save. Share the Tasks sheet as Editor with the account that owns this script.'); }
+  CacheService.getScriptCache().remove('tasks_v1');
+  return { logId: logId, status: status, pct: pct };
+}
+function trkFolder_() {
+  const props = PropertiesService.getScriptProperties(), fid = props.getProperty('TRK_FOLDER_ID');
+  if (fid) { try { return DriveApp.getFolderById(fid); } catch (e) { /* recreate */ } }
+  const f = DriveApp.createFolder('iSteel Tracker Files'); props.setProperty('TRK_FOLDER_ID', f.getId()); return f;
+}
+function trkUpload_(p, user) {   // one photo or document (base64) into Drive; anyone with the long link can open it (needed to show pictures)
+  tasksAdmin_(user);
+  const id = String(p.id || '').trim(); trkFind_(trkMain_(), id);
+  const kind = ['ref', 'progress', 'doc'].indexOf(p.kind) >= 0 ? p.kind : 'doc', name = String(p.name || 'file').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
+  const b64 = String(p.b64 || ''); if (!b64) throw new Error('The file is empty.'); if (b64.length > 9e6) throw new Error('File too big (max about 6 MB).');
+  const mime = String(p.mime || 'application/octet-stream').slice(0, 100);
+  const file = trkFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(b64), mime, id + '_' + name));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const attId = 'A' + Utilities.formatDate(new Date(), TASK_TZ, 'yyMMddHHmmss') + String(Math.floor(Math.random() * 900) + 100);
+  trkTabSheet_(ATT_TAB, ATT_HEAD).appendRow([attId, id, String(p.logId || ''), kind, name, mime, file.getId(), user.name || user.email || '', Utilities.formatDate(new Date(), TASK_TZ, 'yyyy-MM-dd HH:mm')]);
+  CacheService.getScriptCache().remove('tasks_v1');
+  return { attId: attId, fileId: file.getId() };
+}
+function trkVerify_(p, user) {   // completion check: only when the quantity is 100% (or the record has no quantity)
+  tasksAdmin_(user);
+  const id = String(p.id || '').trim(), m = trkMain_(), row = trkFind_(m, id);
+  const g = n => m.head.indexOf(n) < 0 ? '' : String(m.sh.getRange(row, m.head.indexOf(n) + 1).getDisplayValue()).trim();
+  const req = trkNum_(g('Required Qty')), done = trkNum_(g('Completed Qty'));
+  if (req > 0 && done < req) throw new Error('Not complete yet: ' + done + ' of ' + req + '.');
+  const now = new Date();
+  m.sh.getRange(row, m.head.indexOf('Status') + 1).setValue('Completed');
+  m.sh.getRange(row, m.head.indexOf('Verified By') + 1).setNumberFormat('@').setValue(user.name || user.email || '');
+  m.sh.getRange(row, m.head.indexOf('Verified Date') + 1).setNumberFormat('@').setValue(Utilities.formatDate(now, TASK_TZ, 'yyyy-MM-dd'));
+  m.sh.getRange(row, m.head.indexOf('Last Updated') + 1).setValue(Utilities.formatDate(now, TASK_TZ, 'yyyy-MM-dd'));
+  CacheService.getScriptCache().remove('tasks_v1');
+  return { ok: true };
+}
+// Two demo records (ids start with DEMO-) so PK can try the screens. p.clear removes them again. Live records are never touched.
+function trkDemo_(p, user) {
+  tasksAdmin_(user);
+  const m = trkMain_(), idC = m.head.indexOf('Task ID') + 1, n = m.sh.getLastRow();
+  const ids = n >= 2 ? m.sh.getRange(2, idC, n - 1, 1).getDisplayValues().map(r => String(r[0]).trim()) : [];
+  if (p.clear) {
+    for (let i = ids.length - 1; i >= 0; i--) if (/^DEMO-/.test(ids[i])) m.sh.deleteRow(i + 2);
+    [LOG_TAB, ATT_TAB].forEach(t => { const sh = trkSS_().getSheetByName(t); if (!sh) return; for (let r = sh.getLastRow(); r >= 2; r--) if (/^DEMO-/.test(String(sh.getRange(r, 2).getValue()))) sh.deleteRow(r); });
+    CacheService.getScriptCache().remove('tasks_v1'); return { cleared: true };
+  }
+  if (ids.some(x => /^DEMO-/.test(x))) return { exists: true };
+  const d = k => Utilities.formatDate(new Date(Date.now() + k * 864e5), TASK_TZ, 'yyyy-MM-dd');
+  const put = (rec) => { const row = m.sh.getLastRow() + 1; Object.keys(rec).forEach(h => { const c = m.head.indexOf(h) + 1; if (c) m.sh.getRange(row, c).setNumberFormat('@').setValue(String(rec[h])); }); };
+  const sizes = [{ s: '39', q: 10, r: 6 }, { s: '40', q: 15, r: 10 }, { s: '41', q: 15, r: 9 }, { s: '42', q: 10, r: 5 }];
+  put({ 'Task ID': 'DEMO-BLD-001', 'Record Type': 'Build', 'Action Item': 'Build five movable racks for rockwool storage', 'Description': 'Movable steel racks so rockwool rolls can be stored and moved by forklift.', 'Owner': 'Internal fabrication team', 'Department': 'Warehouse', 'Location': 'Warehouse 2', 'Priority': 'High', 'Date Raised': d(-6), 'Due Date': d(8), 'Status': 'In Progress', 'Approval Status': 'Approved', 'Remarks': 'DEMO record', 'Specification': '2.4 m x 1.2 m x 2.0 m, steel RHS 50x50, 4 locking wheels', 'Required Qty': 5, 'Unit': 'pcs', 'Completed Qty': 1, 'Estimated Cost': 2500, 'Approved Budget': 2500, 'Actual Cost': 480, 'Supplier / Team': 'Internal fabrication team', 'Approver': 'Manager', 'Approval Date': d(-5), 'Target Date': d(8), 'Last Updated': d(-1) });
+  put({ 'Task ID': 'DEMO-PUR-001', 'Record Type': 'Equipment Purchase', 'Action Item': 'Purchase safety shoes', 'Description': 'Safety shoes for warehouse staff, by size.', 'Owner': 'HSE', 'Department': 'HSE', 'Location': 'Head office', 'Priority': 'Medium', 'Date Raised': d(-10), 'Due Date': d(2), 'Status': 'In Progress', 'Approval Status': 'Approved', 'Remarks': 'DEMO record', 'Specification': 'Steel toe cap, oil-resistant sole', 'Required Qty': 50, 'Unit': 'pairs', 'Completed Qty': 30, 'Unit Cost': 35, 'Estimated Cost': 1750, 'Approved Budget': 1800, 'Actual Cost': 1050, 'Supplier / Team': 'Safety Supply Co.', 'Approver': 'Manager', 'Approval Date': d(-8), 'Target Date': d(2), 'Size Details': JSON.stringify(sizes), 'Last Updated': d(-1) });
+  const lg = trkTabSheet_(LOG_TAB, LOG_HEAD);
+  lg.appendRow(['DEMO-L1', 'DEMO-BLD-001', d(-3), 'Chan', 'Material cut to length.', 0, 0, '', 'Start welding', 'In Progress', '', d(-3)]);
+  lg.appendRow(['DEMO-L2', 'DEMO-BLD-001', d(-1), 'Chan', 'First rack welded; painting next.', 1, 20, 'Paint stock is low', 'Buy paint', 'In Progress', '', d(-1)]);
+  lg.appendRow(['DEMO-L3', 'DEMO-PUR-001', d(-1), 'Sok', 'First delivery received.', 30, 60, '', 'Chase the remaining sizes', 'In Progress', JSON.stringify(sizes), d(-1)]);
+  CacheService.getScriptCache().remove('tasks_v1');
+  return { added: true };
 }

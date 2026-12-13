@@ -13,8 +13,8 @@
   const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } };
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const pad = n => ('0' + n).slice(-2);
-  let HEAD = [], ROWS = [], AT = 0, ERR = '', busy = false, SEL = '', SET = null, TG = false;
-  let F = Object.assign({ q: '', st: '', owner: '', pri: '', cat: '', grp: '', card: '' }, (() => { try { return JSON.parse(get('tk_f')) || {}; } catch (e) { return {}; } })());
+  let HEAD = [], ROWS = [], LOG = [], ATT = [], AT = 0, ERR = '', busy = false, SEL = '', SET = null, TG = false;
+  let F = Object.assign({ q: '', st: '', owner: '', pri: '', cat: '', grp: '', card: '', type: '', dept: '', appr: '', due: '', view: 'table' }, (() => { try { return JSON.parse(get('tk_f')) || {}; } catch (e) { return {}; } })());
   const saveF = () => set('tk_f', JSON.stringify(F));
 
   const GNAME = 'Group Category L1';
@@ -22,8 +22,8 @@
   const l2 = c => String(c || '').trim();
   const grpOf = c => { c = l2(c); if (!c) return ''; return GM[c] || (c.split(/[\s\-_/:,(]+/)[0] || c); };   // default L1 = first word, e.g. "SAP Master Data" -> "SAP"
   const col = name => HEAD.findIndex(h => h.trim().toLowerCase() === name.toLowerCase());
-  const val = (r, name) => { if (name === GNAME) return grpOf(val(r, 'Task Category')); if (name === 'Alert') return alertOf(r).txt; const i = col(name); return i < 0 ? '' : String(r[i] || '').trim(); };
-  const VH = () => { const h = HEAD.slice(); const i = h.findIndex(x => x.toLowerCase() === 'task category'); h.splice(i < 0 ? h.length : i, 0, GNAME); const j = h.findIndex(x => x.toLowerCase() === 'status'); h.splice(j < 0 ? h.length : j + 1, 0, 'Alert'); return h; };
+  const val = (r, name) => { if (name === GNAME) return grpOf(val(r, 'Task Category')); if (name === 'Alert') return alertOf(r).txt; if (name === 'Progress') return progTxt(r); if (name === 'Record Type') return typeOf(r); const i = col(name); return i < 0 ? '' : String(r[i] || '').trim(); };
+  const VH = () => { const h = HEAD.slice(); const i = h.findIndex(x => x.toLowerCase() === 'task category'); h.splice(i < 0 ? h.length : i, 0, GNAME); const j = h.findIndex(x => x.toLowerCase() === 'status'); h.splice(j < 0 ? h.length : j + 1, 0, 'Alert', 'Progress'); return h; };
   function toDate(v) {   // yyyy-mm-dd, dd/mm/yyyy, dd-Mon-yyyy
     v = String(v || '').trim(); let m;
     if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], m[2] - 1, +m[3]);
@@ -33,7 +33,7 @@
     return null;
   }
   const dShow = v => { const d = toDate(v); return d ? pad(d.getDate()) + '-' + MON[d.getMonth()] + '-' + d.getFullYear() : v; };
-  const sClass = s => { s = s.toLowerCase(); return /complete|done|close/.test(s) ? 'done' : /progress|doing/.test(s) ? 'prog' : /hold|cancel|wait/.test(s) ? 'hold' : 'open'; };
+  const sClass = s => { s = s.toLowerCase(); return /complete|done|close/.test(s) ? 'done' : /progress|doing|verif/.test(s) ? 'prog' : /hold|cancel|wait/.test(s) ? 'hold' : 'open'; };
   const isClosed = s => /complete|done|close|cancel/i.test(s);
   function isLate(r) {
     if (isClosed(val(r, 'Status'))) return false;
@@ -59,17 +59,61 @@
   }
 
 
+
+  // ---------------------------------------------------------------- Master Tracker helpers (PK, 13 Dec 2026)
+  const TYPES = ['Task', 'Meeting Action', 'Equipment Purchase', 'Build', 'Improvement'];
+  const TICON = { 'Task': '📌', 'Meeting Action': '💬', 'Equipment Purchase': '🛒', 'Build': '🛠', 'Improvement': '💡' };
+  const isMaterial = ty => ty === 'Equipment Purchase' || ty === 'Build' || ty === 'Improvement';
+  function rawv(r, name) { const i = col(name); return i < 0 ? '' : String(r[i] || '').trim(); }
+  function typeOf(r) { const x = rawv(r, 'Record Type'); return TYPES.includes(x) ? x : (rawv(r, 'Meeting Date') ? 'Meeting Action' : 'Task'); }
+  const num = v => { const x = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isNaN(x) ? 0 : x; };
+  const money = n => (n ? '$' + Math.round(n).toLocaleString('en-US') : '–');
+  const idOf = r => rawv(r, 'Task ID');
+  function sizesOf(r) { try { const a = JSON.parse(rawv(r, 'Size Details') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function progOf(r) {   // quantity record: completed / required (never divides by zero); otherwise a manual %
+    const req = num(rawv(r, 'Required Qty')), done = num(rawv(r, 'Completed Qty'));
+    if (req > 0) { const p = done / req * 100; return { qty: true, pct: Math.round(p * 10) / 10, bar: Math.max(0, Math.min(100, p)), over: done > req, req, done, unit: rawv(r, 'Unit') }; }
+    let m = rawv(r, 'Manual %'); if (m === '') m = (rawv(r, 'Remarks').match(/\[[^\]]*?(\d{1,3})%\]\s*[^\n]*$/) || [])[1] || '';
+    const p = m === '' ? null : Math.max(0, Math.min(100, num(m)));
+    return { qty: false, pct: p, bar: p || 0, over: false, req: 0, done: 0, unit: '' };
+  }
+  function progTxt(r) { const g = progOf(r); return g.qty ? g.done + '/' + g.req + (g.unit ? ' ' + g.unit : '') + ' · ' + g.pct + '%' : (g.pct === null ? '' : g.pct + '%'); }
+  const bar = g => `<span class="rbar${g.over ? ' over' : ''}" title="${g.pct === null ? '' : g.pct + '%'}"><i style="width:${g.bar}%"></i></span>`;
+  const isAppr = r => !isClosed(val(r, 'Status')) && /pend|await|wait|submit|draft/i.test(val(r, 'Approval Status'));
+  const inProg = r => /progress|verif/i.test(val(r, 'Status')) || num(rawv(r, 'Completed Qty')) > 0;
+  const isBuy = r => typeOf(r) === 'Equipment Purchase' && !isClosed(val(r, 'Status')) && inProg(r);
+  const isBld = r => (typeOf(r) === 'Build' || typeOf(r) === 'Improvement') && !isClosed(val(r, 'Status')) && inProg(r);
+  function dueBucket(r) {
+    if (isClosed(val(r, 'Status'))) return t('បានបិទ', 'Closed');
+    const d = dueDays(r); if (d === null) return t('គ្មានកាលបរិច្ឆេទ', 'No date');
+    return d < 0 ? t('ហួសកំណត់', 'Overdue') : d === 0 ? t('ថ្ងៃនេះ', 'Today') : d <= 7 ? t('ក្នុង ៧ ថ្ងៃ', 'Next 7 days') : d <= 31 ? t('ក្នុង ៣០ ថ្ងៃ', 'Next 30 days') : t('ក្រោយនោះ', 'Later');
+  }
+  const logsOf = id => LOG.filter(x => x['Record ID'] === id).sort((a, b) => (b['Update Date'] + b['Logged At']).localeCompare(a['Update Date'] + a['Logged At']));
+  const attsOf = id => ATT.filter(x => x['Record ID'] === id);
+  const isImg = a => /^image\//.test(a.Mime || '') || /\.(jpe?g|png|gif|webp|heic)$/i.test(a['File Name'] || '');
+  const thumb = (a, w) => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(a['Drive File ID']) + '&sz=w' + (w || 400);
+  const fileUrl = a => 'https://drive.google.com/file/d/' + encodeURIComponent(a['Drive File ID']) + '/view';
+  function coverOf(r) {   // latest progress photo, else a reference picture
+    const all = attsOf(idOf(r)).filter(isImg), pr = all.filter(a => a.Kind === 'progress'), rf = all.filter(a => a.Kind === 'ref');
+    if (pr.length) return { a: pr[pr.length - 1], k: 'progress' };
+    if (rf.length) return { a: rf[0], k: 'ref' };
+    return null;
+  }
+  const DEFHID = ['Description', 'Location', 'Date Raised', 'Specification', 'Required Qty', 'Unit', 'Completed Qty', 'Unit Cost', 'Approved Budget', 'Supplier / Team', 'Approver', 'Approval Date', 'Target Date', 'Manual %', 'Size Details', 'Verified By', 'Verified Date'];
+  const userName = () => String((claims() || {}).name || '').trim();
+
   // ---------------------------------------------------------------- Excel-like columns: hide/show, resize, move (saved in this browser)
-  let CL = (() => { try { return Object.assign({ hidden: [], widths: {}, order: [] }, JSON.parse(get('tk_cols')) || {}); } catch (e) { return { hidden: [], widths: {}, order: [] }; } })();
+  let CL = (() => { try { return Object.assign({ hidden: [], widths: {}, order: [], shown: [] }, JSON.parse(get('tk_cols')) || {}); } catch (e) { return { hidden: [], widths: {}, order: [], shown: [] }; } })();
   const saveCL = () => set('tk_cols', JSON.stringify(CL));
-  const defW = h => (/action/i.test(h) ? 320 : /remark/i.test(h) ? 300 : /follow-up/i.test(h) ? 240 : /owner/i.test(h) ? 140 : /task id/i.test(h) ? 80 : 120);
+  const defW = h => (/description|specification/i.test(h) ? 260 : /progress/i.test(h) ? 150 : /record type/i.test(h) ? 130 : /action/i.test(h) ? 320 : /remark/i.test(h) ? 300 : /follow-up/i.test(h) ? 240 : /owner/i.test(h) ? 140 : /task id/i.test(h) ? 80 : 120);
   const wOf = h => Math.max(50, CL.widths[h] || defW(h));
   function colOrder() {   // header names in the saved order; new headers go to the end
     const V = VH(), o = CL.order.filter(h => V.includes(h));
     V.forEach(h => { if (!o.includes(h)) o.push(h); });
     return o;
   }
-  const shownCols = () => colOrder().filter(h => !CL.hidden.includes(h));
+  const hid = h => CL.hidden.includes(h) || (DEFHID.includes(h) && !CL.shown.includes(h));
+  const shownCols = () => colOrder().filter(h => !hid(h));
 
   const claims = () => { try { return JSON.parse(decodeURIComponent(escape(atob((get(TOKEN_KEY) || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } };
   const signedIn = () => { const c = claims(); return !!(c && c.exp * 1000 > Date.now() + 60000); };
@@ -84,7 +128,7 @@
     if (data.session) set(TOKEN_KEY, data.session);
     return data.data;
   }
-  function apply(d) { HEAD = d.cols; ROWS = d.rows; SET = d.settings; TG = !!d.tg; AT = d.at ? new Date(d.at).getTime() : Date.now(); }
+  function apply(d) { HEAD = d.cols; ROWS = d.rows; LOG = d.log || []; ATT = d.att || []; SET = d.settings; TG = !!d.tg; AT = d.at ? new Date(d.at).getTime() : Date.now(); }
   async function load(fresh) {
     if (busy) return;
     if (!signedIn()) { ERR = t('សូមចូលគណនីពីទំព័រដើមជាមុនសិន។', 'Please sign in from the Home page first.'); render(); return; }
@@ -104,6 +148,10 @@
     return ROWS.filter(r => {
       if (skip !== 'st' && F.st && val(r, 'Status') !== F.st) return false;
       if (F.owner && val(r, 'Owner') !== F.owner) return false;
+      if (skip !== 'type' && F.type && typeOf(r) !== F.type) return false;
+      if (skip !== 'dept' && F.dept && val(r, 'Department') !== F.dept) return false;
+      if (skip !== 'appr' && F.appr && val(r, 'Approval Status') !== F.appr) return false;
+      if (skip !== 'due' && F.due && dueBucket(r) !== F.due) return false;
       if (skip !== 'pri' && F.pri && val(r, 'Priority') !== F.pri) return false;
       if (skip !== 'grp' && F.grp && grpOf(val(r, 'Task Category')) !== F.grp) return false;
       if (skip !== 'cat' && F.cat && val(r, 'Task Category') !== F.cat) return false;
@@ -114,15 +162,22 @@
       if (F.card === 'stale' && !isStale(r)) return false;
       if (F.card === 'high' && !isHigh(r)) return false;
       if (F.card === 'done' && !/complete|done|close/i.test(val(r, 'Status'))) return false;
+      if (F.card === 'appr' && !isAppr(r)) return false;
+      if (F.card === 'buy' && !isBuy(r)) return false;
+      if (F.card === 'bld' && !isBld(r)) return false;
       return !q || r.join(' ').toLowerCase().includes(q);
     });
   }
   function cell(h, v, r) {
     const k = h.toLowerCase();
+    if (k === 'record type') return `<td class="nw" title="${esc(v)}">${TICON[v] || ''} ${esc(v)}</td>`;
+    if (k === 'progress') { const g = progOf(r); return `<td class="nw">${g.pct === null ? '' : bar(g) + ' ' + esc(v)}${g.over ? ' ⚠' : ''}</td>`; }
+    if (/cost|budget/.test(k)) return `<td class="nw">${v ? money(num(v)) : ''}</td>`;
+    if (/description|specification/.test(k)) return `<td class="wide">${esc(v)}</td>`;
     if (k === 'alert') return `<td class="nw al-${alertOf(r).k}">${esc(v)}</td>`;
     if (k === 'status') return `<td class="nw"><span class="pill s-${isLate(r) ? 'late' : sClass(v)}">${esc(v)}</span></td>`;
     if (k === 'priority') return `<td class="nw">${v ? `<span class="pill${/high|urgent|critical/i.test(v) ? ' p-high' : ''}">${esc(v)}</span>` : ''}</td>`;
-    if (/date|follow-up|last updated/.test(k)) return `<td class="nw">${esc(dShow(v))}</td>`;
+    if (/date|follow-up|last updated|^target/.test(k) && k !== 'verified by') return `<td class="nw">${esc(dShow(v))}</td>`;
     if (/action|remark/.test(k)) return `<td class="wide">${esc(v)}</td>`;
     return `<td class="nw">${esc(v)}</td>`;
   }
@@ -131,8 +186,10 @@
     if (!HEAD.length) { view.innerHTML = ERR ? `<div class="tk-err">${esc(ERR)}</div>` : '<div class="spinner" role="status"></div>'; return; }
     const n = f => ROWS.filter(f).length;
     const nLate = n(isLate), nToday = n(isToday), nSoon = n(isSoon), nStale = n(isStale), nDone = n(r => /complete|done|close/i.test(val(r, 'Status')));
-    const cards = [['late', t('ហួសកំណត់', 'Overdue'), nLate, 'late'], ['today', t('ដល់កំណត់ថ្ងៃនេះ', 'Due today'), nToday, 'today'], ['soon', t('ក្នុង ៣ ថ្ងៃ', 'Due in 3 days'), nSoon, 'soon'],
-      ['stale', t('មិនធ្វើបច្ចុប្បន្នភាព ៧ ថ្ងៃ', 'No update 7d'), nStale, 'stale'], ['high', t('អាទិភាពខ្ពស់', 'High priority'), n(isHigh), 'high'], ['done', t('បានបញ្ចប់', 'Completed'), nDone, 'done'], ['', t('សរុប', 'Total'), ROWS.length, '']];
+    const cards = [['open', '📂 ' + t('បើកសរុប', 'Total open'), n(r => !isClosed(val(r, 'Status'))), 'open'], ['late', '⏰ ' + t('ហួសកំណត់', 'Overdue'), nLate, 'late'], ['appr', '⏳ ' + t('រង់ចាំអនុម័ត', 'Pending approval'), n(isAppr), 'appr'],
+      ['buy', '🛒 ' + t('ទិញកំពុងដំណើរការ', 'Purchases in progress'), n(isBuy), 'prog'], ['bld', '🛠 ' + t('សាងសង់/កែលម្អ', 'Builds / improvements'), n(isBld), 'prog'], ['done', '✅ ' + t('បានបញ្ចប់', 'Completed'), nDone, 'done'],
+      ['today', t('ដល់កំណត់ថ្ងៃនេះ', 'Due today'), nToday, 'today'], ['soon', t('ក្នុង ៣ ថ្ងៃ', 'Due in 3 days'), nSoon, 'soon'],
+      ['stale', t('មិនធ្វើបច្ចុប្បន្នភាព ៧ ថ្ងៃ', 'No update 7d'), nStale, 'stale'], ['high', t('អាទិភាពខ្ពស់', 'High priority'), n(isHigh), 'high'], ['', t('សរុប', 'Total'), ROWS.length, '']];
     const bell = $('#bellN'); if (bell) { const c = nLate + nToday; bell.textContent = c; bell.hidden = !c; }
     const hr = new Date().getHours(), cl = claims() || {}, name = String(cl.name || '').split(' ')[0];
     const hello = (hr < 12 ? t('អរុណសួស្តី', 'Good morning') : hr < 18 ? t('ទិវាសួស្តី', 'Good afternoon') : t('សាយ័ណ្ហសួស្តី', 'Good evening')) + (name ? ', ' + name : '');
@@ -142,25 +199,23 @@
     view.innerHTML = `${ERR ? `<div class="tk-err">${esc(ERR)}</div>` : ''}
       <div class="tk-hero slim"><h1>${esc(hello)} 👋</h1>
         <div class="tk-cards">${cards.map(c => `<button type="button" class="tk-card ${c[3]}${F.card === c[0] ? ' on' : ''}" data-card="${c[0]}"><span>${c[1]}</span><b>${c[2]}</b></button>`).join('')}</div>
-        <div class="tk-hbtns"><button type="button" class="tk-btn pri" id="hChase" title="${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}"${nLate ? '' : ' disabled'}>✉ ${t('ទាមទារ', 'Chase')}</button><button type="button" class="tk-btn" id="hNew" title="${t('កិច្ចការថ្មី', 'New task / minute')}">➕ ${t('ថ្មី', 'New')}</button><button type="button" class="tk-btn" id="hAlert" title="${t('ការជូនដំណឹង', 'Alerts')}">⏰</button><button type="button" class="tk-btn" id="hCheck" title="${t('ពិនិត្យទិន្នន័យ', 'Data check')}">🩺 ${ROWS.filter(r => issuesOf(r).length).length}</button><button type="button" class="tk-btn" id="hIcs" title="${t('ប្រតិទិន', 'Calendar')}">📅</button></div></div>
+        <div class="tk-hbtns"><span class="tk-views" id="hViews">${viewBtns()}</span><button type="button" class="tk-btn pri" id="hChase" title="${t('ទាមទារកិច្ចការយឺតទាំងអស់', 'Chase all overdue')}"${nLate ? '' : ' disabled'}>✉ ${t('ទាមទារ', 'Chase')}</button><button type="button" class="tk-btn" id="hNew" title="${t('កិច្ចការថ្មី', 'New task / minute')}">➕ ${t('ថ្មី', 'New')}</button><button type="button" class="tk-btn" id="hAlert" title="${t('ការជូនដំណឹង', 'Alerts')}">⏰</button><button type="button" class="tk-btn" id="hCheck" title="${t('ពិនិត្យទិន្នន័យ', 'Data check')}">🩺 ${ROWS.filter(r => issuesOf(r).length).length}</button><button type="button" class="tk-btn" id="hIcs" title="${t('ប្រតិទិន', 'Calendar')}">📅</button></div></div>
       <div class="tk-layout"><aside class="tk-focus"><h3>🎯 ${t('ត្រូវធ្វើថ្ងៃនេះ', 'Today focus')} <small>${focus.length}</small></h3>${focus.length ? focus.slice(0, 12).map(fItem).join('') : `<p class="tk-muted">${t('គ្មាន', 'Nothing urgent.')}</p>`}</aside><section class="tk-body">
       <div class="tk-bar">
         <input type="search" id="fq" data-live-ok placeholder="${t('ស្វែងរក...', 'Search task, owner, remark...')}" value="${esc(F.q)}">
         <select id="fow">${opt(uniq('Owner'), F.owner, t('ម្ចាស់ទាំងអស់', 'All owners'))}</select>
-        ${dd('st', t('ស្ថានភាព', 'Status'), uniq('Status'))}${dd('pri', t('អាទិភាព', 'Priority'), uniq('Priority'))}${dd('grp', t('ក្រុម L1', 'Group'), Array.from(new Set(uniq('Task Category').map(grpOf))).sort())}${F.grp ? dd('cat', t('ប្រភេទ L2', 'Category'), uniq('Task Category').filter(c => grpOf(c) === F.grp)) : ''}
+        ${dd('type', '🗂 ' + t('ប្រភេទកំណត់ត្រា', 'Type'), TYPES)}${dd('st', t('ស្ថានភាព', 'Status'), uniq('Status'))}${dd('appr', '✔ ' + t('ការអនុម័ត', 'Approval'), uniq('Approval Status'))}${dd('dept', '🏭 ' + t('នាយកដ្ឋាន', 'Department'), uniq('Department'))}${dd('due', '📅 ' + t('កាលកំណត់', 'Due'), [t('ហួសកំណត់', 'Overdue'), t('ថ្ងៃនេះ', 'Today'), t('ក្នុង ៧ ថ្ងៃ', 'Next 7 days'), t('ក្នុង ៣០ ថ្ងៃ', 'Next 30 days'), t('ក្រោយនោះ', 'Later'), t('គ្មានកាលបរិច្ឆេទ', 'No date')])}${dd('pri', t('អាទិភាព', 'Priority'), uniq('Priority'))}${dd('grp', t('ក្រុម L1', 'Group'), Array.from(new Set(uniq('Task Category').map(grpOf))).sort())}${F.grp ? dd('cat', t('ប្រភេទ L2', 'Category'), uniq('Task Category').filter(c => grpOf(c) === F.grp)) : ''}
         <button type="button" class="tk-btn clr" id="fclr" title="Clear all filters">✕ ${t('សម្អាត', 'Clear')}</button>
         <button type="button" class="tk-btn" id="fgrp">🗂 ${t('ក្រុមប្រភេទ', 'Groups')}</button>
         <button type="button" class="tk-btn" id="fcols">⚙ ${t('ជួរឈរ', 'Columns')}</button>
         <button type="button" class="tk-btn pri" id="fmail">✉ ${t('ផ្ញើអ៊ីមែលតាមដាន', 'Send follow-up email')}</button>
       </div>
-      <div class="tk-src">${t('បង្ហាញ', 'Showing')} ${rows.length} / ${ROWS.length} · ${t('ធ្វើបច្ចុប្បន្នភាព', 'Updated')} ${AT ? pad(new Date(AT).getHours()) + ':' + pad(new Date(AT).getMinutes()) : '–'}</div>
-      ${selBar()}
-      <div class="tbl-wrap"><table class="tk-tbl" data-nocols style="width:${shownCols().reduce((n, h) => n + wOf(h), 0)}px"><colgroup>${shownCols().map(h => `<col data-h="${esc(h)}" style="width:${wOf(h)}px">`).join('')}</colgroup><thead><tr>${shownCols().map(h => `<th draggable="true" data-h="${esc(h)}">${esc(h)}<i class="rz" data-h="${esc(h)}"></i></th>`).join('')}</tr></thead>
-      <tbody>${rows.length ? rows.map(r => `<tr data-id="${esc(val(r, 'Task ID'))}" class="${isLate(r) ? 'late ' : ''}${val(r, 'Task ID') === SEL ? 'sel' : ''}">${shownCols().map(h => cell(h, val(r, h), r)).join('')}</tr>`).join('') : `<tr><td colspan="${shownCols().length || 1}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div></section></div>`;
+      <div class="tk-src">${t('បង្ហាញ', 'Showing')} ${rows.length} / ${ROWS.length} · 💲 ${t('ប៉ាន់ស្មាន', 'Est')} ${money(rows.reduce((n2, r) => n2 + num(rawv(r, 'Estimated Cost')), 0))} · ${t('ជាក់ស្តែង', 'Actual')} ${money(rows.reduce((n2, r) => n2 + num(rawv(r, 'Actual Cost')), 0))} · ${t('ធ្វើបច្ចុប្បន្នភាព', 'Updated')} ${AT ? pad(new Date(AT).getHours()) + ':' + pad(new Date(AT).getMinutes()) : '–'}</div>
+      ${F.view === 'table' ? selBar() : ''}${viewHtml(rows)}</section></div>`;
     { const old = document.getElementById('tkSide'); if (old) old.remove();   // Today focus lives in the empty part of the side menu on computers (PK, 3 Dec 2026)
       const fa = $('.tk-focus'), nav = document.querySelector('nav.tabs');
       if (fa && nav && window.innerWidth >= 900) { fa.id = 'tkSide'; fa.classList.add('in-nav'); nav.appendChild(fa); $('.tk-layout').classList.add('nofocus'); } }
-    wireCols(); wireSel(); wireHero(rows);
+    wireCols(); wireSel(); wireHero(rows); wireViews(rows);
     $$('.tk-card').forEach(b => { b.onclick = () => { F.card = F.card === b.dataset.card ? '' : b.dataset.card; saveF(); render(); }; });
     const bind = (id, key) => { $(id).onchange = e => { F[key] = e.target.value; saveF(); render(); }; };
     bind('#fow', 'owner');
@@ -172,10 +227,46 @@
     $('#fgrp').onclick = groupsDialog;
     $('#fq').oninput = e => { F.q = e.target.value; saveF(); clearTimeout(render.t); render.t = setTimeout(() => { const p = e.target.selectionStart; render(); const el = $('#fq'); el.focus(); el.setSelectionRange(p, p); }, 250); };
     $('#fcols').onclick = colsDialog; $('#fmail').onclick = () => mailDialog(rows);
-    $('#fclr').onclick = () => { F = { q: '', st: '', owner: '', pri: '', cat: '', grp: '', card: '' }; saveF(); render(); };
+    $('#fclr').onclick = () => { F = { q: '', st: '', owner: '', pri: '', cat: '', grp: '', card: '', type: '', dept: '', appr: '', due: '', view: F.view }; saveF(); render(); };
   }
 
 
+
+
+  const tableHtml = rows => `<div class="tbl-wrap"><table class="tk-tbl" data-nocols style="width:${shownCols().reduce((n, h) => n + wOf(h), 0)}px"><colgroup>${shownCols().map(h => `<col data-h="${esc(h)}" style="width:${wOf(h)}px">`).join('')}</colgroup><thead><tr>${shownCols().map(h => `<th draggable="true" data-h="${esc(h)}">${esc(h)}<i class="rz" data-h="${esc(h)}"></i></th>`).join('')}</tr></thead>
+      <tbody>${rows.length ? rows.map(r => `<tr data-id="${esc(val(r, 'Task ID'))}" class="${isLate(r) ? 'late ' : ''}${val(r, 'Task ID') === SEL ? 'sel' : ''}">${shownCols().map(h => cell(h, val(r, h), r)).join('')}</tr>`).join('') : `<tr><td colspan="${shownCols().length || 1}">${t('មិនមានកិច្ចការ', 'No matching tasks.')}</td></tr>`}</tbody></table></div>`;
+
+  // ---------------------------------------------------------------- three views: table, photo cards, list + detail
+  const VIEWS = [['table', '☰', 'Table', 'តារាង'], ['cards', '▦', 'Photo cards', 'កាតរូបភាព'], ['split', '◫', 'List + detail', 'បញ្ជី + ព័ត៌មាន']];
+  const viewBtns = () => VIEWS.map(v => `<button type="button" class="tk-vbtn${F.view === v[0] ? ' on' : ''}" data-view="${v[0]}" title="${esc(t(v[3], v[2]))}" aria-label="${esc(v[2])}">${v[1]}</button>`).join('');
+  function placeViews() { const top = document.getElementById('dockTop'); if (top) top.innerHTML = viewBtns(); wireViewBtns(); }
+  function wireViewBtns() { $$('[data-view]').forEach(b => { b.onclick = () => { F.view = b.dataset.view; saveF(); render(); }; }); }
+  function wireViews(rows) {
+    placeViews(); wireViewBtns();
+    $$('.rc[data-id]').forEach(el => { el.onclick = () => { SEL = el.dataset.id; detailDialog(rowById(SEL)); }; });
+    $$('.sl-item[data-id]').forEach(el => { el.onclick = () => { SEL = el.dataset.id; render(); }; });
+    const pn = $('#spPanel'); if (pn && SEL) wireRec(pn, rowById(SEL));
+  }
+  window.addEventListener('load', () => { if (HEAD.length) placeViews(); });
+  const cardHtml = r => {
+    const id = idOf(r), ty = typeOf(r), g = progOf(r), a = alertOf(r), cv = coverOf(r), late = isLate(r);
+    const img = cv ? `<img loading="lazy" src="${thumb(cv.a, 500)}" alt=""><em class="${cv.k}" title="${cv.k === 'progress' ? t('រូបវឌ្ឍនភាព', 'Progress photo') : t('រូបយោង/ការរចនា', 'Reference / design picture')}">${cv.k === 'progress' ? '📸 ' + esc(dShow(cv.a['Uploaded At'].slice(0, 10)).slice(0, 6)) : '📐'}</em>` : `<span class="noph" title="${t('មិនទាន់មានរូប', 'No photo yet')}">🚫🖼</span>`;
+    return `<div class="rc${late ? ' late' : ''}" data-id="${esc(id)}"><div class="rimg${cv ? '' : ' none'}">${img}</div><div class="rb"><b>${esc(id)}</b> <span title="${esc(ty)}">${TICON[ty]}</span> ${esc(val(r, 'Action Item'))}
+      <div class="rl">👤 ${esc(val(r, 'Owner') || '–')}${val(r, 'Location') || val(r, 'Department') ? ' · 📍 ' + esc(val(r, 'Location') || val(r, 'Department')) : ''}</div>
+      <div class="rl"><span class="pill s-${late ? 'late' : sClass(val(r, 'Status'))}" title="${t('ស្ថានភាព', 'Status')}">${esc(val(r, 'Status'))}</span> ${val(r, 'Approval Status') ? `<span class="pill" title="${t('ការអនុម័ត', 'Approval')}">✔ ${esc(val(r, 'Approval Status'))}</span>` : ''}</div>
+      <div class="rl">📅 ${esc(dShow(val(r, 'Due Date')) || '–')} ${a.k === 'late' || a.k === 'esc' ? `<b class="red">⏰ ${esc(a.txt.replace(/^[^\w]+/, ''))}</b>` : ''}</div>
+      <div class="rl">${g.pct === null ? '' : bar(g) + ' ' + esc(progTxt(r)) + (g.over ? ' ⚠' : '')}</div>
+      ${num(rawv(r, 'Estimated Cost')) || num(rawv(r, 'Actual Cost')) ? `<div class="rl">💲 ${money(num(rawv(r, 'Estimated Cost')))} / ${money(num(rawv(r, 'Actual Cost')))}</div>` : ''}</div></div>`;
+  };
+  function viewHtml(rows) {
+    if (F.view === 'cards') return rows.length ? `<div class="rgrid">${rows.map(cardHtml).join('')}</div>` : `<div class="tk-sel off">${t('មិនមានកិច្ចការ', 'No matching records.')}</div>`;
+    if (F.view === 'split') {
+      if (!SEL || !rows.some(r => idOf(r) === SEL)) SEL = rows.length ? idOf(rows[0]) : '';
+      const r0 = SEL && rowById(SEL);
+      return `<div class="split"><div class="sl">${rows.map(r => { const g = progOf(r); return `<div class="sl-item${idOf(r) === SEL ? ' sel' : ''}${isLate(r) ? ' late' : ''}" data-id="${esc(idOf(r))}"><b>${esc(idOf(r))}</b> ${TICON[typeOf(r)]} ${esc(val(r, 'Action Item').slice(0, 70))}<small>${esc(val(r, 'Owner') || '–')} · ${esc(dShow(val(r, 'Due Date')) || '–')}${g.pct === null ? '' : ' · ' + g.pct + '%'}</small></div>`; }).join('')}</div><div class="sp" id="spPanel">${r0 ? recBody(r0) : ''}</div></div>`;
+    }
+    return tableHtml(rows);
+  }
 
   // ---------------------------------------------------------------- click a task: send email for that one task (Outlook opens with the text already in the body)
   const rowById = id => ROWS.find(r => val(r, 'Task ID') === id);
@@ -251,7 +342,7 @@ ${bgList ? `<p style="margin-bottom:0"><b>Background:</b></p><ul style="margin-t
       if (getSelection().toString()) return;
       if (e.target.closest('td.wide')) { SEL = tr.dataset.id; render(); detailDialog(rowById(SEL)); return; }   // click the action text: full detail pop-up (PK, 3 Dec 2026)
       SEL = SEL === tr.dataset.id ? '' : tr.dataset.id; render(); }; });
-    const r = SEL && rowById(SEL); if (!r) return;
+    const r = SEL && rowById(SEL); if (!r || !$('#sOut')) return;
     const keep = () => { const v = $('#sTo').value.trim(); if (v) { let m = {}; try { m = JSON.parse(get('tk_mails')) || {}; } catch (e) { /* none */ } m[val(r, 'Owner')] = v; set('tk_mails', JSON.stringify(m)); } return v; };
     const note = () => t('បានចម្លងតារាង។ ក្នុង Outlook ចុចក្នុងតួអ៊ីមែល រួច Ctrl+V។', 'Table copied. In Outlook click the email body and press Ctrl+V.');
     $('#sOut').onclick = () => {   // ready draft with the table; To is left for PK (3 Dec 2026). Click the downloaded file once; Chrome can open it automatically ("Always open files of this type").
@@ -302,7 +393,7 @@ ${bgList ? `<p style="margin-bottom:0"><b>Background:</b></p><ul style="margin-t
   }
 
   const PILL_MAX = 8, OPEN_ROW = {};   // show the 8 biggest buttons; "+N more" opens the rest
-  const pillVal = (k, r) => (k === 'st' ? val(r, 'Status') : k === 'pri' ? val(r, 'Priority') : k === 'grp' ? grpOf(val(r, 'Task Category')) : val(r, 'Task Category'));
+  const pillVal = (k, r) => (k === 'type' ? typeOf(r) : k === 'dept' ? val(r, 'Department') : k === 'appr' ? val(r, 'Approval Status') : k === 'due' ? dueBucket(r) : k === 'st' ? val(r, 'Status') : k === 'pri' ? val(r, 'Priority') : k === 'grp' ? grpOf(val(r, 'Task Category')) : val(r, 'Task Category'));
   let OPEN_POP = '';
   const dd = (k, label, list) => `<span class="tk-dd"><button type="button" class="tk-btn tk-ddb${F[k] ? ' has' : ''}" data-k="${k}">${esc(label)}: <b>${esc(F[k] || t('ទាំងអស់', 'All'))}</b> ▾</button>${OPEN_POP === k ? `<div class="tk-pop">${pills(k, label, list)}</div>` : ''}</span>`;
   document.addEventListener('click', e => { if (OPEN_POP && !e.target.closest('.tk-dd')) { OPEN_POP = ''; render(); } });
@@ -328,15 +419,15 @@ ${bgList ? `<p style="margin-bottom:0"><b>Background:</b></p><ul style="margin-t
       <div class="tk-btns"><button type="button" class="tk-btn" id="cAll">${t('បង្ហាញទាំងអស់', 'Show all')}</button><button type="button" class="tk-btn" id="cRst">${t('កំណត់ឡើងវិញ', 'Reset')}</button><span class="sp"></span><button type="button" class="tk-btn pri" id="cOk">OK</button></div>`);
     const draw = () => {
       const o = colOrder();
-      $('#cl').innerHTML = o.map((h, i) => `<div class="tk-row"><label><input type="checkbox" data-h="${esc(h)}"${CL.hidden.includes(h) ? '' : ' checked'}> ${esc(h)}</label><button type="button" class="tk-btn" data-up="${i}"${i ? '' : ' disabled'}>▲</button><button type="button" class="tk-btn" data-dn="${i}"${i < o.length - 1 ? '' : ' disabled'}>▼</button></div>`).join('');
-      $$('#cl input').forEach(c => { c.onchange = () => { CL.hidden = CL.hidden.filter(x => x !== c.dataset.h); if (!c.checked) CL.hidden.push(c.dataset.h); saveCL(); render(); }; });
+      $('#cl').innerHTML = o.map((h, i) => `<div class="tk-row"><label><input type="checkbox" data-h="${esc(h)}"${hid(h) ? '' : ' checked'}> ${esc(h)}</label><button type="button" class="tk-btn" data-up="${i}"${i ? '' : ' disabled'}>▲</button><button type="button" class="tk-btn" data-dn="${i}"${i < o.length - 1 ? '' : ' disabled'}>▼</button></div>`).join('');
+      $$('#cl input').forEach(c => { c.onchange = () => { const h = c.dataset.h; CL.hidden = CL.hidden.filter(x => x !== h); CL.shown = CL.shown.filter(x => x !== h); if (c.checked) CL.shown.push(h); else CL.hidden.push(h); saveCL(); render(); }; });
       const mv = (i, d) => { const x = colOrder(); const [m] = x.splice(i, 1); x.splice(i + d, 0, m); CL.order = x; saveCL(); draw(); render(); };
       $$('#cl [data-up]').forEach(b => { b.onclick = () => mv(+b.dataset.up, -1); });
       $$('#cl [data-dn]').forEach(b => { b.onclick = () => mv(+b.dataset.dn, 1); });
     };
     draw();
-    $('#cAll').onclick = () => { CL.hidden = []; saveCL(); draw(); render(); };
-    $('#cRst').onclick = () => { CL = { hidden: [], widths: {}, order: [] }; saveCL(); draw(); render(); };
+    $('#cAll').onclick = () => { CL.hidden = []; CL.shown = DEFHID.slice(); saveCL(); draw(); render(); };
+    $('#cRst').onclick = () => { CL = { hidden: [], widths: {}, order: [], shown: [] }; saveCL(); draw(); render(); };
     $('#cOk').onclick = () => bg.remove();
   }
 
@@ -449,14 +540,82 @@ ${bgList ? `<p style="margin-bottom:0"><b>Background:</b></p><ul style="margin-t
   }
 
 
+  // ---------------------------------------------------------------- record detail (dialog or the right panel of the list + detail view)
+  function lightbox(src, open) {
+    const bg = document.createElement('div'); bg.className = 'tk-back tk-lb'; bg.style.zIndex = 100000;
+    bg.innerHTML = `<img src="${esc(src)}" alt=""><a href="${esc(open)}" target="_blank" rel="noopener" class="tk-btn">↗</a>`;
+    bg.onclick = e => { if (!e.target.closest('a')) bg.remove(); }; document.body.appendChild(bg);
+  }
+  const attHtml = a => isImg(a)
+    ? `<a class="ath ${a.Kind === 'ref' ? 'ref' : 'prg'}" data-full="${esc(thumb(a, 1800))}" data-open="${esc(fileUrl(a))}" title="${esc(a['File Name'])}"><img loading="lazy" src="${esc(thumb(a, 300))}" alt=""></a>`
+    : `<a class="afl" href="${esc(fileUrl(a))}" target="_blank" rel="noopener" title="${esc(a['File Name'])}">📄 ${esc(a['File Name'].replace(/^[^_]*_/, '').slice(0, 40))}</a>`;
+  function recBody(r) {
+    const id = idOf(r), ty = typeOf(r), g = progOf(r), a = alertOf(r), st = val(r, 'Status'), sz = sizesOf(r), logs = logsOf(id), atts = attsOf(id);
+    const f = (ic, lab, v) => v ? `<div><span>${ic} ${lab}</span><b>${esc(v).replace(/\n/g, '<br>')}</b></div>` : '';
+    const refs = atts.filter(x => x.Kind === 'ref'), docs = atts.filter(x => x.Kind === 'doc');
+    const pend = /verif/i.test(st), strict = isMaterial(ty) || g.qty;
+    const est = num(rawv(r, 'Estimated Cost')), bud = num(rawv(r, 'Approved Budget')), act = num(rawv(r, 'Actual Cost'));
+    return `<div class="rec" data-id="${esc(id)}"><div class="rec-h"><h3>${TICON[ty]} ${esc(id)} <small>${esc(ty)} · ${esc(a.txt)}</small></h3>
+      <div class="tk-btns"><button type="button" class="tk-btn pri" data-act="upd" title="${t('ធ្វើបច្ចុប្បន្នភាព', 'Update progress')}">✏ ${t('ធ្វើបច្ចុប្បន្នភាព', 'Update')}</button><button type="button" class="tk-btn" data-act="edit" title="${t('កែ', 'Edit record')}">🧾</button>${pend ? `<button type="button" class="tk-btn ok" data-act="verify" title="${t('ផ្ទៀងផ្ទាត់ការបញ្ចប់', 'Verify completion')}">✅ ${t('ផ្ទៀងផ្ទាត់', 'Verify')}</button>` : ''}<span class="sp"></span><button type="button" class="tk-btn" data-act="close" title="Close">✕</button></div></div>
+      <p class="tk-big">${esc(val(r, 'Action Item'))}</p>
+      <div class="rec-p"><span class="pill s-${isLate(r) ? 'late' : sClass(st)}">${esc(st)}</span> ${val(r, 'Approval Status') ? `<span class="pill">✔ ${esc(val(r, 'Approval Status'))}</span>` : ''}
+        ${g.pct === null ? '' : bar(g) + ` <b>${g.pct}%</b>`}${g.qty ? ` · ${g.done}/${g.req} ${esc(g.unit)}` : ''}${g.over ? ` <b class="red">⚠ ${t('លើសចំនួនត្រូវការ', 'above required')}</b>` : ''}${pend ? ` <b class="red">🔍 ${t('រង់ចាំផ្ទៀងផ្ទាត់មុនបិទ', 'needs verification before closing')}</b>` : ''}${rawv(r, 'Verified By') ? ` <small>✅ ${esc(rawv(r, 'Verified By'))} · ${esc(dShow(rawv(r, 'Verified Date')))}</small>` : ''}</div>
+      <div class="tk-det">${f('👤', t('ម្ចាស់', 'Owner'), val(r, 'Owner'))}${f('🏭', t('នាយកដ្ឋាន', 'Department'), val(r, 'Department'))}${f('📍', t('ទីតាំង', 'Location'), val(r, 'Location'))}${f('🚩', t('អាទិភាព', 'Priority'), val(r, 'Priority'))}${f('🗓', t('ថ្ងៃបង្កើត', 'Raised'), dShow(rawv(r, 'Date Raised')))}${f('📅', t('កាលកំណត់', 'Due'), dShow(val(r, 'Due Date')))}${f('🏁', t('គោលដៅ', 'Target'), dShow(rawv(r, 'Target Date')))}${f('🏷', t('ប្រភេទ', 'Category'), val(r, 'Task Category'))}
+        ${f('🏭', t('អ្នកផ្គត់ផ្គង់/ក្រុម', 'Supplier / team'), rawv(r, 'Supplier / Team'))}${f('✍', t('អ្នកអនុម័ត', 'Approver'), rawv(r, 'Approver') + (rawv(r, 'Approval Date') ? ' · ' + dShow(rawv(r, 'Approval Date')) : ''))}
+        ${est || bud || act ? `<div><span>💲 ${t('ថ្លៃដើម', 'Cost')}</span><b>${t('ប៉ាន់ស្មាន', 'Estimated')} ${money(est)} · ${t('ថវិកាអនុម័ត', 'Budget')} ${money(bud)} · ${t('ជាក់ស្តែង', 'Actual')} ${money(act)}</b></div>` : ''}
+        ${f('📝', t('ពិពណ៌នា', 'Description'), val(r, 'Description'))}${f('📐', t('លក្ខណៈបច្ចេកទេស', 'Specification'), rawv(r, 'Specification'))}${f('💬', t('កំណត់ចំណាំ', 'Remarks'), val(r, 'Remarks'))}${f('➡', t('តាមដានបន្ទាប់', 'Next follow-up'), val(r, 'Next Follow-up'))}</div>
+      ${sz.length ? `<table class="szt"><tr><th>${t('ទំហំ', 'Size')}</th><th>${t('ត្រូវការ', 'Required')}</th><th>${t('បានទទួល', 'Received')}</th><th>${t('នៅសល់', 'Left')}</th></tr>${sz.map(x => `<tr><td>${esc(x.s)}</td><td>${num(x.q)}</td><td>${num(x.r)}</td><td>${Math.max(0, num(x.q) - num(x.r))}</td></tr>`).join('')}<tr><td><b>Σ</b></td><td><b>${sz.reduce((n, x) => n + num(x.q), 0)}</b></td><td><b>${sz.reduce((n, x) => n + num(x.r), 0)}</b></td><td></td></tr></table>` : ''}
+      ${refs.length ? `<div class="rec-s"><span title="${t('រូបយោង/ការរចនា', 'Reference / design')}">📐</span>${refs.map(attHtml).join('')}</div>` : ''}${docs.length ? `<div class="rec-s"><span>📎</span>${docs.map(attHtml).join('')}</div>` : ''}
+      <div class="rec-l"><h4>🕘 ${t('ប្រវត្តិវឌ្ឍនភាព', 'Progress history')} <small>${logs.length}</small></h4>${logs.length ? logs.map(l => `<div class="log"><b>${esc(dShow(l['Update Date']))}</b> · 👤 ${esc(l['Updated By'] || '–')}${l['Cumulative Qty'] !== '' ? ` · ✔ ${esc(l['Cumulative Qty'])}${g.req ? '/' + g.req : ''}` : ''}${l['Progress %'] !== '' ? ` · ${esc(l['Progress %'])}%` : ''}${l.Status ? ` · <span class="pill">${esc(l.Status)}</span>` : ''}
+        ${l.Comment ? `<div>💬 ${esc(l.Comment)}</div>` : ''}${l.Blockers ? `<div>⛔ ${esc(l.Blockers)}</div>` : ''}${l['Next Action'] ? `<div>➡ ${esc(l['Next Action'])}</div>` : ''}<div class="rec-s">${atts.filter(x => x['Log ID'] === l['Log ID']).map(attHtml).join('')}</div></div>`).join('') : `<p class="tk-muted">${t('មិនទាន់មានការធ្វើបច្ចុប្បន្នភាព', 'No updates yet.')}</p>`}</div></div>`;
+  }
+  function wireRec(root, r, bg) {
+    if (!r) return;
+    root.querySelectorAll('a.ath').forEach(el => { el.onclick = e => { e.preventDefault(); lightbox(el.dataset.full, el.dataset.open); }; });
+    const on = (act, fn) => { const b = root.querySelector('[data-act="' + act + '"]'); if (b) b.onclick = fn; };
+    on('upd', () => { if (bg) bg.remove(); updateDialog(r); });
+    on('edit', () => { if (bg) bg.remove(); recordDialog(typeOf(r), r); });
+    on('close', () => { if (bg) bg.remove(); else { SEL = ''; render(); } });
+    on('verify', async () => {
+      const b = root.querySelector('[data-act="verify"]'); if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = t('ប្រាកដទេ? ចុចម្តងទៀត', 'Sure? Click again'); setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = '✅ ' + t('ផ្ទៀងផ្ទាត់', 'Verify'); } }, 5000); return; }
+      b.disabled = true; try { await api('trkVerify', { id: idOf(r) }); if (bg) bg.remove(); toast(t('បានបញ្ចប់ និងផ្ទៀងផ្ទាត់', 'Completed and verified')); load(true); } catch (e) { toast(e.message); b.disabled = false; }
+    });
+  }
   function detailDialog(r) {
     if (!r) return;
-    const a = alertOf(r), skip = new Set(['Task ID', 'Action Item']);
-    const bg = dlg(`<h3>${esc(val(r, 'Task ID'))} <small>${esc(a.txt)}</small></h3><p class="tk-big">${esc(val(r, 'Action Item'))}</p>
-      <div class="tk-det">${HEAD.filter(h => !skip.has(h) && val(r, h)).map(h => `<div><span>${esc(h)}</span><b>${esc(/date|follow/i.test(h) ? dShow(val(r, h)) : val(r, h)).replace(/\n/g, '<br>')}</b></div>`).join('')}</div>
-      <div class="tk-btns"><button type="button" class="tk-btn pri" id="dUpd">✏ ${t('ធ្វើបច្ចុប្បន្នភាព', 'Update progress')}</button><span class="sp"></span><button type="button" class="tk-btn" id="dX">${t('បិទ', 'Close')}</button></div>`);
-    $('#dX').onclick = () => bg.remove();
-    $('#dUpd').onclick = () => { bg.remove(); updateDialog(r); };
+    const bg = dlg(recBody(r)); bg.firstChild.classList.add('wide'); wireRec(bg, r, bg);
+  }
+  // ---------------------------------------------------------------- photos and files: pick, shrink, upload to Drive
+  const fuHtml = () => `<div class="fu"><button type="button" class="tk-btn" id="fuCamB" title="${t('ថតរូប', 'Take photo')}">📷</button><button type="button" class="tk-btn" id="fuAddB" title="${t('បន្ថែមឯកសារ/រូប', 'Add photos or files')}">📎</button><span class="tk-muted" id="fuList"></span>
+    <input type="file" id="fuCam" accept="image/*" capture="environment" hidden><input type="file" id="fuAdd" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.dwg,.dxf,.txt,.csv" hidden></div>`;
+  function fuWire() {
+    const files = [];
+    const paint = () => { $('#fuList').innerHTML = files.map((f, i) => `<span class="chipf">${f.type.indexOf('image') === 0 ? '🖼' : '📄'} ${esc(f.name.slice(0, 22))} <u data-rm="${i}">✕</u></span>`).join(' ');
+      $$('#fuList [data-rm]').forEach(u => { u.onclick = () => { files.splice(+u.dataset.rm, 1); paint(); }; }); };
+    $('#fuCamB').onclick = () => $('#fuCam').click(); $('#fuAddB').onclick = () => $('#fuAdd').click();
+    [$('#fuCam'), $('#fuAdd')].forEach(inp => { inp.onchange = () => { Array.from(inp.files).forEach(f => files.push(f)); inp.value = ''; paint(); }; });
+    return files;
+  }
+  function prepFile(f) {
+    return new Promise((res, rej) => {
+      if (/^image\//.test(f.type)) {
+        const url = URL.createObjectURL(f), im = new Image();
+        im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+          res({ name: f.name.replace(/\.[^.]+$/, '') + '.jpg', mime: 'image/jpeg', b64: c.toDataURL('image/jpeg', 0.82).split(',')[1], img: true }); };
+        im.onerror = () => rej(new Error(t('មិនអាចអានរូប៖ ', 'Cannot read the picture: ') + f.name)); im.src = url;
+      } else {
+        if (f.size > 6e6) { rej(new Error(f.name + ': ' + t('ធំពេក (អតិបរមា ៦MB)', 'too big (max 6 MB)'))); return; }
+        const fr = new FileReader(); fr.onload = () => res({ name: f.name, mime: f.type || 'application/octet-stream', b64: String(fr.result).split(',')[1], img: false }); fr.onerror = () => rej(new Error('Cannot read ' + f.name)); fr.readAsDataURL(f);
+      }
+    });
+  }
+  async function uploadAll(id, logId, files, kindOf, msgEl) {
+    const bad = [];
+    for (let i = 0; i < files.length; i++) {
+      try { if (msgEl) msgEl.textContent = t('កំពុងផ្ទុកឡើង ', 'Uploading ') + (i + 1) + '/' + files.length + '...'; const x = await prepFile(files[i]); await api('trkUpload', { id, logId, kind: kindOf(x), name: x.name, mime: x.mime, b64: x.b64 }); }
+      catch (e) { bad.push(files[i].name + ': ' + e.message); }
+    }
+    return bad;
   }
   // ---------------------------------------------------------------- update progress + copy for ChatGPT
   function gptPrompt(r, status, pct, note) {
@@ -464,28 +623,109 @@ ${bgList ? `<p style="margin-bottom:0"><b>Background:</b></p><ul style="margin-t
       `Status: ${status || val(r, 'Status')}${pct ? ' | Progress: ' + pct + '%' : ''}`, val(r, 'Remarks') && 'Earlier notes: ' + val(r, 'Remarks').replace(/\n/g, ' / '), `My update today: ${note || '(none)'}`].filter(Boolean);
     return L.join('\n') + '\n\nPlease rewrite my update as a clear, professional progress note (2-3 lines), then suggest the next steps and any risk to watch.';
   }
-  function updateDialog(r) {
-    const id = val(r, 'Task ID'), sts = Array.from(new Set(['Open', 'In Progress', 'On Hold', 'Completed'].concat(uniq('Status'))));
-    const cur = val(r, 'Status'), m = (val(r, 'Remarks').match(/\[[^\]]*?(\d{1,3})%\]\s*[^\n]*$/) || [])[1] || '';
+  function updateDialog(r) {   // one progress update = one row in the Progress Log (PK, 13 Dec 2026)
+    const id = idOf(r), ty = typeOf(r), g = progOf(r), sz = sizesOf(r), strict = isMaterial(ty) || g.qty, cur = val(r, 'Status');
+    const sts = (strict ? ['Open', 'In Progress', 'On Hold'] : ['Open', 'In Progress', 'On Hold', 'Completed']); if (cur && !sts.includes(cur)) sts.unshift(cur);
+    const today = new Date(), iso = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+    const qtyHtml = sz.length ? `<table class="szt"><tr><th>${t('ទំហំ', 'Size')}</th><th>${t('ត្រូវការ', 'Required')}</th><th>${t('បានទទួល (សរុប)', 'Received (total)')}</th></tr>${sz.map((x, i) => `<tr><td>${esc(x.s)}</td><td>${num(x.q)}</td><td><input type="number" min="0" step="any" data-sz="${i}" value="${num(x.r)}"></td></tr>`).join('')}</table>`
+      : g.qty ? `<label>✔ ${t('បរិមាណបញ្ចប់/ទទួលសរុប', 'Cumulative completed / received')} (${g.req} ${esc(g.unit)})<input id="uQty" type="number" min="0" step="any" value="${g.done}"></label>`
+      : `<label>${t('វឌ្ឍនភាព', 'Progress')} <b id="uPv">${g.pct || 0}%</b><input id="uPc" type="range" min="0" max="100" step="5" value="${g.pct || 0}"></label>`;
     const bg = dlg(`<h3>✏ ${esc(id)} <small>${esc(val(r, 'Owner') || '')}</small></h3><p>${esc(val(r, 'Action Item'))}</p>
-      <label>${t('ស្ថានភាព', 'Status')}<select id="uSt">${sts.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
-      <label>${t('វឌ្ឍនភាព', 'Progress')} <b id="uPv">${m || 0}%</b><input id="uPc" type="range" min="0" max="100" step="5" value="${m || 0}"></label>
-      <label>${t('កំណត់ចំណាំ', 'Note')}<textarea id="uNote" rows="3" placeholder="${t('តើមានអ្វីថ្មី?', 'What is new?')}"></textarea></label>
+      <div class="tk-form"><label>📅 ${t('កាលបរិច្ឆេទ', 'Update date')}<input id="uDate" type="date" value="${iso}"></label><label>👤 ${t('ធ្វើដោយ', 'Updated by')}<input id="uBy" value="${esc(userName())}"></label>
+      <label>🔵 ${t('ស្ថានភាព', 'Status')}<select id="uSt">${sts.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label><div></div></div>
+      ${qtyHtml}<div class="tk-hint" id="uCalc"></div>
+      <label>💬 ${t('កំណត់ចំណាំ', 'Progress comment')}<textarea id="uNote" rows="3" placeholder="${t('តើមានអ្វីថ្មី?', 'What is new?')}"></textarea></label>
+      <div class="tk-form"><label>⛔ ${t('ឧបសគ្គ', 'Blockers')}<input id="uBlk"></label><label>➡ ${t('សកម្មភាពបន្ទាប់', 'Next action')}<input id="uNext"></label></div>
+      <div>📸 ${t('រូបភាពវឌ្ឍនភាព / ឯកសារ', 'Progress photos / files')} ${fuHtml()}</div>
       <div class="tk-btns"><button type="button" class="tk-btn" id="uGpt">🤖 ${t('ចម្លងសម្រាប់ ChatGPT', 'Copy for ChatGPT')}</button><span class="sp"></span><button type="button" class="tk-btn" id="uX">${t('បោះបង់', 'Cancel')}</button><button type="button" class="tk-btn pri" id="uOk">${t('រក្សាទុក', 'Save')}</button></div>
       <div class="tk-hint" id="uMsg"></div>`);
-    $('#uPc').oninput = e => { $('#uPv').textContent = e.target.value + '%'; };
+    const files = fuWire();
+    const szVals = () => sz.map((x, i) => Object.assign({}, x, { r: num(($('[data-sz="' + i + '"]') || {}).value) }));
+    const calc = () => {   // % = completed / required x 100 (no division by zero)
+      let done = null, req = g.req;
+      if (sz.length) { done = szVals().reduce((n, x) => n + x.r, 0); req = sz.reduce((n, x) => n + num(x.q), 0); } else if (g.qty) done = num($('#uQty').value);
+      if (done !== null) { const pc = req > 0 ? Math.round(done / req * 1000) / 10 : 0; $('#uCalc').textContent = done + ' / ' + req + ' = ' + pc + '%' + (done > req ? ' ⚠ ' + t('លើសចំនួនត្រូវការ', 'above required') : '') + (req > 0 && done >= req ? ' · 🔍 ' + t('នឹងរង់ចាំផ្ទៀងផ្ទាត់', 'will wait for verification') : ''); }
+      else $('#uPv').textContent = $('#uPc').value + '%';
+    };
+    $$('#uQty, [data-sz], #uPc').forEach(el => { el.oninput = calc; }); calc();
     $('#uX').onclick = () => bg.remove();
     $('#uGpt').onclick = async () => {
-      const txt = gptPrompt(r, $('#uSt').value, $('#uPc').value !== '0' ? $('#uPc').value : '', $('#uNote').value.trim());
+      const txt = gptPrompt(r, $('#uSt').value, g.qty || sz.length ? '' : ($('#uPc').value !== '0' ? $('#uPc').value : ''), $('#uNote').value.trim());
       let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (e2) { /* none */ } ta.remove(); }
       $('#uMsg').textContent = ok ? t('បានចម្លង។ បិទភ្ជាប់ក្នុង ChatGPT។', 'Copied. Paste it into ChatGPT.') : t('មិនអាចចម្លងបាន។', 'Could not copy.');
     };
     $('#uOk').onclick = async () => {
       const b = $('#uOk'); b.disabled = true; $('#uMsg').textContent = t('កំពុងរក្សាទុក...', 'Saving...');
       try {
-        await api('tasksUpdate', { id, status: $('#uSt').value, pct: $('#uPc').value !== '0' ? $('#uPc').value : '', note: $('#uNote').value.trim() });
-        bg.remove(); toast(t('បានរក្សាទុកក្នុង Google Sheet។', 'Saved to your Google Sheet.')); load(true);
+        const pl = { id, date: $('#uDate').value, by: $('#uBy').value.trim(), status: $('#uSt').value, comment: $('#uNote').value.trim(), blockers: $('#uBlk').value.trim(), next: $('#uNext').value.trim() };
+        if (sz.length) pl.sizes = JSON.stringify(szVals()); else if (g.qty) pl.cum = $('#uQty').value; else pl.pct = $('#uPc').value !== '0' ? $('#uPc').value : '';
+        const res = await api('trkLog', pl);
+        const bad = await uploadAll(id, res.logId, files, x => (x.img ? 'progress' : 'doc'), $('#uMsg'));
+        if (bad.length) { $('#uMsg').textContent = '⚠ ' + t('រក្សាទុកហើយ ប៉ុន្តែឯកសារខ្លះមិនបានផ្ទុក៖ ', 'Saved, but some files did not upload: ') + bad.join('; '); b.disabled = false; b.textContent = 'OK'; b.onclick = () => { bg.remove(); load(true); }; load(true); return; }
+        bg.remove(); toast(res.status === 'Pending verification' ? t('ដល់ ១០០%៖ រង់ចាំការផ្ទៀងផ្ទាត់', '100%: now waiting for verification') : t('បានរក្សាទុក។', 'Saved.')); load(true);
       } catch (e) { $('#uMsg').textContent = '⚠ ' + e.message; b.disabled = false; }
+    };
+  }
+
+  // ---------------------------------------------------------------- create / edit a record of any type (all fields, reference pictures and drawings)
+  function recordDialog(type0, r) {
+    const edit = !!r, id = edit ? idOf(r) : '', v = n => (edit ? rawv(r, n) : ''), today = new Date(), iso = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+    const isoIn = x => { const d = toDate(x); return d ? d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) : ''; };
+    const cats = Array.from(new Set(STARTER_CATS.concat(uniq('Task Category')))).sort();
+    const g0 = edit ? progOf(r) : { qty: false };
+    let szRows = edit ? sizesOf(r) : [];
+    const inp = (k, lab, val0, type) => `<label>${lab}<input data-f="${k}" type="${type || 'text'}" value="${esc(val0)}"></label>`;
+    const sel = (k, lab, opts, cur) => `<label>${lab}<select data-f="${k}">${opts.map(o => `<option value="${esc(o)}"${o === cur ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+    const dl = (name, arr) => `<datalist id="${name}">${arr.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
+    const curSt = edit ? val(r, 'Status') : 'Open', stOpts = ['Open', 'In Progress', 'On Hold']; if (curSt && !stOpts.includes(curSt)) stOpts.push(curSt);
+    const bg = dlg(`<h3>${edit ? '🧾 ' + esc(id) : '➕ ' + t('កំណត់ត្រាថ្មី', 'New record')}</h3>
+      <div class="tk-form">${sel('type', '🗂 ' + t('ប្រភេទកំណត់ត្រា', 'Record type'), TYPES, type0)}${inp('status_', '', '', 'hidden')}
+      <label class="full">📝 ${t('ចំណងជើង', 'Title')}<input data-f="title" value="${esc(edit ? val(r, 'Action Item') : '')}"></label>
+      <label class="full">${t('ពិពណ៌នា', 'Description')}<textarea data-f="desc" rows="2">${esc(v('Description'))}</textarea></label>
+      ${inp('owner', '👤 ' + t('ម្ចាស់ (PIC)', 'Owner'), edit ? val(r, 'Owner') : '')}${inp('dept', '🏭 ' + t('នាយកដ្ឋាន', 'Department'), v('Department'))}${inp('loc', '📍 ' + t('ទីតាំង', 'Location'), v('Location'))}
+      ${sel('pri', '🚩 ' + t('អាទិភាព', 'Priority'), ['High', 'Medium', 'Low'], edit ? val(r, 'Priority') || 'Medium' : 'Medium')}${inp('raised', '🗓 ' + t('ថ្ងៃបង្កើត', 'Date raised'), isoIn(v('Date Raised')) || iso, 'date')}${inp('due', '📅 ' + t('កាលកំណត់', 'Due date'), isoIn(v('Due Date')), 'date')}
+      ${sel('status', '🔵 ' + t('ស្ថានភាព', 'Status'), stOpts, curSt)}${sel('appr', '✔ ' + t('ការអនុម័ត', 'Approval status'), ['', 'Pending', 'Approved', 'Rejected', 'Not required'], v('Approval Status'))}${inp('cat', '🏷 ' + t('ប្រភេទ', 'Category'), v('Task Category')).replace('<input', '<input list="rcCat"')}
+      <label class="full">💬 ${t('កំណត់ចំណាំ', 'Remarks')}<textarea data-f="remarks" rows="2">${esc(edit ? val(r, 'Remarks') : '')}</textarea></label></div>
+      <div class="tk-form mat" id="rcMat"><label class="full">📐 ${t('លក្ខណៈបច្ចេកទេស (ទំហំ សម្ភារៈ...)', 'Specification (dimensions, material, size)')}<textarea data-f="spec" rows="2">${esc(v('Specification'))}</textarea></label>
+      ${inp('req', '🎯 ' + t('បរិមាណត្រូវការ', 'Required quantity'), v('Required Qty'), 'number')}${inp('unit', t('ឯកតា', 'Unit'), v('Unit'))}
+      ${inp('ucost', '💲 ' + t('តម្លៃមួយឯកតា', 'Unit cost'), v('Unit Cost'), 'number')}${inp('est', '💲 ' + t('ថ្លៃប៉ាន់ស្មាន', 'Estimated cost'), v('Estimated Cost'), 'number')}${inp('budget', '💰 ' + t('ថវិកាអនុម័ត', 'Approved budget'), v('Approved Budget'), 'number')}${inp('actual', '🧾 ' + t('ថ្លៃជាក់ស្តែង', 'Actual cost'), v('Actual Cost'), 'number')}
+      ${inp('supplier', '🏭 ' + t('អ្នកផ្គត់ផ្គង់ / ក្រុមផលិត', 'Supplier or fabrication team'), v('Supplier / Team'))}${inp('approver', '✍ ' + t('អ្នកអនុម័ត', 'Approver'), v('Approver'))}${inp('apprDate', t('ថ្ងៃអនុម័ត', 'Approval date'), isoIn(v('Approval Date')), 'date')}${inp('target', '🏁 ' + t('កាលបរិច្ឆេទគោលដៅ', 'Target delivery / completion'), isoIn(v('Target Date')), 'date')}</div>
+      <div id="rcSz" class="mat"></div>
+      <div class="mat">📐 ${t('រូបយោង / គំនូរ / ឯកសារគាំទ្រ', 'Reference photos, drawings, supporting documents')} ${fuHtml()}</div>
+      ${edit ? `<div class="rec-s">${attsOf(id).filter(x => x.Kind !== 'progress').map(attHtml).join('')}</div>` : ''}
+      ${dl('rcCat', cats)}${dl('rcOwn', uniq('Owner'))}
+      <div class="tk-btns"><span class="sp"></span><button type="button" class="tk-btn" id="rX">${t('បោះបង់', 'Cancel')}</button><button type="button" class="tk-btn pri" id="rOk">${t('រក្សាទុក', 'Save')}</button></div><div class="tk-hint" id="rMsg"></div>`);
+    $('[data-f="owner"]').setAttribute('list', 'rcOwn');
+    const F_ = k => bg.querySelector('[data-f="' + k + '"]'), files = fuWire();
+    const showMat = () => { const m = isMaterial(F_('type').value); $$('.mat').forEach(el => { el.style.display = m ? '' : 'none'; }); drawSz(); };
+    function drawSz() {   // shoe sizes: quantity per size; the record total is calculated from them
+      const box = $('#rcSz'); if (!box) return;
+      const buy = F_('type').value === 'Equipment Purchase';
+      if (!buy) { box.innerHTML = ''; return; }
+      box.innerHTML = `<div>📏 ${t('បរិមាណតាមទំហំ (ស្រេចចិត្ត)', 'Quantity by size (optional)')}</div><table class="szt"><tr><th>${t('ទំហំ', 'Size')}</th><th>${t('ត្រូវការ', 'Required')}</th><th></th></tr>${szRows.map((x, i) => `<tr><td><input data-s="${i}" data-w="s" value="${esc(x.s)}"></td><td><input type="number" min="0" data-s="${i}" data-w="q" value="${num(x.q)}"></td><td><u data-sd="${i}">✕</u></td></tr>`).join('')}</table><button type="button" class="tk-btn" id="szAdd">➕ ${t('បន្ថែមទំហំ', 'Add size')}</button>`;
+      $$('#rcSz input').forEach(i2 => { i2.oninput = () => { const x = szRows[+i2.dataset.s]; x[i2.dataset.w] = i2.value; totals(); }; });
+      $$('#rcSz [data-sd]').forEach(u => { u.onclick = () => { szRows.splice(+u.dataset.sd, 1); drawSz(); totals(); }; });
+      $('#szAdd').onclick = () => { szRows.push({ s: '', q: 0, r: 0 }); drawSz(); };
+      totals();
+    }
+    function totals() {
+      const use = szRows.length > 0, rq = F_('req'), est = F_('est'), uc = num(F_('ucost').value);
+      rq.readOnly = est.readOnly = use && F_('type').value === 'Equipment Purchase';
+      if (rq.readOnly) { const q = szRows.reduce((n, x) => n + num(x.q), 0); rq.value = q; if (uc > 0) est.value = Math.round(q * uc * 100) / 100; }
+    }
+    F_('type').onchange = showMat; F_('ucost').oninput = totals; showMat();
+    $('#rX').onclick = () => bg.remove();
+    $('#rOk').onclick = async () => {
+      const f = {}; bg.querySelectorAll('[data-f]').forEach(el => { if (el.dataset.f !== 'status_') f[el.dataset.f] = el.value; });
+      if (!String(f.title || '').trim()) { $('#rMsg').textContent = t('សូមសរសេរចំណងជើង។', 'Write the title first.'); return; }
+      if (!isMaterial(f.type)) ['spec', 'req', 'unit', 'ucost', 'est', 'budget', 'actual', 'supplier', 'approver', 'apprDate', 'target'].forEach(k => { delete f[k]; });
+      else if (f.type === 'Equipment Purchase') f.sizes = szRows.filter(x => String(x.s).trim()).length ? JSON.stringify(szRows.filter(x => String(x.s).trim()).map(x => ({ s: String(x.s).trim(), q: num(x.q), r: num(x.r) }))) : '';
+      if (!edit) delete f.status_; const b = $('#rOk'); b.disabled = true; $('#rMsg').textContent = t('កំពុងរក្សាទុក...', 'Saving...');
+      try {
+        const res = await api('trkSave', { id, f });
+        const bad = await uploadAll(res.id, '', files, () => 'ref', $('#rMsg'));
+        bg.remove(); toast(bad.length ? '⚠ ' + bad.join('; ') : t('បានរក្សាទុក ', 'Saved ') + res.id); await load(true); SEL = res.id; render();
+      } catch (e) { $('#rMsg').textContent = '⚠ ' + e.message; b.disabled = false; }
     };
   }
 
@@ -531,7 +771,10 @@ ${bgList ? `<p style="margin-bottom:0"><b>Background:</b></p><ul style="margin-t
       <textarea id="nItem" rows="5" placeholder="${t('ឧ. ហៅ Finance ពិនិត្យគោលនយោបាយ Scrap, Samoul តាមដានមុនថ្ងៃសុក្រ...', 'e.g. Call finance to review scrap policy, Samoul to follow up by Friday...')}"></textarea>
       <div id="nSug"></div>
       <div class="tk-btns"><span class="sp"></span><button type="button" class="tk-btn" id="nX">${t('បោះបង់', 'Cancel')}</button><button type="button" class="tk-btn pri" id="nOk">${t('បន្ថែម', 'Add')}</button></div>
-      <div class="tk-hint" id="nMsg"></div>`);
+      <div class="tk-hint" id="nMsg"></div>
+      <div class="tk-btns"><button type="button" class="tk-btn" id="nDemo" title="Two example records (ids start with DEMO-). Your real records are not touched.">🧪 ${t('ឧទាហរណ៍', 'Load demo records')}</button><button type="button" class="tk-btn" id="nDemoX" title="Remove the demo records again">🗑 ${t('លុបឧទាហរណ៍', 'Remove demo')}</button></div>`);
+    $('#nDemo').onclick = async () => { try { const d = await api('trkDemo', {}); bg.remove(); toast(d.exists ? t('មានឧទាហរណ៍រួចហើយ', 'Demo records are already there.') : t('បានបន្ថែមឧទាហរណ៍', 'Demo records added.')); load(true); } catch (e) { $('#nMsg').textContent = '⚠ ' + e.message; } };
+    $('#nDemoX').onclick = async () => { try { await api('trkDemo', { clear: 1 }); bg.remove(); toast(t('បានលុបឧទាហរណ៍', 'Demo records removed.')); load(true); } catch (e) { $('#nMsg').textContent = '⚠ ' + e.message; } };
     const lines = () => $('#nItem').value.split('\n').map(x => x.trim()).filter(Boolean);
     function paint() {
       const text = $('#nItem').value, d = parseDue(text);
@@ -548,8 +791,8 @@ ${bgList ? `<p style="margin-bottom:0"><b>Background:</b></p><ul style="margin-t
         <div class="tk-lb">${t('ម្ចាស់ (PIC)', 'Owner (PIC)')}</div><div>${os.map(o => chip(S.owner === o, 'owner', o)).join('')}<input id="nOwn" list="nOwnL" placeholder="${t('ឬវាយ', 'or type')}" value="${S.owner && !os.includes(S.owner) ? esc(S.owner) : ''}"><datalist id="nOwnL">${uniq('Owner').map(o => `<option value="${esc(o)}">`).join('')}</datalist></div>
         <div class="tk-lb">${t('កាលបរិច្ឆេទកំណត់', 'Due')}</div><div>${dchips.map(x => chip(S.due === x[0], 'due', x[0], x[1])).join('')}<input id="nDue" type="date" value="${S.due}"></div>
         <div class="tk-lb">${t('អាទិភាព', 'Priority')}</div><div>${['High', 'Medium', 'Low'].map(x => chip(S.pri === x, 'pri', x)).join('')}</div>
-        <div class="tk-lb">${t('ប្រភេទ', 'Type')}</div><div>${chip(S.ty === '', 'ty', '', t('កិច្ចការ', 'Task'))}${chip(S.ty === 'm', 'ty', 'm', t('កំណត់ត្រាប្រជុំ', 'Meeting minute'))}${chip(S.ty === 'x', 'ty', 'x', t('កិច្ចការច្រើន (មួយបន្ទាត់ម្តង)', 'Several tasks (one per line)'))}</div>`;
-      $$('#nSug .tk-chip').forEach(b => { b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; S[k] = v; if (k === 'cat') S.catSet = true; if (k === 'owner') S.ownSet = true; if (k === 'due') S.dueSet = true; paint(); }; });
+        <div class="tk-lb">${t('ប្រភេទ', 'Type')}</div><div>${chip(S.ty === '', 'ty', '', t('កិច្ចការ', 'Task'))}${chip(S.ty === 'm', 'ty', 'm', t('កំណត់ត្រាប្រជុំ', 'Meeting minute'))}${chip(S.ty === 'x', 'ty', 'x', t('កិច្ចការច្រើន (មួយបន្ទាត់ម្តង)', 'Several tasks (one per line)'))}${chip(false, 'ty', 'Equipment Purchase', '🛒 ' + t('ទិញឧបករណ៍', 'Purchase'))}${chip(false, 'ty', 'Build', '🛠 ' + t('សាងសង់', 'Build'))}${chip(false, 'ty', 'Improvement', '💡 ' + t('កែលម្អ', 'Improvement'))}</div>`;
+      $$('#nSug .tk-chip').forEach(b => { b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; if (k === 'ty' && isMaterial(v)) { bg.remove(); recordDialog(v); return; } S[k] = v; if (k === 'cat') S.catSet = true; if (k === 'owner') S.ownSet = true; if (k === 'due') S.dueSet = true; paint(); }; });
       $('#nCatMore').onchange = e => { if (e.target.value === '__new') { $('#nCatNew').hidden = false; $('#nCatNew').focus(); S.catSet = true; $('#nCatNew').oninput = () => { S.cat = $('#nCatNew').value.trim(); }; } else if (e.target.value) { S.cat = e.target.value; S.catSet = true; paint(); } };
       $('#nOwn').oninput = e => { S.owner = e.target.value.trim(); S.ownSet = true; };
       $('#nDue').onchange = e => { S.due = e.target.value; S.dueSet = true; paint(); };
