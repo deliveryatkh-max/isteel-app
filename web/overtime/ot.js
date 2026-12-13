@@ -470,8 +470,8 @@
       if (state.tab === 'new' && !state.result) renderNew();
     }
   }
-  // Picture mode (test users only): numbered colour steps above the OT screens
-  function picOn() { try { return localStorage.getItem('pic_on') === '1'; } catch (e) { return false; } }
+  // Guided steps (all users): numbered colour steps above the OT screens
+  function picOn() { return true; }   // guided steps for everyone in the OT app (Kim, 13 Dec 2026)
   function stepStrip(n) {
     const C = ['#e07b00', '#0b4aa2', '#1b7f3b'];
     const L = [['ស្កេន QR', 'Scan QR'], ['ផ្ញើសំណើ', 'Send request'], ['រង់ចាំ', 'Wait']];
