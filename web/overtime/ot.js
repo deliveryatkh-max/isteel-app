@@ -706,7 +706,7 @@
     if (!c.needGps || !c.site) return;
     state.gps = { st: 'checking' };
     getGps(0).then(p => {
-      const m = Math.round(distM(p.lat, p.lng, c.site.lat, c.site.lng));
+      const m = Math.round(Math.min.apply(null, (c.sites && c.sites.length ? c.sites : [c.site]).map(x => distM(p.lat, p.lng, x.lat, x.lng))));
       state.gps = { st: m <= c.radius ? 'ok' : 'far', m };
     }, e => { state.gps = { st: 'err', msg: e.message }; })
       .then(() => { if (state.tab === 'new' && !state.result) renderNew(true); });
