@@ -6040,7 +6040,7 @@ function annSend_(p, user) {
   if (kind === 'me') rows = rows.filter(r => r.id === String(user.employeeId || ''));
   const ids = kind === 'me' ? [String(user.employeeId || '').trim()] : rows.map(r => r.id);
   const subs = kind === 'all' ? pushSubsFor_(null) : pushSubsFor_(ids);
-  const phones = pushSend_(subs, '📣 ' + title, body, './', 'ann');
+  const phones = pushSend_(subs, '📣 ' + title, body, './', 'ann' + Date.now());
   const now = new Date();
   pushTab_(ANN_TAB, ANN_HEAD, [1, 2]).appendRow([Utilities.formatDate(now, USAGE_TZ, 'yyyy-MM-dd'), Utilities.formatDate(now, USAGE_TZ, 'HH:mm'), user.name || user.email, title, body, kind === 'dept' ? 'Department: ' + dept : kind === 'drivers' ? 'Drivers' : kind === 'me' ? 'Test: only me' : 'Everyone', kind === 'all' ? '' : ids.length, phones]);
   return { ok: true, phones: phones, note: phones ? '' : PUSH_ERR_, configured: !!(pp_('PUSH_URL') && pp_('PUSH_SECRET')) };
