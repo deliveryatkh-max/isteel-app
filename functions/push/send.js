@@ -49,7 +49,7 @@ export async function onRequestPost({ request, env }) {
   const subs = Array.isArray(d.subs) ? d.subs.slice(0, 500) : [];
   const text = JSON.stringify({ title: String(d.title || 'ISI STEEL').slice(0, 80), body: String(d.body || '').slice(0, 300), url: String(d.url || './'), tag: String(d.tag || '') });
   const subject = env.VAPID_SUBJECT || 'mailto:admin@example.com';
-  const dead = [];
+  const dead = [], fail = [];
   let sent = 0;
   await Promise.all(subs.map(async s => {
     try {
@@ -59,10 +59,10 @@ export async function onRequestPost({ request, env }) {
         'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high',
         Authorization: await vapidAuth(s.endpoint, env.VAPID_PUBLIC, env.VAPID_PRIVATE, subject),
       } });
-      if (r.status === 404 || r.status === 410) dead.push(s.endpoint); else if (r.ok) sent++;
-    } catch (e) { /* one bad phone never stops the rest */ }
+      if (r.status === 404 || r.status === 410) dead.push(s.endpoint); else if (r.ok) sent++; else fail.push(r.status);
+    } catch (e) { fail.push(String(e).slice(0, 60)); }
   }));
-  return new Response(JSON.stringify({ ok: true, sent, dead }), { headers: { 'Content-Type': 'application/json' } });
+  return new Response(JSON.stringify({ ok: true, sent, dead, fail: fail.slice(0, 3) }), { headers: { 'Content-Type': 'application/json' } });
 }
 
 export function onRequestGet() { return new Response('Push sender is running', { headers: { 'Content-Type': 'text/plain' } }); }
