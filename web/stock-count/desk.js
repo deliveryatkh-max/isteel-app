@@ -274,7 +274,7 @@
   }
 
   // ------------------------------------------------------------------ stock list
-  const F = { q: '', wh: '', mq: '', mt: '', mfrom: dAgo(0).slice(0, 8) + '01', mto: dAgo(0), mwh: '', mzone: '', mgrp: '', msloc: '', mdir: '', onlyVar: true, zone: '', grp: '', sloc: '', uom: '', qty: '', sd: '', cd: '', bin: [], mat: [], size: [] };
+  const F = { q: '', wh: '', mq: '', mt: '', mfrom: dAgo(0).slice(0, 8) + '01', mto: dAgo(0), mwh: '', mzone: '', mgrp: '', msloc: '', mdir: '', onlyVar: true, zone: '', grp: '', sloc: '', uom: '', qty: '', sd: '', cd: '', bin: [], mat: [], size: [], g1: [], g2: [], mtype: [] };
   const hit = (q, vals) => !q || vals.join(' ').toLowerCase().indexOf(q.toLowerCase()) >= 0;
   // Stock list filters (Kim picked list mockup 1, 20 Nov): Warehouse, Bin Zone, Material Group, SLoc, UoM, Stock,
   // Stock Date (last IN of the line, from the ledger) and Count Date (last count, Stock On Hand). Chips show what is on.
@@ -348,7 +348,10 @@
     wide(); loadLedger('stock');
     const dt = lineDates();
     const base = stockAt(F.asof, 'stock') || [];
-    const all = base.map(l => Object.assign({}, l, { wh: whOf(l.bin), zone: zoneOf(l.bin), grp: groupOf(l), size: sizeOf(l), sd: dt.sd[lineKey(l)] || '', cd: l.countDate || dt.cd[lineKey(l)] || '',
+    // Kim, 13 Dec: filters Material Group L1 / L2 + Material Type (from the Product Master).
+    const PMX = {}; (S.products || []).forEach(p => { PMX[String(p.material).toUpperCase()] = p; });
+    const pOf = l => PMX[String(l.material).toUpperCase()] || {};
+    const all = base.map(l => Object.assign({}, l, { wh: whOf(l.bin), zone: zoneOf(l.bin), grp: groupOf(l), size: sizeOf(l), g1: pOf(l).group1 || '', g2: pOf(l).group2 || '', mtype: pOf(l).mtype || '', sd: dt.sd[lineKey(l)] || '', cd: l.countDate || dt.cd[lineKey(l)] || '',
       counted: l.counted != null && l.counted !== '' ? l.counted : (dt.cr[lineKey(l)] || {}).counted, diff: l.diff != null && l.diff !== '' ? l.diff : (dt.cr[lineKey(l)] || {}).variance,
       by: l.countedBy || String((dt.cr[lineKey(l)] || {}).by || '').split('@')[0] }));
     // On hand (dd/mm) (Kim, 3 Dec): the app stock when the line was counted = Counted Qty - Difference (Difference is saved at count time).
@@ -367,17 +370,16 @@
     // Kim, 27 Nov (points 8-9): Bin filter; no bin picked = one row per material (all bins added up). Filters Material + Size; UoM and Stock Date filters removed.
     const uniq = f => Array.from(new Set(all.map(l => l[f]).filter(Boolean))).sort();
     const SP = { wh: l => inSel(F.wh, l.wh), bin: l => inSel(F.bin, l.bin), zone: l => inSel(F.zone, l.zone), grp: l => inSel(F.grp, l.grp), mat: l => inSel(F.mat, l.material),
+      g1: l => inSel(F.g1, l.g1), g2: l => inSel(F.g2, l.g2), mtype: l => inSel(F.mtype, l.mtype),
       size: l => inSel(F.size, l.size), sloc: l => inSel(F.sloc, l.sloc), qty: l => !F.qty || (F.qty === 'pos' ? l.book > 0 : l.book === 0), cd: l => dateOk(l.cd, F.cd, true),
-      q: l => hit(F.q, [l.bin, l.material, l.desc, l.batch, l.sloc, l.grp, l.size]) };
+      q: l => hit(F.q, [l.bin, l.material, l.desc, l.batch, l.sloc, l.grp, l.size, l.g1, l.g2, l.mtype]) };
     const rows = all.filter(l => Object.keys(SP).every(k => SP[k](l)));
     const byBin = asArr(F.bin).length > 0;
     const opt = linked(all, SP);
     const list = f => withSel(opt(f, l => l[f]), F[f]).map(v => [v, v]);
-    const descOf = {}; all.forEach(l => { descOf[l.material] = l.desc || ''; });
-    const mats = withSel(opt('mat', l => l.material), F.mat).map(m => [m, m + ' · ' + (descOf[m] || '')]);
     const FILTERS = [['fwh', T('ឃ្លាំង', 'Warehouse'), 'wh', list('wh'), 1], ['fbin', T('ទីតាំង', 'Bin'), 'bin', list('bin'), 1], ['fzone', T('តំបន់', 'Bin Zone'), 'zone', list('zone'), 1],
-      ['fgrp', T('ក្រុមសម្ភារៈ', 'Material Group'), 'grp', list('grp'), 1], ['fmat', T('សម្ភារៈ', 'Material'), 'mat', mats, 1], ['fsize', T('ទំហំ', 'Size'), 'size', list('size'), 1], ['fsloc', 'SLoc', 'sloc', list('sloc'), 1],
-      ['fqty', T('ស្តុក', 'Stock'), 'qty', QTY_OPT], ['fcd', T('ថ្ងៃរាប់', 'Count Date'), 'cd', CD_OPT]];
+      ['fg1', T('ក្រុមសម្ភារៈ L1', 'Material Group L1'), 'g1', list('g1'), 1], ['fg2', T('ក្រុមសម្ភារៈ L2', 'Material Group L2'), 'g2', list('g2'), 1], ['fsize', T('ទំហំ', 'Size'), 'size', list('size'), 1], ['fsloc', 'SLoc', 'sloc', list('sloc'), 1],
+      ['fqty', T('ស្តុក', 'Stock'), 'qty', QTY_OPT], ['fcd', T('ថ្ងៃរាប់', 'Count Date'), 'cd', CD_OPT], ['fmtype', T('ប្រភេទសម្ភារៈ', 'Material Type'), 'mtype', list('mtype'), 1]];
     const tot = kg => rows.filter(l => kg === SC.isKg(l.uom)).reduce((a, l) => a + l.book, 0);
     const sumOf = (L, f) => { const pc = L.filter(l => !SC.isKg(l.uom)).reduce((a, l) => a + (Number(l[f]) || 0), 0), kg = L.filter(l => SC.isKg(l.uom)).reduce((a, l) => a + (Number(l[f]) || 0), 0);
       return [pc ? fmtQty(SC.round3(pc)) + ' PC' : '', kg ? fmtQty(SC.round3(kg)) + ' KG' : ''].filter(Boolean).join('<br>') || '0'; };
@@ -418,7 +420,7 @@
         <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th><th></th><th></th><th></th><th class="num">${new Set(rows.map(l => l.bin)).size}</th><th class="num mono">${sumU('book')}</th><th></th><th class="num mono">${sumU('ohc')}</th><th class="num mono">${sumU('counted')}</th><th class="num mono">${sumU('diff')}</th><th></th></tr></tfoot></table>`;
     view(`${catNote()}
       <div class="fb-wrap">${repHead('stock', '📦 ' + T('បញ្ជីស្តុក', 'Stock list'), can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '',
-        () => { FILTERS.forEach(f => { F[f[2]] = f[4] ? [] : ''; }); F.q = ''; F.asof = ''; stock(); })}
+        () => { FILTERS.forEach(f => { F[f[2]] = f[4] ? [] : ''; }); F.mat = []; F.grp = ''; F.q = ''; F.asof = ''; stock(); })}
       ${FB.panel('stock', asOfField('fasof', F.asof) + FILTERS.map(f => (f[0] === 'fcd' ? `<div class="fb-field">${f[1]}<button type="button" class="msel-btn calbtn${F.cd ? ' on' : ''}" id="fcd">${esc(cdLabel(F.cd))}</button></div>` : f[4] ? msel(f[0], f[1], f[3], F[f[2]]) : FB.field(f[1], `<select id="${f[0]}">${f[3].map(o => `<option value="${esc(o[0])}"${o[0] === F[f[2]] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`))).join('')
         + FB.search('fq', T('ស្វែងរក ទីតាំង សម្ភារៈ ឬ Batch', 'Search bin, material or batch'), F.q))}</div>
       <div class="sumline">${STK_BACK && byBin ? `<button type="button" class="fb-btn" id="stkBack">‹ ${T('ត្រឡប់ទៅបញ្ជីសម្ភារៈ', 'Back to material list')}</button> ` : ''}${asOfNote(F.asof, F.asof ? stockAt(F.asof, 'stock') : 1)} ${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
