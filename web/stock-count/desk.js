@@ -274,7 +274,7 @@
   }
 
   // ------------------------------------------------------------------ stock list
-  const F = { q: '', wh: '', mq: '', mt: '', mfrom: dAgo(0).slice(0, 8) + '01', mto: dAgo(0), mwh: '', mzone: '', mgrp: '', msloc: '', mdir: '', onlyVar: true, zone: '', grp: '', sloc: '', uom: '', qty: '', sd: '', cd: '', bin: [], mat: [], size: [], g1: [], g2: [], mtype: [] };
+  const F = { q: '', wh: '', mq: '', mt: '', mfrom: dAgo(0).slice(0, 8) + '01', mto: dAgo(0), mwh: '', mzone: '', mgrp: '', msloc: '', mdir: '', onlyVar: true, zone: '', grp: '', sloc: '', uom: '', qty: 'pos', sd: '', cd: '', bin: [], mat: [], size: [], g1: [], g2: [], mtype: [] };
   const hit = (q, vals) => !q || vals.join(' ').toLowerCase().indexOf(q.toLowerCase()) >= 0;
   // Stock list filters (Kim picked list mockup 1, 20 Nov): Warehouse, Bin Zone, Material Group, SLoc, UoM, Stock,
   // Stock Date (last IN of the line, from the ledger) and Count Date (last count, Stock On Hand). Chips show what is on.
@@ -422,7 +422,7 @@
         <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th>${'<th></th>'.repeat(5)}<th class="num">${new Set(rows.map(l => l.bin)).size}</th><th class="num mono">${sumU('book')}</th><th></th><th class="num mono">${sumU('ohc')}</th><th class="num mono">${sumU('counted')}</th><th class="num mono">${sumU('diff')}</th><th></th></tr></tfoot></table>`;
     view(`${catNote()}
       <div class="fb-wrap">${repHead('stock', '📦 ' + T('បញ្ជីស្តុក', 'Stock list') + `<span class="stk-hsearch">${FB.search('fq', T('ស្វែងរក ទីតាំង សម្ភារៈ ឬ Batch', 'Search bin, material or batch'), F.q)}</span>`, can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '',
-        () => { FILTERS.forEach(f => { F[f[2]] = f[4] ? [] : ''; }); F.mat = []; F.bin = []; F.qty = ''; F.grp = ''; F.q = ''; F.asof = ''; stock(); })}
+        () => { FILTERS.forEach(f => { F[f[2]] = f[4] ? [] : ''; }); F.mat = []; F.bin = []; F.qty = 'pos'; F.grp = ''; F.q = ''; F.asof = ''; stock(); })}
       ${FB.panel('stock', asOfField('fasof', F.asof) + FILTERS.map(f => (f[0] === 'fcd' ? `<div class="fb-field">${f[1]}<button type="button" class="msel-btn calbtn${F.cd ? ' on' : ''}" id="fcd">${esc(cdLabel(F.cd))}</button></div>` : f[4] ? msel(f[0], f[1], f[3], F[f[2]]) : FB.field(f[1], `<select id="${f[0]}">${f[3].map(o => `<option value="${esc(o[0])}"${o[0] === F[f[2]] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`))).join('')
         )}</div>
       <div class="sumline">${STK_BACK && byBin ? `<button type="button" class="fb-btn" id="stkBack">‹ ${T('ត្រឡប់ទៅបញ្ជីសម្ភារៈ', 'Back to material list')}</button> ` : ''}${asOfNote(F.asof, F.asof ? stockAt(F.asof, 'stock') : 1)} ${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
