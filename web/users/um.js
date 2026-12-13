@@ -730,7 +730,7 @@
         ${isNew ? `<div class="field"><label class="f">${t('ចូលដោយ', 'Signs in with')}</label>
           <div class="seg">${[['google', 'Google (Gmail)'], ['id', '🔑 ' + t('Employee ID + ពាក្យសម្ងាត់', 'Employee ID + password')]].map(o => `<button type="button" class="${(f.how || 'google') === o[0] ? 'on' : ''}" data-how="${o[0]}">${esc(o[1])}</button>`).join('')}</div></div>
           ${f.how === 'id' ? `<div class="field"><label class="f" for="fPw">${t('ពាក្យសម្ងាត់', 'Password')} <span class="req">*</span> <small class="inl">${t('យ៉ាងតិច ៦ តួ · ប្រាប់អ្នកប្រើផ្ទាល់', 'at least 6 characters · tell the person yourself')}</small></label>
-          <input class="in${need(f.pw, E.tried && String(f.pw || '').length < 6)}" id="fPw" type="text" autocomplete="new-password" spellcheck="false" value="${esc(f.pw || '')}"></div>`
+          <input class="in${need(f.pw, E.tried && String(f.pw || '').length < 6)}" id="fPw" type="text" inputmode="numeric" autocomplete="new-password" spellcheck="false" value="${esc(f.pw || '')}"></div>`
           : `<div class="field"><label class="f" for="fEmail">${t('អ៊ីមែល Google', 'Google email')} <span class="req">*</span></label>
           <input class="in${need(f.email)}" id="fEmail" type="email" inputmode="email" autocomplete="off" placeholder="name@gmail.com" value="${esc(f.email)}"></div>`}` : ''}
         <div class="row2"><div class="field"><label class="f" for="fName">${t('ឈ្មោះពេញ', 'Full name')} <span class="req">*</span></label>
@@ -795,7 +795,7 @@
       <div class="card pwc"><div class="hint" style="margin-top:0">${on
         ? `✅ ${t('បើក · ចូលដោយ ID', 'On · signs in with ID')} <b>${esc(id)}</b>`
         : t('បិទ · កំណត់ពាក្យសម្ងាត់ ដើម្បីឲ្យគាត់ចូលបានដោយគ្មាន Gmail', 'Off · set a password so they can sign in without Gmail')}</div>
-        <div class="pwrow"><input class="in" id="fNewPw" type="text" autocomplete="new-password" spellcheck="false" placeholder="${t('ពាក្យសម្ងាត់ថ្មី (យ៉ាងតិច ៦ តួ)', 'New password (6+ characters)')}">
+        <div class="pwrow"><input class="in" id="fNewPw" type="text" inputmode="numeric" autocomplete="new-password" spellcheck="false" placeholder="${t('ពាក្យសម្ងាត់ថ្មី (យ៉ាងតិច ៦ តួ)', 'New password (6+ characters)')}">
         <button type="button" class="btn ok" id="fSetPw">${on ? t('ប្តូរ', 'Change') : t('កំណត់', 'Set')}</button></div>
         ${on ? `<button type="button" class="link bad" id="fOffPw">✕ ${t('បិទការចូលដោយ ID', 'Turn off ID sign-in')}</button>` : ''}
         ${`<button type="button" class="link" id="fReopen">🔓 ${t('ឲ្យកែ My info ម្តងទៀត', 'Let them edit My info again')}</button>`}
@@ -820,7 +820,7 @@
     };
     if (set) set.onclick = () => {
       const pw = $('#fNewPw').value;
-      if (pw.length < 6) { $('#fNewPw').classList.add('need'); $('#eErr').innerHTML = `<div class="alert bad">${t('ពាក្យសម្ងាត់យ៉ាងតិច ៦ តួ', 'Password: at least 6 characters')}</div>`; return; }
+      if (!/^\d{6,}$/.test(pw)) { $('#fNewPw').classList.add('need'); $('#eErr').innerHTML = `<div class="alert bad">${t('ពាក្យសម្ងាត់យ៉ាងតិច ៦ តួ', 'Password: numbers only, at least 6 digits')}</div>`; return; }
       set.disabled = true;
       run({ id: E.orig.empId, pw }, '🔑 ' + t('បានកំណត់ពាក្យសម្ងាត់', 'Password set'));
     };

@@ -63,15 +63,16 @@
     const mustChange = (session, id, oldPw, msg) => {
       el.innerHTML = `<form class="idl" autocomplete="off" novalidate>
         <div class="idl-or">🔑 ${T('ត្រូវប្តូរពាក្យសម្ងាត់', 'Set a new password')}</div>
-        <div class="note" style="margin:0 0 10px">${T('នេះជាការចូលលើកដំបូង។ សូមកំណត់ពាក្យសម្ងាត់ថ្មីរបស់អ្នក (យ៉ាងតិច ៦ តួ)។', 'First sign-in: choose your own new password (at least 6 characters).')}</div>
+        <div class="note" style="margin:0 0 10px">${T('នេះជាការចូលលើកដំបូង។ សូមកំណត់ពាក្យសម្ងាត់ថ្មីរបស់អ្នក (លេខ យ៉ាងតិច ៦ ខ្ទង់)។', 'First sign-in: choose your own new password (numbers only, at least 6 digits).')}</div>
         ${msg ? `<div class="err">${esc(msg)}</div>` : ''}
-        <label>${T('ពាក្យសម្ងាត់ថ្មី', 'New password')}<input type="password" id="idlN1" autocomplete="new-password" maxlength="64"></label>
-        <label>${T('បញ្ជាក់ពាក្យសម្ងាត់ថ្មី', 'Confirm new password')}<input type="password" id="idlN2" autocomplete="new-password" maxlength="64"></label>
+        <label>${T('ពាក្យសម្ងាត់ថ្មី', 'New password')}<input type="password" id="idlN1" inputmode="numeric" autocomplete="new-password" maxlength="64"></label>
+        <label>${T('បញ្ជាក់ពាក្យសម្ងាត់ថ្មី', 'Confirm new password')}<input type="password" id="idlN2" inputmode="numeric" autocomplete="new-password" maxlength="64"></label>
         <button type="submit" class="go" id="idlGo2">${T('រក្សាទុក និងចូល', 'Save and sign in')}</button></form>`;
       const f = el.querySelector('form');
       f.onsubmit = async e => {
         e.preventDefault();
         const n1 = el.querySelector('#idlN1').value, n2 = el.querySelector('#idlN2').value;
+        if (!/^\d+$/.test(n1)) { mustChange(session, id, oldPw, T('ពាក្យសម្ងាត់ត្រូវជាលេខតែប៉ុណ្ណោះ', 'Numbers only')); return; }
         if (n1.length < 6) { mustChange(session, id, oldPw, T('ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៦ តួ', 'At least 6 characters')); return; }
         if (n1 !== n2) { mustChange(session, id, oldPw, T('ពាក្យសម្ងាត់ថ្មីទាំងពីរមិនដូចគ្នា', 'The two passwords do not match')); return; }
         const go = el.querySelector('#idlGo2'); go.disabled = true; go.textContent = '⏳';
