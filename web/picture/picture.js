@@ -55,14 +55,20 @@
     };
     say('choose', UI.choose);
   }
+  var COL = ['#e07b00', '#0b4aa2', '#6b3fa0', '#1b7f3b'];   // step 1..4: same colour for the same number everywhere
+  var colOf = function (k, n) { return k === n - 1 ? '#1b7f3b' : COL[k % 3]; };   // the last step is always green
   function flow(f, i) {
-    var F = FLOWS[f], s = F.steps[i], last = !!s.last;
+    var F = FLOWS[f], n = F.steps.length, s = F.steps[i], last = !!s.last, c = colOf(i, n), nc = last ? '#1b7f3b' : colOf(i + 1, n);
     ttl.textContent = F.n;
-    scr.innerHTML = '<div class="step"><div class="dots">' + F.steps.map(function (_, k) { return '<i class="' + (k < i ? 'done' : k === i ? 'on' : '') + '"></i>'; }).join('') + '</div>' +
-      '<div class="big">' + s.e + '</div><p class="say">' + s.en + '</p><p class="say2">' + s.kh + '</p>' +
-      '<button class="spk" id="sp" aria-label="Play voice">🔊</button>' +
-      '<button class="go" id="go">' + (last ? '✅ ' + s.last : '👉') + '</button>' +
-      '<div class="row2"><button id="bk" aria-label="Back">' + (i ? '⬅️' : '🏠') + '</button>' + (last ? '' : '<button id="op" aria-label="Open the app">📂</button>') + '</div></div>';
+    var strip = F.steps.map(function (_, k) {
+      var done = k < i, now = k === i, kc = colOf(k, n);
+      return '<span class="chip' + (now ? ' now' : '') + (done ? ' dn' : '') + '" style="' + (done ? 'background:#1b7f3b;border-color:#1b7f3b;color:#fff' : now ? 'background:' + kc + ';border-color:' + kc + ';color:#fff' : 'border-color:' + kc + ';color:' + kc) + '">' + (done ? '✓' : k + 1) + '</span>';
+    }).join('<span class="ln"></span>');
+    scr.innerHTML = '<div class="step"><div class="strip">' + strip + '</div>' +
+      '<div class="num" style="background:' + c + '">' + (i + 1) + '</div>' +
+      '<div class="big">' + s.e + '</div><p class="say" style="color:' + c + '">' + s.en + '</p><p class="say2">' + s.kh + '</p>' +
+      '<button class="go push" id="go" style="background:' + nc + ';--pc:' + nc + '">' + (last ? '✅ ' + s.last : '<span class="gn">' + (i + 2) + '</span> 👉') + '</button>' +
+      '<div class="row2"><button id="bk" aria-label="Back">' + (i ? '⬅️ ' + i : '🏠') + '</button><button id="sp" aria-label="Play voice">🔊</button>' + (last ? '' : '<button id="op" aria-label="Open the app">📂</button>') + '</div></div>';
     document.getElementById('sp').onclick = function () { say(s.id, s.en); };
     document.getElementById('go').onclick = function () { if (last) { stop(); location.href = F.app; } else flow(f, i + 1); };
     document.getElementById('bk').onclick = function () { if (i) flow(f, i - 1); else home(); };

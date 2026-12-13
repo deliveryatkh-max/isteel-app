@@ -29,11 +29,23 @@ main{flex:1;padding:14px max(14px,env(safe-area-inset-left,0px)) 14px max(14px,e
 .go{width:100%;border:0;border-radius:20px;background:var(--gr);color:#fff;font:inherit;font-size:28px;font-weight:700;padding:20px;cursor:pointer}
 .row2{display:flex;gap:10px;margin-top:10px}.row2 button{flex:1;background:transparent;border:2px solid var(--line);color:var(--mut);border-radius:16px;font:inherit;font-size:20px;padding:10px;cursor:pointer}
 .hint{color:var(--mut);font-size:13px;text-align:center;margin:12px 0 0}
+.strip{display:flex;align-items:center;justify-content:center;gap:0;margin:0 0 10px}
+.chip{width:46px;height:46px;border-radius:50%;border:4px solid;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:24px;background:var(--card);flex:none}
+.chip.now{width:56px;height:56px;font-size:30px;animation:beat 1.2s infinite}
+.ln{width:18px;height:4px;background:var(--line);flex:none}
+.num{align-self:center;width:84px;height:84px;border-radius:50%;color:#fff;font-size:56px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:2px 0 0}
+.big{margin:6px 0 4px;font-size:min(24vw,104px)}
+.push{animation:push 1.1s infinite;display:flex;align-items:center;justify-content:center;gap:12px}
+.gn{background:#fff;color:var(--pc);border-radius:50%;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:30px}
+.row2 #sp{flex:0 0 70px}
+@keyframes push{0%,100%{transform:scale(1);box-shadow:0 0 0 0 color-mix(in srgb,var(--pc) 55%,transparent)}50%{transform:scale(1.03);box-shadow:0 0 0 14px transparent}}
+@keyframes beat{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@media (prefers-reduced-motion:reduce){.push,.chip.now{animation:none}}
 </style>
 </head>
 <body>
 <header><img src="../icons/isi-white.png" alt="ISI"><b id="ttl">STEEL</b><button type="button" id="mute" aria-label="Sound">🔊</button></header>
 <main id="scr"></main>
-<script src="picture.js?v=20261213b"></script>
+<script src="picture.js?v=20261213c"></script>
 </body>
 </html>
