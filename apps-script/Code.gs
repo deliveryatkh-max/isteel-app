@@ -208,7 +208,7 @@ function canUse_(user, key) {
   return user.apps[key];
 }
 
-// Picture mode (Kim, 13 Dec 2026): big pictures + voice for drivers who cannot read. On for the test user 666666, and for anyone whose
+// Picture mode (Kim, 13 Dec 2026): big pictures + voice for drivers who cannot read. On for every user with the Driver role, the test user 666666, and for anyone whose
 // "Picture Mode" cell in the Employee List is TRUE/Yes (an explicit No/FALSE turns it off, even for the test user).
 const PIC_TEST_IDS = ['666666'];
 function picMode_(user) {
@@ -217,7 +217,7 @@ function picMode_(user) {
     if (!id) return false;
     const m = master_(), c = m.col('Picture Mode'), i = rowById_(m, id);
     if (c >= 0 && i >= 0) { const v = String(m.values[i][c] == null ? '' : m.values[i][c]).trim().toLowerCase(); if (v) return ['true', 'yes', 'y', '1'].indexOf(v) >= 0; }
-    return PIC_TEST_IDS.indexOf(id) >= 0;
+    return user.role === 'driver' || PIC_TEST_IDS.indexOf(id) >= 0;
   } catch (e) { return false; }
 }
 
