@@ -518,3 +518,15 @@ input.in.ro { background: #e9edf2; color: #4a5a70; border-color: transparent; fo
 .tm-whb { font: inherit; font-size: 15px; font-weight: 600; color: var(--text); background: var(--card); border: 1.5px solid var(--line); border-radius: 14px; padding: 7px 12px; cursor: pointer; }
 .tm-whb.on { border-color: var(--accent); background: var(--soft); }
 .tm-whb:disabled { opacity: .75; cursor: default; }
+
+/* picture mode steps */
+.pstrip{display:flex;align-items:center;justify-content:center;gap:4px;margin:8px 0}
+.pstep{display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--c);min-width:64px}
+.pstep b{width:34px;height:34px;border-radius:50%;border:3px solid var(--c);display:flex;align-items:center;justify-content:center;font-size:18px}
+.pstep.done b{background:#1b7f3b;border-color:#1b7f3b;color:#fff}
+.pstep.now b{background:var(--c);color:#fff;animation:ppulse 1.2s infinite}
+.pline{flex:0 0 18px;height:3px;background:#bbb;margin-bottom:14px}
+.pbig{width:84px;height:84px;border-radius:50%;color:#fff;font-size:52px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:6px auto 10px}
+.ppush{animation:ppulse 1.2s infinite;background:var(--c)!important}
+.ppush::after{content:" ➜ 3";font-weight:800}
+@keyframes ppulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}

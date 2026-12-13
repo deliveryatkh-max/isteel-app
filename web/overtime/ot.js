@@ -472,6 +472,29 @@
       if (state.tab === 'new' && !state.result) renderNew();
     }
   }
+  // Picture mode (test users only): numbered colour steps above the OT screens
+  function picOn() { try { return localStorage.getItem('pic_on') === '1'; } catch (e) { return false; } }
+  function stepStrip(n) {
+    const C = ['#e07b00', '#0b4aa2', '#1b7f3b'];
+    const L = [['ស្កេន QR', 'Scan QR'], ['ផ្ញើសំណើ', 'Send request'], ['រង់ចាំ', 'Wait']];
+    const chips = L.map((l, i) => {
+      const k = i + 1, st = k < n ? 'done' : k === n ? 'now' : 'next';
+      return `<div class="pstep ${st}" style="--c:${C[i]}"><b>${st === 'done' ? '✓' : k}</b><span>${t(l[0], l[1])}</span></div>`;
+    }).join('<i class="pline"></i>');
+    const big = `<div class="pbig" style="background:${C[n - 1]}">${n}</div>`;
+    return `<div class="pstrip">${chips}</div>${big}`;
+  }
+  function paintSteps() {
+    const v = $('#view'); if (!v || !picOn()) return;
+    const old = v.querySelector('.pstrip'); if (old) return;
+    const n = state.result ? 3 : v.querySelector('.gate') ? 1 : 2;
+    v.insertAdjacentHTML('afterbegin', stepStrip(n));
+    const b = n === 2 ? v.querySelector('#sendBtn') : null;
+    if (b) { b.classList.add('ppush'); b.style.setProperty('--c', '#1b7f3b'); b.dataset.next = '3'; }
+  }
+  const _renderNew = renderNew;
+  renderNew = function (keep) { _renderNew(keep); paintSteps(); };
+
   function renderGate() {
     $('#view').innerHTML = `
       <section class="card gate">
