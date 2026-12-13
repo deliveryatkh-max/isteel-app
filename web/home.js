@@ -119,7 +119,8 @@
   }
 
   // ---------- Phone notifications (Kim, 13 Dec 2026): OT approved / rejected and Admin announcements, free web push ----------
-  const b64ToU8 = s => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const r = atob(s), o = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; };
+  const b64ToU8 = s => { s = String(s).replace(/\s|['"]/g, '');
+    if (!/^[A-Za-z0-9_-]{80,}$/.test(s)) throw new Error('The push key in Master App is not set right. Open Apps Script › setPush, paste the real VAPID_PUBLIC (no < > signs), run again.'); s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const r = atob(s), o = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; };
   const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent);
   async function pushSubscribe(key) {
