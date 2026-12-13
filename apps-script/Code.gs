@@ -431,6 +431,7 @@ function pwHash_(pw, salt) {
 function pwRule_(pw) {
   pw = String(pw || '');
   if (pw.length < 6) throw new Error('Password needs at least 6 characters. / ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៦ តួ។');
+  if (!/^[0-9]+$/.test(pw)) throw new Error('Password must be numbers only. / ពាក្យសម្ងាត់ត្រូវជាលេខតែប៉ុណ្ណោះ។');
   if (pw.length > 64) throw new Error('Password is too long (max 64). / ពាក្យសម្ងាត់វែងពេក។');
   return pw;
 }

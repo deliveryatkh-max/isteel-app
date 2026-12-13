@@ -123,8 +123,8 @@
       <h2>🔑 ${t('ប្តូរពាក្យសម្ងាត់', 'Change your password')}</h2>
       <p>${t('ពាក្យសម្ងាត់នេះត្រូវបានកំណត់ដោយ Admin។ សូមប្តូរទៅជាពាក្យសម្ងាត់ផ្ទាល់ខ្លួន។', 'Your password was set by the admin. Please change it to one only you know.')}</p>
       <label>${t('ពាក្យសម្ងាត់បច្ចុប្បន្ន', 'Current password')}<input type="password" id="pwpOld" autocomplete="current-password" required></label>
-      <label>${t('ពាក្យសម្ងាត់ថ្មី (យ៉ាងតិច ៦ តួ)', 'New password (at least 6 characters)')}<input type="password" id="pwpNew" autocomplete="new-password" minlength="6" maxlength="64" required></label>
-      <label>${t('បញ្ជាក់ពាក្យសម្ងាត់ថ្មី', 'Confirm new password')}<input type="password" id="pwpNew2" autocomplete="new-password" minlength="6" maxlength="64" required></label>
+      <label>${t('ពាក្យសម្ងាត់ថ្មី (យ៉ាងតិច ៦ តួ)', 'New password (numbers only, at least 6 digits)')}<input type="password" id="pwpNew" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password" minlength="6" maxlength="64" required></label>
+      <label>${t('បញ្ជាក់ពាក្យសម្ងាត់ថ្មី', 'Confirm new password')}<input type="password" id="pwpNew2" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password" minlength="6" maxlength="64" required></label>
       <p class="pwp-err" id="pwpErr" hidden></p>
       <div class="pwp-btns">
         <button type="submit" class="btn ok" id="pwpGo">${t('ប្តូរ', 'Change')}</button>
