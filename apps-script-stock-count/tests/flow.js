@@ -215,4 +215,8 @@ eq([seeL2('M1'), seeL2('M2'), seeL2('M3'), seeL4('M3'), seeL4('M1'), seeAll], [t
 vm.runInContext("pm_ = () => ({ F1: { group: 'x', group1: 'Finished Goods', group2: 'Roofing' }, R1: { group: 'y', group1: 'Raw Material', group2: 'Roofing' } })", ctx);
 const seeFG = vm.runInContext("seeFn_({ cats: ['Finished Goods > Roofing'] })", ctx), seePlain = vm.runInContext("seeFn_({ cats: ['Roofing'] })", ctx);
 eq([seeFG('F1'), seeFG('R1'), seePlain('F1'), seePlain('R1')], [true, false, true, true], 'stock access by L1 > L2 pair; plain L2 still covers both');
+// Pcs per Bundle: the Product Master wins over the value typed in Stock On Hand (Kim, 13 Dec 2026); typed value only when the master has none
+vm.runInContext("pm_ = () => ({ 'PIPE-25': { ppb: 40, kg: 1 } })", ctx);
+const pp = vm.runInContext("stock_('BIN-A')", ctx);
+eq([pp.find(l => l.material === 'PIPE-25').pcsPerBundle, pp.find(l => l.material === '1100000231').pcsPerBundle], [40, 1], 'master Pcs per Bundle wins; typed one is the fallback');
 console.log('Stock Count flow tests: ' + pass + ' passed');
