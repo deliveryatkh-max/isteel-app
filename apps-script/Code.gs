@@ -459,6 +459,7 @@ const pwNewKey_ = id => 'PWNEW_' + id;
 // one). The mark PWOK_<ID> says the person has done it; no mark = must change, for old and new people alike.
 const pwOkKey_ = id => 'PWOK_' + id;
 const pwMustChange_ = id => {
+  return false;   // Kim, 13 Dec 2026: nobody is forced to change their password (PWOK_ marks are unused)
   const pr = PropertiesService.getScriptProperties();
   if (!pr.getProperty(pwNewKey_(id)) && pwHasEmail_(id)) return false;   // Kim, 13 Dec 2026: people who already sign in with an email are never forced to change
   return !!pr.getProperty(pwNewKey_(id)) || !pr.getProperty(pwOkKey_(id));
@@ -6062,10 +6063,10 @@ function clearMyInfoOnce() {
   Logger.log('Removed ' + n + ' MYINFO_ONCE_ marks');
 }
 
-// Run once from the editor: removes every PROFOK_ and MYINFO_ONCE_ mark (Kim, 13 Dec 2026; both are unused now).
+// Run once from the editor: removes every PROFOK_, PWOK_ and MYINFO_ONCE_ mark (Kim, 13 Dec 2026; both are unused now).
 function clearProfileMarks() {
   const sp = PropertiesService.getScriptProperties();
   let n = 0;
-  sp.getKeys().forEach(k => { if (k.indexOf('PROFOK_') === 0 || k.indexOf('MYINFO_ONCE_') === 0) { sp.deleteProperty(k); n++; } });
+  sp.getKeys().forEach(k => { if (k.indexOf('PROFOK_') === 0 || k.indexOf('MYINFO_ONCE_') === 0 || k.indexOf('PWOK_') === 0) { sp.deleteProperty(k); n++; } });
   Logger.log('Removed ' + n + ' marks');
 }
