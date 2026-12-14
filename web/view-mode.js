@@ -262,6 +262,39 @@
       ':root[data-theme="dark"] .set-me,:root[data-theme="dark"] .set-out{border-color:#213852}:root[data-theme="dark"] .set-out{color:#ff8a80}:root[data-theme="dark"] .set-out i,:root[data-theme="dark"] .set-out:hover{background:#3a1a1f}';
     document.head.appendChild(st);
   }
+  // Profile photo in the name chip (Kim, 14 Dec 2026): the employee photo from My info, shrunk to 96 px and kept on this device (refreshed every 12 hours).
+  const PH_KEY = 'emp_photo';
+  function photoCache() { try { return JSON.parse(localStorage.getItem(PH_KEY) || 'null'); } catch (e) { return null; } }
+  function paintPhoto() {
+    const c = photoCache(), tok = (() => { try { return localStorage.getItem('fr_id_token') || ''; } catch (e) { return ''; } })();
+    document.querySelectorAll('.vm-av').forEach(el => {
+      if (c && c.d && c.t === tok.slice(-24)) { el.style.backgroundImage = 'url(' + c.d + ')'; el.style.backgroundSize = 'cover'; el.style.backgroundPosition = 'center'; el.style.color = 'transparent'; }
+    });
+  }
+  let photoAsked = false;
+  function loadPhoto() {
+    if (photoAsked) return; photoAsked = true;
+    try {
+      const tok = localStorage.getItem('fr_id_token'); if (!tok) return;
+      const c = photoCache(), key = tok.slice(-24);
+      if (c && c.t === key && Date.now() - c.at < 12 * 3600 * 1000) { paintPhoto(); return; }
+      const go = () => {
+        const url = (window.APP_CONFIG || {}).API_URL; if (!url) return;
+        fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'myPhoto', token: tok, payload: {} }) })
+          .then(r => r.json()).then(d => {
+            const src = d && d.ok && d.data && d.data.photo;
+            const save = dataUrl => { try { localStorage.setItem(PH_KEY, JSON.stringify({ t: key, at: Date.now(), d: dataUrl || '' })); } catch (e) { /* full */ } paintPhoto(); };
+            if (!src) { save(''); return; }
+            const im = new Image();
+            im.onload = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 96; const x = cv.getContext('2d'), s = Math.min(im.width, im.height);
+              x.drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 96, 96); save(cv.toDataURL('image/jpeg', 0.8)); };
+            im.onerror = () => save(''); im.src = src;
+          }).catch(() => {});
+      };
+      if (window.APP_CONFIG) return go();
+      const sc = document.createElement('script'); sc.src = ROOT + 'config.js'; sc.onload = go; document.head.appendChild(sc);
+    } catch (e) { /* never in the way */ }
+  }
   /** Bottom of the computer side menu: name + ⎋. */
   function sideMe() {
     const nav = document.querySelector('nav.tabs');
@@ -273,6 +306,7 @@
     const html = '<span class="vm-av">' + escT(initials(u.name)) + '</span><b title="' + escT(u.email) + '">' + escT(u.name) + '</b><button type="button" title="' + escT(T('ចាកចេញ', 'Log out')) + '" aria-label="' + escT(T('ចាកចេញ', 'Log out')) + '">⎋</button>';
     if (!el) { el = document.createElement('div'); el.className = 'vm-me'; nav.appendChild(el); }
     if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; el.querySelector('button').onclick = e => { e.preventDefault(); e.stopPropagation(); logOut(); }; }
+    paintPhoto(); loadPhoto();
   }
   /** The ⚙️ button: the app's own language and dark buttons move into its menu, so they keep working as before. */
   function buildMenu(lang, sw) {
@@ -322,6 +356,7 @@
       if (!u) return;
       meRow.innerHTML = '<span class="vm-av">' + escT(initials(u.name)) + '</span><b title="' + escT(u.email) + '">' + escT(u.name) + '</b>';
       outRow.innerHTML = '<i>⎋</i>' + escT(T('ចាកចេញ', 'Log out'));
+      paintPhoto(); loadPhoto();
     };
     const paint = () => { labels.forEach(l => { l.textContent = T(l.dataset.km, l.dataset.en); }); btn.title = T('ការកំណត់', 'Settings'); btn.setAttribute('aria-label', btn.title); };
     paint();
