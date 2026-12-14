@@ -255,17 +255,18 @@ const TEST_IDS = ['999999', '888888', '777777', '666666'];
 
 function publicConfig_() {
   const s = settings_();
-  let reasons = [], reasonsEn = [];
+  let reasons = [], reasonsEn = [], reasonsFor = [];
   const sh = ss_().getSheetByName(OT.REASON);
   if (sh && sh.getLastRow() > 1) {
     // Column A = the reason (Khmer, "OT01-..."), column B = its English name (Kim, 9 Dec 2026), shown when the form is in English.
-    sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(2, sh.getLastColumn())).getDisplayValues().forEach(r => {
+    // Column C "For" (Kim, 14 Dec 2026): the groups that may use the reason (FLEET, LOG, WH IB, WH OB, WH GVM, WH BDM, WH METAL), comma separated. Blank = everyone.
+    sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(3, sh.getLastColumn())).getDisplayValues().forEach(r => {
       const a = String(r[0] || '').trim();
-      if (a) { reasons.push(a); reasonsEn.push(String(r[1] || '').trim()); }
+      if (a) { reasons.push(a); reasonsEn.push(String(r[1] || '').trim()); reasonsFor.push(String(r[2] || '').split(/[,;]+/).map(x => x.replace(/\s+/g, ' ').trim().toUpperCase()).filter(Boolean)); }
     });
   }
   return {
-    reasons, reasonsEn, maxHours: s.maxHours, maxPast: s.maxPast, maxFuture: s.maxFuture, overnight: s.overnight,
+    reasons, reasonsEn, reasonsFor, maxHours: s.maxHours, maxPast: s.maxPast, maxFuture: s.maxFuture, overnight: s.overnight,
     needGps: !!s.site, radius: s.site ? s.site.radius : null, site: s.site ? { lat: s.site.lat, lng: s.site.lng } : null, sites: (s.sites || []).map(x => ({ lat: x.lat, lng: x.lng })), today: todayYmd_(), holidays: holidays_(),
     needDept: Object.keys(depts_()).length > 0, deptKeys: deptKeys_(),
     workMode: s.workMode, breakMin: s.breakMin, noQrRoles: s.noQrRoles,
@@ -362,6 +363,7 @@ function readEmployees_() {
     fn: col(k => k === 'function'),
     sec: col(k => k === 'section'),
     role: col(k => k === 'role'),
+    grp: col(k => k === 'whgroup'),
     shiftTime: col(k => k.indexOf('workingtime') >= 0 || k === 'shifttime' || k === 'shifthours'),
   };
   if (c.en === undefined) c.en = -1;
@@ -383,6 +385,7 @@ function readEmployees_() {
       fn: c.fn >= 0 ? String(values[r][c.fn] || '').trim() : '',
       section: c.sec >= 0 ? String(values[r][c.sec] || '').trim() : '',
       role: c.role >= 0 ? String(values[r][c.role] || '').trim() : '',
+      group: c.grp >= 0 ? String(values[r][c.grp] || '').replace(/\s+/g, ' ').trim().toUpperCase() : '',
       shiftTime: c.shiftTime >= 0 ? shiftText_(values[r][c.shiftTime]) : '',
     };
     (byId[id] = byId[id] || []).push(rec);
@@ -468,7 +471,7 @@ function employeeList_() {
     if (employees[id].length > 1) return;   // duplicated IDs are refused at lookup and submit
     const e = employees[id][0];
     const r = resolveApprover_(id, employees, approvers);
-    list.push({ id, en: e.en, kh: e.kh || kh[id] || '', manager: e.manager || '', ready: r.ok, shift: e.shift || '', shiftTime: e.shiftTime || '', otStart: shiftEndHHMM_(e.shiftTime) });
+    list.push({ id, en: e.en, kh: e.kh || kh[id] || '', manager: e.manager || '', ready: r.ok, shift: e.shift || '', shiftTime: e.shiftTime || '', otStart: shiftEndHHMM_(e.shiftTime), group: e.group || '' });
   });
   list.sort((a, b) => a.en.localeCompare(b.en));
   return { list };
@@ -484,7 +487,7 @@ function lookupPublic_(id) {
   return {
     id: emp.id, en: emp.en, kh: emp.kh || khmerFromHistory_()[emp.id] || '',
     manager: emp.manager || '', ready: r.ok, problem: r.ok ? '' : r.code,
-    shift: emp.shift || '', shiftTime: emp.shiftTime || '', otStart: shiftEndHHMM_(emp.shiftTime),
+    shift: emp.shift || '', shiftTime: emp.shiftTime || '', otStart: shiftEndHHMM_(emp.shiftTime), group: emp.group || '',
   };
 }
 
