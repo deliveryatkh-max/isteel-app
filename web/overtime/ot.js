@@ -262,7 +262,9 @@
     const idVal = keep && $('#empId') ? $('#empId').value : (state.emp ? state.emp.id : (get(K.id) || ''));
     const calcd = actualMode() ? actualCalc(d.start, d.end) : calc(d.start, d.end, c.overnight !== false);
     const auto = isAuto(), ac = auto ? autoCalc(state.emp) : null;
-    const reasons = (c.reasons || []).map(r => r.replace(/[.…]+$/, '').trim()).filter(Boolean);
+    // Each reason lists the groups that may use it (OT Reason column "For"); a person with a group sees only theirs.
+    const myGrp = String((state.emp && state.emp.group) || '').toUpperCase();
+    const reasons = (c.reasons || []).map((r, i) => ((c.reasonsFor || [])[i] || []).length && myGrp && c.reasonsFor[i].indexOf(myGrp) < 0 ? '' : r.replace(/[.…]+$/, '').trim()).filter(Boolean);
     const coded = reasons.some(r => /^OT\d{2}\s*-/.test(r));   // the fixed list OT01 to OT16: no free "Other", OT16 asks for details
     const detail = coded && /^OT16\b/.test(d.pick || '');
     const shifts = shiftList(), sh = myShift(), sg0 = fixedShift() ? null : suggestShift(), lock = !!fixedShift();
@@ -631,7 +633,7 @@
     const el = $('#empId'); if (el) el.value = id;
     const p = people().find(x => x.id === id);
     if (p && 'manager' in p) {   // instant: no wait for the server (it re-checks on submit)
-      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', shiftTime: p.shiftTime || '', otStart: p.otStart || '' };
+      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '' };
       state.lookupErr = ''; set(K.id, p.id); renderNew(true); return;
     }
     lookup(id);
