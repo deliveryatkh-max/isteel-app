@@ -975,3 +975,11 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .sapA .sapkpi select,.sapA .sapkpi input[type="date"]{display:inline-block;line-height:normal}
 .sapA .sapkpi .fb-search,.sapA .sapkpi .fb-search input[type="search"]{height:36px!important}
 .sapA .sapkpi .fb-search{flex-basis:220px}
+/* Kim's sample (15 Dec): the Compare-by box. Every head control = 28px, white, light border, radius 8, bold 12.5px. */
+.sapA .fb-btn,.sapA .sapaddf,.sapA .sapico,.sapA .sappick button,.sapA .sappick input,.sapA .sappick select,.sapA .sapsel,.sapA .sapkpi select,.sapA .sapkpi input[type="date"],.sapA .fb-acts button,.sapA .sapkpi .fb-search,.sapA .sapkpi .fb-search input[type="search"],.sapA .sapkpi .mbchip{height:28px!important;min-height:28px!important;border-radius:8px!important;font-size:12.5px!important;font-weight:700}
+.sapA .fb-btn,.sapA .sapaddf,.sapA .sapico,.sapA .fb-acts button,.sapA .sappick button,.sapA .sapkpi select,.sapA .sapkpi input[type="date"],.sapA .sapkpi .fb-search input[type="search"]{border:1px solid #dde3ea!important;padding-left:10px;padding-right:10px}
+.sapA .fb-btn:not(.fb-pri):not(.fb-show),.sapA .sapaddf,.sapA .sapico,.sapA .fb-acts button,.sapA .sapkpi select,.sapA .sapkpi input[type="date"],.sapA .sapkpi .fb-search input[type="search"]{background:#fff!important;box-shadow:none!important}
+.sapA .sapico,.sapA .fb-acts [data-fbclr]{width:28px!important;padding:0!important}
+.sapA .sapkpi .fb-search input[type="search"]{padding-left:28px!important;font-weight:400}
+.sapA .fb-acts [data-fbclr]{font-size:0!important;overflow:hidden}
+.sapA .fb-acts [data-fbclr]::before{font-size:13px}
