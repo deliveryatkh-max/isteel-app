@@ -111,7 +111,7 @@
   // ---------- One request for the whole day worked (Kim, 14 Dec 2026) ----------
   // The employee types when the day really started and ended; only the time before the shift starts and after it ends counts.
   const actualMode = () => (cfg || {}).workMode === 'actual';
-  const noQrMe = () => { const me = getJ('steel_me', null), r = String((me && me.role) || '').toLowerCase(); return !!r && ((cfg || {}).noQrRoles || []).indexOf(r) >= 0; };
+  const noQrMe = () => { if (((cfg || {}).noQrRoles || []).indexOf('all') >= 0) return true; const me = getJ('steel_me', null), r = String((me && me.role) || '').toLowerCase(); return !!r && ((cfg || {}).noQrRoles || []).indexOf(r) >= 0; };
   function actualCalc(start, end) {
     const a0 = toMin(start), b0 = toMin(end), sh = myShift();
     if (a0 == null || b0 == null) return null;
