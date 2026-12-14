@@ -1213,6 +1213,7 @@
     if ($('#sapGo')) $('#sapGo').onclick = () => sapGoTo($('#sapD').value);
     if ($('#sapD')) $('#sapD').onchange = e => { R.want = e.target.value; };
     $$('[data-sapq]').forEach(b => { b.onclick = () => { const q = b.dataset.sapq, cur = $('#sapD').value || dAgo(1); sapGoTo(q === 'today' ? dAgo(0) : q === 'yest' ? dAgo(1) : shiftDay(cur, q === 'prev' ? -1 : 1)); }; });
+    if ($('#sapQ')) $('#sapQ').onchange = e => { const q = e.target.value; if (q) sapGoTo(q === 'today' ? dAgo(0) : dAgo(1)); };
     if ($('#sapNear')) $('#sapNear').onclick = () => sapGoTo($('#sapNear').dataset.d);
     if ($('#sapPdf')) $('#sapPdf').onclick = () => sapPdf(res, shown, { lv: lv, rsnOf: rsnOf, rmkOf: rmkOf, lvName: lvName });
     $$('[data-sample]').forEach(b => { b.onclick = () => loadSap(b.dataset.sample === 'mb52' ? 'MB52_sample.csv' : 'EWM_stock_sample.csv', toCsv(SAMPLE[b.dataset.sample]())); });
@@ -1761,8 +1762,9 @@
     if (DEMO) return '';
     const d = R.want || R.fdate || dAgo(1), near = R.miss ? ['mb52', 'ewm'].map(k => odNear(k, R.miss)).filter(Boolean).sort((a, b) => Math.abs(new Date(a) - new Date(R.miss)) - Math.abs(new Date(b) - new Date(R.miss)))[0] : '';
     const q = [['today', T('ថ្ងៃនេះ', 'Today'), d === dAgo(0)], ['yest', T('ម្សិលមិញ', 'Yesterday'), d === dAgo(1)], ['prev', '‹ ' + T('ថ្ងៃមុន', 'Day before'), false], ['next', T('ថ្ងៃបន្ទាប់', 'Next day') + ' ›', false]];
-    return `<div class="sappick"><label class="fb-field">📅 ${T('ថ្ងៃស្តុក', 'Stock date')}<input type="date" id="sapD" value="${esc(d)}" max="${dAgo(0)}"></label>
-      <div class="fb-field">${T('រហ័ស', 'Quick')}<div class="fb-seg">${q.map(o => `<button type="button" data-sapq="${o[0]}" class="${o[2] ? 'on' : ''}">${o[1]}</button>`).join('')}</div></div>
+    // Kim, 14 Dec (mockup https://claude.ai/artifact/LsiJUzn3DEddUnzsvuv8g1, option C): ‹ date › + a small Quick dropdown + Compare, all one height.
+    return `<div class="sappick sapbar"><span class="sapseg"><button type="button" data-sapq="prev" title="${esc(T('ថ្ងៃមុន', 'Day before'))}" aria-label="${esc(T('ថ្ងៃមុន', 'Day before'))}">‹</button><input type="date" id="sapD" value="${esc(d)}" max="${dAgo(0)}" title="${esc(T('ថ្ងៃស្តុក', 'Stock date'))}"><button type="button" data-sapq="next" title="${esc(T('ថ្ងៃបន្ទាប់', 'Next day'))}" aria-label="${esc(T('ថ្ងៃបន្ទាប់', 'Next day'))}">›</button></span>
+      <select id="sapQ" class="sapsel" aria-label="${esc(T('រហ័ស', 'Quick'))}">${q[0][2] || q[1][2] ? '' : `<option value="" selected>${T('រហ័ស…', 'Quick…')}</option>`}${q.slice(0, 2).map(o => `<option value="${o[0]}"${o[2] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>
       <button type="button" class="fb-show" id="sapGo"${OD.busy ? ' disabled' : ''}>⇄ ${T('ប្រៀបធៀប', 'Compare')}</button>
       ${OD.busy ? `<span class="muted">⏳ ${T('កំពុងបើកឯកសារ ' + OD_L[OD.busy], 'Opening the ' + OD_L[OD.busy] + ' file')}…</span>` : ''}${OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : ''}
       ${R.miss ? `<div class="mbmiss">⚠️ ${T('គ្មានឯកសារ MB52 សម្រាប់ថ្ងៃ ', 'No MB52 file for ')}${esc(dmy(R.miss))} ${T('ក្នុង Report Source Data។', 'in Report Source Data.')}${near ? ` <button type="button" class="fb-btn" id="sapNear" data-d="${esc(near)}">${T('ប្រើ', 'Use')} ${esc(dmy(near))} (${T('ជិតបំផុត', 'nearest')})</button>` : ''}</div>` : ''}</div>`;

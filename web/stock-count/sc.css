@@ -877,3 +877,11 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .cmby{display:block;font-size:11px;opacity:.7}
 .gapbtn{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted}
 .stockmat .pctl{display:block;font-size:11px;font-weight:400;opacity:.75}
+/* SAP check date bar, option C (Kim, 14 Dec 2026): every control 36px high */
+.sapbar{align-items:center}
+.sapseg{display:inline-flex;height:36px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card,#fff)}
+.sapseg button{width:36px;border:0;background:transparent;color:inherit;font:inherit;font-size:18px;font-weight:700;cursor:pointer}
+.sapseg button:hover{background:rgba(127,127,127,.12)}
+.sapseg input[type=date]{height:34px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-radius:0;padding:0 8px;font:inherit;font-weight:600;background:transparent;color:inherit}
+.sapsel{height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;font-weight:600;background:var(--card,#fff);color:inherit}
+.sapbar .fb-show{height:36px;padding-top:0;padding-bottom:0}
