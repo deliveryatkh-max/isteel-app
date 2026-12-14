@@ -108,6 +108,28 @@
     return { hours: Math.round(((overnight ? e + 1440 : e) - s) / 60 * 100) / 100, overnight };
   }
 
+  // ---------- One request for the whole day worked (Kim, 14 Dec 2026) ----------
+  // The employee types when the day really started and ended; only the time before the shift starts and after it ends counts.
+  const actualMode = () => (cfg || {}).workMode === 'actual';
+  const noQrMe = () => { const me = getJ('steel_me', null), r = String((me && me.role) || '').toLowerCase(); return !!r && ((cfg || {}).noQrRoles || []).indexOf(r) >= 0; };
+  function actualCalc(start, end) {
+    const a0 = toMin(start), b0 = toMin(end), sh = myShift();
+    if (a0 == null || b0 == null) return null;
+    if (!sh || !sh.otFrom || !sh.otStart) return { err: t(ERR_KM.NOSHIFT, 'Please choose your shift.') };
+    if (a0 === b0) return { err: t('ម៉ោងចាប់ផ្តើម និងម៉ោងបញ្ចប់មិនអាចដូចគ្នាទេ។', 'Start and end time cannot be the same.') };
+    const a = a0, b = b0 <= a0 ? b0 + 1440 : b0;
+    let S = toMin(sh.otFrom), E = toMin(sh.otStart); if (E <= S) E += 1440;
+    let best = null;
+    [-1440, 0, 1440].forEach(k => { const ov = Math.max(0, Math.min(b, E + k) - Math.max(a, S + k)), dist = Math.abs((S + E) / 2 + k - (a + b) / 2); if (!best || ov > best.ov || (ov === best.ov && dist < best.dist)) best = { k, ov, dist }; });
+    S += best.k; E += best.k;
+    const before = Math.max(0, Math.min(b, S) - a), after = Math.max(0, b - Math.max(a, E));
+    let total = before + after; const br = +((cfg || {}).breakMin) || 0;
+    if (br > 0 && total > br) total -= br;
+    if (total <= 0) return { err: t('ម៉ោងរបស់អ្នកស្ថិតក្នុងវេន ដូច្នេះគ្មានម៉ោងថែមទេ។', 'Your times are inside your shift, so there is no OT.') };
+    return { hours: Math.round(total / 60 * 100) / 100, overnight: b > 1440, before, after, br };
+  }
+  const durTxt = m => Math.floor(m / 60) + ':' + pad(m % 60);
+
   // ---------- Working shift (picked by the employee; it can change every month) ----------
   // The list comes from the "Working Shift" tab. The last pick is remembered per Employee ID on this phone.
   const shiftList = () => ((cfg || {}).shifts || []);
@@ -160,7 +182,7 @@
     const end = pad(Math.floor(n.min / 60)) + ':' + pad(n.min % 60);
     return { date: n.min < s ? addDays(n.ymd, -1) : n.ymd, start: st, end, hours: Math.round(el / 60 * 100) / 100, overnight: n.min < s };
   }
-  const isAuto = () => (cfg || {}).timeMode === 'auto';
+  const isAuto = () => (cfg || {}).timeMode === 'auto' && !actualMode();
   function tickAuto() {
     if (!isAuto() || state.tab !== 'new' || state.result || !$('#roEnd')) return;
     const a = autoCalc(state.emp), n = autoNow();
@@ -232,14 +254,14 @@
     redraw = () => renderNew(true);
     if (state.result) return renderDone();
     if (!cfg) { $('#view').innerHTML = '<div class="spinner" aria-label="Loading"></div>'; return; }
-    if (cfg.needDept && !deptOk()) return renderGate();
+    if (cfg.needDept && !noQrMe() && !deptOk()) return renderGate();
     const c = cfg || { reasons: [], overnight: true };
     const d = state.draft;
     if (!d.date) d.date = c.today || localYmd();
     if (!d.key) { d.key = uuid(); saveDraft(); }
     const idVal = keep && $('#empId') ? $('#empId').value : (state.emp ? state.emp.id : (get(K.id) || ''));
-    const calcd = calc(d.start, d.end, c.overnight !== false);
-    const auto = c.timeMode === 'auto', ac = auto ? autoCalc(state.emp) : null;
+    const calcd = actualMode() ? actualCalc(d.start, d.end) : calc(d.start, d.end, c.overnight !== false);
+    const auto = isAuto(), ac = auto ? autoCalc(state.emp) : null;
     const reasons = (c.reasons || []).map(r => r.replace(/[.…]+$/, '').trim()).filter(Boolean);
     const coded = reasons.some(r => /^OT\d{2}\s*-/.test(r));   // the fixed list OT01 to OT16: no free "Other", OT16 asks for details
     const detail = coded && /^OT16\b/.test(d.pick || '');
@@ -249,7 +271,7 @@
       <form id="form" novalidate autocomplete="off">
         <div class="formhead">${WAVE}<h1>${t('ថែមម៉ោង', 'Overtime')}</h1></div>
         ${c.needDept && state.dept ? `<div class="deptbar">🏢 <span>${t('ផ្នែក', 'Department')}: <b>${esc(state.dept.name)}</b></span><button type="button" class="link" id="rescan">${t('ស្កេនម្តងទៀត', 'Scan again')}</button></div>` : ''}
-        ${c.needGps ? `<div class="gpsbox">${gpsHtml(c)}</div>` : ''}
+        ${c.needGps && !noQrMe() ? `<div class="gpsbox">${gpsHtml(c)}</div>` : ''}
         <section class="card">
           ${state.emp ? '' : `<h2><span class="n">1</span>${t('បុគ្គលិក', 'Employee')}</h2>`}
           ${state.emp ? empHtml(state.emp, d) + (shifts.length && lock && sh ? `<div class="shline" id="shLine">🔁 <b>${esc(sh.name)}</b> · ${esc(kmTimes(sh.time))} 🔒</div><div id="shiftWarn">${shiftWarn(sh)}</div>` : '') : `
@@ -295,11 +317,11 @@
           </div>
           <div class="field row2">
             <div>
-              <label class="f" for="otStart">${t('ចាប់ពីម៉ោង', 'Start time')} <span class="req">*</span></label>
+              <label class="f" for="otStart">${actualMode() ? t('ខ្ញុំចាប់ផ្តើមធ្វើការម៉ោង', 'I started work at') : t('ចាប់ពីម៉ោង', 'Start time')} <span class="req">*</span></label>
               <div id="otStartBox">${slotSelect('otStart', d.start || '', d.pS)}</div>
             </div>
             <div>
-              <label class="f" for="otEnd">${t('ដល់ម៉ោង', 'End time')} <span class="req">*</span></label>
+              <label class="f" for="otEnd">${actualMode() ? t('ខ្ញុំឈប់ធ្វើការម៉ោង', 'I finished work at') : t('ដល់ម៉ោង', 'End time')} <span class="req">*</span></label>
               <div id="otEndBox">${slotSelect('otEnd', d.end || '', d.pE)}</div>
             </div>
           </div>
@@ -360,7 +382,7 @@
     const onTime = () => {
       d.date = $('#otDate').value; d.start = $('#otStart').value; d.end = $('#otEnd').value; saveDraft();
       $('#dayInfo').innerHTML = dayHtml(d.date, true);
-      $('#total').innerHTML = totalHtml(calc(d.start, d.end, (cfg || {}).overnight !== false));
+      $('#total').innerHTML = totalHtml(actualMode() ? actualCalc(d.start, d.end) : calc(d.start, d.end, (cfg || {}).overnight !== false));
     };
     ['#otDate', '#otStartBox', '#otEndBox'].forEach(s => { const el = $(s); if (!el) return; el.addEventListener('input', onTime); el.addEventListener('change', onTime); });
     [['#otStartBox', 'otStart', 'pS', 'start'], ['#otEndBox', 'otEnd', 'pE', 'end']].forEach(([box, id, pk, vk]) => {
@@ -666,6 +688,7 @@
   function totalHtml(c) {
     if (!c) return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>—</b>`;
     if (c.err) return `<span class="msg-err" style="margin:0">${esc(c.err)}</span>`;
+    if (c.before != null) return `<div style="width:100%"><div class="brk"><span>${t('មុនវេន', 'Before shift')}</span><b>${durTxt(c.before)}</b></div><div class="brk"><span>${t('ក្រោយវេន', 'After shift')}</span><b>${durTxt(c.after)}</b></div>${c.br ? `<div class="brk"><span>${t('ដកម៉ោងសម្រាក', 'Break')}</span><b>−${durTxt(c.br)}</b></div>` : ''}<div style="display:flex;justify-content:space-between;margin-top:4px"><span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b></div></div>`;
     return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')} ${c.overnight ? `<span class="tag">🌙 ${t('ឆ្លងថ្ងៃ', 'Overnight')}</span>` : ''}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b>`;
   }
 
@@ -697,10 +720,10 @@
     const h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(h));
   }
-  const gpsFar = c => !!(c && c.needGps && c.site && state.gps && state.gps.st === 'far');
+  const gpsFar = c => !!(c && !noQrMe() && c.needGps && c.site && state.gps && state.gps.st === 'far');
   function checkGps() {
     const c = cfg || {};
-    if (!c.needGps || !c.site) return;
+    if (!c.needGps || !c.site || noQrMe()) return;
     state.gps = { st: 'checking' };
     getGps(0).then(p => {
       const m = Math.round(Math.min.apply(null, (c.sites && c.sites.length ? c.sites : [c.site]).map(x => distM(p.lat, p.lng, x.lat, x.lng))));
@@ -737,7 +760,7 @@
     if (!state.emp) problems.push(t('សូមស្វែងរកលេខកាតបុគ្គលិករបស់អ្នកជាមុន។', 'Please find your Employee ID first.'));
     const khTyped = String(d.kh || '').trim().replace(/\s+/g, ' ');
     if (state.emp && !state.emp.kh && !khOk(khTyped)) problems.push(t('សូមវាយឈ្មោះរបស់អ្នកជាអក្សរខ្មែរ។', 'Please type your name in Khmer letters.'));
-    const auto = c.timeMode === 'auto', ac = auto ? autoCalc(state.emp) : null;
+    const auto = isAuto(), ac = auto ? autoCalc(state.emp) : null;
     const shNow = myShift();
     if (shiftList().length && !shNow) problems.push(t(ERR_KM.NOSHIFT, 'Please choose your shift.'));
     else if (auto && ac && ac.err) problems.push(ac.err);
@@ -748,7 +771,7 @@
     if (d.date && c.maxFuture != null && d.date > addDays(today, c.maxFuture)) problems.push(t('ថ្ងៃនេះឆ្ងាយពេកទៅមុខ។', 'The OT date is too far ahead.'));
     if (!d.start || !d.end) problems.push(t('សូមបញ្ចូលម៉ោងចាប់ផ្តើម និងម៉ោងបញ្ចប់។', 'Please enter the start and end time.'));
     }
-    const cc = auto ? (ac && !ac.err ? ac : null) : calc(d.start, d.end, c.overnight !== false);
+    const cc = auto ? (ac && !ac.err ? ac : null) : actualMode() ? actualCalc(d.start, d.end) : calc(d.start, d.end, c.overnight !== false);
     if (cc && cc.err) problems.push(cc.err);
     if (cc && !cc.err && c.maxHours != null && cc.hours > c.maxHours) problems.push(t('ម៉ោងថែមលើសកំណត់', 'OT is more than the limit of') + ' ' + c.maxHours + ' ' + t('ម៉ោង។', 'hours.'));
     if (String(d.reason || '').trim().length < 3) problems.push(t('សូមបញ្ចូលមូលហេតុ។', 'Please enter the OT reason.'));
@@ -758,9 +781,9 @@
     state.sending = true; state.sendErr = ''; renderNew(true);
     try {
       const tm = auto ? ac : d;   // in Auto the server sets the date and times itself
-      const payload = { key: d.key, id: state.emp.id, date: tm.date, start: tm.start, end: tm.end, reason: String(d.reason).trim(), dept: state.dept ? state.dept.code : '', shift: shNow ? shNow.name : '' };
+      const payload = { key: d.key, id: state.emp.id, date: tm.date, start: tm.start, end: tm.end, reason: String(d.reason).trim(), dept: state.dept && !noQrMe() ? state.dept.code : '', shift: shNow ? shNow.name : '' };
       if (!state.emp.kh && khTyped) payload.kh = khTyped;
-      if (c.needGps) Object.assign(payload, await getGps());
+      if (c.needGps && !noQrMe()) Object.assign(payload, await getGps());
       const r = await api('submit', payload);
       remember(state.emp.id, r.reqId);
       if (payload.kh) {   // shown greyed next time, before the list refreshes
@@ -1160,7 +1183,7 @@
     };
     const db = getJ('ot_demo_db', {});
     return wait(350).then(() => {
-      if (action === 'config') return { shifts: [{ name: 'Shift 1', time: '7:00 AM – 4:00 PM', otStart: '16:00' }, { name: 'Shift 2', time: '4:00 PM – 12:00 AM', otStart: '00:00' }, { name: 'Shift 3', time: '12:00 AM – 8:00 AM', otStart: '08:00' }], timeMode: 'auto', serverNow: Date.now(), maxAutoHours: 16, needDept: true, reasons: ['ធ្វើការថ្ងៃបុណ្យ...', 'រៀបចំទំនិញសម្រាប់ដឹកជញ្ជូន...'], overnight: true, needGps: false, maxHours: null, maxPast: 7, today: localYmd(),
+      if (action === 'config') return { shifts: [{ name: 'Shift 1', time: '7:00 AM – 4:00 PM', otStart: '16:00', otFrom: '07:00' }, { name: 'Shift 2', time: '4:00 PM – 12:00 AM', otStart: '00:00', otFrom: '16:00' }, { name: 'Shift 3', time: '12:00 AM – 8:00 AM', otStart: '08:00', otFrom: '00:00' }], workMode: 'actual', breakMin: 0, noQrRoles: ['driver'], timeMode: 'auto', serverNow: Date.now(), maxAutoHours: 16, needDept: true, reasons: ['ធ្វើការថ្ងៃបុណ្យ...', 'រៀបចំទំនិញសម្រាប់ដឹកជញ្ជូន...'], overnight: true, needGps: false, maxHours: null, maxPast: 7, today: localYmd(),
         holidays: [{ date: '2026-10-10', en: 'Phcum Ben Festival', kh: 'ពិធីបុណ្យភ្ជុំបិណ្ឌ' }, { date: '2026-10-15', en: "Commemoration Day of King's Father", kh: 'ទិវាប្រារព្ធពិធីគោរពព្រះវិញ្ញាណក្ខន្ធ ព្រះករុណា ព្រះបាទសម្តេចព្រះ នរោត្តម សីហនុ' }], list: p.withEmployees ? Object.values(EMP) : undefined };
       if (action === 'dept') { const c = String(p.code || '').replace(/^.*[?&]d=/, '').toUpperCase(); if (c !== 'D-DEMO01') throw Object.assign(new Error('Wrong QR code.'), { code: 'BAD_QR' }); return { code: c, name: 'Warehouse (demo)' }; }
       if (action === 'employees') return { list: Object.values(EMP) };
