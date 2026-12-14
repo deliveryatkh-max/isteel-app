@@ -2201,7 +2201,11 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     // Ref. App = reference typed in the app; Ref. MB51 = Reference column of the MB51 lines (Kim, 7 Dec).
     const dmy2 = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '-' + m[2] + '-' + m[1].slice(2) : String(v || ''); };   // dd-mm-yy (Kim, 14 Dec)
     const refApp = x => ((x.ar || []).length ? x.ref || '' : '');
-    const refSap = x => Array.from(new Set((x.sl || []).map(r => String(r.ref || '')).filter(Boolean))).join(', ');
+    // Kim, 14 Dec: Stock IN is checked against MB51 PO / Order (GR lines carry the truck plate in Reference). Show the MB51 value
+    // that equals the app reference (Reference, PO or Order); for an IN line without a match show PO / Order, else Reference.
+    const refSap = x => { const a = rn(refApp(x)), isIn = /IN/.test(String(x.atype || x.dir || ''));
+      return Array.from(new Set((x.sl || []).map(r => { const c = [r.ref, r.po, r.ord].map(v => String(v || '')).filter(Boolean), m = a && c.find(v => rn(v) === a);
+        return m || (isIn ? String(r.po || r.ord || r.ref || '') : String(r.ref || r.po || r.ord || '')); }).filter(Boolean))).join(', '); };
     // Same number in Ref. App and Ref. MB51 (leading 00 ignored): both cells green.
     const rn = v => String(v || '').trim().toUpperCase().replace(/^0+(?=\w)/, '');
     const refEq = x => { const a = rn(refApp(x)); return !!a && refSap(x).split(', ').some(b => rn(b) === a); };
