@@ -870,10 +870,9 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .stockmat td small { display: block; font-size: 11px; color: var(--muted); }
 .stk-sapnote { margin: 6px 2px 0; font-size: 12px; }
 /* Variance comments on the Stock list (Kim, 14 Dec 2026) */
-.stockmat td.cmcell{white-space:normal;min-width:220px;text-align:left}
-.cmbox{display:flex;flex-direction:column;gap:3px}
-.cmbox select,.cmbox input{font:inherit;font-size:13px;padding:3px 6px;border:1px solid rgba(127,127,127,.45);border-radius:6px;background:transparent;color:inherit;width:100%}
-.cmbox.need select{border-color:#c62828}
+.stockmat td.cmcell{white-space:normal;min-width:140px;max-width:260px;text-align:left}
+.cmadd{font:inherit;font-size:12px;padding:2px 8px;border:1px solid rgba(127,127,127,.45);border-radius:999px;background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
+.cmadd.need{border-color:#c62828;color:#c62828}
 .cmby{display:block;font-size:11px;opacity:.7}
 .gapbtn{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted}
 .stockmat .pctl{display:block;font-size:11px;font-weight:400;opacity:.75}
