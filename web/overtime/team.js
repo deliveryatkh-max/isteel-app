@@ -523,6 +523,7 @@
       try {
         await api('myInfoSave', p);
         if (I.photo) set(PHOTO, I.photo);
+        if (I.photo) { try { localStorage.removeItem('emp_photo'); } catch (e) { /* ignore */ } }
         keep({ mustProfile: false, me: Object.assign({}, me, { id: I.id, phone: I.phone, full: I.full, kh: I.kh, shift: I.shift, wh: I.wh.slice(), hasPhoto: me.hasPhoto || !!I.photo }) });
         Object.assign(I, { full: null, kh: null, shift: null, wh: null, photo: null, err: '', edit: false });
         toast('✅ ' + t('បានរក្សាទុក', 'Saved'));

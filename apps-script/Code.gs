@@ -127,6 +127,7 @@ const ACTIONS = {
   umInfoReopen: umInfoReopen_,
   loginBgSave: loginBgSave_,
   usagePing: usagePing_,
+  myPhoto: myPhoto_,
   pushKey: pushKey_,
   pushSave: pushSave_,
   pushOff: pushOff_,
@@ -4271,6 +4272,14 @@ function teamIsOtApprover_(m, e) {
   const rows = rowsOf_(m);
   if (m.col('OT Approver') < 0) return rows.some(r => norm(r.mgr) === me);
   return rows.some(r => norm(r.otAppr) === me);
+}
+
+/** The signed-in person's own photo (small chip in the app menu). */
+function myPhoto_(p, user) {
+  const m = master_(TEAM_COLS), i = myRow_(m, user);
+  const c = m.col('Employee Photo');
+  const url = i >= 0 && c >= 0 ? String(m.values[i][c] || '') : '';
+  return { photo: url ? photoDataUrl_(url) : null };
 }
 
 /** What the menu needs: my own details, and for supervisors the recent changes, open vacancies and pick lists. */
