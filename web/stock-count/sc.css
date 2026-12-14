@@ -970,3 +970,8 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 /* Search in the numbers line: same height as the compare-by select, no double box (Kim, 15 Dec). */
 .sapA .sapkpi .fb-search{height:34px!important;min-height:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;flex:0 0 220px!important;width:220px!important;margin-top:0!important;margin-bottom:0!important;align-self:center}
 .sapA .sapkpi .fb-search input[type="search"]{height:34px!important;min-height:0!important;line-height:normal!important;padding:0 10px 0 30px!important;margin:0!important;font-size:13px!important;border-radius:8px!important}
+/* One control height (36px) across the SAP check head (Kim, 15 Dec). */
+.sapA .fb-btn,.sapA .sapaddf,.sapA .sapico,.sapA .sappick button,.sapA .sappick input,.sapA .sappick select,.sapA .sapsel,.sapA .sapkpi select,.sapA .sapkpi input[type="date"],.sapA .fb-acts button{height:36px!important;min-height:36px!important;box-sizing:border-box;padding-top:0;padding-bottom:0;display:inline-flex;align-items:center;justify-content:center}
+.sapA .sapkpi select,.sapA .sapkpi input[type="date"]{display:inline-block;line-height:normal}
+.sapA .sapkpi .fb-search,.sapA .sapkpi .fb-search input[type="search"]{height:36px!important}
+.sapA .sapkpi .fb-search{flex-basis:220px}
