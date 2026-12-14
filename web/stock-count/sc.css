@@ -386,6 +386,7 @@ table.hist td { vertical-align: middle; }
 .sumline { margin: 4px 2px 10px; font-size: 15px; color: var(--ink); }
 .screp { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: auto; max-height: calc(100vh - 250px); }
 .tc-bar:has(+ .screp) { display: none; }
+.screp > .tc-bar { display: none; }   /* Stock list: the bar sits inside the box when a note follows the table */
 table.rep { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
 table.rep thead th { position: sticky; top: 0; z-index: 2; background: var(--card); text-align: left; color: var(--ink); font-weight: 600; font-size: 13px; padding: 5px 8px; line-height: 1.15; border-bottom: 2px solid var(--line); white-space: nowrap; }
 table.rep td { padding: 3px 8px; line-height: 1.15; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
