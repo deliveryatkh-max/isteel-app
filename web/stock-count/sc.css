@@ -929,3 +929,19 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
   :root:not([data-theme="light"]) .sapA .fb-acts .fb-btn,:root:not([data-theme="light"]) .sapA .sapseg,:root:not([data-theme="light"]) .sapA .sapsel,:root:not([data-theme="light"]) .sapseg2,:root:not([data-theme="light"]) .sapA .fb-acts .fb-tog{background:rgba(24,32,45,.75)}}
 :root[data-theme="dark"] .sapA{background:linear-gradient(135deg,rgba(97,203,244,.10),rgba(34,52,79,.5)),var(--card,#18202d)}
 :root[data-theme="dark"] .sapA .fb-acts .fb-btn,:root[data-theme="dark"] .sapA .sapseg,:root[data-theme="dark"] .sapA .sapsel,:root[data-theme="dark"] .sapseg2,:root[data-theme="dark"] .sapA .fb-acts .fb-tog{background:rgba(24,32,45,.75)}
+
+.sapA .fb-acts .fb-tog,.sapA .sapsel{display:none}
+.sapA .fb-acts [data-fbclr]{width:36px;padding:0;justify-content:center;font-size:0}
+.sapA .fb-acts [data-fbclr]::before{content:'✕';font-size:15px}
+.saprow2{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 2px}
+.saprow2 .mbchip{background:linear-gradient(135deg,#0B76A0,#084F6A);color:#fff;border-color:transparent;border-radius:999px}
+.sapaddf{border:1px dashed rgba(11,118,160,.45);background:none;border-radius:999px;padding:5px 14px;font:inherit;font-size:13px;font-weight:600;color:#0B76A0;cursor:pointer}
+.sapaddf:hover{background:rgba(255,255,255,.6)}
+.sapsp{flex:1}
+.saprow2 .fb-search{width:260px;max-width:100%}
+.saprow2 .fb-search input{border-radius:999px;background:rgba(255,255,255,.75);border-color:rgba(11,118,160,.28);height:34px;min-height:34px}
+.sapk{font-size:13px;color:var(--muted,#5b6575);margin-right:6px}.sapk b{font-size:15px;color:var(--ink,#14213d);margin-right:2px}.sapk b.in{color:#1e7b46}.sapk b.out{color:#c62828}
+@media (max-width:640px){.saprow2 .fb-search{width:100%}}
+.saprow2 .fb-search{flex:0 1 280px}
+.saprow2 .fb-search input[type="search"]{width:100%;font-size:14px;font-weight:400;padding:0 12px 0 32px;border:1px solid rgba(11,118,160,.28);margin:0}
+.saprow2 .fb-search .fb-ico{bottom:auto;top:50%;transform:translateY(-50%)}
