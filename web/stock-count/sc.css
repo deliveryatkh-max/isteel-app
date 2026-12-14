@@ -945,15 +945,3 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .saprow2 .fb-search{flex:0 1 280px}
 .saprow2 .fb-search input[type="search"]{width:100%;font-size:14px;font-weight:400;padding:0 12px 0 32px;border:1px solid rgba(11,118,160,.28);margin:0}
 .saprow2 .fb-search .fb-ico{bottom:auto;top:50%;transform:translateY(-50%)}
-
-.saprow2{align-items:flex-end}
-.sapfc{display:inline-flex;align-items:center;gap:2px;background:rgba(255,255,255,.75);border:1px solid rgba(11,118,160,.28);border-radius:14px;padding:4px 4px 4px 10px}
-.sapfc .fb-field{flex-direction:row;align-items:center;gap:6px;margin:0;font-size:12px;font-weight:700}
-.sapfc select,.sapfc .msel-btn{height:30px;min-height:30px;font-size:13px;border-radius:8px}
-.sapfx{border:0;background:rgba(127,127,127,.18);border-radius:50%;width:22px;height:22px;cursor:pointer;line-height:1;font-size:14px}
-.sapfx:hover{background:rgba(198,40,40,.18)}
-.sapaddw{position:relative;display:inline-block}
-.sapmenu{position:absolute;top:36px;left:0;z-index:30;min-width:210px;background:var(--card,#fff);border:1px solid var(--line,#dde3ea);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.18);padding:6px;display:flex;flex-direction:column}
-.sapmenu[hidden]{display:none}
-.sapmenu button{border:0;background:none;text-align:left;padding:8px 12px;border-radius:8px;font:inherit;font-size:14px;cursor:pointer;color:inherit}
-.sapmenu button:hover{background:rgba(11,118,160,.12)}

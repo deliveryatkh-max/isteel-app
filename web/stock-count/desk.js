@@ -1288,13 +1288,6 @@
       + (SMAT.length ? `<button type="button" class="mbchip on" data-sfx="m">${T('សម្ភារៈ', 'Material')}: ${esc(SMAT.length > 2 ? SMAT.length + ' ' + T('សម្ភារៈ', 'materials') : SMAT.join(', '))} ✕</button>` : '')
       + (SR && SR !== '-' ? `<button type="button" class="mbchip on" data-sfx="r">${T('មូលហេតុ', 'Reason')}: ${esc(SR)} ✕</button>` : '')
       + (sq ? `<button type="button" class="mbchip on" data-sfx="q">🔍 ${esc(sq)} ✕</button>` : '') : '';
-    // Kim, 14 Dec: "＋ Filter" adds or removes filter boxes one by one (the big filter panel is gone). The chosen boxes are kept in this browser.
-    const sfDefs = !res ? [] : [].concat(
-      res.level.indexOf('bin') >= 0 ? [{ k: 'bin', label: T('ទីតាំង', 'Bin'), on: SBIN.length > 0, html: msel('sfBin', T('ទីតាំង', 'Bin'), Array.from(new Set(res.list.map(x => String(x.o.bin || '')).filter(Boolean))).sort().map(v => [v, v]), SBIN) }] : [],
-      [{ k: 'mat', label: T('សម្ភារៈ', 'Material'), on: SMAT.length > 0, html: msel('sfMat', T('សម្ភារៈ', 'Material'), (() => { const m = {}; res.list.forEach(x => { const k = String(x.o.material || ''); if (k && !m[k]) m[k] = x.desc || ''; }); return Object.keys(m).sort().map(k => [k, k + (m[k] ? ' · ' + m[k] : '')]); })(), SMAT) }],
-      PT.head ? PF.map((f, k) => ({ k: 'pf' + k, label: T(f[1], f[2]), on: !!SFV[f[0]], html: FB.field(T(f[1], f[2]), `<select id="sf${k}"><option value="">${T('ទាំងអស់', 'All')}</option>${sopts(f).map(v => `<option value="${esc(v)}"${v === SFV[f[0]] ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`) })) : [],
-      [{ k: 'rsn', label: T('មូលហេតុ', 'Reason'), on: !!SR, html: FB.field(T('មូលហេតុ', 'Reason'), `<select id="sfr"><option value="">${T('ទាំងអស់', 'All')}</option><option value="-"${SR === '-' ? ' selected' : ''}>${T('មិនទាន់មានមូលហេតុ', 'No reason yet')}</option>${RSN.map(r => `<option value="${esc(r[0])}"${r[0] === SR ? ' selected' : ''}>${esc(T(r[1], r[0]))}</option>`).join('')}</select>`) }]);
-    const sfAct = sfDefs.filter(d => d.on || AFK.indexOf(d.k) >= 0), sfOff = sfDefs.filter(d => sfAct.indexOf(d) < 0);
     // Kim, 14 Dec: with a result on screen, no Setup chip, file line or columns chip; the date bar sits in the head row next to Clear all.
     view((res && AC.mode !== 'auto' ? '' : sapTabs()) + (!res ? `
       <h2 class="ptitle">${T('នាំចូល SAP និងផ្ទៀងផ្ទាត់', 'SAP import and reconciliation')}</h2>
@@ -1322,7 +1315,7 @@
       ${R.showMap || R.error ? `<section class="card sapmap">${R.error ? `<p class="bad">⚠️ ${esc(R.error)}</p>` : ''}${mapGrid()}
         ${DEMO ? `<details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
           <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details>` : ''}</section>` : ''}
-      <div class="saprow2">${sfAct.map(d => `<span class="sapfc">${d.html}<button type="button" class="sapfx" data-afx="${d.k}" title="${esc(T('លុប', 'Remove'))}" aria-label="${esc(T('លុប', 'Remove'))}">×</button></span>`).join('')}<span class="sapaddw"><button type="button" class="sapaddf" data-afadd>＋ ${T('តម្រង', 'Filter')}</button><div class="sapmenu" hidden>${sfOff.map(d => `<button type="button" data-afk="${d.k}">${d.label}</button>`).join('') || `<span class="muted">${T('បង្ហាញតម្រងទាំងអស់ហើយ', 'All filters are shown')}</span>`}</div></span><span class="sapsp"></span>${FB.search('sq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), sq)}</div>
+      <div class="saprow2">${actChips}<button type="button" class="sapaddf" data-fbtog="sapf">＋ ${T('តម្រង', 'Filter')}</button><span class="sapsp"></span>${FB.search('sq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), sq)}</div>
       <div class="mbchips sapchips sapkpi"><span class="sapk"><b>${list.length}</b> ${T('ប្រៀបធៀប', 'compared')}</span><span class="sapk"><b class="in">${list.length - vars.length}</b> ${T('ត្រូវគ្នា', 'match')}</span><span class="sapk"><b class="out">${vars.length}</b> ${T('ខុសគ្នា', 'variances')}</span>
         <button type="button" class="mbchip warn${SR === '-' ? ' on' : ''}" data-sc="rsn"><b>${vars.filter(x => rsnOf(x)).length} / ${vars.length}</b> ${T('មានមូលហេតុ', 'reason')}</button>
         <button type="button" class="mbchip" disabled><b>${list.length ? Math.round((list.length - vars.length) / list.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button>
@@ -1334,6 +1327,11 @@
           // Kim, 3 Dec ("why two dates?"): with OneDrive files there is ONE box, the list of MB52 / EWM dates; it sets both sides.
           ? `<select id="sapDay" class="mbpast" title="${esc(T('ស្តុកកម្មវិធី និងឯកសារ SAP នៃថ្ងៃដូចគ្នា', 'App stock and the SAP file of the same day'))}">${odDays(odK).map(x => `<option value="${esc(x.date)}"${x.date === R.fdate ? ' selected' : ''}>${esc(dmy(x.date))}${x.date === dAgo(0) ? ' · ' + T('ថ្ងៃនេះ', 'today') : ''}</option>`).join('')}</select>`
           : `<input type="date" id="sapAsOf" value="${esc(R.asof || '')}" max="${dAgo(0)}" title="${esc(T('ប្រៀបធៀបជាមួយ MB5B នៃថ្ងៃនោះ', 'Compare with MB5B of that date'))}">`}</label>${R.asof && stockAt(R.asof, 'sap') === null ? `<span class="muted">${T('កំពុងផ្ទុក…', 'loading…')}</span>` : ''}${R.asof && AS.short && !DEMO ? `<span class="bad">⚠️ ${T('ចលនាចាស់ៗមិនទាន់ផ្ទុក', 'older movements not loaded (re-paste Stock.gs)')}</span>` : ''}${''}</div>
+      ${FB.panel('sapf', (res && res.level.indexOf('bin') >= 0 ? msel('sfBin', T('ទីតាំង', 'Bin'), Array.from(new Set(res.list.map(x => String(x.o.bin || '')).filter(Boolean))).sort().map(v => [v, v]), SBIN)
+          : '') + (res ? msel('sfMat', T('សម្ភារៈ', 'Material'), (() => { const m = {}; res.list.forEach(x => { const k = String(x.o.material || ''); if (k && !m[k]) m[k] = x.desc || ''; }); return Object.keys(m).sort().map(k => [k, k + (m[k] ? ' · ' + m[k] : '')]); })(), SMAT) : '')
+        + (PT.head ? PF.map((f, k) => FB.field(T(f[1], f[2]), `<select id="sf${k}"><option value="">${T('ទាំងអស់', 'All')}</option>${sopts(f).map(v => `<option value="${esc(v)}"${v === SFV[f[0]] ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`)).join('')
+        : `<p class="muted">${PT.err ? T('តម្រងផលិតផល សម្រាប់អ្នកគ្រប់គ្រង និងប្រធានក្រុម', 'Product filters are for admins and supervisors') : T('កំពុងផ្ទុក…', 'Loading…')}</p>`)
+        + FB.field(T('មូលហេតុ', 'Reason'), `<select id="sfr"><option value="">${T('ទាំងអស់', 'All')}</option><option value="-"${SR === '-' ? ' selected' : ''}>${T('មិនទាន់មានមូលហេតុ', 'No reason yet')}</option>${RSN.map(r => `<option value="${esc(r[0])}"${r[0] === SR ? ' selected' : ''}>${esc(T(r[1], r[0]))}</option>`).join('')}</select>`))}</div>
       ${inboxNote(['mb52', 'ewm'])}${odMiss ? `<section class="card odmiss"><b>📂 ${T('គ្មានឯកសារ ' + OD_L[odK] + ' សម្រាប់ថ្ងៃ ', 'There is no ' + OD_L[odK] + ' file for ')}${esc(dmy(cmpDay))} ${T('ក្នុង OneDrive។', 'in OneDrive.')}</b><br><span class="muted">${T('មិនបានប្រៀបធៀបទេ ដើម្បីកុំឲ្យស្តុកកម្មវិធីថ្ងៃមួយ ប្រៀបនឹង SAP ថ្ងៃផ្សេង។', 'Nothing is compared, so app stock of one day is never set against SAP of another day.')}${cmpDay < '2026-11-13' ? ' ' + T('មុនថ្ងៃ 13-11-2026 កម្មវិធីមិនទាន់មានស្តុក។', 'Before 13-11-2026 the app had no stock yet.') : ''}</span>
         ${odNear(odK, cmpDay) ? `<button type="button" class="btn sm" id="odNear">${T('ប្រើ', 'Use')} ${esc(dmy(odNear(odK, cmpDay)))} (${T('ជិតបំផុត', 'nearest')})</button>` : ''}</section>` : ''}
       <section class="screp"${odMiss ? ' hidden' : ''}><table class="rep" data-tcv="14dec"><thead><tr>${res.level.map(k => `<th>${FIELDS.find(f => f[0] === k)[1]}</th>`).join('')}<th>${T('បរិយាយ', 'Description')}</th><th class="num">${T('ចំនួនទីតាំង', 'Bin Qty')}</th><th>${T('កាតស្តុក', 'Digital')}<small class="thd">${(R.asof || dAgo(0)).slice(8, 10) + '/' + (R.asof || dAgo(0)).slice(5, 7)}</small></th>${nowCol ? `<th>${T('កាតស្តុក', 'Digital')}<small class="thd">${dAgo(0).slice(8, 10) + '/' + dAgo(0).slice(5, 7)} (${T('ថ្ងៃនេះ', 'today')})</small></th>` : ''}<th>SAP<small class="thd">${R.fdate ? R.fdate.slice(8, 10) + '/' + R.fdate.slice(5, 7) : ''}</small></th><th title="${esc(T('រាប់បាន − SAP (មិនបានរាប់ = កាតស្តុក − SAP)', 'Counted − SAP (not counted = Digital − SAP)'))}">${T('ខុសគ្នា', 'Variance')}<small class="thd">${T('រាប់ − SAP', 'Counted − SAP')}</small></th><th>${T('រាប់បាន', 'Counted')}<small class="thd">${cDay.slice(8, 10) + '/' + cDay.slice(5, 7)}</small></th><th class="num">%</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>${T('មូលហេតុ', 'Reason')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th><th>${T('ធ្លាប់ឃើញ', 'Seen before')}</th></tr></thead><tbody>
@@ -1381,10 +1379,6 @@
     if ($('#sq')) keep('#sq', v => { sq = v; sap(); });
     if (res) setTimeout(fitRep, 0);
     if ($('#sfr')) $('#sfr').onchange = e => { SR = e.target.value; sap(); };
-    $$('[data-afadd]').forEach(b => { b.onclick = e => { e.stopPropagation(); const m = b.parentNode.querySelector('.sapmenu'); m.hidden = !m.hidden; }; });
-    $$('[data-afk]').forEach(b => { b.onclick = () => { AFK.push(b.dataset.afk); afSave(); sap(); }; });
-    $$('[data-afx]').forEach(b => { b.onclick = () => { const k = b.dataset.afx; AFK = AFK.filter(x => x !== k); afSave();
-      if (k === 'bin') SBIN = []; else if (k === 'mat') SMAT = []; else if (k === 'rsn') SR = ''; else SFV[PF[Number(k.slice(2))][0]] = ''; sap(); }; });
     if ($('#sfBin')) mselWire('sfBin', v => { SBIN = v; sap(); });
     if ($('#sapAsOf')) $('#sapAsOf').onchange = e => { R.asof = e.target.value >= dAgo(0) ? '' : e.target.value;
       const d = R.asof || dAgo(0); if (odK && odDays(odK).some(x => x.date === d)) return odLoad(odK, sapUse, sapRedraw, d); sap(); };
@@ -1414,10 +1408,6 @@
 
   // ------------------------------------------------------------------ product (Kim, 20 Nov): the Product Master, all columns, 8 filters
   const PT = { head: null, rows: [], at: 0, busy: false, err: '' };
-  let AFK = [];   // filter boxes the person added with ＋ Filter (SAP check)
-  try { AFK = JSON.parse(localStorage.getItem('sc_sap_af') || '[]') || []; } catch (e) { AFK = []; }
-  const afSave = () => { try { localStorage.setItem('sc_sap_af', JSON.stringify(AFK)); } catch (e) { /* private mode */ } };
-  document.addEventListener('click', e => { if (!e.target.closest('.sapaddw')) document.querySelectorAll('.sapmenu').forEach(m => { m.hidden = true; }); });
   const PF = [['Material Group L1', 'ក្រុម L1', 'Material Group L1'], ['Material Group L2', 'ក្រុម L2', 'Material Group L2'], ['Material Group L3', 'ក្រុម L3', 'Material Group L3'],
     ['Material Group L4', 'ក្រុម L4', 'Material Group L4'], ['Size', 'ទំហំ', 'Size'], ['Grade', 'Grade', 'Grade'], ['Brand', 'ម៉ាក', 'Brand'], ['ABC Class', 'ថ្នាក់', 'Class']];
   const SFV = {}; let sq = '', SR = '', SBIN = [], SMAT = [];   // Bin + Material multi-pick (Kim, 28 Nov)
