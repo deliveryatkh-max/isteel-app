@@ -1304,19 +1304,18 @@
         : `<p class="muted">${T('ជ្រើសថ្ងៃស្តុក រួចចុច ប្រៀបធៀប។ អ្នកគ្រប់គ្នាប្រើឯកសារដូចគ្នាពី SAP Inbox។', 'Pick a stock date and press Compare. Everyone uses the same files from the SAP Inbox.')}</p>`}
       </section>
 ` : `
-      <div class="fb-wrap sapf">${FB.head('sapf', `<span class="sapbar">${DEMO ? `<label class="fb-btn fb-pri file">⬆ ${T('ជ្រើសឯកសារ SAP', 'Choose SAP file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>` : ''}
+      <div class="fb-wrap sapf sapA">${FB.head('sapf', `<span class="sapbar">${DEMO ? `<label class="fb-btn fb-pri file">⬆ ${T('ជ្រើសឯកសារ SAP', 'Choose SAP file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>` : ''}
           ${DEMO ? `<button type="button" class="fb-btn" data-sample="mb52">MB52</button><button type="button" class="fb-btn" data-sample="ewm">EWM</button>` : ''}
-          ${sapPick(1)}</span>`,
-        `<button type="button" class="fb-btn fb-pri" id="varSave">💾 ${T('រក្សាទុកខុសគ្នា', 'Save variance')}</button><label class="chk"><input type="checkbox" id="onlyVar"${F.onlyVar ? ' checked' : ''}> ${T('បង្ហាញតែជួរខុសគ្នា', 'Variances only')}</label>`
-        + (can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + `<button type="button" class="fb-btn" id="sapPdf">📄 ${T('របាយការណ៍ប្រចាំថ្ងៃ PDF', 'Daily report PDF')}</button><button type="button" class="fb-btn" data-tcopen>⚙️ ${T('ជួរឈរ', 'Columns')}</button>`,
+          ${sapPick(1)}<span class="sapseg2" role="tablist">
+            <button type="button" class="${sst === 'all' ? 'on' : ''}" data-sst="all">${T('ទាំងអស់', 'All')}<b>${list.length}</b></button><button type="button" class="${sst === 'match' ? 'on' : ''}" data-sst="match">${T('ត្រូវគ្នា', 'Match')}<b>${list.length - vars.length}</b></button><button type="button" class="${sst === 'var' ? 'on' : ''}" data-sst="var">${T('ខុសគ្នា', 'Variances')}<b>${vars.length}</b></button></span></span>`,
+        // Kim, 14 Dec (mockup https://claude.ai/artifact/Mny9Lf6Vw7f5P3JPtQMrN3, A + style 3 soft glass): one row of controls, status switch, numbers in a thin line.
+        `<button type="button" class="fb-btn" id="varSave">💾 ${T('រក្សាទុកខុសគ្នា', 'Save variance')}</button>`
+        + (can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + `<button type="button" class="fb-btn" id="sapPdf">📄 ${T('PDF ប្រចាំថ្ងៃ', 'Daily PDF')}</button><button type="button" class="fb-btn sapico" data-tcopen title="${esc(T('ជួរឈរ', 'Columns'))}" aria-label="${esc(T('ជួរឈរ', 'Columns'))}">⚙️</button>`,
         () => { PF.forEach(f => { SFV[f[0]] = ''; }); sq = ''; SR = ''; SBIN = []; SMAT = []; sap(); })}
       ${R.showMap || R.error ? `<section class="card sapmap">${R.error ? `<p class="bad">⚠️ ${esc(R.error)}</p>` : ''}${mapGrid()}
         ${DEMO ? `<details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
           <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details>` : ''}</section>` : ''}
-      <div class="mbchips sapchips">
-        <button type="button" class="mbchip${sst === 'all' ? ' on' : ''}" data-sst="all"><b>${list.length}</b> ${T('ទាំងអស់', 'All')} · ${T('ប្រៀបធៀប', 'compared')}</button>
-        <button type="button" class="mbchip in${sst === 'match' ? ' on' : ''}" data-sst="match"><b>${list.length - vars.length}</b> ${T('ត្រូវគ្នា', 'match')}</button>
-        <button type="button" class="mbchip out${sst === 'var' ? ' on' : ''}" data-sst="var"><b>${vars.length}</b> ${T('ខុសគ្នា', 'variances')}</button>
+      <div class="mbchips sapchips sapkpi">
         <button type="button" class="mbchip warn${SR === '-' ? ' on' : ''}" data-sc="rsn"><b>${vars.filter(x => rsnOf(x)).length} / ${vars.length}</b> ${T('មានមូលហេតុ', 'reason')}</button>
         <button type="button" class="mbchip" disabled><b>${list.length ? Math.round((list.length - vars.length) / list.length * 100) : 0}%</b> ${T('អត្រាត្រូវគ្នា', 'match rate')}</button>
         ${(() => { const q = list.reduce((a, x) => a + Math.abs(Number(x.sap) || 0), 0), v = list.reduce((a, x) => a + (Number(x.variance) || 0), 0), d = q ? Math.round(v / q * 1000) / 10 : 0;
