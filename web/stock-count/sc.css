@@ -876,3 +876,4 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .cmbox.need select{border-color:#c62828}
 .cmby{display:block;font-size:11px;opacity:.7}
 .gapbtn{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted}
+.stockmat .pctl{display:block;font-size:11px;font-weight:400;opacity:.75}
