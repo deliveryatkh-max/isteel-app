@@ -866,3 +866,6 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .stkmail .need { border-color: var(--bad); }
 .stkmail-act { display: flex; justify-content: flex-end; gap: 8px; }
 @media (min-width: 700px) { .sheet-bg:has(.stkmail) { align-items: center; } .stkmail { border-radius: 14px; } }
+/* Stock list by material: Last counted date under the qty, SAP note (14 Dec) */
+.stockmat td small { display: block; font-size: 11px; color: var(--muted); }
+.stk-sapnote { margin: 6px 2px 0; font-size: 12px; }
