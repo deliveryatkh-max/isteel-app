@@ -387,6 +387,134 @@
         if (S.view === 'stock') stock(); }, redraw, d);
     });
   }
+
+  // Kim, 14 Dec (mockup https://claude.ai/artifact/KfiCVvBBHh3kG8TgihJ5cv, "build"): five extra Stock list views made from data the app
+  // already has (stock, counts, Stock Ledger, Product Master). Material view only; the filters above still apply.
+  const SVS = [['', '📦', 'ស្តុក', 'Stock'], ['cover', '📆', 'ថ្ងៃគ្រប់គ្រាន់', 'Days of cover'], ['slow', '🐌', 'ស្តុកយឺត / ជាប់', 'Slow / dead'],
+    ['due', '⏰', 'ដល់ពេលរាប់', 'Count due'], ['roll', '🔄', 'ចលនាសរុប', 'Stock roll'], ['ton', '⚖️', 'តោន', 'Tonnage']];
+  const SV = { v: '', b: {}, rf: '' };
+  try { SV.v = localStorage.getItem('sc_stk_sv') || ''; } catch (e) { /* private mode */ }
+  const IX = { from: '', rows: null, busy: false };
+  function ixRows(from) {
+    if (DEMO) return D.ledger;
+    if (IX.rows && IX.from <= from) return IX.rows;
+    if (IX.busy) return null;
+    IX.busy = true;
+    SC.api('ledger', { from: from }).then(r => { IX.rows = r.rows || []; IX.from = from; }, () => { IX.rows = D.ledger || []; IX.from = from; })
+      .then(() => { IX.busy = false; if (S.view === 'stock') stock(); });
+    return null;
+  }
+  const addDay = (d, n) => { const t = new Date(String(d).slice(0, 10) + 'T12:00:00'); t.setDate(t.getDate() + n); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); };
+  const dDiff = (a, b) => Math.round((Date.parse(String(b).slice(0, 10) + 'T12:00:00') - Date.parse(String(a).slice(0, 10) + 'T12:00:00')) / 864e5);
+  const APP_START = '2026-11-13';
+  function stkIns(sv, mrows, rows) {
+    const ref = F.asof || dAgo(0), d90 = addDay(ref, -91), rf = SV.rf || ref.slice(0, 8) + '01', d30 = addDay(ref, -30), d7 = addDay(ref, -7);
+    const led = ixRows(rf <= d90 ? addDay(rf, -1) : d90);
+    if (!led) return { html: `<p class="muted">⏳ ${T('កំពុងផ្ទុកចលនាស្តុក…', 'Loading movements…')}</p>`, head: [], rows: [] };
+    const U = v => String(v == null ? '' : v).trim().toUpperCase(), K = (m, u) => U(m) + '|' + U(u);
+    const keep = {};
+    mrows.forEach((g, i) => { g.i = i; g.x = { out30: 0, lin: '', lout: '', inn: 0, outn: 0, adj: 0, n7: 0, mv: 0 }; keep[K(g.material, g.uom)] = g; });
+    const wOk = r => inSel(F.wh, whOf(r.bin)) && inSel(F.sloc, r.sloc) && inSel(F.zone, zoneOf(r.bin));
+    led.forEach(r => {
+      const dt = String(r.date).slice(0, 10); if (!dt || dt > ref) return;
+      const g = keep[K(r.material, r.uom)]; if (!g || !wOk(r)) return;
+      const qi = Number(r.qtyIn) || 0, qo = Number(r.qtyOut) || 0, x = g.x;
+      if (r.type === 'OUT' && qo) { if (dt > d30) x.out30 += qo; if (dt > x.lout) x.lout = dt; }
+      if (r.type === 'IN' && qi && dt > x.lin) x.lin = dt;
+      if (dt >= rf) { if (r.type === 'IN') x.inn += qi; else if (r.type === 'OUT') x.outn += qo; else x.adj += qi - qo; }
+      if (dt > d7) x.n7 += qi - qo;
+      if (dt > String(g.cd || '').slice(0, 10)) x.mv++;
+    });
+    const q = v => (v == null || v === '' ? '' : fmtQty(SC.round3(v)));
+    const pill = (c, t) => `<span class="svp ${c}">${t}</span>`;
+    const sumBy = (L, f) => { const o = { PC: 0, KG: 0 }; L.forEach(g => { o[SC.isKg(g.uom) ? 'KG' : 'PC'] += Number(f(g)) || 0; });
+      return ['PC', 'KG'].filter(u => o[u]).map(u => fmtQty(SC.round3(o[u])) + ' ' + u).join('<br>') || '0'; };
+    const chips = (list, cur) => `<div class="svchips">${list.map(c => `<button type="button" class="svchip${c[0] === cur ? ' on' : ''}" data-svb="${esc(c[0])}">${c[1]} <b>${c[2]}</b>${c[3] ? `<small>${c[3]}</small>` : ''}</button>`).join('')}</div>`;
+    const tr = (g, cells) => `<tr class="go" data-mi="${g.i}"><td class="mono">${esc(g.material)}</td><td>${esc(g.desc)}</td>${cells}</tr>`;
+    const none = n => `<tr><td class="muted" colspan="${n}">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`;
+    const nh = (km, en, sub) => `<th class="num">${T(km, en)}${sub ? `<small class="thd">${sub}</small>` : ''}</th>`;
+    const hh = (km, en, sub) => `<th>${T(km, en)}${sub ? `<small class="thd">${sub}</small>` : ''}</th>`;
+    const today = dm(ref);
+    if (sv === 'cover') {
+      const L = mrows.filter(g => g.book > 0);
+      L.forEach(g => { g.x.avg = g.x.out30 / 30; g.x.days = g.x.avg > 0 ? Math.floor(g.book / g.x.avg) : null;
+        g.x.bk = g.x.days == null ? 'none' : g.x.days < 7 ? 'b7' : g.x.days < 30 ? 'b30' : g.x.days <= 90 ? 'b90' : 'bx'; });
+      const B = [['', T('ទាំងអស់', 'All')], ['b7', '🔴 ' + T('តិចជាង ៧ ថ្ងៃ', 'Under 7 days')], ['b30', '🟠 ' + T('៧–៣០ ថ្ងៃ', '7–30 days')], ['b90', '🟢 ' + T('៣០–៩០ ថ្ងៃ', '30–90 days')], ['bx', '🔵 ' + T('លើស ៩០ ថ្ងៃ', 'Over 90 days')], ['none', '⚪ ' + T('គ្មានចេញ', 'No OUT')]];
+      const cur = SV.b.cover || '', S2 = L.filter(g => !cur || g.x.bk === cur).sort((a, b) => (a.x.days == null) - (b.x.days == null) || (a.x.days || 0) - (b.x.days || 0));
+      const cls = { b7: 'bad', b30: 'warn', b90: 'ok', bx: 'blue', none: 'mut' };
+      const html = chips(B.map(b => [b[0], b[1], b[0] ? L.filter(g => g.x.bk === b[0]).length : L.length]), cur) +
+        `<table class="rep stockmat svtbl"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ទំហំ', 'Size')}</th><th>${T('ក្រុម L2', 'Group L2')}</th>${nh('ស្តុកកម្មវិធី', 'App stock', today)}<th>UoM</th>${nh('ចេញជាមធ្យម / ថ្ងៃ', 'Avg OUT / day', T('៣០ ថ្ងៃចុងក្រោយ', 'last 30 days'))}${nh('ថ្ងៃគ្រប់គ្រាន់', 'Days of cover', T('ស្តុក ÷ ចេញ/ថ្ងៃ', 'stock ÷ avg OUT'))}${hh('អស់នៅថ្ងៃ', 'Runs out', T('បើលក់ដូចមុន', 'if OUT stays the same'))}</tr></thead><tbody>
+        ${S2.map(g => tr(g, `<td>${esc(g.size)}</td><td>${esc(g.g2)}</td><td class="num mono">${q(g.book)}</td><td>${esc(g.uom)}</td><td class="num mono">${g.x.out30 ? q(g.x.avg) : '0'}</td><td class="num">${pill(cls[g.x.bk], g.x.days == null ? T('គ្មានចេញ', 'no OUT') : g.x.days + ' ' + T('ថ្ងៃ', 'days'))}</td><td>${g.x.days == null ? '—' : g.x.days > 365 ? T('លើស ១ ឆ្នាំ', 'over 1 year') : esc(dmy(addDay(ref, g.x.days)))}</td>`)).join('') || none(9)}</tbody>
+        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th>${'<th></th>'.repeat(3)}<th class="num mono">${sumBy(S2, g => g.book)}</th><th></th><th class="num mono">${sumBy(S2, g => g.x.avg)}</th><th></th><th></th></tr></tfoot></table>
+        <p class="muted stk-legend"><b>${T('ចេញជាមធ្យម / ថ្ងៃ', 'Avg OUT / day')}</b> = ${T('Stock OUT ក្នុង ៣០ ថ្ងៃចុងក្រោយ ÷ ៣០', 'Stock OUT in the last 30 days ÷ 30')} · <b>${T('ថ្ងៃគ្រប់គ្រាន់', 'Days of cover')}</b> = ${T('ស្តុកកម្មវិធី ÷ ចេញជាមធ្យម / ថ្ងៃ', 'App stock ÷ Avg OUT / day')}. ${T('ក្រហម = ត្រូវបញ្ជាទិញ ឬផ្ទេរឥឡូវ។', 'Red = order or transfer now.')}</p>`;
+      return { html, head: ['Material', 'Description', 'Size', 'Group L2', 'App stock', 'UoM', 'Avg OUT / day (30 days)', 'Days of cover', 'Runs out'],
+        rows: S2.map(g => [g.material, g.desc, g.size, g.g2, g.book, g.uom, SC.round3(g.x.avg), g.x.days == null ? 'no OUT' : g.x.days, g.x.days == null ? '' : addDay(ref, g.x.days)]) };
+    }
+    if (sv === 'slow') {
+      const L = mrows.filter(g => g.book > 0);
+      L.forEach(g => { const last = g.x.lout || g.x.lin || APP_START; g.x.idle = Math.max(0, dDiff(last, ref)); g.x.st = !g.x.lout && !g.x.lin ? (g.x.idle > 90 ? 'dead' : g.x.idle > 30 ? 'slow' : 'new') : g.x.idle <= 30 ? 'move' : g.x.idle <= 90 ? 'slow' : 'dead'; if (g.x.st === 'new') g.x.st = 'move'; });
+      const B = [['', T('ទាំងអស់', 'All')], ['move', '🟢 ' + T('កំពុងចេញ (≤៣០ ថ្ងៃ)', 'Moving (≤30 days)')], ['slow', '🟠 ' + T('យឺត (៣១–៩០ ថ្ងៃ)', 'Slow (31–90 days)')], ['dead', '🔴 ' + T('ជាប់ (លើស ៩០ ថ្ងៃ)', 'Dead (over 90 days)')]];
+      const cur = SV.b.slow || '', S2 = L.filter(g => !cur || g.x.st === cur).sort((a, b) => b.x.idle - a.x.idle);
+      const lab = { move: pill('ok', T('កំពុងចេញ', 'Moving')), slow: pill('warn', T('យឺត', 'Slow')), dead: pill('bad', T('ជាប់', 'Dead')) };
+      const html = chips(B.map(b => { const M = b[0] ? L.filter(g => g.x.st === b[0]) : L; return [b[0], b[1], M.length, sumBy(M, g => g.book).replace('<br>', ' · ')]; }), cur) +
+        `<table class="rep stockmat svtbl"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ក្រុម L2', 'Group L2')}</th><th class="num">${T('ទីតាំង', 'Bins')}</th>${nh('ស្តុកកម្មវិធី', 'App stock', today)}<th>UoM</th>${hh('ចូលចុងក្រោយ', 'Last IN')}${hh('ចេញចុងក្រោយ', 'Last OUT')}${nh('ថ្ងៃមិនកម្រើក', 'Days idle', T('តាំងពីចេញចុងក្រោយ', 'since last OUT'))}${hh('ស្ថានភាព', 'Status')}</tr></thead><tbody>
+        ${S2.map(g => tr(g, `<td>${esc(g.g2)}</td><td class="num"><u>${g.bins.size}</u></td><td class="num mono">${q(g.book)}</td><td>${esc(g.uom)}</td><td>${g.x.lin ? esc(dmy(g.x.lin)) : '<span class="muted">—</span>'}</td><td>${g.x.lout ? esc(dmy(g.x.lout)) : `<span class="muted">${T('មិនទាន់ចេញ', 'none yet')}</span>`}</td><td class="num mono">${g.x.idle}</td><td>${lab[g.x.st]}</td>`)).join('') || none(10)}</tbody>
+        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th>${'<th></th>'.repeat(3)}<th class="num mono">${sumBy(S2, g => g.book)}</th>${'<th></th>'.repeat(5)}</tr></tfoot></table>
+        <p class="muted stk-legend"><b>${T('ថ្ងៃមិនកម្រើក', 'Days idle')}</b> = ${T('ថ្ងៃតាំងពី Stock OUT ចុងក្រោយ (ឬ IN បើមិនទាន់ចេញ)', 'days since the last Stock OUT (or IN if never out)')}. ${T('កម្មវិធីចាប់ផ្តើម ១៣-១១-២០២៦ ដូច្នេះ "ជាប់" នឹងចេញបន្ទាប់ពីមានទិន្នន័យ ៩០ ថ្ងៃ។', 'The app started 13-11-2026, so "Dead" shows once there are 90 days of data.')}</p>`;
+      return { html, head: ['Material', 'Description', 'Group L2', 'Bins', 'App stock', 'UoM', 'Last IN', 'Last OUT', 'Days idle', 'Status'],
+        rows: S2.map(g => [g.material, g.desc, g.g2, g.bins.size, g.book, g.uom, g.x.lin, g.x.lout, g.x.idle, { move: 'Moving', slow: 'Slow', dead: 'Dead' }[g.x.st]]) };
+    }
+    if (sv === 'due') {
+      const L = mrows.filter(g => g.book > 0);
+      L.forEach(g => { const cd = String(g.cd || '').slice(0, 10); g.x.cdd = cd; g.x.dsc = cd ? dDiff(cd, ref) : null; g.x.due = !cd || g.x.dsc >= 30;
+        g.x.by = (rows.filter(l => l.material === g.material && l.uom === g.uom && String(l.cd || '').slice(0, 10) === cd).map(l => l.by).filter(Boolean)[0]) || '';
+        g.x.pr = !g.x.due ? 0 : g.x.mv >= 10 ? 3 : g.x.mv > 0 ? 2 : 1; });
+      const B = [['', T('ទាំងអស់', 'All')], ['due', '⏰ ' + T('មិនបានរាប់ ៣០+ ថ្ងៃ', 'Not counted 30+ days')], ['never', '🚫 ' + T('មិនទាន់រាប់', 'Never counted')], ['week', '✅ ' + T('រាប់ក្នុង ៧ ថ្ងៃ', 'Counted this week')]];
+      const tst = { '': () => true, due: g => g.x.due, never: g => !g.x.cdd, week: g => g.x.dsc != null && g.x.dsc <= 7 };
+      const cur = SV.b.due == null ? 'due' : SV.b.due, S2 = L.filter(tst[cur] || tst['']).sort((a, b) => b.x.pr - a.x.pr || b.x.mv - a.x.mv || (b.x.dsc == null ? 1e9 : b.x.dsc) - (a.x.dsc == null ? 1e9 : a.x.dsc));
+      const prl = [pill('ok', T('រាប់រួច', 'OK')), pill('mut', T('ទាប (គ្មានចលនា)', 'Low (no moves)')), pill('warn', T('មធ្យម', 'Medium')), pill('bad', T('ខ្ពស់', 'High'))];
+      const binTxt = g => { const b = Array.from(g.bins).sort(); return esc(b[0] || '') + (b.length > 1 ? ` <span class="muted">+${b.length - 1}</span>` : ''); };
+      const html = chips(B.map(b => [b[0], b[1], L.filter(tst[b[0]]).length]), cur) +
+        `<table class="rep stockmat svtbl"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ទីតាំង', 'Bins')}</th>${nh('ស្តុកកម្មវិធី', 'App stock', today)}<th>UoM</th>${hh('រាប់ចុងក្រោយ', 'Last counted', T('ថ្ងៃ · ដោយ', 'date · by'))}${nh('ថ្ងៃតាំងពីរាប់', 'Days since count')}${nh('ចលនាតាំងពីរាប់', 'Moves since count', T('ជួរ IN / OUT', 'IN / OUT lines'))}${hh('អាទិភាព', 'Priority')}</tr></thead><tbody>
+        ${S2.map(g => tr(g, `<td class="mono">${binTxt(g)}</td><td class="num mono">${q(g.book)}</td><td>${esc(g.uom)}</td><td>${g.x.cdd ? esc(dmy(g.x.cdd)) + (g.x.by ? ' · ' + esc(g.x.by) : '') : `<span class="pill never">${T('មិនទាន់រាប់', 'Never')}</span>`}</td><td class="num mono">${g.x.dsc == null ? '—' : g.x.dsc}</td><td class="num mono">${g.x.mv}</td><td>${prl[g.x.pr]}</td>`)).join('') || none(9)}</tbody>
+        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th><th>${S2.length} ${T('សម្ភារៈ', 'materials')}</th><th class="num">${new Set([].concat(...S2.map(g => Array.from(g.bins)))).size} ${T('ទីតាំង', 'bins')}</th><th class="num mono">${sumBy(S2, g => g.book)}</th>${'<th></th>'.repeat(5)}</tr></tfoot></table>
+        <p class="muted stk-legend">${T('ចលនាច្រើនតាំងពីរាប់ = ឱកាសខុសច្រើន ដូច្នេះរាប់មុន។ ចុចជួរ ដើម្បីមើលទីតាំង។ Excel = បញ្ជីរាប់សម្រាប់ក្រុម។', 'More moves since the last count = more chance of a mistake, so count those first. Tap a row to see its bins. Excel = the count list for the team.')}</p>`;
+      return { html, head: ['Priority', 'Material', 'Description', 'Bins', 'App stock', 'UoM', 'Last counted', 'Counted by', 'Days since count', 'Moves since count'],
+        rows: S2.map(g => [['OK', 'Low', 'Medium', 'High'][g.x.pr], g.material, g.desc, Array.from(g.bins).sort().join(', '), g.book, g.uom, g.x.cdd || 'Never', g.x.by, g.x.dsc == null ? '' : g.x.dsc, g.x.mv]) };
+    }
+    if (sv === 'roll') {
+      const L = mrows.slice();
+      L.forEach(g => { g.x.op = SC.round3(g.book - g.x.inn + g.x.outn - g.x.adj); });
+      const mv = g => g.x.inn || g.x.outn || g.x.adj;
+      const cur = SV.b.roll == null ? 'mv' : SV.b.roll, S2 = L.filter(g => !cur || mv(g));
+      const sg = v => (Number(v) ? `<span class="${v > 0 ? 'in' : 'out'}">${v > 0 ? '+' : '−'}${fmtQty(SC.round3(Math.abs(v)))}</span>` : '<span class="muted">0</span>');
+      const html = `<div class="svroll"><label>${T('ពីថ្ងៃ', 'From')} <input type="date" id="svrf" value="${esc(rf)}" max="${esc(ref)}"></label> <span>${T('ដល់', 'to')} <b>${esc(dmy(ref))}</b> (${T('ស្តុកនៅថ្ងៃ', 'Stock as of')})</span></div>` +
+        chips([['mv', T('មានចលនា', 'Moved'), L.filter(mv).length], ['', T('ទាំងអស់', 'All'), L.length]], cur) +
+        `<table class="rep stockmat svtbl"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>UoM</th>${nh('ដើមគ្រា', 'Opening', dm(rf))}${nh('+ ចូល', '+ IN')}${nh('− ចេញ', '− OUT')}${nh('± កែតម្រូវ', '± Adjust', T('រាប់ / ផ្ទេរ', 'count / transfer'))}${nh('= ចុងគ្រា', '= Closing', today)}</tr></thead><tbody>
+        ${S2.map(g => tr(g, `<td>${esc(g.uom)}</td><td class="num mono">${q(g.x.op)}</td><td class="num mono">${sg(g.x.inn)}</td><td class="num mono">${sg(-g.x.outn)}</td><td class="num mono">${sg(g.x.adj)}</td><td class="num mono"><b>${q(g.book)}</b></td>`)).join('') || none(8)}</tbody>
+        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th><th></th><th></th><th class="num mono">${sumBy(S2, g => g.x.op)}</th><th class="num mono">${sumBy(S2, g => g.x.inn)}</th><th class="num mono">${sumBy(S2, g => g.x.outn)}</th><th class="num mono">${sumBy(S2, g => g.x.adj)}</th><th class="num mono">${sumBy(S2, g => g.book)}</th></tr></tfoot></table>
+        <p class="muted stk-legend">${T('ដើមគ្រា + ចូល − ចេញ ± កែតម្រូវ = ចុងគ្រា (ស្តុកកម្មវិធី)។ ដូច SAP MB5B ប៉ុន្តែពីកម្មវិធី។', 'Opening + IN − OUT ± Adjust = Closing (App stock). Like SAP MB5B, but from the app, so you can put them side by side.')}</p>`;
+      return { html, head: ['Material', 'Description', 'UoM', 'Opening ' + rf, 'IN', 'OUT', 'Adjust', 'Closing ' + ref], rows: S2.map(g => [g.material, g.desc, g.uom, g.x.op, SC.round3(g.x.inn), SC.round3(g.x.outn), SC.round3(g.x.adj), g.book]) };
+    }
+    if (sv === 'ton') {
+      const PM = {}; (S.products || []).forEach(p => { PM[U(p.material)] = p; });
+      const kgU = g => (SC.isKg(g.uom) ? 1 : Number((PM[U(g.material)] || {}).kg) || Number((rows.find(l => l.material === g.material && Number(l.kgPerPc)) || {}).kgPerPc) || 0);
+      const G = {}, noKg = [];
+      mrows.forEach(g => { const k = kgU(g); if (!k && g.book) noKg.push(g); const key = (g.g1 || '—') + '|' + (g.g2 || '—'), o = G[key] || (G[key] = { g1: g.g1 || '—', g2: g.g2 || '—', n: 0, ms: [], t: 0, t7: 0 });
+        o.n++; o.ms.push(g); o.t += g.book * k / 1000; o.t7 += (g.book - g.x.n7) * k / 1000; });
+      const L = Object.values(G).sort((a, b) => b.t - a.t), tt = L.reduce((a, o) => a + o.t, 0), t7 = L.reduce((a, o) => a + o.t7, 0), mx = Math.max(0.001, ...L.map(o => o.t));
+      const f1 = v => (Math.round(v * 10) / 10).toFixed(1), ch = v => { const r = Math.round(v * 10) / 10; return r ? `<span class="${r > 0 ? 'in' : 'out'}">${r > 0 ? '+' : '−'}${Math.abs(r).toFixed(1)}</span>` : '0.0'; };
+      const nb = new Set(rows.map(l => l.bin)).size;
+      const html = `<div class="svcards"><div><small>${T('ស្តុកសរុប', 'Total on hand')}</small><b>${f1(tt)} t</b><span>${today}</span></div><div><small>${T('ប្រៀបនឹង ៧ ថ្ងៃមុន', 'Change vs 7 days ago')}</small><b>${ch(tt - t7)} t</b><span>${f1(t7)} t ${T('នៅ', 'on')} ${dm(d7)}</span></div><div><small>${T('ទីតាំងប្រើ', 'Bins used')}</small><b>${nb}</b><span>${nb ? f1(tt / nb) : '0'} t / ${T('ទីតាំង', 'bin')}</span></div></div>` +
+        `<table class="rep svtbl"><thead><tr><th>${T('ក្រុម L1', 'Group L1')}</th><th>${T('ក្រុម L2', 'Group L2')}</th><th class="num">${T('សម្ភារៈ', 'Materials')}</th><th class="num">${T('ចំនួន', 'Qty')}</th>${nh('តោន', 'Tonnes', T('ចំនួន × គ.ក្រ/ឯកតា ÷ ១០០០', 'qty × kg per unit ÷ 1000'))}<th style="min-width:180px">${T('ចំណែក', 'Share of tonnes')}</th>${nh('៧ ថ្ងៃមុន', '7 days ago', dm(d7))}${nh('ប្រែប្រួល', 'Change')}</tr></thead><tbody>
+        ${L.map(o => `<tr class="go" data-svg2="${esc(o.g2 === '—' ? '' : o.g2)}"><td>${esc(o.g1)}</td><td>${esc(o.g2)}</td><td class="num">${o.n}</td><td class="num mono">${sumBy(o.ms, g => g.book).replace('<br>', ' · ')}</td><td class="num mono"><b>${f1(o.t)}</b></td><td><span class="svbar" style="width:${Math.round(o.t / mx * 120)}px"></span>${tt ? Math.round(o.t / tt * 100) : 0}%</td><td class="num mono">${f1(o.t7)}</td><td class="num mono">${ch(o.t - o.t7)}</td></tr>`).join('') || none(8)}</tbody>
+        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th><th></th><th class="num">${mrows.length}</th><th class="num mono">${sumBy(mrows, g => g.book).replace('<br>', ' · ')}</th><th class="num mono">${f1(tt)}</th><th>100%</th><th class="num mono">${f1(t7)}</th><th class="num mono">${ch(tt - t7)}</th></tr></tfoot></table>
+        <p class="muted stk-legend">${T('PC ប្តូរជាតោន តាម គ.ក្រ/ឯកតា ក្នុង Product Master។ ចុចក្រុម ដើម្បីមើលសម្ភារៈ។', 'PC is turned into tonnes with the kg per unit in Product Master. Tap a group to see its materials.')}${noKg.length ? ` <span class="bad">⚠️ ${noKg.length} ${T('សម្ភារៈគ្មាន គ.ក្រ/ឯកតា (មិនរាប់ក្នុងតោន)', 'materials have no kg per unit (not in tonnes)')}: ${esc(noKg.slice(0, 5).map(g => g.material).join(', '))}${noKg.length > 5 ? '…' : ''}</span>` : ''}</p>`;
+      return { html, head: ['Group L1', 'Group L2', 'Materials', 'Tonnes', 'Share %', 'Tonnes 7 days ago', 'Change'],
+        rows: L.map(o => [o.g1, o.g2, o.n, SC.round3(o.t), tt ? Math.round(o.t / tt * 1000) / 10 : 0, SC.round3(o.t7), SC.round3(o.t - o.t7)]) };
+    }
+    return null;
+  }
   function stock() {
     wide(); loadLedger('stock');
     const dt = lineDates();
@@ -451,6 +579,7 @@
       const keys = Object.keys(o), use = !SKS.hasSloc || !sl.size ? keys : keys.filter(k => sl.has(k) || k === '');
       g.sap = SC.round3(use.reduce((a, k) => a + o[k], 0)); g.asap = SC.round3((Number(g.book) || 0) - g.sap); });
     const mrows = mrows0.sort((x, y) => String(x.g1).localeCompare(String(y.g1)) || String(x.g2).localeCompare(String(y.g2)) || x.material.localeCompare(y.material));
+    const svOn = !byBin && SV.v ? SV.v : '', ins = svOn ? stkIns(svOn, mrows, rows) : null;
     // One count date for every shown line -> "On hand (30/11)"; mixed dates -> "On hand (count date)" and each cell shows its own dd/mm.
     const cdSet = new Set(rows.filter(l => l.ohc !== '').map(l => String(l.cd).slice(0, 10)));
     const oneCd = cdSet.size === 1 ? Array.from(cdSet)[0] : '';
@@ -497,8 +626,9 @@
       <div class="sumline">${STK_BACK && byBin ? `<button type="button" class="fb-btn" id="stkBack">‹ ${T('ត្រឡប់ទៅបញ្ជីសម្ភារៈ', 'Back to material list')}</button> ` : ''}${asOfNote(F.asof, F.asof ? stockAt(F.asof, 'stock') : 1)} ${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
         · <span class="muted">${byBin ? T('តាមទីតាំង', 'By bin') : T('សរុបតាមសម្ភារៈ (ចុចជួរ ដើម្បីមើលតាមទីតាំង)', 'Totals by material (tap a row to see each bin)')}</span>
         <select id="fqty" class="stk-qty" title="${esc(T('ស្តុក', 'Stock'))}" aria-label="${esc(T('ស្តុក', 'Stock'))}">${QTY_OPT.map(o => `<option value="${esc(o[0])}"${o[0] === F.qty ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></div>
-      <section class="screp">${table}</section>
-      <p class="muted stk-legend">${byBin || !STK_SAP ? T('<b>ស្តុកកម្មវិធី</b> = ស្តុកក្នុងកម្មវិធីនៅថ្ងៃដែលបានជ្រើស · <b>រាប់ចុងក្រោយ</b> = ចំនួនរាប់បានចុងក្រោយ (ថ្ងៃនៅក្នុង ថ្ងៃរាប់) · <b>រាប់ − កម្មវិធី</b> = រាប់ចុងក្រោយ − ស្តុកកម្មវិធី',
+      ${byBin ? '' : `<div class="svtabs" role="tablist">${SVS.map(v => `<button type="button" role="tab" class="svtab${v[0] === svOn ? ' on' : ''}" data-sv="${v[0]}">${v[1]} ${T(v[2], v[3])}</button>`).join('')}</div>`}
+      <section class="screp">${ins ? ins.html : table}</section>
+      <p class="muted stk-legend"${ins ? ' hidden' : ''}>${byBin || !STK_SAP ? T('<b>ស្តុកកម្មវិធី</b> = ស្តុកក្នុងកម្មវិធីនៅថ្ងៃដែលបានជ្រើស · <b>រាប់ចុងក្រោយ</b> = ចំនួនរាប់បានចុងក្រោយ (ថ្ងៃនៅក្នុង ថ្ងៃរាប់) · <b>រាប់ − កម្មវិធី</b> = រាប់ចុងក្រោយ − ស្តុកកម្មវិធី',
         '<b>App stock</b> = app stock on the date you picked · <b>Last counted</b> = latest counted qty (its date is in Count Date) · <b>Count − App</b> = Last counted − App stock') : T('<b>ស្តុកកម្មវិធី</b> = ស្តុកក្នុងកម្មវិធីនៅថ្ងៃដែលបានជ្រើស · <b>រាប់ចុងក្រោយ</b> = ចំនួនរាប់បានចុងក្រោយ និងថ្ងៃ · <b>ស្តុក SAP</b> = ឯកសារ MB52 / MB5B នៃថ្ងៃដដែល · <b>រាប់ − កម្មវិធី</b> = រាប់ចុងក្រោយ − ស្តុកកម្មវិធី',
         '<b>App stock</b> = app stock on the date you picked · <b>Last counted</b> = latest counted qty and its date · <b>SAP stock</b> = MB52 / MB5B file of the same date · <b>Count − App</b> = Last counted − App stock')}</p>
       ${oldNote()}<p class="muted">${byBin ? T('ចុចលើជួរ ដើម្បីបើកទីតាំង។', 'Tap a row to open the bin.') : T('ចុចលើជួរ ដើម្បីមើលទីតាំងដែលមានសម្ភារៈនេះ។', 'Tap a row to see the bins that hold this material.')}</p>`);
@@ -512,6 +642,10 @@
     const ccount = {}; Object.keys(cdays).forEach(k => { ccount[k] = cdays[k].size; });
     $('#fcd').onclick = e => { e.stopPropagation(); calPop($('#fcd'), ccount, (v, keepOpen) => { F.cd = v; if (keepOpen) { const b = $('#fcd'); b.textContent = cdLabel(v); return; } stock(); }); };
     $$('tr.go[data-bin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.bin); });
+    $$('[data-sv]').forEach(b => { b.onclick = () => { SV.v = b.dataset.sv; try { localStorage.setItem('sc_stk_sv', SV.v); } catch (e) { /* private mode */ } stock(); }; });
+    $$('[data-svb]').forEach(b => { b.onclick = () => { SV.b[svOn] = b.dataset.svb; stock(); }; });
+    if ($('#svrf')) $('#svrf').onchange = e => { SV.rf = e.target.value; stock(); };
+    $$('tr.go[data-svg2]').forEach(tr => { tr.onclick = () => { F.g2 = tr.dataset.svg2 ? [tr.dataset.svg2] : []; SV.v = ''; try { localStorage.setItem('sc_stk_sv', ''); } catch (e) { /* private mode */ } stock(); }; });
     if ($('#stkBack')) $('#stkBack').onclick = () => { F.mat = STK_BACK.mat; F.bin = STK_BACK.bin; STK_BACK = null; stock(); };
     if (!byBin) STK_BACK = null;
     $$('[data-cmadd],.gapbtn').forEach(el => { el.addEventListener('click', e => e.stopPropagation()); });
@@ -561,6 +695,7 @@
     const xData = () => (byBin ? { head: ['Bin', 'Warehouse', 'Zone', 'Material Group L1', 'Material Group L2', 'Material Type', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'App stock', 'UoM', 'Stock Date', 'Count Date', 'Last counted', 'Count − App', 'Counted By', 'Stock as of'], rows: rows.map(l => [l.bin, l.wh, l.zone, l.g1 || '', l.g2 || '', l.mtype || '', l.material, l.desc, l.size, l.batch, l.sloc, l.book, l.uom, l.sd, l.cd, l.counted == null ? '' : l.counted, l.cva == null ? '' : l.cva, l.by, asOfX]) }
       : { head: ['Material', 'Description', 'Size', 'Material Group L1', 'Material Group L2', 'Material Type', 'Bins', 'App stock', 'UoM', 'Last counted', 'Count − App', ...(STK_SAP ? ['SAP stock', 'App − SAP', 'Comment'] : []), 'Last count date', 'Stock as of', 'Count Date', 'Warehouse', 'SLoc', 'Bin Zone'], rows: mrows.map(g => { const c = (CMS.map && CMS.map[cmKey(g.material, g.uom)]) || null; return [g.material, g.desc, g.size, g.g1, g.g2, g.mtype, g.bins.size, g.book, g.uom, g.counted == null ? '' : g.counted, g.cva == null ? '' : g.cva, ...(STK_SAP ? [g.sap == null ? '' : g.sap, g.asap == null ? '' : g.asap, c ? c.Reason + (c.Note ? ' - ' + c.Note : '') + (c.By ? ' (' + c.By + ')' : '') : ''] : []), g.cd, asOfX, g.cds ? Array.from(g.cds).sort().join(', ') : (g.cd || ''), ...mExtra(g)]; }) });
     if ($('#exp')) $('#exp').onclick = () => {
+      if (ins && ins.head.length) { const v = SVS.find(x => x[0] === svOn); download(xname.replace(/\.xlsx$/, ' - ' + v[3].replace(/ \/ /g, '-') + '.csv'), [ins.head].concat(ins.rows)); return; }
       const b = $('#exp'), d = xData(), oneOf = k => { const v = Array.from(new Set(rows.map(l => l[k]).filter(Boolean))).sort(); return v.length && v.length <= 3 ? v.join(', ') : 'All'; };
       if (!window.stockXlsx) { download(xname.replace(/\.xlsx$/, '.csv'), [d.head].concat(d.rows)); return; }
       b.disabled = true; const was = b.innerHTML; b.innerHTML = '⏳ Excel…';
@@ -1135,7 +1270,8 @@
       + (SMAT.length ? `<button type="button" class="mbchip on" data-sfx="m">${T('សម្ភារៈ', 'Material')}: ${esc(SMAT.length > 2 ? SMAT.length + ' ' + T('សម្ភារៈ', 'materials') : SMAT.join(', '))} ✕</button>` : '')
       + (SR && SR !== '-' ? `<button type="button" class="mbchip on" data-sfx="r">${T('មូលហេតុ', 'Reason')}: ${esc(SR)} ✕</button>` : '')
       + (sq ? `<button type="button" class="mbchip on" data-sfx="q">🔍 ${esc(sq)} ✕</button>` : '') : '';
-    view(sapTabs() + (!res ? `
+    // Kim, 14 Dec: with a result on screen, no Setup chip, file line or columns chip; the date bar sits in the head row next to Clear all.
+    view((res && AC.mode !== 'auto' ? '' : sapTabs()) + (!res ? `
       <h2 class="ptitle">${T('នាំចូល SAP និងផ្ទៀងផ្ទាត់', 'SAP import and reconciliation')}</h2>
       <section class="card">
         <div class="fbar">${DEMO ? `<label class="btn sm file">⬆ ${T('ជ្រើសឯកសារ Excel ឬ CSV ពី SAP', 'Choose SAP Excel or CSV file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>` : ''}
@@ -1152,12 +1288,10 @@
 ` : `
       <div class="fb-wrap sapf">${FB.head('sapf', `<span class="sapbar">${DEMO ? `<label class="fb-btn fb-pri file">⬆ ${T('ជ្រើសឯកសារ SAP', 'Choose SAP file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>` : ''}
           ${DEMO ? `<button type="button" class="fb-btn" data-sample="mb52">MB52</button><button type="button" class="fb-btn" data-sample="ewm">EWM</button>` : ''}
-          <span class="muted sapinfo">${R.od ? T('ឯកសារ ' + OD_L[R.kind || 'mb52'] + ' ដែលបានប្រើ', OD_L[R.kind || 'mb52'] + ' file used') + ':' : '📄'} <b>${esc(R.od ? 'SAP-' + (R.kind || 'mb52') + '-' + R.fdate : R.name)}</b> · ${R.rows.length} ${T('ជួរ', 'rows')} · ${esc(R.at)}${res.bad ? ` · <span class="bad">${res.bad} ${T('ជួរមិនអាចអាន', 'rows skipped')}</span>` : ''}</span>
-          <button type="button" class="fb-btn sapmapbtn${R.showMap ? ' on' : ''}" id="mapTog" title="${T('ផ្គូផ្គងជួរឈរ', 'Column mapping')}: ${mapTxt}">⚙ ${FIELDS.filter(f => R.map[f[0]] >= 0).length} ${T('ជួរឈររកឃើញ', 'columns found')} ✓</button></span>`,
+          ${sapPick(1)}</span>`,
         `<button type="button" class="fb-btn fb-pri" id="varSave">💾 ${T('រក្សាទុកខុសគ្នា', 'Save variance')}</button><label class="chk"><input type="checkbox" id="onlyVar"${F.onlyVar ? ' checked' : ''}> ${T('បង្ហាញតែជួរខុសគ្នា', 'Variances only')}</label>`
         + (can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + `<button type="button" class="fb-btn" id="sapPdf">📄 ${T('របាយការណ៍ប្រចាំថ្ងៃ PDF', 'Daily report PDF')}</button><button type="button" class="fb-btn" data-tcopen>⚙️ ${T('ជួរឈរ', 'Columns')}</button>`,
         () => { PF.forEach(f => { SFV[f[0]] = ''; }); sq = ''; SR = ''; SBIN = []; SMAT = []; sap(); })}
-      ${sapPick()}
       ${R.showMap || R.error ? `<section class="card sapmap">${R.error ? `<p class="bad">⚠️ ${esc(R.error)}</p>` : ''}${mapGrid()}
         ${DEMO ? `<details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
           <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details>` : ''}</section>` : ''}
@@ -1758,12 +1892,12 @@
     moves();
   }
   // SAP check day picker (Kim, 5 Dec mockup https://claude.ai/artifact/JygaAJg6ye7b17GKELbc8j, "the same as Movement").
-  function sapPick() {
+  function sapPick(inHead) {
     if (DEMO) return '';
     const d = R.want || R.fdate || dAgo(1), near = R.miss ? ['mb52', 'ewm'].map(k => odNear(k, R.miss)).filter(Boolean).sort((a, b) => Math.abs(new Date(a) - new Date(R.miss)) - Math.abs(new Date(b) - new Date(R.miss)))[0] : '';
     const q = [['today', T('ថ្ងៃនេះ', 'Today'), d === dAgo(0)], ['yest', T('ម្សិលមិញ', 'Yesterday'), d === dAgo(1)], ['prev', '‹ ' + T('ថ្ងៃមុន', 'Day before'), false], ['next', T('ថ្ងៃបន្ទាប់', 'Next day') + ' ›', false]];
     // Kim, 14 Dec (mockup https://claude.ai/artifact/LsiJUzn3DEddUnzsvuv8g1, option C): ‹ date › + a small Quick dropdown + Compare, all one height.
-    return `<div class="sappick sapbar"><span class="sapseg"><button type="button" data-sapq="prev" title="${esc(T('ថ្ងៃមុន', 'Day before'))}" aria-label="${esc(T('ថ្ងៃមុន', 'Day before'))}">‹</button><input type="date" id="sapD" value="${esc(d)}" max="${dAgo(0)}" title="${esc(T('ថ្ងៃស្តុក', 'Stock date'))}"><button type="button" data-sapq="next" title="${esc(T('ថ្ងៃបន្ទាប់', 'Next day'))}" aria-label="${esc(T('ថ្ងៃបន្ទាប់', 'Next day'))}">›</button></span>
+    return `<div class="sappick sapbar${inHead ? ' sapin' : ''}"><span class="sapseg"><button type="button" data-sapq="prev" title="${esc(T('ថ្ងៃមុន', 'Day before'))}" aria-label="${esc(T('ថ្ងៃមុន', 'Day before'))}">‹</button><input type="date" id="sapD" value="${esc(d)}" max="${dAgo(0)}" title="${esc(T('ថ្ងៃស្តុក', 'Stock date'))}"><button type="button" data-sapq="next" title="${esc(T('ថ្ងៃបន្ទាប់', 'Next day'))}" aria-label="${esc(T('ថ្ងៃបន្ទាប់', 'Next day'))}">›</button></span>
       <select id="sapQ" class="sapsel" aria-label="${esc(T('រហ័ស', 'Quick'))}">${q[0][2] || q[1][2] ? '' : `<option value="" selected>${T('រហ័ស…', 'Quick…')}</option>`}${q.slice(0, 2).map(o => `<option value="${o[0]}"${o[2] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>
       <button type="button" class="fb-show" id="sapGo"${OD.busy ? ' disabled' : ''}>⇄ ${T('ប្រៀបធៀប', 'Compare')}</button>
       ${OD.busy ? `<span class="muted">⏳ ${T('កំពុងបើកឯកសារ ' + OD_L[OD.busy], 'Opening the ' + OD_L[OD.busy] + ' file')}…</span>` : ''}${OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : ''}
