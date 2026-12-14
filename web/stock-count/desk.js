@@ -1327,7 +1327,7 @@
       ${inboxNote(['mb52', 'ewm'])}${odMiss ? `<section class="card odmiss"><b>📂 ${T('គ្មានឯកសារ ' + OD_L[odK] + ' សម្រាប់ថ្ងៃ ', 'There is no ' + OD_L[odK] + ' file for ')}${esc(dmy(cmpDay))} ${T('ក្នុង OneDrive។', 'in OneDrive.')}</b><br><span class="muted">${T('មិនបានប្រៀបធៀបទេ ដើម្បីកុំឲ្យស្តុកកម្មវិធីថ្ងៃមួយ ប្រៀបនឹង SAP ថ្ងៃផ្សេង។', 'Nothing is compared, so app stock of one day is never set against SAP of another day.')}${cmpDay < '2026-11-13' ? ' ' + T('មុនថ្ងៃ 13-11-2026 កម្មវិធីមិនទាន់មានស្តុក។', 'Before 13-11-2026 the app had no stock yet.') : ''}</span>
         ${odNear(odK, cmpDay) ? `<button type="button" class="btn sm" id="odNear">${T('ប្រើ', 'Use')} ${esc(dmy(odNear(odK, cmpDay)))} (${T('ជិតបំផុត', 'nearest')})</button>` : ''}</section>` : ''}
       <section class="screp"${odMiss ? ' hidden' : ''}><table class="rep"><thead><tr>${res.level.map(k => `<th>${FIELDS.find(f => f[0] === k)[1]}</th>`).join('')}<th>${T('បរិយាយ', 'Description')}</th><th>${T('កាតស្តុក', 'Digital')} ${(R.asof || dAgo(0)).slice(8, 10) + '/' + (R.asof || dAgo(0)).slice(5, 7)}</th><th>SAP${R.fdate ? ' ' + R.fdate.slice(8, 10) + '/' + R.fdate.slice(5, 7) : ''}</th><th title="${esc(T('រាប់បាន − SAP (មិនបានរាប់ = កាតស្តុក − SAP)', 'Counted − SAP (not counted = Digital − SAP)'))}">${T('ខុសគ្នា', 'Variance')}<small class="thd">${T('រាប់ − SAP', 'Counted − SAP')}</small></th><th>${T('រាប់បាន', 'Counted')} ${cDay.slice(8, 10) + '/' + cDay.slice(5, 7)}</th><th class="num">%</th><th>UoM</th><th>${T('លទ្ធផល', 'Result')}</th><th>${T('មូលហេតុ', 'Reason')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th><th>${T('ធ្លាប់ឃើញ', 'Seen before')}</th></tr></thead><tbody>
-        ${shown.map(x => `<tr>${res.level.map(k => `<td>${esc(String(x.o[k] == null ? '' : x.o[k]))}</td>`).join('')}<td>${esc(x.desc)}</td><td class="num">${x.digital == null ? '—' : fmtQty(x.digital)}</td><td class="num">${x.sap == null ? '—' : fmtQty(x.sap)}</td>
+        ${shown.map((x, xi) => `<tr class="go" data-sx="${xi}">${res.level.map(k => `<td>${esc(String(x.o[k] == null ? '' : x.o[k]))}</td>`).join('')}<td>${esc(x.desc)}</td><td class="num">${x.digital == null ? '—' : fmtQty(x.digital)}</td><td class="num">${x.sap == null ? '—' : fmtQty(x.sap)}</td>
           <td class="num ${x.variance < 0 ? 'out' : x.variance > 0 ? 'in' : ''}"><b>${x.variance > 0 ? '+' : ''}${fmtQty(x.variance)}</b></td><td class="num">${x.cnt == null ? '' : fmtQty(x.cnt)}</td><td class="num">${pct(x)}</td><td>${esc(x.uom)}</td><td><span class="st st-${x.status}">${T(SL[x.status][0], SL[x.status][1])}</span></td>
           ${x.status === 'match' ? '<td></td><td></td><td></td>' : `<td><select class="cell${rsnOf(x) ? '' : ' need'}" data-rsn="${esc(x.key)}"><option value="">${T('ជ្រើសមូលហេតុ', 'Choose reason')}</option>${RSN.map(r => `<option value="${esc(r[0])}"${r[0] === rsnOf(x) ? ' selected' : ''}>${esc(T(r[1], r[0]))}</option>`).join('')}</select></td>
           <td><input class="cell" data-rmk="${esc(x.key)}" value="${esc(rmkOf(x))}" placeholder="${T('កំណត់សម្គាល់…', 'Remark…')}"></td><td>${seen(x)}</td>`}</tr>`).join('')
@@ -1378,6 +1378,8 @@
     if ($('#odNear')) $('#odNear').onclick = () => odLoad(odK, sapUse, sapRedraw, odNear(odK, cmpDay));
     if ($('#sapBy')) $('#sapBy').onchange = e => { R.by = e.target.value; try { localStorage.setItem('sc_sap_by', R.by); } catch (x) { /* private window */ } SBIN = []; sap(); };
     if ($('#sfMat')) mselWire('sfMat', v => { SMAT = v; sap(); });
+    // Kim, 14 Dec: tap a row = the bins behind it on the compare date (same columns as the Stock list by-bin view).
+    $$('tr.go[data-sx]').forEach(tr => { tr.onclick = e => { if (e.target.closest('select,input,button,textarea,a')) return; sapBins(shown[Number(tr.dataset.sx)], cmpDay); }; });
     $$('[data-rsn]').forEach(el => { el.onchange = () => { (RS[el.dataset.rsn] = RS[el.dataset.rsn] || {}).reason = el.value; el.classList.toggle('need', !el.value); }; });
     $$('[data-rmk]').forEach(el => { el.onchange = () => { (RS[el.dataset.rmk] = RS[el.dataset.rmk] || {}).remark = el.value; }; });
     if ($('#varSave')) $('#varSave').onclick = () => saveVariance(res, lv);
@@ -1901,6 +1903,31 @@
     moves();
   }
   // SAP check day picker (Kim, 5 Dec mockup https://claude.ai/artifact/JygaAJg6ye7b17GKELbc8j, "the same as Movement").
+  function sapBins(x, day) {
+    if (!x) return;
+    const U = v => String(v == null ? '' : v).trim().toUpperCase(), dt = lineDates();
+    const base = stockAt(day === dAgo(0) ? '' : day, 'sap') || D.stock;
+    const L = base.filter(l => U(l.material) === U(x.o.material) && ['bin', 'batch', 'sloc'].every(f => x.o[f] == null || x.o[f] === '' || U(l[f]) === U(x.o[f])) && Number(l.book))
+      .map(l => { const k = lineKey(l), c = dt.cr[k] || {}, cnt = l.counted != null && l.counted !== '' ? l.counted : c.counted;
+        return Object.assign({}, l, { wh: whOf(l.bin), zone: zoneOf(l.bin), sd: dt.sd[k] || '', cd: l.countDate || dt.cd[k] || '', cnt: cnt == null || cnt === '' ? null : Number(cnt), by: l.countedBy || String(c.by || '').split('@')[0] }); })
+      .sort((a, b) => String(a.bin).localeCompare(String(b.bin)));
+    L.forEach(l => { l.cva = l.cnt == null ? null : SC.round3(l.cnt - (Number(l.book) || 0)); });
+    const sum = f => SC.round3(L.reduce((a, l) => a + (Number(l[f]) || 0), 0));
+    const sg = v => (v == null ? '' : `<span class="${v < 0 ? 'out' : v > 0 ? 'in' : ''}">${v > 0 ? '+' : ''}${fmtQty(v)}</span>`);
+    const bg = document.createElement('div');
+    bg.className = 'sheet-bg mbsheet-bg';
+    bg.innerHTML = `<div class="sheet mbsheet" role="dialog" aria-modal="true" data-nocols><div class="sheet-top"><b>${esc(x.o.material)} · ${esc(x.desc || '')}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
+      <p class="muted">${esc(dmy(day))} · ${T('កាតស្តុក', 'Digital')} <b>${x.digital == null ? '—' : fmtQty(x.digital)}</b> · ${T('រាប់បាន', 'Counted')} <b>${x.cnt == null ? '—' : fmtQty(x.cnt)}</b> · SAP <b>${x.sap == null ? '—' : fmtQty(x.sap)}</b> · ${T('ខុសគ្នា', 'Variance')} <b>${sg(x.variance)}</b> ${esc(x.uom || '')}</p>
+      <div class="scroll"><table class="rep mbtbl"><thead><tr><th>${T('ទីតាំង', 'Bin')}</th><th>${T('ឃ្លាំង', 'Warehouse')}</th><th>${T('តំបន់', 'Zone')}</th><th>Batch</th><th>SLoc</th><th class="num">${T('ស្តុកកម្មវិធី', 'App stock')}<small class="thd">${esc(dm(day))}</small></th><th>UoM</th><th>${T('ថ្ងៃចូលស្តុក', 'Stock Date')}</th><th>${T('ថ្ងៃរាប់', 'Count Date')}</th><th class="num">${T('រាប់ចុងក្រោយ', 'Last counted')}</th><th class="num">${T('រាប់ − កម្មវិធី', 'Count − App')}</th><th>${T('រាប់ដោយ', 'Counted by')}</th></tr></thead><tbody>
+      ${L.map(l => `<tr class="go" data-b="${esc(l.bin)}"><td class="mono">${esc(l.bin)}</td><td>${esc(l.wh)}</td><td>${esc(l.zone)}</td><td class="mono">${esc(l.batch || '')}</td><td>${esc(l.sloc || '')}</td><td class="num mono">${fmtQty(l.book)}</td><td>${esc(l.uom)}</td><td>${esc(l.sd || '—')}</td><td>${l.cd ? esc(l.cd) : `<span class="pill never">${T('មិនទាន់រាប់', 'Never')}</span>`}</td><td class="num mono">${l.cnt == null ? '' : fmtQty(l.cnt)}</td><td class="num mono">${sg(l.cva)}</td><td>${esc(l.by || '')}</td></tr>`).join('') || `<tr><td colspan="12" class="muted">${T('គ្មានស្តុកក្នុងកម្មវិធីនៅថ្ងៃនេះ', 'No app stock on this date')}</td></tr>`}</tbody>
+      <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')} (${L.length})</th>${'<th></th>'.repeat(4)}<th class="num mono">${fmtQty(sum('book'))}</th><th></th><th></th><th></th><th class="num mono">${L.some(l => l.cnt != null) ? fmtQty(sum('cnt')) : ''}</th><th class="num mono">${L.some(l => l.cnt != null) ? sg(sum('cva')) : ''}</th><th></th></tr></tfoot></table></div>
+      <p class="muted">${T('ចុចលើជួរ ដើម្បីបើកទីតាំង។', 'Tap a row to open the bin.')}</p></div>`;
+    const onKey = e => { if (e.key === 'Escape') shut(); };
+    const shut = () => { bg.parentNode && bg.parentNode.removeChild(bg); document.removeEventListener('keydown', onKey); };
+    bg.onclick = e => { const r = e.target.closest('tr.go[data-b]'); if (r) { shut(); openBin(r.dataset.b); return; } if (e.target === bg || e.target.closest('[data-close]')) shut(); };
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(bg);
+  }
   function sapPick(inHead) {
     if (DEMO) return '';
     const d = R.want || R.fdate || dAgo(1), near = R.miss ? ['mb52', 'ewm'].map(k => odNear(k, R.miss)).filter(Boolean).sort((a, b) => Math.abs(new Date(a) - new Date(R.miss)) - Math.abs(new Date(b) - new Date(R.miss)))[0] : '';
