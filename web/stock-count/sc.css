@@ -967,3 +967,6 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .sapA .sapkpi .fb-search{height:34px;display:block;padding:0}
 .sapA .sapkpi .fb-search .fb-ico{bottom:auto;top:50%;transform:translateY(-50%)}
 .sapA .sapkpi .fb-search input[type="search"]{height:34px;margin:0;box-shadow:none}
+/* Search in the numbers line: same height as the compare-by select, no double box (Kim, 15 Dec). */
+.sapA .sapkpi .fb-search{height:34px!important;min-height:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;flex:0 0 220px!important;width:220px!important;margin-top:0!important;margin-bottom:0!important;align-self:center}
+.sapA .sapkpi .fb-search input[type="search"]{height:34px!important;min-height:0!important;line-height:normal!important;padding:0 10px 0 30px!important;margin:0!important;font-size:13px!important;border-radius:8px!important}
