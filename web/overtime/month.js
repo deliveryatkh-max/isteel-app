@@ -29,7 +29,7 @@
 
   let H = null, scr = '';
   let I = getJ(INIT, null);                  // { manager, admin, name, cycles, cur }
-  const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '', pf: '' };   // manager screen
+  const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '', pf: '', view: 'rate', only: '' };   // manager screen
   const C = { cycle: '', dept: '', fn: '', sub: '', data: null, loading: false, err: '', show: 'check', fk: '', fi: -1 };    // HR screen
   let sign = getJ(SIGN, { prep: '', prepPos: '', checkName: '', checkPos: '', apprName: '', apprPos: '', appr2Name: 'Kao Meng Chhuon', appr2Pos: 'Supply Chain Director' });
 
@@ -119,6 +119,16 @@
       .catch(e => { M.err = e.message; if (e.code === 'NOACCESS') M.data = null; })
       .finally(() => { M.loading = false; if (scr === 'month' || scr === 'person') (M.person ? renderPerson() : renderMonth()); });
   }
+  // Hours per person by status (Kim, 14 Dec 2026, option C): worked out from the day list the server already sends.
+  function byStatus(d) {
+    const m = {};
+    (d.days || []).forEach(x => {
+      const r = m[x.id] || (m[x.id] = { ap: 0, pe: 0, rj: 0 });
+      const h = +x.hours || 0;
+      if (x.status === 'Rejected') r.rj += h; else if (x.status === 'Pending' || x.status === 'Requires Follow-up') r.pe += h; else r.ap += h;
+    });
+    return m;
+  }
   function renderMonth() {
     if (!signedIn()) return needSignIn(renderMonth);
     const d = M.data && (!M.cycle || M.data.cycle.key === M.cycle) ? M.data : null;
@@ -141,10 +151,24 @@
       </div>
       ${d.pending ? `<div class="alert warn">⚠ ${t(d.pending + ' សំណើនៅរង់ចាំ។ អ្នកអាចបញ្ជាក់សំណើដែលបានអនុម័តបាន។', d.pending + ' request(s) still pending. You can confirm the approved ones now.')}</div>` : ''}
       ${d.checks ? `<div class="alert warn">⚠ ${t(d.checks + ' សំណើឆ្លងកាត់ម៉ោង 10 យប់ ឬ 5 ព្រឹក។ HR នឹងពិនិត្យ។', d.checks + ' request(s) cross 10 PM or 5 AM. HR will check them.')}</div>` : ''}
-      <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ឈ្មោះ', 'Name')}</th><th class="n">1X</th><th class="n">1.5X</th><th class="n">2X</th><th class="n">${t('សរុប', 'Total')}</th></tr></thead>
-        <tbody>${d.people.map(p => `<tr class="click" data-p="${esc(p.id)}"><td>${esc(p.name)}${p.pending ? ' ⏳' : ''}${p.check ? ' ⚠' : ''}</td><td class="n">${cell(p.h1)}</td><td class="n">${cell(p.h15)}</td><td class="n">${cell(p.h2)}</td><td class="n"><b>${hrs(p.total)}</b></td></tr>`).join('')
+      ${(() => {
+        const bs = byStatus(d), st = p => bs[p.id] || { ap: 0, pe: 0, rj: 0 };
+        const people = d.people.filter(p => !M.only || (M.only === 'pe' ? st(p).pe > 0 : st(p).rj > 0));
+        const nPe = d.people.filter(p => st(p).pe > 0).length, nRj = d.people.filter(p => st(p).rj > 0).length;
+        const sum = f => people.reduce((a, p) => a + (+f(p) || 0), 0);
+        const rate = M.view !== 'status';
+        return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px">
+          <button type="button" class="btn${rate ? ' ok' : ''}" data-view="rate">${t('តាមអត្រា', 'By pay rate')}</button>
+          <button type="button" class="btn${!rate ? ' ok' : ''}" data-view="status">${t('តាមស្ថានភាព', 'By status')}</button>
+          <span style="width:8px"></span>
+          <button type="button" class="btn${!M.only ? ' ok' : ''}" data-only="">${t('ទាំងអស់', 'All')} (${d.people.length})</button>
+          <button type="button" class="btn${M.only === 'pe' ? ' ok' : ''}" data-only="pe">⏳ ${t('មានរង់ចាំ', 'Has pending')} (${nPe})</button>
+          <button type="button" class="btn${M.only === 'rj' ? ' ok' : ''}" data-only="rj">❌ ${t('មានបដិសេធ', 'Has rejected')} (${nRj})</button></div>
+        <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ឈ្មោះ', 'Name')}</th>${rate ? `<th class="n">1X</th><th class="n">1.5X</th><th class="n">2X</th>` : `<th class="n">✅ ${t('អនុម័ត', 'Approved')}</th><th class="n">⏳ ${t('រង់ចាំ', 'Pending')}</th><th class="n">❌ ${t('បដិសេធ', 'Rej.')}</th>`}<th class="n">${t('សរុប', 'Total')}</th></tr></thead>
+        <tbody>${people.map(p => `<tr class="click" data-p="${esc(p.id)}"><td>${esc(p.name)}${p.pending ? ' ⏳' : ''}${p.check ? ' ⚠' : ''}</td>${rate ? `<td class="n">${cell(p.h1)}</td><td class="n">${cell(p.h15)}</td><td class="n">${cell(p.h2)}</td>` : `<td class="n">${cell(st(p).ap)}</td><td class="n"${st(p).pe ? ' style="background:#fff1c9"' : ''}>${cell(st(p).pe)}</td><td class="n">${cell(st(p).rj)}</td>`}<td class="n"><b>${hrs(p.total)}</b></td></tr>`).join('')
           || `<tr><td colspan="5" class="center">${t('គ្មាន OT ក្នុងវដ្តនេះ', 'No OT in this cycle')}</td></tr>`}</tbody>
-        <tfoot><tr><td>${t('សរុប', 'Total')}</td><td class="n">${cell(d.totals.h1)}</td><td class="n">${cell(d.totals.h15)}</td><td class="n">${cell(d.totals.h2)}</td><td class="n">${hrs(d.totals.total)}</td></tr></tfoot></table></div>
+        <tfoot><tr><td>${t('សរុប', 'Total')}</td>${rate ? `<td class="n">${cell(sum(p => p.h1))}</td><td class="n">${cell(sum(p => p.h15))}</td><td class="n">${cell(sum(p => p.h2))}</td>` : `<td class="n">${cell(sum(p => st(p).ap))}</td><td class="n">${cell(sum(p => st(p).pe))}</td><td class="n">${cell(sum(p => st(p).rj))}</td>`}<td class="n">${hrs(sum(p => p.total))}</td></tr></tfoot></table></div>`;
+      })()}
       <p class="hint">${t('1X = ថ្ងៃបុណ្យ · 1.5X = ថ្ងៃធម្មតា · 2X = ថ្ងៃឈប់សម្រាក ឬយប់។ ចុចលើឈ្មោះដើម្បីមើលតាមថ្ងៃ។', '1X = public holiday · 1.5X = weekday · 2X = day off or night. Tap a name to see each day.')}</p>
       <section class="card">
         <div class="oa-btns">${stateChip}${c && c.state !== 'open' ? `<small>${esc(c.by)} · ${esc(showTime(c.at))} · ${hrs(c.hours)} h</small>` : ''}</div>
@@ -155,6 +179,8 @@
     $('#mRef').onclick = () => { M.err = ''; loadMonth(); renderMonth(); };
     $('#mCycle').onchange = e => { M.cycle = e.target.value; M.data = null; M.err = ''; renderMonth(); };
     $$('tr[data-p]').forEach(tr => tr.onclick = () => { M.person = tr.dataset.p; renderPerson(); });
+    $$('[data-view]').forEach(b => b.onclick = () => { M.view = b.dataset.view; renderMonth(); });
+    $$('[data-only]').forEach(b => b.onclick = () => { M.only = b.dataset.only; renderMonth(); });
     if ($('#mConfirm')) $('#mConfirm').onclick = async () => {
       const b = $('#mConfirm'); b.disabled = true; b.innerHTML = '<span class="sp"></span>';
       try { M.data = await api('otMonthConfirm', { cycle: M.cycle }); toast(t('បានបញ្ជាក់ ✓', 'Confirmed ✓')); renderMonth(); }
