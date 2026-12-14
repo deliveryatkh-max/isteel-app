@@ -283,7 +283,7 @@
       </div>
       <div class="oa-grid">
         <section class="card"><h2>👥 ${t('អ្នកគ្រប់គ្រងតាមផ្នែក', 'Managers by section')}</h2>
-          ${Object.keys(bySec).sort().map(s => `<div class="tm-sec" style="margin-top:8px">${esc(s)}</div>${bySec[s].map(m => `<div class="oa-li"><span class="grow"><b>${esc(m.name)}</b><small>${m.staff} ${t('នាក់', 'staff')} · ${hrs(m.hours)} h</small></span>${pill(m)}</div>`).join('')}`).join('') || `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}
+          ${Object.keys(bySec).sort().map(s => `<div class="tm-sec" style="margin-top:8px">${esc(s)}</div>${bySec[s].map(m => `<div class="oa-li" data-mg="${esc(m.name)}" style="cursor:pointer"><span class="grow"><b>${esc(m.name)}</b><small>${m.staff} ${t('នាក់', 'staff')} · ${hrs(m.hours)} h</small></span>${pill(m)}</div>`).join('')}`).join('') || `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}
         </section>
         <section class="card"><h2>⚠ ${t('ត្រូវពិនិត្យ', 'To check')} (${issues.length})</h2>
           ${issues.slice(0, 60).map((x, ix) => `<div class="oa-li" data-fi="${ix}" style="cursor:pointer"><span class="grow"><b>${esc(x.name)} · ${esc(dm(x.date))}</b><small>${esc(x.from)} – ${esc(x.to)} · ${hrs(x.hours)} h · ${esc(x.mgr || '')}<br>${esc(x.msg)}</small></span>${chip(KIND[x.kind][0], t(KIND[x.kind][1], KIND[x.kind][2]))}</div>`).join('') || `<p class="hint">${t('គ្មានអ្វីត្រូវពិនិត្យ ✓', 'Nothing to check ✓')}</p>`}
@@ -296,6 +296,7 @@
       <p class="hint">${t('កែម៉ោង ឬស្ថានភាពនៅ របាយការណ៍ › ចុចលើជួរ។ អ្នកគ្រប់គ្រងត្រូវបញ្ជាក់ម្តងទៀតបន្ទាប់ពីការកែ។', 'Fix hours or status in Report: tap the row. The manager then confirms again.')}</p>`}`, renderCheck, 'check');
     $('#mBack').onclick = () => H.back();
     document.querySelectorAll('[data-fi]').forEach(el => el.onclick = () => { C.fk = ''; C.fi = C.data.issues.indexOf(issues[+el.dataset.fi]); renderFlag(); });
+    document.querySelectorAll('[data-mg]').forEach(el => el.onclick = () => { C.mg = el.dataset.mg; renderMgr(); });
     $('#cRef').onclick = () => { C.err = ''; loadCheck(true); renderCheck(); };
     if ($('#cCycle')) $('#cCycle').onchange = e => { C.cycle = e.target.value; C.data = null; renderCheck(); };
     if ($('#cDept')) $('#cDept').onchange = e => { C.dept = e.target.value; C.fn = ''; C.sub = ''; C.data = null; renderCheck(); };
@@ -407,6 +408,24 @@
   }
   // ---------- one flag in detail, with Previous / Next (Kim, 12 Dec 2026) ----------
   const tmin = s => { const m = /(\d+):(\d+)\s*(AM|PM)?/i.exec(String(s || '')); if (!m) return null; let h = +m[1] % 12; if ((m[3] || '').toUpperCase() === 'PM') h += 12; if (!m[3]) h = +m[1]; return h * 60 + +m[2]; };
+  function renderMgr() {   // one manager's detail (Kim, 14 Dec 2026: "allow click to see details")
+    const d = C.data, m = d && d.managers.find(z => z.name === C.mg);
+    if (!m) return renderCheck();
+    const mine = d.issues.filter(i => i.mgr === m.name);
+    const st = m.confirm.state === 'confirmed' ? chip('ok', t('បានបញ្ជាក់', 'Confirmed')) : m.confirm.state === 'changed' ? chip('warn', t('មានការកែ', 'Changed')) : m.pending ? chip('warn', t('រង់ចាំ Telegram', 'Pending')) : chip('', t('មិនទាន់បញ្ជាក់', 'Not confirmed'));
+    show(`<div class="oa-top">${backBtn('mBack')}<h2>${esc(m.name)}</h2></div>
+      <p class="hint">${esc(m.section || '')} ${st}</p>
+      <div class="oa-kpis">
+        <div class="oa-kpi"><span>${t('បុគ្គលិក', 'Staff')}</span><b>${m.staff}</b></div>
+        <div class="oa-kpi"><span>${t('ម៉ោង OT', 'OT hours')}</span><b>${hrs(m.hours)}</b></div>
+        <div class="oa-kpi${mine.length ? ' warn' : ''}"><span>${t('ត្រូវពិនិត្យ', 'To check')}</span><b>${mine.length}</b></div>
+      </div>
+      <section class="card"><h2>⚠ ${t('ត្រូវពិនិត្យ', 'To check')} (${mine.length})</h2>
+        ${mine.map(x => `<div class="oa-li" data-fi="${d.issues.indexOf(x)}" style="cursor:pointer"><span class="grow"><b>${esc(x.name)} · ${esc(dm(x.date))}</b><small>${esc(x.from)} – ${esc(x.to)} · ${hrs(x.hours)} h<br>${esc(x.msg)}</small></span>${chip(KIND[x.kind][0], t(KIND[x.kind][1], KIND[x.kind][2]))}</div>`).join('') || `<p class="hint">${t('គ្មានអ្វីត្រូវពិនិត្យ ✓', 'Nothing to check ✓')}</p>`}
+      </section>`, renderMgr, 'mgr');
+    $('#mBack').onclick = () => renderCheck();
+    document.querySelectorAll('[data-fi]').forEach(el => el.onclick = () => { C.fk = ''; C.fi = +el.dataset.fi; renderFlag(); });
+  }
   const FEXP = {
     overlap: ['Two requests of this person at the same time on this day, so the hours would count twice. Reject or correct one of them.', 'សំណើពីរនៃអ្នកនេះនៅម៉ោងជាន់គ្នាក្នុងថ្ងៃតែមួយ ម៉ោងនឹងរាប់ពីរដង។ សូមបដិសេធ ឬកែមួយ។'],
     long: ['All OT of this person on this day adds up to more than 12 hours. Probably a double entry: the manager should confirm.', 'OT សរុបក្នុងថ្ងៃនេះលើស ១២ ម៉ោង។ ប្រហែលជាបញ្ចូលស្ទួន អ្នកគ្រប់គ្រងគួរបញ្ជាក់។'],
