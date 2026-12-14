@@ -411,7 +411,7 @@
   function renderMgr() {   // one manager's detail (Kim, 14 Dec 2026: "allow click to see details")
     const d = C.data, m = d && d.managers.find(z => z.name === C.mg);
     if (!m) return renderCheck();
-    const mine = d.issues.filter(i => i.mgr === m.name);
+    const mine = d.issues.filter(i => i.mgr === m.name), ppl = d.print.filter(p => p.mgr === m.name && p.cur[0] + p.cur[1] + p.cur[2] > 0);
     const st = m.confirm.state === 'confirmed' ? chip('ok', t('បានបញ្ជាក់', 'Confirmed')) : m.confirm.state === 'changed' ? chip('warn', t('មានការកែ', 'Changed')) : m.pending ? chip('warn', t('រង់ចាំ Telegram', 'Pending')) : chip('', t('មិនទាន់បញ្ជាក់', 'Not confirmed'));
     show(`<div class="oa-top">${backBtn('mBack')}<h2>${esc(m.name)}</h2></div>
       <p class="hint">${esc(m.section || '')} ${st}</p>
@@ -420,6 +420,11 @@
         <div class="oa-kpi"><span>${t('ម៉ោង OT', 'OT hours')}</span><b>${hrs(m.hours)}</b></div>
         <div class="oa-kpi${mine.length ? ' warn' : ''}"><span>${t('ត្រូវពិនិត្យ', 'To check')}</span><b>${mine.length}</b></div>
       </div>
+      <section class="card"><h2>👥 ${t('បុគ្គលិក', 'People')} (${ppl.length})</h2>
+        <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ឈ្មោះ', 'Name')}</th><th>${t('មុខតំណែង', 'Title')}</th><th class="n">✅</th><th class="n">⏳</th><th class="n">❌</th><th class="n">${t('សរុប', 'Total')}</th></tr></thead>
+        <tbody>${ppl.map(p => { const z = p.st || [0, 0, 0]; return `<tr><td>${esc(p.name)}</td><td>${esc(p.position || '')}</td><td class="n">${hrs(z[0])}</td><td class="n">${hrs(z[1])}</td><td class="n">${hrs(z[2])}</td><td class="n"><b>${hrs(p.cur[0] + p.cur[1] + p.cur[2])}</b></td></tr>`; }).join('') || `<tr><td colspan="6" class="center">${t('គ្មាន OT', 'No OT')}</td></tr>`}</tbody></table></div>
+        ${d.print.length && !d.print.some(p => p.st) ? `<p class="hint">${t('ត្រូវ re-paste Code.gs ដើម្បីបង្ហាញបុគ្គលិក', 'Re-paste Code.gs to show the people')}</p>` : ''}
+      </section>
       <section class="card"><h2>⚠ ${t('ត្រូវពិនិត្យ', 'To check')} (${mine.length})</h2>
         ${mine.map(x => `<div class="oa-li" data-fi="${d.issues.indexOf(x)}" style="cursor:pointer"><span class="grow"><b>${esc(x.name)} · ${esc(dm(x.date))}</b><small>${esc(x.from)} – ${esc(x.to)} · ${hrs(x.hours)} h<br>${esc(x.msg)}</small></span>${chip(KIND[x.kind][0], t(KIND[x.kind][1], KIND[x.kind][2]))}</div>`).join('') || `<p class="hint">${t('គ្មានអ្វីត្រូវពិនិត្យ ✓', 'Nothing to check ✓')}</p>`}
       </section>`, renderMgr, 'mgr');
