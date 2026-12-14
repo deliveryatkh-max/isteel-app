@@ -945,3 +945,17 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .saprow2 .fb-search{flex:0 1 280px}
 .saprow2 .fb-search input[type="search"]{width:100%;font-size:14px;font-weight:400;padding:0 12px 0 32px;border:1px solid rgba(11,118,160,.28);margin:0}
 .saprow2 .fb-search .fb-ico{bottom:auto;top:50%;transform:translateY(-50%)}
+/* Style 2 "slim" for the SAP check head: flat tinted strip, square-ish quiet buttons (Kim, 14 Dec 2026). */
+.sapA{background:var(--soft,#eef3fb);border:1px solid var(--line,#e2e7ef);border-radius:10px}
+.sapA .fb-acts .fb-btn,.sapA .sapseg,.sapA .sapsel,.sapA .sapaddf,.sapA .saprow2 input{border-radius:8px;background:var(--card,#fff);border-color:var(--line,#e2e7ef)}
+.sapA .sapseg button:first-child{border-radius:8px 0 0 8px}.sapA .sapseg button:last-child{border-radius:0 8px 8px 0}
+.sapA .fb-show,.sapA #sapGo{border-radius:8px;background:#011e41;box-shadow:none}
+.sapA .sapaddf{border-radius:8px}
+.sapA .sapseg2{border-radius:8px}.sapA .sapseg2 button{border-radius:6px}
+@media (min-width: 900px) {
+  .sctabs { align-self: stretch; align-items: stretch; margin-bottom: 0; gap: 2px; }
+  .sctab { border-radius: 0; background: transparent; padding: 0 12px; }
+  .sctab:hover { background: rgba(255,255,255,.1); }
+  .sctab.on { background: rgba(255,255,255,.12); color: #fff; box-shadow: inset 0 -3px #61cbf4; }
+  .sctab-new { margin-bottom: 0; }
+}
