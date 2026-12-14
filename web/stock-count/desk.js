@@ -467,7 +467,7 @@
     const pctTxt = r => (r > 0 ? '+' : '') + (r * 100).toFixed(Math.abs(r) < 0.001 && r ? 3 : 2) + '%';
     const pctOf = (L, nf, df) => [false, true].map(kg => { const M = L.filter(l => !!SC.isKg(l.uom) === kg), a = M.reduce((t, l) => t + (Number(l[nf]) || 0), 0), b = M.reduce((t, l) => t + (Number(l[df]) || 0), 0);
       return M.length && b ? pctTxt(a / b) + ' ' + (kg ? 'KG' : 'PC') : ''; }).filter(Boolean).join('<br>');
-    const gapCell = (v, i, den) => (Number(v) ? `<td class="num mono ${Number(v) < 0 ? 'out' : 'in'}"><button type="button" class="gapbtn" data-gap="${i}" title="${esc(T('មើលចលនា MB51 នៃថ្ងៃនេះ', 'See the MB51 movements of this day'))}">${(Number(v) > 0 ? '+' : '') + fmtQty(v)}</button>${Number(den) ? `<small>${pctTxt(Number(v) / Number(den))}</small>` : ''}</td>` : diffCell(v));
+    const gapCell = (v, i, den) => (Number(v) ? `<td class="num mono ${Number(v) < 0 ? 'out' : 'in'}"><button type="button" class="gapbtn" data-gap="${i}" title="${esc(T('មើលចលនា MB51 នៃថ្ងៃនេះ', 'See the MB51 movements of this day'))}">${(Number(v) > 0 ? '+' : '') + fmtQty(v)}</button></td>` : diffCell(v));
     const cmCell = (g, i) => {
       const c = cmOf(g), gap = cmGap(g);
       if (!c && !gap) return '<td></td>';
