@@ -34,12 +34,26 @@
     '#dockhost{position:fixed;top:' + TOP + 'px;right:' + W + 'px;bottom:0;left:0;z-index:7;display:none;background:var(--bg,#eef2f7)}' +
     '#dockhost iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none;background:var(--bg,#eef2f7)}#dockhost iframe.on{display:block}' +
     'body.adock{padding-right:' + W + 'px}' +
+    '.apptabs.dockfb:empty{display:none!important}' +
+    '.apptabs.dockfb{position:fixed;top:8px;left:250px;right:' + (W + 16) + 'px;height:46px;z-index:8;display:flex;align-items:flex-end;gap:3px;overflow-x:auto;scrollbar-width:none}' +
+    '.apptabs.dockfb .at{display:flex;align-items:center;gap:7px;flex:0 1 190px;min-width:70px;max-width:190px;padding:8px 10px;border-radius:10px 10px 0 0;background:rgba(255,255,255,.14);color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer;white-space:nowrap}' +
+    '.apptabs.dockfb .at b{overflow:hidden;text-overflow:ellipsis;min-width:0}.apptabs.dockfb .at.on{background:#fff;color:#0f2340}.apptabs.dockfb .at i{font-style:normal;opacity:.7}' +
     '.apptabs.dk .at:not(.dockat).on{background:rgba(255,255,255,.1);color:rgba(255,255,255,.8)}';
   document.head.appendChild(css);
 
   function label(a) { return t(a[1], a[2]); }
   function byKey(k) { return APPS.filter(function (a) { return a[0] === k; })[0]; }
-  function strip() { return document.getElementById('apptabs'); }
+  function strip() {
+    var s = document.getElementById('apptabs');
+    if (s) return s;
+    // Apps without their own tab strip (Fuel, Transport, Home, dashboards): a small one of our own, in the top bar.
+    if (!dock || !document.body) return null;
+    s = document.createElement('div'); s.id = 'apptabs'; s.className = 'apptabs dockfb'; s.setAttribute('role', 'tablist');
+    var head = document.querySelector('header.bar, .topbar'), right = head && head.querySelector('.bar-right');
+    if (head && (head.getBoundingClientRect().height || 0) > 0 && !document.querySelector('.apptabs')) { s.className = 'apptabs'; if (right) head.insertBefore(s, right); else head.appendChild(s); }
+    else document.body.appendChild(s);
+    return s;
+  }
   function chips() {
     var s = strip(); if (!s) return;
     Array.prototype.forEach.call(s.querySelectorAll('.dockat'), function (x) { x.remove(); });
