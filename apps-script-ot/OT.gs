@@ -57,7 +57,7 @@ const SETTING_ROWS = [
   ['DATE_TIME_MODE', 'Auto', 'Auto = date is today, Start = end of the shift the employee picks on the form (To Time in Working Shift), End = the time the request is sent; staff cannot change them. Manual = staff type the date and times. Also in the sheet menu OT App → Date & time.'],
   ['WORK_TIME_MODE', 'Actual', 'Actual = staff type the day they worked (start and finish) in ONE request; the app counts only the time before the shift starts and after it ends. Off = use DATE_TIME_MODE as before.'],
   ['OT_BREAK_MIN', '0', 'Minutes taken off the OT total of one Actual request (e.g. 60 for a lunch break worked through). 0 = nothing taken off.'],
-  ['NO_QR_ROLES', 'Driver', 'Roles (column Role in Employee & Approver, separated by commas) that need no department QR scan and no site GPS check. Blank = everybody scans.'],
+  ['NO_QR_ROLES', 'Driver', 'Roles (column Role in Employee & Approver, separated by commas) that need no department QR scan and no site GPS check. All = nobody scans. Blank = everybody scans.'],
   ['MAX_HOURS_PER_REQUEST', '', 'Largest OT hours one request may have. Blank = no limit.'],
   ['MAX_DAYS_IN_PAST', '7', 'How many days back an OT date may be (today counts as 0). Blank = 7.'],
   ['MAX_DAYS_IN_FUTURE', '', 'How many days ahead an OT date may be. Blank = no limit.'],
@@ -845,7 +845,7 @@ function submit_(p) {
   const cfg = settings_();
   const actual = cfg.workMode === 'actual';
   const emp0 = (employeesCached_()[id] || [])[0];
-  const noQr = !!(emp0 && emp0.role && cfg.noQrRoles.indexOf(emp0.role.toLowerCase()) >= 0);   // e.g. drivers: no QR scan, no site GPS (Kim, 14 Dec 2026)
+  const noQr = !!emp0 && (cfg.noQrRoles.indexOf('all') >= 0 || (!!emp0.role && cfg.noQrRoles.indexOf(emp0.role.toLowerCase()) >= 0));   // e.g. drivers: no QR scan, no site GPS (Kim, 14 Dec 2026)
   if (!actual && cfg.timeMode === 'auto') {
     // Auto: the server sets the date and both times; anything the phone sent for them is ignored.
     const one = employeesCached_()[id];
