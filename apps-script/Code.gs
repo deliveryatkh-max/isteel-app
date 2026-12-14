@@ -5679,7 +5679,7 @@ function otMonthCheckRaw_(p, user) {
   // Print-out rows (anyone with OT in either cycle)
   const printIds = Object.keys(Object.assign({}, cur, prev)).filter(inDept);
   const print = printIds.map(id => { const e = info(id), a = otmSum_(prev[id] || []), b = otmSum_(cur[id] || []);
-    return { id, name: e.full || (cur[id] || prev[id])[0].name, kh: e.kh, company: e.company, dept: e.dept, fn: e.fn, section: e.section, position: e.position, rank: e.rank, hired: e.hired, prev: [a.h1, a.h15, a.h2], cur: [b.h1, b.h15, b.h2] }; })
+    return { id, name: e.full || (cur[id] || prev[id])[0].name, kh: e.kh, company: e.company, dept: e.dept, fn: e.fn, section: e.section, position: e.position, rank: e.rank, hired: e.hired, mgr: e.mgr, appr: e.otAppr || e.mgr, st: ['ap', 'pe', 'rj'].map(k => otmR_((cur[id] || []).reduce((z, r) => z + (r.status === 'Rejected' ? (k === 'rj' ? +r.hours || 0 : 0) : (r.status === 'Pending' || r.status === 'Requires Follow-up') ? (k === 'pe' ? +r.hours || 0 : 0) : (k === 'ap' ? +r.hours || 0 : 0)), 0))), prev: [a.h1, a.h15, a.h2], cur: [b.h1, b.h15, b.h2] }; })
     .sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name));
   const depts = Object.keys(Object.assign({}, cur, prev)).map(id => info(id).dept).filter((x, i, a) => x && a.indexOf(x) === i).sort();
   const uniq = f => Object.keys(Object.assign({}, cur, prev)).filter(id => (!dept || info(id).dept === dept) && f(id)).map(id => f(id)).filter((x, i, a) => x && a.indexOf(x) === i).sort();
