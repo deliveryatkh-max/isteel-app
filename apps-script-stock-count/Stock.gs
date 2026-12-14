@@ -18,7 +18,7 @@
  * Pure rules (countedPcs, countedQty, statusOf, validateCount, accuracyPct, todayList) live in rules.gs.
  */
 
-const SH = { BIN: 'Bin Master', STK: 'Stock On Hand', CNT: 'Counts', SET: 'Settings', LED: 'Stock Ledger', PM: 'Product Master', VAR: 'Variance Log', VSN: 'Variance Snapshots', GI: 'GI Reconciliation', DOC: 'Doc Scans', TASK: 'Count Tasks' };
+const SH = { BIN: 'Bin Master', STK: 'Stock On Hand', CNT: 'Counts', SET: 'Settings', LED: 'Stock Ledger', PM: 'Product Master', VAR: 'Variance Log', VSN: 'Variance Snapshots', GI: 'GI Reconciliation', DOC: 'Doc Scans', TASK: 'Count Tasks', CMT: 'Stock Comments' };
 // Product Master = pipe materials with pieces per bundle and kg per piece (from Kim's Product Master file). It turns a count in
 // bundles / pieces into kg. Filled once from ProductMaster.gs when the tab is empty; after that the tab is edited by hand.
 const PM_COLS = ['Material', 'Description', 'Pipe Size', 'Pcs per Bundle', 'Kg per Pc', 'Source'];
@@ -80,6 +80,8 @@ function route_(action, p, user) {
     case 'products': return productTable_(user);
     case 'varSave': return withLock_(() => varSave_(user, p));
     case 'varList': return varList_(user);
+    case 'stkCmtList': return stkCmtList_(user, p);
+    case 'stkCmtSave': return withLock_(() => stkCmtSave_(user, p));
     case 'varUpdate': return withLock_(() => varUpdate_(user, p));
     case 'reverse': return withLock_(() => reverse_(user, p));
     case 'fixMove': return withLock_(() => fixMove_(user, p));
@@ -1191,6 +1193,32 @@ function varSaveCore_(by, p) {
   writeObjs_(SH.VAR, VAR_COLS, cases);
   return { snapshot: sid, added: added, updated: updated, closed: closed };
 }
+// Variance comments on the Stock list (Kim, 14 Dec 2026): one row per stock date + material + UoM, written by a Supervisor,
+// Reviewer or admin (reason + note). The numbers seen at that moment are kept too. A blank reason removes the row.
+const CMT_COLS = ['Date', 'Material', 'UoM', 'Description', 'Reason', 'Note', 'App', 'Counted', 'SAP', 'By', 'At'];
+const cmtOk_ = who => !!who && (!!who.admin || /supervis|review/i.test(String(who.role || '')));
+function stkCmtList_(user, p) {
+  counter_(user);
+  const d = clip_(p.date, 10);
+  return { rows: objs_(SH.CMT, CMT_COLS).filter(r => r.Date === d) };
+}
+function stkCmtSave_(user, p) {
+  const who = counter_(user);
+  if (!cmtOk_(who)) fail_('NOACCESS', 'Only supervisors, reviewers and admins can add comments.', 'មានតែប្រធានក្រុម អ្នកត្រួតពិនិត្យ និងអ្នកគ្រប់គ្រងទេ ដែលអាចបញ្ចូលមតិ។');
+  const d = clip_(p.date, 10), mat = clip_(p.material, 40), uom = clip_(p.uom, 10);
+  if (!/^\d{4}-\d\d-\d\d$/.test(d) || !mat) fail_('BAD', 'Date and material are needed.', 'ត្រូវការថ្ងៃ និងសម្ភារៈ។');
+  const list = objs_(SH.CMT, CMT_COLS), same = r => r.Date === d && r.Material.toUpperCase() === mat.toUpperCase() && r.UoM.toUpperCase() === uom.toUpperCase();
+  const keep = list.filter(r => !same(r)), reason = clip_(p.reason, 60);
+  let row = null;
+  if (reason) {
+    const nv = v => (v == null || v === '' ? '' : String(num_(v)));
+    row = { Date: d, Material: mat, UoM: uom, Description: clip_(p.desc, 120), Reason: reason, Note: clip_(p.note, 300), App: nv(p.app), Counted: nv(p.counted), SAP: nv(p.sap),
+      By: name_(who, user), At: fmt_(new Date(), 'yyyy-MM-dd HH:mm') };
+    keep.push(row);
+  }
+  writeObjs_(SH.CMT, CMT_COLS, keep.slice(-20000));
+  return { row: row };
+}
 function varList_(user) {
   const see = seeFn_(counter_(user));
   return { cases: objs_(SH.VAR, VAR_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC)).slice(-3000), snaps: objs_(SH.VSN, VSN_COLS).slice(-60) };
@@ -1237,7 +1265,7 @@ function boot_(user) {
   const stock = stock_('').filter(l => !see || see(l.material, l.bin, l.sloc)), per = {};
   stock.forEach(l => { per[l.bin.toUpperCase()] = (per[l.bin.toUpperCase()] || 0) + 1; });
   const list = bins_().filter(b => !see || see.bin(b.bin)).map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 }));
-  return { user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cats: who.cats || [], l2: who.l2 || [], l3: who.l3 || [], wh: who.wh || [],
+  return { user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who), cats: who.cats || [], l2: who.l2 || [], l3: who.l3 || [], wh: who.wh || [],
       slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol },
     today: todayList(list, st.listSize), bins: list, stock: stock, products: pmList_().filter(x => !see || see(x.material)), binCount: list.length, dash: dash_(stock.length, list.length, see) };
 }
