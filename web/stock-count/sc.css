@@ -887,3 +887,21 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .sapbar .fb-show{height:36px;padding-top:0;padding-bottom:0}
 .sappick.sapbar{flex-wrap:wrap;align-items:center;padding:8px 10px}
 .sappick .sapseg input[type=date]{width:auto;min-height:0;font-size:14px}
+
+/* Stock list views (Kim, 14 Dec): Days of cover, Slow / dead, Count due, Stock roll, Tonnage */
+.svtabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.svtab{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.svtab.on{background:var(--navy,#14213d);border-color:var(--navy,#14213d);color:#fff}
+.svchips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.svchip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.svchip b{margin-left:4px}.svchip small{display:block;color:var(--muted);font-size:11px}
+.svchip.on{outline:2px solid var(--navy,#14213d);font-weight:600}
+.svp{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.svp.bad{background:#fde2e2;color:#b42318}.svp.warn{background:#fff1d6;color:#9a5b00}.svp.ok{background:#dcf3e4;color:#1e7b46}.svp.blue{background:#e3ecf8;color:#1f3d68}.svp.mut{background:rgba(127,127,127,.15);color:var(--muted)}
+.svroll{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px;font-size:14px}
+.svroll input{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;background:var(--card);color:var(--ink);width:auto;min-height:0}
+.svcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:0 0 10px}
+.svcards>div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.svcards small{display:block;color:var(--muted);font-size:12px}.svcards b{display:block;font-size:22px}.svcards>div>span{color:var(--muted);font-size:12px}
+.svbar{display:inline-block;height:8px;border-radius:4px;background:var(--navy,#14213d);vertical-align:middle;margin-right:6px;opacity:.75}
+.sappick.sapin{border:0;background:none;padding:0;margin:0;display:inline-flex}
