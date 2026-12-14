@@ -55,6 +55,9 @@ const TIME_MODES = ['Auto', 'Manual'];
 const SETTING_ROWS = [
   ['Setting', 'Value', 'What it does'],
   ['DATE_TIME_MODE', 'Auto', 'Auto = date is today, Start = end of the shift the employee picks on the form (To Time in Working Shift), End = the time the request is sent; staff cannot change them. Manual = staff type the date and times. Also in the sheet menu OT App → Date & time.'],
+  ['WORK_TIME_MODE', 'Actual', 'Actual = staff type the day they worked (start and finish) in ONE request; the app counts only the time before the shift starts and after it ends. Off = use DATE_TIME_MODE as before.'],
+  ['OT_BREAK_MIN', '0', 'Minutes taken off the OT total of one Actual request (e.g. 60 for a lunch break worked through). 0 = nothing taken off.'],
+  ['NO_QR_ROLES', 'Driver', 'Roles (column Role in Employee & Approver, separated by commas) that need no department QR scan and no site GPS check. Blank = everybody scans.'],
   ['MAX_HOURS_PER_REQUEST', '', 'Largest OT hours one request may have. Blank = no limit.'],
   ['MAX_DAYS_IN_PAST', '7', 'How many days back an OT date may be (today counts as 0). Blank = 7.'],
   ['MAX_DAYS_IN_FUTURE', '', 'How many days ahead an OT date may be. Blank = no limit.'],
@@ -205,6 +208,9 @@ function settings_() {
   const sites = String(out.SITE_LATLONG || '').split(/[;\n]+/).map(x => x.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/)).filter(Boolean).map(m => ({ lat: +m[1], lng: +m[2], radius: rad }));
   return {
     timeMode: /^manual/i.test(out.DATE_TIME_MODE || '') ? 'manual' : 'auto',
+    workMode: /^(off|no|n|false|0)/i.test(out.WORK_TIME_MODE || 'Actual') ? 'off' : 'actual',
+    breakMin: num('OT_BREAK_MIN') || 0,
+    noQrRoles: String(out.NO_QR_ROLES || '').split(/[,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean),
     maxHours: num('MAX_HOURS_PER_REQUEST'),
     maxPast: num('MAX_DAYS_IN_PAST') == null ? 7 : num('MAX_DAYS_IN_PAST'),   // Kim 2026-10-10: back-dating up to 7 days
     maxFuture: num('MAX_DAYS_IN_FUTURE'),
@@ -262,8 +268,9 @@ function publicConfig_() {
     reasons, reasonsEn, maxHours: s.maxHours, maxPast: s.maxPast, maxFuture: s.maxFuture, overnight: s.overnight,
     needGps: !!s.site, radius: s.site ? s.site.radius : null, site: s.site ? { lat: s.site.lat, lng: s.site.lng } : null, sites: (s.sites || []).map(x => ({ lat: x.lat, lng: x.lng })), today: todayYmd_(), holidays: holidays_(),
     needDept: Object.keys(depts_()).length > 0, deptKeys: deptKeys_(),
+    workMode: s.workMode, breakMin: s.breakMin, noQrRoles: s.noQrRoles,
     timeMode: s.timeMode, serverNow: now_().getTime(), maxAutoHours: AUTO_MAX_HOURS, workDays: s.workDays,
-    shifts: shifts_().map(x => ({ name: x.name, time: x.time, otStart: hhmm24_(x.end), workDays: x.workDays })),
+    shifts: shifts_().map(x => ({ name: x.name, time: x.time, otStart: hhmm24_(x.end), otFrom: hhmm24_(x.start), workDays: x.workDays })),
   };
 }
 
@@ -354,6 +361,7 @@ function readEmployees_() {
     shift: col(k => k === 'shift' || k === 'shiftname'),
     fn: col(k => k === 'function'),
     sec: col(k => k === 'section'),
+    role: col(k => k === 'role'),
     shiftTime: col(k => k.indexOf('workingtime') >= 0 || k === 'shifttime' || k === 'shifthours'),
   };
   if (c.en === undefined) c.en = -1;
@@ -374,6 +382,7 @@ function readEmployees_() {
       shift: c.shift >= 0 ? String(values[r][c.shift] || '').trim() : '',
       fn: c.fn >= 0 ? String(values[r][c.fn] || '').trim() : '',
       section: c.sec >= 0 ? String(values[r][c.sec] || '').trim() : '',
+      role: c.role >= 0 ? String(values[r][c.role] || '').trim() : '',
       shiftTime: c.shiftTime >= 0 ? shiftText_(values[r][c.shiftTime]) : '',
     };
     (byId[id] = byId[id] || []).push(rec);
@@ -558,6 +567,26 @@ function pickedShift_(name) {
   if (!hit) fail_('NOSHIFT', want ? 'That shift is no longer in the list. Please reload the page and pick your shift again.' : 'Please choose your shift.');
   return hit;
 }
+
+/** Actual mode: the OT inside one worked day = the time before the shift starts + the time after it ends (minutes). */
+function splitOt_(a, b, shift, breakMin) {
+  if (!shift || shift.start == null || shift.end == null) fail_('NOSHIFT', 'Please choose your shift.');
+  if (b <= a) b += 1440;
+  let S = shift.start, E = shift.end;
+  if (E <= S) E += 1440;
+  let best = null;
+  [-1440, 0, 1440].forEach(k => {
+    const ov = Math.max(0, Math.min(b, E + k) - Math.max(a, S + k));
+    const dist = Math.abs((S + E) / 2 + k - (a + b) / 2);
+    if (!best || ov > best.ov || (ov === best.ov && dist < best.dist)) best = { k, ov, dist };
+  });
+  S += best.k; E += best.k;
+  const before = Math.max(0, Math.min(b, S) - a), after = Math.max(0, b - Math.max(a, E));
+  let total = before + after;
+  if (breakMin > 0 && total > breakMin) total -= breakMin;
+  return { before, after, minutes: total, hours: Math.round(total / 60 * 100) / 100 };
+}
+const durText_ = m => Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
 
 // The OT date and times for "now": OT starts when the shift ends. Refused before the shift has ended.
 function autoTimes_(shift, now) {
@@ -811,7 +840,10 @@ function submit_(p) {
   if (count >= 12) fail_('LIMIT', 'Too many requests for this Employee ID. Please wait and try again later.');
 
   const cfg = settings_();
-  if (cfg.timeMode === 'auto') {
+  const actual = cfg.workMode === 'actual';
+  const emp0 = (employeesCached_()[id] || [])[0];
+  const noQr = !!(emp0 && emp0.role && cfg.noQrRoles.indexOf(emp0.role.toLowerCase()) >= 0);   // e.g. drivers: no QR scan, no site GPS (Kim, 14 Dec 2026)
+  if (!actual && cfg.timeMode === 'auto') {
     // Auto: the server sets the date and both times; anything the phone sent for them is ignored.
     const one = employeesCached_()[id];
     if (!one) fail_('NOTFOUND', 'Employee ID not found.');
@@ -820,12 +852,24 @@ function submit_(p) {
   // Staff rotate between shifts, so the shift comes from the form, checked against "Working Shift".
   // Before that tab has rows, the old Shift Working Time column in the employee list is still used.
   const shift = pickedShift_(p.shift);
-  if (cfg.timeMode === 'auto') {
+  if (!actual && cfg.timeMode === 'auto') {
     const own = shift || parseShift_(employeesCached_()[id][0].shiftTime);
     p = Object.assign({}, p, autoTimes_(own, now_()));
   }
-  const v = validate_(p, cfg);
-  const deptList = depts_();
+  const vcfg = Object.assign({}, cfg);
+  if (noQr) { vcfg.site = null; vcfg.sites = []; }
+  if (actual) vcfg.maxHours = null;
+  const v = validate_(p, vcfg);
+  let splitNote = '';
+  if (actual) {
+    const own = shift || parseShift_(employeesCached_()[id][0].shiftTime);
+    const sp = splitOt_(v.s, v.e, own, cfg.breakMin);
+    if (sp.minutes <= 0) fail_('NOOT', 'Your times are inside your shift, so there is no OT to request.');
+    v.minutes = sp.minutes; v.hours = sp.hours;
+    if (cfg.maxHours != null && v.hours > cfg.maxHours) fail_('INVALID', 'OT cannot be more than ' + cfg.maxHours + ' hours in one request.');
+    splitNote = 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · before shift ' + durText_(sp.before) + ' · after shift ' + durText_(sp.after) + (cfg.breakMin ? ' · break −' + cfg.breakMin + ' min' : '');
+  }
+  const deptList = noQr ? {} : depts_();
   let dept = '';
   let qrFn = '';
   if (Object.keys(deptList).length) { const dp = deptPublic_(p.dept); dept = dp.name; qrFn = deptFunctions_()[dp.code] || ''; }   // the department QR must have been scanned
@@ -880,7 +924,7 @@ function submit_(p) {
     put('reqId', reqId);
     put('status', route.ok ? STATUS.PENDING : STATUS.FOLLOW);
     put('approver', emp.manager);
-    put('note', [route.ok ? '' : route.msg, pl.note].filter(Boolean).join(' · '));
+    put('note', [route.ok ? '' : route.msg, pl.note, splitNote].filter(Boolean).join(' · '));
     put('dept', dept);
     put('shift', shift ? shift.name : '');
     put('delay', recordDelay_(v.serial, v.s, v.e, now));
@@ -1066,7 +1110,7 @@ function requestText_(rec, header) {
     '• Shift: ' + esc_(rec.shift),
     '• OT Date: ' + esc_(rec.dateText || rec.date),
     '• OT Time: ' + esc_(rec.from) + ' – ' + esc_(rec.to),
-    '• Total OT Hours: <b>' + esc_(rec.hours) + '</b>',
+    '• Total OT Hours: <b>' + esc_(rec.hours) + '</b>' + (/before shift/.test(rec.note || '') ? ' (' + esc_((rec.note.match(/before shift [^·]*· after shift [^·]*/) || [''])[0].trim()) + ')' : ''),
     '• Reason: ' + esc_(rec.reason || '-'),
   ].join('\n');
 }
