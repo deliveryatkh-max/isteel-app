@@ -725,14 +725,19 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
     }
     renderForm(F.id); setTimeout(() => { const b = $('#bscan'); if (b) b.focus(); }, 0);
   }
+  // DN total unit chosen from a dropdown (Kg / Ton / PC, Kim 14 Dec 2026). No conversion: compared only when it is the receipt unit.
+  const DN_UNITS = ['Kg', 'Ton', 'PC'];
+  const dnUnit = r => r.dnUom || r.uom || 'Kg';
   // DN total vs the Arrival Qty of the items: green when equal, red with the gap (Kim, 19 Nov 2026)
   function dnCmp(r, short) {
-    const a = tot(r, 'arrQty'), d = +r.dnQty;
-    if (!(d > 0)) return '';   // the arrival total is not shown before the DN total is typed, so nobody copies it (Kim, 28 Nov 2026)
+    const a = tot(r, 'arrQty'), d0 = +r.dnQty;
+    if (!(d0 > 0)) return '';
+    const d = d0;
+    if (dnUnit(r) !== (r.uom || 'Kg')) return short ? '' : `<p class="hint">DN <b>${fmt(d0)} ${esc(dnUnit(r))}</b> · ${t('ឯកតាខុសគ្នា មិនប្រៀបធៀប', 'different unit, not compared')}</p>`;   // the arrival total is not shown before the DN total is typed, so nobody copies it (Kim, 28 Nov 2026)
     const g = Math.round((a - d) * 1000) / 1000;
-    if (r.dnPaper && r.dnPaper.total && r.dnPaper.total !== d) return short ? `<span class="dnbad">⚠️ ${t('ខុសពី DN ក្រដាស', 'Not the paper DN')}</span>` : '';   // the paper says something else: never show Matches (Kim, 28 Nov 2026)
+    if (r.dnPaper && r.dnPaper.total && r.dnPaper.total !== d0) return short ? `<span class="dnbad">⚠️ ${t('ខុសពី DN ក្រដាស', 'Not the paper DN')}</span>` : '';   // the paper says something else: never show Matches (Kim, 28 Nov 2026)
     const tag = g === 0 ? `<span class="dnok">✓ ${t('ត្រូវគ្នា', 'Matches')}</span>` : `<span class="dnbad">${g > 0 ? '+' : ''}${fmt(g)} ${esc(r.uom)}</span>`;
-    return short ? tag : `<p class="hint">${t('ចំនួនមកដល់សរុប', 'Total arrival qty')}: <b>${fmt(a)} ${esc(r.uom)}</b> · DN <b>${fmt(d)}</b> ${tag}</p>`;
+    return short ? tag : `<p class="hint">${t('ចំនួនមកដល់សរុប', 'Total arrival qty')}: <b>${fmt(a)} ${esc(r.uom)}</b> · DN <b>${fmt(d0)}</b> ${tag}</p>`;
   }
   // Paper DN check (Kim, 28 Nov 2026): the DN photo is read by a free vision model on the server; the written total is
   // shown next to the total typed here. Only a warning, nothing is blocked.
@@ -807,7 +812,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       ${started ? `
       <section class="card"><h2>🧾 ${t('ប័ណ្ណដឹកជញ្ជូន (DN) របស់ 3PL', '3PL Delivery Note')}</h2>
         <div class="field"><label class="f">${t('លេខ DN របស់ 3PL', '3PL DN Number')} <span class="req">*</span></label><div class="scanrow"><input class="in" id="dn3pl" value="${esc(r.dn3pl)}" placeholder="DN-..." autocapitalize="characters"><button type="button" class="scanb" id="dnScan" aria-label="${esc(t('ស្កេន', 'Scan'))}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M16 8v8"/></svg></button></div></div>
-        <div class="field"><label class="f">${t('បរិមាណសរុបលើ DN', 'Total Qty on the DN')} (${esc(r.uom)}) <span class="req">*</span></label><input class="in" id="dnQty" inputmode="decimal" value="${esc(r.dnQty == null ? '' : r.dnQty)}" placeholder="0"></div>
+        <div class="field"><label class="f">${t('បរិមាណសរុបលើ DN', 'Total Qty on the DN')} <span class="req">*</span></label><div class="dnrow"><input class="in" id="dnQty" inputmode="decimal" value="${esc(r.dnQty == null ? '' : r.dnQty)}" placeholder="0"><select class="in dnu" id="dnUom">${[...new Set([r.uom || 'Kg'].concat(DN_UNITS))].map(u => `<option${u === dnUnit(r) ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select></div></div>
         <div id="dnCmp">${dnCmp(r)}</div></section>
       <section class="card"><h2>👷 ${t('ឡាន និងបុគ្គលិកឃ្លាំង', 'Truck owner and manpower')}</h2>
         ${coOf(r) ? '' : `<div class="field" id="ownBox"><label class="f">${t('ម្ចាស់ឡាន', 'Truck owner')} <span class="req">*</span></label>
@@ -834,6 +839,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
   function collect() {
     ['dn3pl', 'start', 'end', 'remark'].forEach(k => { const el = $('#' + k); if (el) F[k] = el.value.trim(); });
     const dq = $('#dnQty'); if (dq) { const v = dq.value.replace(/,/g, '').trim(); F.dnQty = v === '' ? '' : +v; }
+    const du = $('#dnUom'); if (du) F.dnUom = du.value === (F.uom || 'Kg') ? '' : du.value;
     $$('[data-it]').forEach(el => { const v = el.value.replace(/,/g, '').trim(); F.items[+el.dataset.it][el.dataset.k] = v === '' ? '' : +v; });
     if (F.start) F.items.forEach(i => { i.grQty = i.arrQty; });   // received = arrival (Kim, 19 Nov 2026)
   }
@@ -939,6 +945,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
     markNeed();
     const live = () => { collect(); markNeed(); if (F.start && $('#scBox')) paintScale(F); const dc = $('#dnCmp'); if (dc) dc.innerHTML = dnCmp(F); };
     ['dn3pl', 'dnQty'].forEach(k => { const el = $('#' + k); if (el) el.oninput = live; });
+    const dsel = $('#dnUom'); if (dsel) dsel.onchange = live;
     $$('[data-it]').forEach(el => { el.oninput = live; });
     const re = () => { collect(); const y = window.scrollY, m = $('main'), my = m ? m.scrollTop : 0; renderForm(F.id); window.scrollTo(0, y); if (m) m.scrollTop = my; };
     const pk = (id, o) => { const b = $('#' + id); if (b && !b.classList.contains('off')) b.onclick = () => { collect(); openPicker(o()); }; };
@@ -1257,7 +1264,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       <section class="card"><div class="kvs">
         ${kv(t('លេខ PO', 'PO Number'), esc(posOf(r).join(", ")))}${kv(t('លេខ Inbound', 'Inbound Number'), esc(r.inbound))}
         ${kv('Ref. No.', esc(r.ref || '–'))}${kv(t('អ្នកផ្គត់ផ្គង់', 'Supplier'), esc(r.supplier || '–'))}
-        ${kv('ETA', showEta(r.eta) || '–')}${kv(t('លេខ DN របស់ 3PL', '3PL DN Number'), esc(r.dn3pl && r.dn3pl !== '-' ? r.dn3pl : '–'))}${r.dnQty ? kv(t('បរិមាណសរុបលើ DN', 'Total Qty on the DN'), fmt(r.dnQty) + ' ' + esc(r.uom) + ' ' + dnCmp(r, 1)) : ''}${r.dnQty && r.ph && r.ph.doc && !isLive(r) && !DEMO ? kv(t('DN លើក្រដាស', 'DN total on paper'), '<span id="dnPaper">' + dnPaperHtml(r) + '</span>') : ''}
+        ${kv('ETA', showEta(r.eta) || '–')}${kv(t('លេខ DN របស់ 3PL', '3PL DN Number'), esc(r.dn3pl && r.dn3pl !== '-' ? r.dn3pl : '–'))}${r.dnQty ? kv(t('បរិមាណសរុបលើ DN', 'Total Qty on the DN'), fmt(r.dnQty) + ' ' + esc(dnUnit(r)) + ' ' + dnCmp(r, 1)) : ''}${r.dnQty && r.ph && r.ph.doc && !isLive(r) && !DEMO ? kv(t('DN លើក្រដាស', 'DN total on paper'), '<span id="dnPaper">' + dnPaperHtml(r) + '</span>') : ''}
         ${kv(t('ផ្លាកលេខឡាន / រ៉ឺម៉ក', 'Truck / trailer'), esc(r.truck))}${kv(t('ម្ចាស់ឡាន', 'Truck owner'), r.owner ? esc(ownerTxt(r)) : '–')}
         ${r.site ? kv(t('ឃ្លាំង', 'Warehouse'), '🏭 ' + esc(r.site)) : ''}${r.warehouse ? kv(t('ច្រកចូល', 'Entrance'), esc(whName(r.warehouse))) : ''}
       </div></section>
