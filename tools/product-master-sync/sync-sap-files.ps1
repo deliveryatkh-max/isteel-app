@@ -13,10 +13,11 @@ $root = Join-Path $env:USERPROFILE 'OneDrive - ISI GROUP\01. ISI STEEL-WH&LOG\00
 $url = 'https://script.google.com/macros/s/AKfycbyMaGBBMaMfGmb0FWnEMc-RK9mCochRZ45S_wcM2RUiZDXaptE0VW1KJHGFQgm1M_H-/exec'
 $log = Join-Path $here 'sap-sync-log.txt'
 function Log($m) { Add-Content -Path $log -Value ("{0:yyyy-MM-dd HH:mm}  {1}" -f (Get-Date), $m) -Encoding UTF8 }
+# Folder names as they are in OneDrive now (Kim, 14 Dec 2026); the old names still work.
 $kinds = @(
-  @{ kind = 'mb51'; folder = 'Material Movement Data MB51'; filter = '*MB51*'; daily = $true },
-  @{ kind = 'mb52'; folder = 'Stock Reports MB52'; filter = '*MB5*'; daily = $true },
-  @{ kind = 'ewm';  folder = 'EWM Stock Report'; filter = '*'; daily = $true }
+  @{ kind = 'mb51'; folders = @('MB51 - Material Movement Data', 'Material Movement Data MB51'); filter = '*MB51*'; daily = $true },
+  @{ kind = 'mb52'; folders = @('MB52 - Stock On Hand', 'MB5B - Stock On Posting Date', 'Stock Reports MB52'); filter = '*MB5*'; daily = $true },
+  @{ kind = 'ewm';  folders = @('EWM Stock Report'); filter = '*'; daily = $true }
 )
 $force = $args -contains '-force'
 $key = (Get-Content (Join-Path $here 'sync-key.txt') -Raw).Trim()
@@ -31,6 +32,8 @@ function StockDate($f) {
 function Pick($list) {
   $final = @($list | Where-Object { $_.BaseName -match 'Final' })
   $pool = if ($final.Count) { $final } else { $list }
+  $mb52 = @($pool | Where-Object { $_.BaseName -match 'MB52' })   # MB52 wins over MB5B of the same date
+  if ($mb52.Count) { $pool = $mb52 }
   return ($pool | Sort-Object LastWriteTime -Descending | Select-Object -First 1)
 }
 function SendFile($kind, $file, $date) {
@@ -107,9 +110,10 @@ $slocSig = ($slocs -join ',')
 $since = (Get-Date).AddDays(-62).ToString('yyyy-MM-dd')
 foreach ($k in $kinds) {
   try {
-    $dir = Join-Path $root $k.folder
-    if (-not (Test-Path $dir)) { continue }
-    $files = @(Get-ChildItem $dir -Recurse -File -Filter $k.filter | Where-Object { $_.Name -notlike '~$*' -and $_.Extension -match '^\.(xlsx|xlsm|xls|csv)$' })
+    $files = @()
+    foreach ($fd in $k.folders) {
+      $dir = Join-Path $root $fd
+      if (Test-Path $dir) { $files += @(Get-ChildItem $dir -Recurse -File -Filter $k.filter | Where-Object { $_.Name -notlike '~$*' -and $_.Extension -match '^\.(xlsx|xlsm|xls|csv)$' }) } }
     if (-not $files.Count) { continue }
     $jobs = @()
     if ($k.daily) {
