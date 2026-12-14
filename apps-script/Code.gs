@@ -5181,7 +5181,7 @@ function otmEmployees_() {
   const list = rowsOf_(m).filter(e => e.id).map(e => {
     const r = m.values[e.i];
     return { id: e.id, full: e.full, kh: e.kh, mgr: e.mgr, otAppr: e.otAppr, dept: e.dept, fn: e.fn, position: pos >= 0 ? cell(r, 'Position') : '',
-      company: cell(r, 'Company'), hired: cell(r, 'Hired Date'), rank: cell(r, 'Job Rank'), section: cell(r, 'Section') || e.fn || e.dept, active: e.active, i: e.i };
+      company: cell(r, 'Company'), role: cell(r, 'Role'), hired: cell(r, 'Hired Date'), rank: cell(r, 'Job Rank'), section: cell(r, 'Section') || e.fn || e.dept, active: e.active, i: e.i };
   });
   return { m, list };
 }
@@ -5450,7 +5450,7 @@ function otMonth_(p, user) {
   const rows = otmRows_(ss, pick.cur.start, pick.cur.end, hol).filter(r => ids[r.id]);
   const by = {};
   rows.forEach(r => { (by[r.id] = by[r.id] || []).push(r); });
-  const people = Object.keys(by).map(id => Object.assign({ id, name: ids[id].full, kh: ids[id].kh, pending: by[id].filter(r => r.waits).length, check: by[id].filter(r => r.check && r.counts).length }, otmSum_(by[id])))
+  const people = Object.keys(by).map(id => Object.assign({ id, name: ids[id].full, kh: ids[id].kh, role: ids[id].role || '', title: ids[id].position || '', appr: ids[id].otAppr || ids[id].mgr || '', pending: by[id].filter(r => r.waits).length, check: by[id].filter(r => r.check && r.counts).length }, otmSum_(by[id])))
     .sort((a, b) => b.total - a.total);
   const tot = otmSum_(rows);
   const pending = rows.filter(r => r.waits).length;
