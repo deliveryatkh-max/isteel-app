@@ -14,7 +14,17 @@ const ok = (c, m) => { assert.ok(c, m); pass++; };
 const ctx = {};
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(DIR, 'rules.gs'), 'utf8'), ctx);
-const { countedPcs, statusOf, needsPhoto, validateCount, countedQty, accuracyPct, todayList, outOk, comparable } = ctx;
+const { countedPcs, statusOf, needsPhoto, validateCount, countedQty, accuracyPct, todayList, outOk, comparable, dnUsed } = ctx;
+
+// DN used once per bin + material + batch (Kim, 14 Dec 2026)
+const L0 = [{ id: 'OUT1', type: 'OUT', bin: 'B1', material: 'M1', batch: 'X', reference: '0081034134' }, { id: 'IN1', type: 'IN', bin: 'B1', material: 'M2', batch: 'X', reference: '5011992040' }];
+eq(dnUsed(L0, {}, '0081034134', 'b1', 'm1', 'x').id, 'OUT1', 'same DN, bin, material, batch is refused');
+eq(dnUsed(L0, {}, '81034134', 'B1', 'M1', 'X').id, 'OUT1', 'DN without leading 00 still matches');
+eq(dnUsed(L0, {}, '0081034134', 'B1', 'M9', 'X'), null, 'another material on the same DN is fine');
+eq(dnUsed(L0, {}, '0081034134', 'B2', 'M1', 'X'), null, 'the same material from another bin is fine');
+eq(dnUsed(L0, { OUT1: 1 }, '0081034134', 'B1', 'M1', 'X'), null, 'a reversed OUT frees the DN');
+eq(dnUsed(L0, {}, '5011992040', 'B1', 'M2', 'X'), null, 'IN rows do not count');
+eq(dnUsed(L0, {}, '', 'B1', 'M1', 'X'), null, 'no reference, no check');
 
 // Bundles x pieces per bundle + loose pieces
 eq(countedPcs(2, 50, 7), 107, 'bundles x pcs per bundle + pieces');

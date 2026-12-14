@@ -1143,7 +1143,9 @@
     try { out = DEMO ? demoMove(pl, l) : await api(action, pl); }
     catch (e) {
       if (e.code === 'NET') { saveQueue(queue().concat([{ action: action, payload: pl }])); offline = true; out = {}; }
-      else { if (e.code === 'AUTH') { S.signedOut = true; route(); return; } toast(e.message); btn.disabled = false; btn.textContent = T('បញ្ជាក់', 'Confirm') + ' ' + typeLabel(m.type); return; }
+      else { if (e.code === 'AUTH') { S.signedOut = true; route(); return; }
+        if (e.code === 'DN_USED' || /DN_USED/.test(e.message || '')) { const msg = String(e.message || '').replace(/^DN_USED:\s*/, ''); $('#mAfter').innerHTML = `<div class="dupwarn">⛔ <b>${T('DN នេះប្រើរួចហើយ', 'DN already used')}</b><br>${esc(msg)}</div>`; window.alert('⛔ ' + msg); }
+        else toast(e.message); btn.disabled = false; btn.textContent = T('បញ្ជាក់', 'Confirm') + ' ' + typeLabel(m.type); return; }
     }
     recentAdd({ sig: sigOf({ bin: b.bin, material: src.material, batch: src.batch, type: m.type, qty: m.qty, reference: pl.reference || pl.toBin || '' }) });
     // Keep the phone's copy in step, then refresh quietly from the server.
@@ -1181,6 +1183,10 @@
   };
   function demoMove(pl, l) {
     if (DEMO_LEDGER.some(r => r.requestId === pl.requestId)) return { duplicate: true, balance: l ? l.book : 0 };
+    if (pl.type === 'OUT' && pl.reference && l) { const N = v => String(v || '').trim().toUpperCase(), r0 = N(pl.reference).replace(/^0+/, ''), revd = {}; DEMO_LEDGER.forEach(r => { if (r.reverses) revd[r.reverses] = 1; });
+      const hit = DEMO_LEDGER.find(r => r.type === 'OUT' && N(r.reference).replace(/^0+/, '') === r0 && N(r.bin) === N(pl.bin) && N(r.material) === N(l.material) && N(r.batch) === N(l.batch) && !revd[r.id]);
+      if (hit) throw Object.assign(new Error(T('DN ' + pl.reference + ' បានប្រើចេញស្តុកសម្ភារៈនេះពីទីតាំងនេះរួចហើយ (' + hit.date + ' ' + hit.time + ', ' + hit.qtyOut + ' ' + hit.uom + ')។ មិនអាចរក្សាទុកម្តងទៀតបានទេ។',
+        'DN ' + pl.reference + ' was already used to take this material out of this bin (' + hit.date + ' ' + hit.time + ', ' + hit.qtyOut + ' ' + hit.uom + '). It cannot be saved again.')), { code: 'DN_USED' }); }
     const isTr = pl.type === 'TRANSFER', to = isTr ? pl.toBin.trim().toUpperCase() : '';
     if (isTr && !DEMO_BINS.some(x => x.bin === to)) throw Object.assign(new Error(T('រកមិនឃើញទីតាំងទៅ', 'Destination bin not found')), { code: 'NOBIN' });
     let s = l ? demoLine(pl.bin, l) : null;

@@ -1451,6 +1451,13 @@ function move_(user, p) {
   const b = activeBin_(p.bin);
   let s = findLine_(stock_(b.bin), b.bin, p);
   if (!s && type === 'OUT') fail_('NOLINE', 'This material and batch is not in this bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងនេះទេ។');
+  if (type === 'OUT' && reference) {   // Kim, 14 Dec: a DN already used for this line can't be saved again
+    const led = objs_(SH.LED, LED_COLS), revd = {}; led.forEach(r => { if (r.Reverses) revd[r.Reverses] = 1; });
+    const hit = dnUsed(led.map(r => ({ id: r['Txn ID'], type: r.Type, bin: r.Bin, material: r.Material, batch: r.Batch, reference: r.Reference, date: r.Date, time: r.Time, qty: r.Out, uom: r.UoM, user: r.User })),
+      revd, reference, b.bin, s.material, s.batch);
+    if (hit) fail_('DN_USED', 'DN ' + reference + ' was already used to take this material out of this bin (' + hit.date + ' ' + hit.time + ', ' + hit.qty + ' ' + hit.uom + ', ' + hit.user + ', ' + hit.id + '). It cannot be saved again.',
+      'DN ' + reference + ' បានប្រើចេញស្តុកសម្ភារៈនេះពីទីតាំងនេះរួចហើយ (' + hit.date + ' ' + hit.time + ', ' + hit.qty + ' ' + hit.uom + ', ' + hit.user + ', ' + hit.id + ')។ មិនអាចរក្សាទុកម្តងទៀតបានទេ។');
+  }
   const late = lateDate_(who, p);
   if (late && type === 'OUT' && lowSince_(s, b.bin, late) - Number(p.qty) < 0)
     fail_('BAD', 'On ' + late + ' or a day after it this bin had less stock than that. Check the date and quantity.', 'នៅថ្ងៃ ' + late + ' ឬថ្ងៃក្រោយ ស្តុកក្នុងទីតាំងនេះតិចជាងចំនួននេះ។ សូមពិនិត្យថ្ងៃ និងចំនួន។');

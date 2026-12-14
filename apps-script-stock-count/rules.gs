@@ -92,6 +92,16 @@ function moveOk(type, qty, balance, uom) {
   return '';
 }
 
+// DN used once (Kim, 14 Dec 2026): a Stock OUT whose DN / reference was already used for the same bin, material and batch
+// (and not reversed) is refused. One DN still covers several materials or bins (half of all DNs do).
+// rows: ledger rows { id, type, bin, material, batch, reference }; reversed: { txnId: 1 }. Returns the earlier row or null.
+function dnUsed(rows, reversed, ref, bin, material, batch) {
+  const n = v => String(v == null ? '' : v).trim().toUpperCase(), r0 = n(ref).replace(/^0+/, '');
+  if (!r0) return null;
+  return (rows || []).find(r => n(r.type) === 'OUT' && n(r.reference).replace(/^0+/, '') === r0 && n(r.bin) === n(bin)
+    && n(r.material) === n(material) && n(r.batch) === n(batch) && !(reversed || {})[r.id]) || null;
+}
+
 // New balance after a movement. IN adds; OUT and TRANSFER OUT subtract. Rounded to 3 decimals (kg).
 function balanceAfter(type, qty, balance) {
   const b = Number(balance) || 0, q = Number(qty) || 0;
