@@ -349,8 +349,8 @@
   const SKS = { date: '', map: null, busy: false, miss: false, err: '', file: '', hasSloc: false };
   // Variance comments (Kim, 14 Dec 2026, mockup https://claude.ai/artifact/56XzwHfQZD5ixEsRRrnkht): Supervisor / Reviewer / admin
   // write a reason + note per material and stock date; kept in the Stock Comments tab. Old Stock.gs = column shows nothing.
-  const CMR = [['Stock lost', 'ស្តុកបាត់'], ['Stock over', 'ស្តុកលើស'], ['Damaged', 'ខូចខាត'], ['Not scanned in app', 'មិនបានស្កេនក្នុងកម្មវិធី'],
-    ['SAP not posted yet', 'SAP មិនទាន់ post'], ['Wrong material scanned', 'ស្កេនខុសសម្ភារៈ'], ['Other', 'ផ្សេងៗ']];
+  // Kim, 14 Dec: same reasons as the movement reason box (RSN), plus Stock lost / Stock over first.
+  const CMR = () => [['Stock lost', 'ស្តុកបាត់'], ['Stock over', 'ស្តុកលើស']].concat(RSN);
   const CMS = { d: '', map: null, busy: false, off: false };
   const cmKey = (m, u) => (String(m || '') + '|' + String(u || '')).toUpperCase();
   const cmCan = () => DEMO || !!(S.user && (S.user.admin || S.user.supervisor || S.user.cmtOk || S.user.lateOk));
@@ -472,11 +472,10 @@
       const c = cmOf(g), gap = cmGap(g);
       if (!c && !gap) return '<td></td>';
       if (CMS.busy && !CMS.map) return '<td class="muted">…</td>';
-      const by = c ? `<small class="cmby">${esc(c.By || '')}${c.At ? ' · ' + esc(dm(String(c.At).slice(0, 10)) + String(c.At).slice(10, 16)) : ''}</small>` : '';
-      if (cmCan() && !CMS.off) return `<td class="cmcell"><div class="cmbox${c ? '' : ' need'}"><select data-cm="${i}"><option value="">${T('ជ្រើសមូលហេតុ…', 'Pick a reason…')}</option>${CMR.map(r => `<option value="${esc(r[0])}"${c && c.Reason === r[0] ? ' selected' : ''}>${T(r[1], r[0])}</option>`).join('')}</select><input data-cmn="${i}" maxlength="300" placeholder="${esc(T('កំណត់សម្គាល់', 'Note'))}" value="${esc(c ? c.Note || '' : '')}">${by}</div></td>`;
-      if (!c) return `<td class="cmcell"><span class="bad">${CMS.off ? '' : T('មិនទាន់មានមតិ', 'No comment yet')}</span></td>`;
-      const r = CMR.find(x => x[0] === c.Reason);
-      return `<td class="cmcell"><b>${esc(r ? T(r[1], r[0]) : c.Reason)}</b>${c.Note ? ' ' + esc(c.Note) : ''}${by}</td>`;
+      const ed = cmCan() && !CMS.off;
+      if (!c) return `<td class="cmcell">${ed ? `<button type="button" class="cmadd need" data-cmadd="${i}">＋ ${T('បញ្ចូលមតិ', 'Add comment')}</button>` : ''}</td>`;
+      const r = CMR().find(x => x[0] === c.Reason);
+      return `<td class="cmcell"><b>${esc(r ? T(r[1], r[0]) : c.Reason)}</b>${c.Note ? ' · ' + esc(c.Note) : ''}<small class="cmby">${esc(c.By || '')}${c.At ? ' · ' + esc(dm(String(c.At).slice(0, 10)) + String(c.At).slice(10, 16)) : ''}${ed ? ` <button type="button" class="cmadd" data-cmadd="${i}">✏️ ${T('កែ', 'Edit')}</button>` : ''}</small></td>`;
     };
     const table = byBin
       ? `<table class="rep stocktbl"><thead><tr><th>${T('ទីតាំង', 'Bin')}</th><th>${T('ឃ្លាំង', 'Warehouse')}</th><th>${T('តំបន់', 'Zone')}</th><th>${T('ក្រុមសម្ភារៈ L1', 'Material Group L1')}</th><th>${T('ក្រុមសម្ភារៈ L2', 'Material Group L2')}</th><th>${T('ប្រភេទសម្ភារៈ', 'Material Type')}</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ទំហំ', 'Size')}</th><th>Batch</th><th>SLoc</th>${ohNowHead.replace(T('ស្តុក', 'On hand'), T('ស្តុកកម្មវិធី', 'App stock'))}<th>UoM</th><th>${T('ថ្ងៃចូលស្តុក', 'Stock Date')}</th><th>${T('ថ្ងៃរាប់', 'Count Date')}</th>${cntHead}${difHead}<th>${T('រាប់ដោយ', 'Counted by')}</th></tr></thead><tbody>
@@ -513,20 +512,38 @@
     $$('tr.go[data-bin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.bin); });
     if ($('#stkBack')) $('#stkBack').onclick = () => { F.mat = STK_BACK.mat; F.bin = STK_BACK.bin; STK_BACK = null; stock(); };
     if (!byBin) STK_BACK = null;
-    $$('[data-cm],[data-cmn],.gapbtn').forEach(el => { el.addEventListener('click', e => e.stopPropagation()); });
-    const cmSave = i => {
-      const g = mrows[i], sel = $(`[data-cm="${i}"]`), inp = $(`[data-cmn="${i}"]`), reason = sel ? sel.value : '', note = inp ? inp.value.trim() : '';
-      if (!reason && note) { toast(T('សូមជ្រើសមូលហេតុ', 'Pick a reason first')); return; }
-      const k = cmKey(g.material, g.uom), me = (S.user && (S.user.fullName || S.user.name)) || '';
-      if (reason) CMS.map[k] = { Date: CMS.d, Material: g.material, UoM: g.uom, Reason: reason, Note: note, By: me, At: new Date().toISOString().slice(0, 16).replace('T', ' ') };
-      else CMS.map[k] = null;
-      stock();
-      if (DEMO) return;
-      SC.api('stkCmtSave', { date: CMS.d, material: g.material, uom: g.uom, desc: g.desc, reason: reason, note: note, app: g.book, counted: g.counted == null ? '' : g.counted, sap: g.sap == null ? '' : g.sap })
-        .then(r => { if (r && r.row) { CMS.map[k] = r.row; if (S.view === 'stock') stock(); } }, err => toast('⚠️ ' + ((err && err.message) || err)));
+    $$('[data-cmadd],.gapbtn').forEach(el => { el.addEventListener('click', e => e.stopPropagation()); });
+    // Kim, 14 Dec: "Add comment" opens a box with the reason list (same as the movement reason box) + remark.
+    const cmPop = i => {
+      const g = mrows[i], k = cmKey(g.material, g.uom), c = cmOf(g), bg = document.createElement('div');
+      const q = v => (v == null || v === '' ? '—' : fmtQty(v)), sg = v => (Number(v) ? `<b class="${Number(v) < 0 ? 'out' : 'in'}">${Number(v) > 0 ? '+' : ''}${fmtQty(v)}</b>` : '0');
+      bg.className = 'sheet-bg mbsheet-bg';
+      bg.innerHTML = `<div class="sheet mbsheet cmsheet" role="dialog" aria-modal="true" data-nocols><div class="sheet-top"><b>${esc(g.material)} · ${esc(g.desc)}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
+        <p class="muted">${esc(dmy(CMS.d))} · ${T('ស្តុកកម្មវិធី', 'App stock')} <b>${q(g.book)}</b> · ${T('រាប់ចុងក្រោយ', 'Last counted')} <b>${q(g.counted)}</b> · SAP <b>${q(g.sap)}</b> ${esc(g.uom)}<br>
+          ${T('កម្មវិធី − SAP', 'App − SAP')} ${sg(g.asap)} · ${T('រាប់ − កម្មវិធី', 'Count − App')} ${sg(g.cva)}</p>
+        <div class="mbwhy"><b>${T('មូលហេតុខុសគ្នា', 'Reason for variance')}</b>
+          <div class="mbwhy-row"><label>${T('មូលហេតុ', 'Reason')}<select id="cmRsn"><option value="">—</option>${CMR().map(r => `<option value="${esc(r[0])}"${c && c.Reason === r[0] ? ' selected' : ''}>${esc(T(r[1], r[0]))}</option>`).join('')}</select></label>
+          <label class="grow">${T('កំណត់សម្គាល់', 'Remark')}<input id="cmRmk" type="text" maxlength="300" value="${esc(c ? c.Note || '' : '')}"></label></div>
+          <button type="button" class="btn sm" id="cmSave">💾 ${T('រក្សាទុក', 'Save')}</button>${c ? ` <button type="button" class="btn sm ghost" id="cmDel">🗑 ${T('លុបមតិ', 'Remove comment')}</button>` : ''}</div></div>`;
+      const onKey = e => { if (e.key === 'Escape') shut(); };
+      const shut = () => { bg.parentNode && bg.parentNode.removeChild(bg); document.removeEventListener('keydown', onKey); };
+      bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]')) shut(); };
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(bg);
+      const save = async reason => {
+        const note = reason ? bg.querySelector('#cmRmk').value.trim() : '';
+        if (reason === null) { bg.querySelector('#cmRsn').classList.add('need'); return; }
+        const me = (S.user && (S.user.fullName || S.user.name)) || '';
+        try {
+          const r = DEMO ? null : await SC.api('stkCmtSave', { date: CMS.d, material: g.material, uom: g.uom, desc: g.desc, reason: reason, note: note, app: g.book, counted: g.counted == null ? '' : g.counted, sap: g.sap == null ? '' : g.sap });
+          CMS.map[k] = reason ? ((r && r.row) || { Date: CMS.d, Material: g.material, UoM: g.uom, Reason: reason, Note: note, By: me, At: new Date().toISOString().slice(0, 16).replace('T', ' ') }) : null;
+          toast(T('បានរក្សាទុក', 'Saved')); shut(); if (S.view === 'stock') stock();
+        } catch (e) { toast('⚠️ ' + ((e && e.message) || e)); }
+      };
+      bg.querySelector('#cmSave').onclick = () => save(bg.querySelector('#cmRsn').value || null);
+      const del = bg.querySelector('#cmDel'); if (del) del.onclick = () => save('');
     };
-    $$('[data-cm]').forEach(el => { el.onchange = () => cmSave(Number(el.dataset.cm)); });
-    $$('[data-cmn]').forEach(el => { el.onchange = () => cmSave(Number(el.dataset.cmn)); });
+    $$('[data-cmadd]').forEach(b => { b.onclick = e => { e.stopPropagation(); cmPop(Number(b.dataset.cmadd)); }; });
     // Tap a gap: Movements › MB51 for that material and stock date (app vs MB51 lines).
     $$('.gapbtn').forEach(b => { b.onclick = e => { e.stopPropagation(); const g = mrows[Number(b.dataset.gap)];
       try { localStorage.setItem('sc_view_moves', 'mb51'); } catch (err) { /* private mode */ }
