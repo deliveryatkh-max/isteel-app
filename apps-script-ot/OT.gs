@@ -38,7 +38,7 @@ const OT = {
 const STATUS = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', FOLLOW: 'Requires Follow-up', CANCELLED: 'Cancelled' };
 
 // Columns added to "OT Data" after the existing ones (in this order, only if missing).
-const NEW_DATA_COLS = ['Request ID', 'Status', 'Approver', 'Decision Time', 'Rejection Reason', 'Telegram Ref', 'Note', 'Department', 'Shift', 'Record Delay (h)'];
+const NEW_DATA_COLS = ['Request ID', 'Status', 'Approver', 'Decision Time', 'Rejection Reason', 'Telegram Ref', 'Note', 'Department', 'Shift', 'Record Delay (h)', 'Distance (m)', 'Nearest Site'];
 
 // Department QR codes: the form opens only after one of these is scanned.
 // Shifts staff choose from on the form. Staff rotate between shifts, so the shift is picked per request.
@@ -76,7 +76,7 @@ const DATA_FIELDS = {
   kh: ['khmername'], from: ['from', 'start', 'starttime'], to: ['to', 'end', 'endtime'], hours: ['othr', 'othours', 'hours'],
   reason: ['reasonofot', 'reason', 'otreason'], record: ['datetimerecord', 'submitted'], latlong: ['latlong'],
   reviewed: ['reviewedby'], reqId: ['requestid'], status: ['status'], approver: ['approver'], decided: ['decisiontime'],
-  rejectReason: ['rejectionreason'], tgRef: ['telegramref'], note: ['note'], dept: ['department'], shift: ['shift'], delay: ['recorddelayh', 'recorddelay'],
+  rejectReason: ['rejectionreason'], tgRef: ['telegramref'], note: ['note'], dept: ['department'], shift: ['shift'], delay: ['recorddelayh', 'recorddelay'], dist: ['distancem', 'distance'], site: ['nearestsite'],
 };
 const REQUIRED_DATA = ['date', 'id', 'name', 'from', 'to', 'hours'];
 
@@ -741,15 +741,17 @@ function validate_(p, cfg) {
   const reason = String(p.reason || '').trim().replace(/\s+/g, ' ');
   if (reason.length < 3) fail_('INVALID', 'Please enter the OT reason.');
   if (reason.length > 500) fail_('INVALID', 'The reason is too long (500 characters at most).');
-  let latlong = '';
+  let latlong = '', distM = '', siteNo = '';
   if (cfg.site) {
     const lat = +p.lat, lng = +p.lng;
     if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) fail_('GPS', 'Location is needed. Please allow location and try again.');
-    const dist = Math.min.apply(null, (cfg.sites && cfg.sites.length ? cfg.sites : [cfg.site]).map(x => distanceM_(lat, lng, x.lat, x.lng)));
+    const ds_ = (cfg.sites && cfg.sites.length ? cfg.sites : [cfg.site]).map(x => distanceM_(lat, lng, x.lat, x.lng));
+    const dist = Math.min.apply(null, ds_);
+    distM = Math.round(dist); siteNo = 'Site ' + (ds_.indexOf(dist) + 1);   // order of SITE_LATLONG; kept so Kim can see how far people send from
     if (dist > cfg.site.radius) fail_('GPS', 'You are ' + Math.round(dist) + ' m from the nearest site. OT can only be requested within ' + cfg.site.radius + ' m.');
     latlong = lat.toFixed(6) + ', ' + lng.toFixed(6);
   }
-  return { date, serial, s, e, overnight, minutes, hours, reason, latlong };
+  return { date, serial, s, e, overnight, minutes, hours, reason, latlong, distM, siteNo };
 }
 
 function distanceM_(a, b, c, d) {
@@ -924,6 +926,8 @@ function submit_(p) {
     put('reason', v.reason);
     put('record', now);
     put('latlong', v.latlong);
+    put('dist', v.distM);
+    put('site', v.siteNo);
     put('reqId', reqId);
     put('status', route.ok ? STATUS.PENDING : STATUS.FOLLOW);
     put('approver', emp.manager);
