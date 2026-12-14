@@ -103,7 +103,7 @@
       return;
     }
     const head = headRow(tb), n = tb.__tcN = head.children.length;
-    const key = tb.__tcKey = route() + ':' + i + ':' + n;
+    const key = tb.__tcKey = route() + ':' + i + ':' + n + (tb.dataset.tcv ? ':v' + tb.dataset.tcv : '');   // data-tcv: bump it when a table's columns change, so an old saved layout is not applied to the new columns
     index(tb);
     const lay = load()[key];
     if (lay) apply(tb, lay);
