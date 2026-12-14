@@ -146,7 +146,7 @@ function mdTab_(name) {
   } catch (e) { console.warn('Master Data file: ' + e); return null; }
 }
 /** Old tab name -> tab in the master file. */
-const MD_MAP_ = { 'Warehouse List': 'Warehouse' };
+const MD_MAP_ = { 'Warehouse List': 'Warehouse', 'Product Master': 'Product' };
 function mdOf_(name) { return MD_MAP_[name] ? mdTab_(MD_MAP_[name]) : null; }
 
 function sheet_(name, cols, seed) {
@@ -316,6 +316,31 @@ function plates_() {
 }
 
 /** Incoming Plan: one line per PO + material, read by heading names so extra columns do no harm. */
+/** { MATERIAL: { uom, kgpc } } from the master Product tab (columns found by name); {} when it can't be read. UoM = the SAP unit. */
+function pmMeta_() {
+  return memo('pmm', () => {
+    const out = {};
+    try {
+      const sh = mdOf_('Product Master');
+      if (!sh || sh.getLastRow() < 2) return out;
+      const norm = h => String(h).toLowerCase().replace(/[^a-z0-9]/g, '');
+      const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(norm);
+      const pos = names => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+      const iM = pos(['material', 'materialcode', 'sku']), iU = pos(['uom', 'baseuom', 'uomsap', 'sapuom']), iK = pos(['kgpc', 'kgperpc', 'kgpcs', 'weightpc']);
+      if (iM < 0) return out;
+      const n = sh.getLastRow() - 1;
+      const col = i => (i < 0 ? [] : sh.getRange(2, i + 1, n, 1).getDisplayValues());
+      const m = col(iM), u = col(iU), k = col(iK);
+      for (let r = 0; r < n; r++) {
+        const key = String(m[r][0]).trim().toUpperCase();
+        if (!key) continue;
+        const kg = k.length ? num_(k[r][0]) : 0;
+        out[key] = { uom: u.length ? String(u[r][0]).trim() : '', kgpc: kg > 0 ? kg : '' };
+      }
+    } catch (e) { console.warn('Product Master: ' + e); }
+    return out;
+  });
+}
 function plan_() {
   const sh = sheet_(SH.PLAN, PLAN_COLS);
   if (sh.getLastRow() < 2) return [];
@@ -334,12 +359,13 @@ function plan_() {
     if ((m = t.match(/^(\d{1,2})[\s./-]*([A-Za-z]{3})[A-Za-z]*[\s.,/-]*(\d{4})$/)) && MON.indexOf(m[2].toLowerCase()) >= 0) return m[3] + '-' + p2(MON.indexOf(m[2].toLowerCase()) + 1) + '-' + p2(m[1]);
     if ((m = t.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/))) return m[3] + '-' + p2(m[2]) + '-' + p2(m[1]);
     return t; };
-  const seen = {};
+  const seen = {}, pm = pmMeta_();
   return v.slice(1).map(r => ({
     // "5100013709" or "PO 5100013709" in the sheet counts as PO5100013709 (Kim, 12 Nov 2026)
     po: poOf_(cell(r, iPo)), material: cell(r, iMat), desc: cell(r, iDesc), kg: num_(r[iKg]), pcs: cell(r, iPcs), inbound: cell(r, iIn),
     ref: cell(r, iRef), eta: eta(cell(r, iEta)), supplier: cell(r, iSup), plant: cell(r, iPlant), sloc: cell(r, iSloc), site: cell(r, iSite), vessel: cell(r, iVes), batch: cell(r, iBatch), uom: uom_(cell(r, iUom)),
-  })).filter(x => x.po && x.material && x.kg > 0 && !seen[lineKey_(x)] && (seen[lineKey_(x)] = 1));
+  })).map(x => { const p = pm[x.material.toUpperCase()]; if (p && p.uom) x.uom = uom_(p.uom); return x; })
+  .filter(x => x.po && x.material && x.kg > 0 && !seen[lineKey_(x)] && (seen[lineKey_(x)] = 1));
 }
 
 // Plan Qty is in the line's UoM (Kim, 26 Nov 2026: "Kg" column became "Qty", "PCS" became "UoM"); blank = Kg.
@@ -782,6 +808,7 @@ function update_(p, user, finish) {
     if (truck) rec.truck = truck;
     if (clip_(p.dn3pl, 40) && p.dn3pl !== '-') rec.dn3pl = clip_(p.dn3pl, 40);
     if (p.dnQty !== undefined && p.dnQty !== '') { const q = num_(p.dnQty); if (!(q > 0)) fail_('BAD', 'Total Qty on the 3PL DN must be more than 0.', 'បរិមាណសរុបលើ DN 3PL ត្រូវធំជាង 0។'); rec.dnQty = q; }
+    if (p.dnUom !== undefined) rec.dnUom = ['Kg', 'Ton', 'PC'].indexOf(p.dnUom) >= 0 && p.dnUom !== rec.uom ? p.dnUom : '';   // unit of the DN total; blank = the receipt's unit (Kim, 14 Dec 2026)
     rec.owner = p.owner === 'ISI' || p.owner === '3PL' ? p.owner : rec.owner;
     rec.carrier = rec.owner === '3PL' ? clip_(p.carrier, 60) : '';
     if (p.company) rec.company = clip_(p.company, 60);   // Truck company from the weigh scale (Kim, 17 Nov 2026)
@@ -979,7 +1006,7 @@ function telegramDone_(r) {
   const lines = [(bad ? '⚠️' : '✅') + ' <b>បញ្ចប់ ' + esc_(r.truck) + '</b>' + (r.site ? ' · 🏭 ' + esc_(r.site) : ''),
     '⏱️ ចំណាយពេល ' + spent_(r) + ' min · ' + esc_(r.start) + '–' + esc_(r.end),
     '📄 ' + esc_(r.po) + ' · ' + esc_(r.id) + (r.dn3pl ? ' · DN ' + esc_(r.dn3pl) : ''),
-    '📦 បានទទួល ' + kg_(tot_(r, 'grQty')) + ' ' + esc_(r.uom) + (r.dnQty ? ' · DN ' + kg_(r.dnQty) : '') + ' · 👷 ' + esc_(r.manpower)];
+    '📦 បានទទួល ' + kg_(tot_(r, 'grQty')) + ' ' + esc_(r.uom) + (r.dnQty ? ' · DN ' + kg_(r.dnQty) + (r.dnUom ? ' ' + r.dnUom : '') : '') + ' · 👷 ' + esc_(r.manpower)];
   if (posOf_(r).length > 1) posOf_(r).forEach(x => { const its = r.items.filter(i => itemPo_(i, r) === x); lines.push('   • ' + esc_(x) + ': ' + kg_(its.reduce((s, i) => s + (Number(i.grQty) || 0), 0)) + ' ' + esc_(r.uom)); });
   less.forEach(i => lines.push('⬇ ទទួលខ្វះ៖ ' + esc_(i.desc) + ' ' + kg_(i.grQty) + ' / ' + kg_(i.arrQty) + ' ' + esc_(r.uom || 'Kg')));
   dmg.forEach(i => lines.push('💥 ខូចខាត៖ ' + esc_(i.desc) + ' ' + kg_(i.dmgQty) + ' ' + esc_(dmgUom_(i, r)) + ' (' + esc_(DMG[i.dmgType] || i.dmgType) + ')'));
