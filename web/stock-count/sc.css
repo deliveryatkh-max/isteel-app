@@ -883,5 +883,7 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .sapseg button{width:36px;border:0;background:transparent;color:inherit;font:inherit;font-size:18px;font-weight:700;cursor:pointer}
 .sapseg button:hover{background:rgba(127,127,127,.12)}
 .sapseg input[type=date]{height:34px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-radius:0;padding:0 8px;font:inherit;font-weight:600;background:transparent;color:inherit}
-.sapsel{height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;font-weight:600;background:var(--card,#fff);color:inherit}
+.sappick .sapsel{width:auto;flex:none;min-height:36px;font-size:14px;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;font-weight:600;background:var(--card,#fff);color:inherit}
 .sapbar .fb-show{height:36px;padding-top:0;padding-bottom:0}
+.sappick.sapbar{flex-wrap:wrap;align-items:center;padding:8px 10px}
+.sappick .sapseg input[type=date]{width:auto;min-height:0;font-size:14px}
