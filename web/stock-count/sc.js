@@ -965,6 +965,8 @@
           <p class="latenote" id="mLate" hidden>⚠️ ${T('បញ្ចូលយឺត៖ រក្សាទុកនៅថ្ងៃដែលបានជ្រើស ហើយស្តុកចាប់ពីថ្ងៃនោះត្រូវគណនាឡើងវិញ។ ឈ្មោះ និងម៉ោងពិតរបស់អ្នកត្រូវបានរក្សាទុក។', 'Late entry: saved on the chosen day and stock from that day on is recalculated. Your name and the real time are kept.')}</p>` : ''}
         ${isTr || HIDE_REF ? '' : `<label for="mRef">${isIn ? T('លេខឯកសារយោង (GR / PO)', 'Reference document (GR / PO)') : T('លេខ DN / ឯកសារយោង', 'Delivery note / reference')}</label>
         <div class="row"><input id="mRef" type="text" maxlength="60" autocomplete="off" class="need"><button type="button" class="btn ghost shrink" id="mRefScan" title="Scan">📷</button></div>`}
+        <label for="mRmk">${T('កំណត់សម្គាល់ (មិនចាំបាច់)', 'Remark (optional)')}</label>
+        <input id="mRmk" type="text" maxlength="150" autocomplete="off" placeholder="${T('ឧ. Sale Return, ទំនិញត្រឡប់មកវិញ', 'e.g. Sale Return')}">
         <div class="live" id="mAfter"></div>
       </section>
       <button type="button" class="btn big vm-keep ${isIn ? 'ok' : isTr ? 'blue' : 'warn'}" id="mSave" disabled>${T('បញ្ជាក់', 'Confirm')} ${typeLabel(m.type)}</button>
@@ -1132,7 +1134,8 @@
     const b = S.bin, m = S.move, isTr = m.type === 'TRANSFER', qty = Number(m.qty);
     const src = l || fresh;
     const pl = { requestId: m.requestId, type: m.type, bin: b.bin, material: src.material, batch: src.batch, sloc: src.sloc, qty: qty,
-      reference: $('#mRef') ? $('#mRef').value.trim() : '', remark: $('#mBd').value && m.short && m.short.length ? shortTxt(m.short, (m.unit || {}).ppb) : '' };
+      reference: $('#mRef') ? $('#mRef').value.trim() : '',   // Remark box (Kim, 14 Dec 2026: e.g. Sale Return) + short bundles
+      remark: [$('#mRmk') ? $('#mRmk').value.trim() : '', $('#mBd').value && m.short && m.short.length ? shortTxt(m.short, (m.unit || {}).ppb) : ''].filter(Boolean).join(' · ') };
     if (isNew) { pl.desc = src.desc; pl.uom = src.uom; }
     if ($('#mBd').value || $('#mPc').value) { pl.bundles = Number($('#mBd').value) || 0; pl.pieces = Number($('#mPc').value) || 0; }
     if (isTr) pl.toBin = $('#mTo').value.trim();
