@@ -202,7 +202,7 @@
     if (DEMO) set('ib_demo_v5', JSON.stringify({ day: today(), rows: DATA }));
     else set('ib_boot', JSON.stringify({ plan: PLAN, receipts: DATA, plates: PLATES, carriers: CARRIERS, user: USER, lists: LISTS, warehouses: WAREHOUSES, sites: SITES, allSites: ALLS }));
   }
-  const canEdit = r => DEMO || (USER && (USER.admin || USER.reviewer || r.byEmail === USER.email));
+  const canEdit = r => DEMO || (USER && (USER.admin || USER.reviewer || USER.fixer || r.byEmail === USER.email));
 
   // ------------------------------------------------------------------ Apps Script (same sign-in as every iSteel app)
   const TOKEN_KEY = 'fr_id_token';
@@ -554,7 +554,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
   // the items table: Item | PO Qty | Arrival Qty | Actual GR Qty | Damaged Qty | UoM.
   // Columns that are not asked yet are greyed (arrival: GR + damaged; finish: arrival).
   // Reviewers fix an open (still unloading) receipt: delete item rows, add POs/items (Kim, 17 Nov 2026, mockup)
-  const canEditItems = (r, mode) => (mode === 'fin' || mode === 'view') && !!r.id && (isLive(r) || (mode === 'fin' && !!r.editOn)) && canPlan();
+  const canEditItems = (r, mode) => (mode === 'fin' || mode === 'view') && !!r.id && (isLive(r) ? canPlan() : (mode === 'fin' && !!r.editOn && canFixDone()));
   const EDIT_WHY = [['Forgot an item', 'ភ្លេចមុខទំនិញ', 'Forgot an item'], ['Wrong qty', 'ចំនួនខុស', 'Wrong qty'], ['Wrong PO', 'PO ខុស', 'Wrong PO'], ['Other', 'ផ្សេងៗ', 'Other']];
   const editBar = r => `<section class="card editbar"><div class="edwarn">✏️ ${t('កំពុងកែប្រែការទទួលដែលបានបញ្ចប់។ រាល់ការផ្លាស់ប្តូរត្រូវបានកត់ត្រាជាមួយឈ្មោះ ម៉ោង និងមូលហេតុ។', 'Editing a finished receipt. Every change is saved with your name, time and reason.')}</div>
     <label class="f">${t('មូលហេតុ', 'Reason')} <span class="req">*</span></label><div class="chips" id="edWhy">${EDIT_WHY.map(x => `<button type="button" class="chip${r.editReason === x[0] ? ' on' : ''}" data-why="${x[0]}">${t(x[1], x[2])}</button>`).join('')}</div></section>`;
@@ -563,7 +563,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
     // Kim, 19 Nov 2026: Arrival Qty = received qty (no Actual GR column); Damaged Qty is typed at Start unloading.
     // Old receipts with a GR different from the arrival still show the GR column on the receipt page.
     const showGr = mode === 'view' && r.items.some(i => i.grQty !== '' && i.grQty != null && +i.grQty !== +i.arrQty);
-    const cs = showGr ? 4 : 3, de = mode === 'arr' || (mode === 'fin' && canPlan());
+    const cs = showGr ? 4 : 3, de = mode === 'arr' || (mode === 'fin' && (canPlan() || (!!r.editOn && canFixDone())));
     const cell = (i, n, k, on) => on ? `<span class="qwrap"><button type="button" class="calcb" data-calc="${n}:${k}" aria-label="${esc(t('ម៉ាស៊ីនគិតលេខ', 'Calculator'))}">🧮</button><input class="qin" data-it="${n}" data-k="${k}" inputmode="decimal" value="${esc(i[k])}" placeholder="0"></span>`
       : `<span class="qro">${i[k] === '' || i[k] == null ? '—' : fmt(i[k])}</span>`;
     const ed = canEditItems(r, mode), canDel = ed && r.items.length > 1;
@@ -577,7 +577,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       }
       let out = `<tr class="nmrow${less ? ' lessrow' : ''}"><td colspan="${cs}" class="nm">${i.batch ? `<span class="bbadge">✅ ${esc(i.batch)}</span>` : ''}<b>${n + 1}. ${esc(i.desc)}</b>${i.isNew || i.addedAt ? ` <span class="newtag">${t('ថ្មី', 'NEW')}</span>` : i.editedAt ? ` <span class="newtag ed">${t('បានកែ', 'Edited')}</span>` : ''}<small><b class="pono">PO ${esc(itemPo(i, r))}</b> · ${esc(i.material)}${i.pcs ? ' · ' + esc(i.pcs) + ' PCS' : ''} · <span class="poq">${t('ចំនួន (PO)', 'PO Qty')} ${fmt(i.poQty)} ${esc(r.uom)}</span></small>${less ? ` ${lessBadge()} <small class="il">${fmt(i.grQty - i.arrQty)}</small>` : ''}${mode === 'arr' ? `<button type="button" class="rm" data-rm="${n}" aria-label="remove">✕</button>` : ''}${i.isNew ? ` <span class="newpill">${t('ថ្មី', 'New')}</span>` : ''}${canDel ? `<button type="button" class="rmrow" data-rmask="${n}" aria-label="${esc(t('លុបជួរនេះ', 'Delete row'))}">🗑</button>` : ''}${canDel && r.delAsk === n ? `<div class="rmask"><b>🗑 ${t('លុបជួរនេះ?', 'Delete this row?')}</b><button type="button" class="btn sm" data-rmno>${t('បោះបង់', 'Cancel')}</button><button type="button" class="btn sm danger" data-rm="${n}">${t('លុប', 'Delete')}</button></div>` : ''}</td></tr>
         <tr class="qrow${less ? ' lessrow' : ''}">
-        <td class="n c2">${cell(i, n, 'arrQty', mode === 'arr' || (mode === 'fin' && canPlan()))}</td>
+        <td class="n c2">${cell(i, n, 'arrQty', mode === 'arr' || (mode === 'fin' && (canPlan() || (!!r.editOn && canFixDone()))))}</td>
         <td class="n c3">${cell(i, n, 'grQty', mode === 'fin')}</td>
         <td class="n c4">${cell(i, n, 'dmgQty', de)}</td>
         <td class="u c5"><span class="qro">${esc(r.uom)}</span></td></tr>`;
@@ -768,7 +768,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
       F = id ? JSON.parse(JSON.stringify(byId(id))) : blank();
       // Finish unloading: Actual GR Qty starts with the Arrival Qty (Kim, 31 Oct 2026)
       if (id && isLive(F)) F.items.forEach(i => { if (i.grQty === '' || i.grQty == null) i.grQty = i.arrQty; });
-      if (id && !isLive(F) && canPlan()) F.editOn = true;   // Kim, 1 Dec 2026: reviewers, supervisors and admins can add or change items on a Done receipt, with a reason
+      if (id && !isLive(F) && canFixDone()) F.editOn = true;   // Kim, 1 Dec 2026: reviewers, supervisors and admins can add or change items on a Done receipt, with a reason
       if (id) ownerFromScale(F);
     }
     const r = F, started = !!r.start, editing = !!r.id;
@@ -1683,6 +1683,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
 
   // ------------------------------------------------------------------ start menu (Kim, 28 Oct 2026): Receive goods | Incoming Plan
   const canPlan = () => DEMO || !!(USER && (USER.admin || USER.reviewer));
+  const canFixDone = () => canPlan() || !!(USER && USER.fixer);   // Executives also fix a Done receipt (Kim, 14 Dec 2026)
   function renderMenu() {
     paintTabs('');
     const open = pendingPOs().length;

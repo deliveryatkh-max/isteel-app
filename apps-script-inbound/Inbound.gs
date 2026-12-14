@@ -262,7 +262,7 @@ function authenticate_(token, open) {
   const u = usersCached_().find(x => x.email === email && (open ? x.active : x.ok));
   if (!u) fail_('NOACCESS', email + ' has no Inbound access. Ask the admin to tick ' + APP_COL + ' in Users.',
     email + ' មិនទាន់មានសិទ្ធិប្រើ ' + APP_COL + ' ទេ។ សូមស្នើអ្នកគ្រប់គ្រងធីក ' + APP_COL + ' ក្នុង Users។');
-  return { email: email, name: u.name || email, admin: u.admin, reviewer: u.reviewer, wh: u.wh || [], session: session };
+  return { email: email, name: u.name || email, admin: u.admin, reviewer: u.reviewer, fixer: !!(u.fixer || u.reviewer), wh: u.wh || [], session: session };
 }
 
 /** The one user list: the Users tab of the Fuel Refill sheet. Active = Yes and ទទួលទំនិញ ticked (Fuel admins always). */
@@ -278,17 +278,17 @@ function users_() {
   return v.slice(1).filter(x => x[e]).map(x => {
     const role = r >= 0 ? text_(x[r]) : '';
     const admin = /admin/i.test(role);
-    return { email: String(x[e]).trim().toLowerCase(), name: n >= 0 ? text_(x[n]) : '', admin: admin, reviewer: admin || /review|supervis/i.test(role),
+    return { email: String(x[e]).trim().toLowerCase(), name: n >= 0 ? text_(x[n]) : '', admin: admin, reviewer: admin || /review|supervis/i.test(role), fixer: admin || /review|supervis|exec/i.test(role),
       ok: (a < 0 || yes_(x[a])) && (admin || (tick >= 0 && yes_(x[tick]))), active: a < 0 || yes_(x[a]),
       wh: w >= 0 ? String(x[w] || '').split(',').map(s => s.trim()).filter(Boolean) : [] };
   });
 }
 function usersCached_() {
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('ib_users3');
+  const hit = cache.get('ib_users4');
   if (hit) return JSON.parse(hit);
   const u = users_();
-  try { cache.put('ib_users3', JSON.stringify(u), 60); } catch (e) { /* too big: read each time */ }
+  try { cache.put('ib_users4', JSON.stringify(u), 60); } catch (e) { /* too big: read each time */ }
   return u;
 }
 
@@ -495,7 +495,7 @@ function boot_(user) {
   const recs = receipts_().filter(r => (r.date >= from || posOf_(r).some(x => pos[x])) && siteOk_(user, r.site));
   const carriers = setting_('THREEPL_COMPANIES').split(',').map(s => s.trim()).filter(Boolean);
   recs.forEach(r => { if (r.carrier && carriers.indexOf(r.carrier) < 0) carriers.push(r.carrier); });
-  return { user: { email: user.email, name: user.name, admin: user.admin, reviewer: user.reviewer }, plan: plan, receipts: recs, plates: plates_(), carriers: carriers,
+  return { user: { email: user.email, name: user.name, admin: user.admin, reviewer: user.reviewer, fixer: user.fixer }, plan: plan, receipts: recs, plates: plates_(), carriers: carriers,
     warehouses: warehouses_(), sites: us.list, allSites: us.all,
     arrivals: arrivals_(recs),
     reportCols: String(setting_('IB_REPORT_COLS') || '').split(',').map(c => c.trim()).filter(Boolean),
@@ -710,17 +710,17 @@ function update_(p, user, finish) {
     const f = find_(p.id);
     const rec = f.rec;
     const live = rec.status === STATUS.live;
-    if (!live && !(user.admin || user.reviewer || rec.byEmail === user.email)) fail_('DENIED', 'Only the person who recorded it or an admin can change it.', 'មានតែអ្នកកត់ត្រា ឬ Admin ទេដែលអាចកែបាន។');
+    if (!live && !(user.admin || user.reviewer || user.fixer || rec.byEmail === user.email)) fail_('DENIED', 'Only the person who recorded it or an admin can change it.', 'មានតែអ្នកកត់ត្រា ឬ Admin ទេដែលអាចកែបាន។');
     if (finish && !live) fail_('BAD', 'This truck is already finished.', 'ឡាននេះបានបញ្ចប់រួចហើយ។');
     if (!siteOk_(user, rec.site)) fail_('DENIED', 'This truck belongs to ' + rec.site + '.', 'ឡាននេះជារបស់ ' + rec.site + '។');
     const folder = folder_(rec.id);
     const sent = Array.isArray(p.items) ? p.items : [];
-    // a Done receipt can be edited by reviewers, supervisors and admins (Kim, 1 Dec 2026): what changed is logged with who, when and why
-    const stamp = now_(), why = clip_(p.editReason, 80) || 'Edited', canFix = !live && (user.admin || user.reviewer);
+    // a Done receipt can be edited by reviewers, supervisors and admins (Kim, 1 Dec 2026), and Executives (Kim, 14 Dec 2026): what changed is logged with who, when and why
+    const stamp = now_(), why = clip_(p.editReason, 80) || 'Edited', canFix = !live && (user.admin || user.reviewer || user.fixer);
     const ikey = i => String(itemPo_(i, rec)) + '|' + i.material + '|' + (i.batch || '');
     const before = rec.items.map(i => ({ k: ikey(i), d: i.desc, arr: i.arrQty, gr: i.grQty, dm: i.dmgQty }));
     // reviewers fix an open receipt: rows left out are deleted, new PO lines are added (Kim, 17 Nov 2026)
-    if (p.itemsEdit && (live || canFix) && (user.admin || user.reviewer)) {
+    if (p.itemsEdit && (live ? (user.admin || user.reviewer) : canFix)) {
       const key = (po, m, b) => poOf_(po) + '|' + String(m || '') + (b ? '|' + b : '');
       const sentKeys = sent.map(x => key(x.po || rec.po, x.material, x.batch));
       const kept = rec.items.filter(i => sentKeys.indexOf(key(itemPo_(i, rec), i.material, i.batch)) >= 0);
@@ -749,7 +749,7 @@ function update_(p, user, finish) {
       if (gr !== '' && !(gr >= 0)) fail_('BAD', 'Actual GR Qty must be a number.', 'បរិមាណទទួលត្រូវតែជាលេខ។');
       if (!(dm >= 0)) fail_('BAD', 'Damaged Qty must be a number.', 'បរិមាណខូចខាតត្រូវតែជាលេខ។');
       // reviewers and admins can correct the Arrival Qty after arrival (Kim, 31 Oct 2026)
-      if ((user.admin || user.reviewer) && s.arrQty !== undefined && s.arrQty !== '') {
+      if ((user.admin || user.reviewer || canFix) && s.arrQty !== undefined && s.arrQty !== '') {
         const arr = num_(s.arrQty);
         if (!(arr > 0)) fail_('BAD', 'Arrival Qty must be more than 0 for ' + i.desc + '.', 'បរិមាណមកដល់ត្រូវធំជាង 0 សម្រាប់ ' + i.desc + '។');
         i.arrQty = arr;
