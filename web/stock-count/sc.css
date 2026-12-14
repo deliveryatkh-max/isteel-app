@@ -869,3 +869,10 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 /* Stock list by material: Last counted date under the qty, SAP note (14 Dec) */
 .stockmat td small { display: block; font-size: 11px; color: var(--muted); }
 .stk-sapnote { margin: 6px 2px 0; font-size: 12px; }
+/* Variance comments on the Stock list (Kim, 14 Dec 2026) */
+.stockmat td.cmcell{white-space:normal;min-width:220px;text-align:left}
+.cmbox{display:flex;flex-direction:column;gap:3px}
+.cmbox select,.cmbox input{font:inherit;font-size:13px;padding:3px 6px;border:1px solid rgba(127,127,127,.45);border-radius:6px;background:transparent;color:inherit;width:100%}
+.cmbox.need select{border-color:#c62828}
+.cmby{display:block;font-size:11px;opacity:.7}
+.gapbtn{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted}

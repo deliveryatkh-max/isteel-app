@@ -347,6 +347,21 @@
   // Kim, 14 Dec 2026 (mockup TkecSaCze5J3LV1rw5UwzA): Stock list by material = App stock on the picked date vs Last counted
   // vs SAP stock (MB52 / MB5B / EWM file of that same date from the SAP Inbox). Loaded once per date, kept here.
   const SKS = { date: '', map: null, busy: false, miss: false, err: '', file: '', hasSloc: false };
+  // Variance comments (Kim, 14 Dec 2026, mockup https://claude.ai/artifact/56XzwHfQZD5ixEsRRrnkht): Supervisor / Reviewer / admin
+  // write a reason + note per material and stock date; kept in the Stock Comments tab. Old Stock.gs = column shows nothing.
+  const CMR = [['Stock lost', 'ស្តុកបាត់'], ['Stock over', 'ស្តុកលើស'], ['Damaged', 'ខូចខាត'], ['Not scanned in app', 'មិនបានស្កេនក្នុងកម្មវិធី'],
+    ['SAP not posted yet', 'SAP មិនទាន់ post'], ['Wrong material scanned', 'ស្កេនខុសសម្ភារៈ'], ['Other', 'ផ្សេងៗ']];
+  const CMS = { d: '', map: null, busy: false, off: false };
+  const cmKey = (m, u) => (String(m || '') + '|' + String(u || '')).toUpperCase();
+  const cmCan = () => DEMO || !!(S.user && (S.user.admin || S.user.supervisor || S.user.cmtOk || S.user.lateOk));
+  function cmLoad(d) {
+    if (CMS.busy || (CMS.d === d && CMS.map)) return;
+    CMS.d = d; CMS.map = null;
+    if (DEMO) { CMS.map = {}; return; }
+    CMS.busy = true;
+    SC.api('stkCmtList', { date: d }).then(r => { const m = {}; ((r && r.rows) || []).forEach(x => { m[cmKey(x.Material, x.UoM)] = x; }); CMS.map = m; CMS.off = false; },
+      () => { CMS.map = {}; CMS.off = true; }).then(() => { CMS.busy = false; if (S.view === 'stock') stock(); });
+  }
   function skLoad(d) {
     if (SKS.busy) return;
     SKS.busy = true; SKS.date = d; SKS.map = null; SKS.miss = false; SKS.err = ''; SKS.file = '';
@@ -426,6 +441,7 @@
       if (l.cd && l.cd > g.cd) g.cd = l.cd; });
     const skD = F.asof || dAgo(0);
     if (!byBin && SKS.date !== skD) skLoad(skD);
+    if (!byBin) cmLoad(skD);
     const mrows0 = Object.values(grp);
     mrows0.forEach(g => { g.sap = null; g.asap = null;
       if (!SKS.map || SKS.date !== skD) return;
@@ -445,15 +461,28 @@
     const difHead = `<th title="${esc(T('ចំនួនរាប់បាន − ស្តុកកម្មវិធីនៅពេលរាប់', 'Last counted − App stock'))}">${T('រាប់ − កម្មវិធី', 'Count − App')}</th>`;
     const numCell = v => `<td class="num mono">${v == null || v === '' ? '' : fmtQty(v)}</td>`;
     const diffCell = v => `<td class="num mono ${Number(v) < 0 ? 'out' : Number(v) > 0 ? 'in' : ''}">${v == null || v === '' ? '' : (Number(v) > 0 ? '+' : '') + fmtQty(v)}</td>`;
+    const cmOf = g => (CMS.map && CMS.map[cmKey(g.material, g.uom)]) || null;
+    const cmGap = g => !!(Number(g.asap) || Number(g.cva));
+    const gapCell = (v, i) => (Number(v) ? `<td class="num mono ${Number(v) < 0 ? 'out' : 'in'}"><button type="button" class="gapbtn" data-gap="${i}" title="${esc(T('មើលចលនា MB51 នៃថ្ងៃនេះ', 'See the MB51 movements of this day'))}">${(Number(v) > 0 ? '+' : '') + fmtQty(v)}</button></td>` : diffCell(v));
+    const cmCell = (g, i) => {
+      const c = cmOf(g), gap = cmGap(g);
+      if (!c && !gap) return '<td></td>';
+      if (CMS.busy && !CMS.map) return '<td class="muted">…</td>';
+      const by = c ? `<small class="cmby">${esc(c.By || '')}${c.At ? ' · ' + esc(dm(String(c.At).slice(0, 10)) + String(c.At).slice(10, 16)) : ''}</small>` : '';
+      if (cmCan() && !CMS.off) return `<td class="cmcell"><div class="cmbox${c ? '' : ' need'}"><select data-cm="${i}"><option value="">${T('ជ្រើសមូលហេតុ…', 'Pick a reason…')}</option>${CMR.map(r => `<option value="${esc(r[0])}"${c && c.Reason === r[0] ? ' selected' : ''}>${T(r[1], r[0])}</option>`).join('')}</select><input data-cmn="${i}" maxlength="300" placeholder="${esc(T('កំណត់សម្គាល់', 'Note'))}" value="${esc(c ? c.Note || '' : '')}">${by}</div></td>`;
+      if (!c) return `<td class="cmcell"><span class="bad">${CMS.off ? '' : T('មិនទាន់មានមតិ', 'No comment yet')}</span></td>`;
+      const r = CMR.find(x => x[0] === c.Reason);
+      return `<td class="cmcell"><b>${esc(r ? T(r[1], r[0]) : c.Reason)}</b>${c.Note ? ' ' + esc(c.Note) : ''}${by}</td>`;
+    };
     const table = byBin
       ? `<table class="rep stocktbl"><thead><tr><th>${T('ទីតាំង', 'Bin')}</th><th>${T('ឃ្លាំង', 'Warehouse')}</th><th>${T('តំបន់', 'Zone')}</th><th>${T('ក្រុមសម្ភារៈ L1', 'Material Group L1')}</th><th>${T('ក្រុមសម្ភារៈ L2', 'Material Group L2')}</th><th>${T('ប្រភេទសម្ភារៈ', 'Material Type')}</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ទំហំ', 'Size')}</th><th>Batch</th><th>SLoc</th>${ohNowHead.replace(T('ស្តុក', 'On hand'), T('ស្តុកកម្មវិធី', 'App stock'))}<th>UoM</th><th>${T('ថ្ងៃចូលស្តុក', 'Stock Date')}</th><th>${T('ថ្ងៃរាប់', 'Count Date')}</th>${cntHead}${difHead}<th>${T('រាប់ដោយ', 'Counted by')}</th></tr></thead><tbody>
         ${rows.map(l => `<tr class="go" data-bin="${esc(l.bin)}"><td class="mono">${esc(l.bin)}</td><td>${esc(l.wh)}</td><td>${esc(l.zone)}</td><td>${esc(l.g1 || '')}</td><td>${esc(l.g2 || '')}</td><td>${esc(l.mtype || '')}</td><td class="mono">${esc(l.material)}</td><td>${esc(l.desc)}</td><td>${esc(l.size)}</td><td class="mono">${esc(l.batch)}</td><td>${esc(l.sloc)}</td><td class="num mono">${fmtQty(l.book)}</td><td>${esc(l.uom)}</td><td>${esc(l.sd || '—')}</td><td>${l.cd ? esc(l.cd) : `<span class="pill never">${T('មិនទាន់រាប់', 'Never')}</span>`}</td>${numCell(l.counted)}${diffCell(l.cva)}<td>${esc(l.by || '')}</td></tr>`).join('')
           || `<tr><td class="muted" colspan="18">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
         <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th>${'<th></th>'.repeat(10)}<th class="num mono">${sumU('book')}</th>${'<th></th>'.repeat(3)}<th class="num mono">${sumU('counted')}</th><th class="num mono">${sumU('cva')}</th><th></th></tr></tfoot></table>`
-      : `<table class="rep stockmat"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ទំហំ', 'Size')}</th><th>${T('ក្រុមសម្ភារៈ L1', 'Material Group L1')}</th><th>${T('ក្រុមសម្ភារៈ L2', 'Material Group L2')}</th><th>${T('ប្រភេទសម្ភារៈ', 'Material Type')}</th><th class="num">${T('ទីតាំង', 'Bins')}</th>${ohNowHead.replace(T('ស្តុក', 'On hand'), T('ស្តុកកម្មវិធី', 'App stock'))}<th>UoM</th><th>${T('រាប់ចុងក្រោយ', 'Last counted')}<small class="thd">${T('ចំនួន · ថ្ងៃ', 'qty · date')}</small></th><th>${T('ស្តុក SAP', 'SAP stock')}<small class="thd">${esc(dm(skD))}</small></th><th title="${esc(T('ស្តុកកម្មវិធី − ស្តុក SAP', 'App stock − SAP stock'))}">${T('កម្មវិធី − SAP', 'App − SAP')}</th><th title="${esc(T('ចំនួនរាប់បាន − ស្តុកកម្មវិធីនៅថ្ងៃរាប់', 'Last counted − App stock'))}">${T('រាប់ − កម្មវិធី', 'Count − App')}</th></tr></thead><tbody>
-        ${mrows.map((g, i) => `<tr class="go" data-mi="${i}"><td class="mono">${esc(g.material)}</td><td>${esc(g.desc)}</td><td>${esc(g.size)}</td><td>${esc(g.g1)}</td><td>${esc(g.g2)}</td><td>${esc(g.mtype)}</td><td class="num"><u>${g.bins.size}</u></td><td class="num mono">${fmtQty(g.book)}</td><td>${esc(g.uom)}</td><td class="num mono">${g.counted == null || g.counted === '' ? '' : fmtQty(g.counted) + (g.cd ? `<small>${esc(dm(String(g.cd).slice(0, 10)))}</small>` : '')}</td><td class="num mono">${g.sap == null ? (SKS.busy ? '…' : '') : fmtQty(g.sap)}</td>${diffCell(g.asap)}${diffCell(g.cva)}</tr>`).join('')
-          || `<tr><td class="muted" colspan="13">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
-        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th>${'<th></th>'.repeat(5)}<th class="num">${new Set(rows.map(l => l.bin)).size}</th><th class="num mono">${sumU('book')}</th><th></th><th class="num mono">${sumU('counted')}</th><th class="num mono">${sumOf(mrows.filter(g => g.sap != null), 'sap')}</th><th class="num mono">${sumOf(mrows.filter(g => g.asap != null), 'asap')}</th><th class="num mono">${sumU('cva')}</th></tr></tfoot></table>
+      : `<table class="rep stockmat"><thead><tr><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('បរិយាយ', 'Description')}</th><th>${T('ទំហំ', 'Size')}</th><th>${T('ក្រុមសម្ភារៈ L1', 'Material Group L1')}</th><th>${T('ក្រុមសម្ភារៈ L2', 'Material Group L2')}</th><th>${T('ប្រភេទសម្ភារៈ', 'Material Type')}</th><th class="num">${T('ទីតាំង', 'Bins')}</th>${ohNowHead.replace(T('ស្តុក', 'On hand'), T('ស្តុកកម្មវិធី', 'App stock'))}<th>UoM</th><th>${T('រាប់ចុងក្រោយ', 'Last counted')}<small class="thd">${T('ចំនួន · ថ្ងៃ', 'qty · date')}</small></th><th>${T('ស្តុក SAP', 'SAP stock')}<small class="thd">${esc(dm(skD))}</small></th><th title="${esc(T('ស្តុកកម្មវិធី − ស្តុក SAP', 'App stock − SAP stock'))}">${T('កម្មវិធី − SAP', 'App − SAP')}</th><th title="${esc(T('ចំនួនរាប់បាន − ស្តុកកម្មវិធីនៅថ្ងៃរាប់', 'Last counted − App stock'))}">${T('រាប់ − កម្មវិធី', 'Count − App')}</th><th>${T('មតិយោបល់', 'Comment')}<small class="thd">${T('មូលហេតុ · កំណត់សម្គាល់', 'reason · note')}</small></th></tr></thead><tbody>
+        ${mrows.map((g, i) => `<tr class="go" data-mi="${i}"><td class="mono">${esc(g.material)}</td><td>${esc(g.desc)}</td><td>${esc(g.size)}</td><td>${esc(g.g1)}</td><td>${esc(g.g2)}</td><td>${esc(g.mtype)}</td><td class="num"><u>${g.bins.size}</u></td><td class="num mono">${fmtQty(g.book)}</td><td>${esc(g.uom)}</td><td class="num mono">${g.counted == null || g.counted === '' ? '' : fmtQty(g.counted) + (g.cd ? `<small>${esc(dm(String(g.cd).slice(0, 10)))}</small>` : '')}</td><td class="num mono">${g.sap == null ? (SKS.busy ? '…' : '') : fmtQty(g.sap)}</td>${gapCell(g.asap, i)}${gapCell(g.cva, i)}${cmCell(g, i)}</tr>`).join('')
+          || `<tr><td class="muted" colspan="14">${T('រកមិនឃើញ', 'Nothing found')}</td></tr>`}</tbody>
+        <tfoot><tr class="gtot"><th>${T('សរុបរួម', 'Grand total')}</th>${'<th></th>'.repeat(5)}<th class="num">${new Set(rows.map(l => l.bin)).size}</th><th class="num mono">${sumU('book')}</th><th></th><th class="num mono">${sumU('counted')}</th><th class="num mono">${sumOf(mrows.filter(g => g.sap != null), 'sap')}</th><th class="num mono">${sumOf(mrows.filter(g => g.asap != null), 'asap')}</th><th class="num mono">${sumU('cva')}</th><th>${(() => { const n = mrows.filter(g => cmGap(g) && !cmOf(g)).length; return n ? `<span class="bad">${n} ${T('មិនទាន់មានមតិ', 'need a comment')}</span>` : ''; })()}</th></tr></tfoot></table>
         <p class="muted stk-sapnote">${SKS.busy ? '⏳ ' + T('កំពុងផ្ទុកស្តុក SAP…', 'Loading SAP stock…') : SKS.miss ? '⚠️ ' + T('គ្មានឯកសារ SAP (MB52 / MB5B) សម្រាប់ថ្ងៃ ', 'No SAP stock file (MB52 / MB5B) for ') + esc(dmy(skD)) : SKS.err ? '⚠️ ' + esc(SKS.err) : SKS.file ? 'SAP: ' + esc(SKS.file) + (SKS.hasSloc ? '' : ' · ' + T('គ្មាន SLoc', 'no SLoc')) : ''}</p>`;
     view(`${catNote()}
       <div class="fb-wrap">${repHead('stock', '📦 ' + T('បញ្ជីស្តុក', 'Stock list') + `<span class="stk-hsearch">${FB.search('fq', T('ស្វែងរក ទីតាំង សម្ភារៈ ឬ Batch', 'Search bin, material or batch'), F.q)}</span>`, can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button><button type="button" class="fb-btn" id="stkMail">📧 ${T('ផ្ញើអ៊ីមែល', 'Send Email')}</button>` : '',
@@ -480,6 +509,24 @@
     $$('tr.go[data-bin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.bin); });
     if ($('#stkBack')) $('#stkBack').onclick = () => { F.mat = STK_BACK.mat; F.bin = STK_BACK.bin; STK_BACK = null; stock(); };
     if (!byBin) STK_BACK = null;
+    $$('[data-cm],[data-cmn],.gapbtn').forEach(el => { el.addEventListener('click', e => e.stopPropagation()); });
+    const cmSave = i => {
+      const g = mrows[i], sel = $(`[data-cm="${i}"]`), inp = $(`[data-cmn="${i}"]`), reason = sel ? sel.value : '', note = inp ? inp.value.trim() : '';
+      if (!reason && note) { toast(T('សូមជ្រើសមូលហេតុ', 'Pick a reason first')); return; }
+      const k = cmKey(g.material, g.uom), me = (S.user && (S.user.fullName || S.user.name)) || '';
+      if (reason) CMS.map[k] = { Date: CMS.d, Material: g.material, UoM: g.uom, Reason: reason, Note: note, By: me, At: new Date().toISOString().slice(0, 16).replace('T', ' ') };
+      else CMS.map[k] = null;
+      stock();
+      if (DEMO) return;
+      SC.api('stkCmtSave', { date: CMS.d, material: g.material, uom: g.uom, desc: g.desc, reason: reason, note: note, app: g.book, counted: g.counted == null ? '' : g.counted, sap: g.sap == null ? '' : g.sap })
+        .then(r => { if (r && r.row) { CMS.map[k] = r.row; if (S.view === 'stock') stock(); } }, err => toast('⚠️ ' + ((err && err.message) || err)));
+    };
+    $$('[data-cm]').forEach(el => { el.onchange = () => cmSave(Number(el.dataset.cm)); });
+    $$('[data-cmn]').forEach(el => { el.onchange = () => cmSave(Number(el.dataset.cmn)); });
+    // Tap a gap: Movements › MB51 for that material and stock date (app vs MB51 lines).
+    $$('.gapbtn').forEach(b => { b.onclick = e => { e.stopPropagation(); const g = mrows[Number(b.dataset.gap)];
+      try { localStorage.setItem('sc_view_moves', 'mb51'); } catch (err) { /* private mode */ }
+      OD.mbl = 1; MB.F.q = g.material; S.view = 'moves'; route(); window.scrollTo(0, 0); mbRange(skD, skD); }; });
     $$('tr.go[data-mi]').forEach(tr => { tr.onclick = () => { const g = mrows[Number(tr.dataset.mi)]; STK_BACK = { mat: asArr(F.mat).slice(), bin: asArr(F.bin).slice() }; F.mat = [g.material]; F.bin = Array.from(g.bins).sort(); stock(); }; });
     // Kim, 13 Dec: file name = [Warehouse] Stock Report [Stock as of date], e.g. "GCS Stock Report 2026-12-12".
     const whs = Array.from(new Set(rows.map(l => l.wh).filter(Boolean))).sort();
@@ -489,7 +536,7 @@
     const mExtra = g => { const ls = rows.filter(l => l.material === g.material && l.uom === g.uom); const j = k => Array.from(new Set(ls.map(l => l[k]).filter(Boolean))).sort().join(', '); return [j('wh'), j('sloc'), j('zone')]; };
     // Kim, 13 Dec: the button gives a real Excel file with Summary, Charts, Stock Count Report and Data sheets (web/stock-count/stock-xlsx.js), ready to print.
     const xData = () => (byBin ? { head: ['Bin', 'Warehouse', 'Zone', 'Material Group L1', 'Material Group L2', 'Material Type', 'Material', 'Description', 'Size', 'Batch', 'SLoc', 'App stock', 'UoM', 'Stock Date', 'Count Date', 'Last counted', 'Count − App', 'Counted By', 'Stock as of'], rows: rows.map(l => [l.bin, l.wh, l.zone, l.g1 || '', l.g2 || '', l.mtype || '', l.material, l.desc, l.size, l.batch, l.sloc, l.book, l.uom, l.sd, l.cd, l.counted == null ? '' : l.counted, l.cva == null ? '' : l.cva, l.by, asOfX]) }
-      : { head: ['Material', 'Description', 'Size', 'Material Group L1', 'Material Group L2', 'Material Type', 'Bins', 'App stock', 'UoM', 'Last counted', 'Count − App', 'Last count date', 'Stock as of', 'Count Date', 'Warehouse', 'SLoc', 'Bin Zone'], rows: mrows.map(g => [g.material, g.desc, g.size, g.g1, g.g2, g.mtype, g.bins.size, g.book, g.uom, g.counted == null ? '' : g.counted, g.cva == null ? '' : g.cva, g.cd, asOfX, g.cds ? Array.from(g.cds).sort().join(', ') : (g.cd || ''), ...mExtra(g)]) });
+      : { head: ['Material', 'Description', 'Size', 'Material Group L1', 'Material Group L2', 'Material Type', 'Bins', 'App stock', 'UoM', 'Last counted', 'Count − App', 'SAP stock', 'App − SAP', 'Comment', 'Last count date', 'Stock as of', 'Count Date', 'Warehouse', 'SLoc', 'Bin Zone'], rows: mrows.map(g => { const c = (CMS.map && CMS.map[cmKey(g.material, g.uom)]) || null; return [g.material, g.desc, g.size, g.g1, g.g2, g.mtype, g.bins.size, g.book, g.uom, g.counted == null ? '' : g.counted, g.cva == null ? '' : g.cva, g.sap == null ? '' : g.sap, g.asap == null ? '' : g.asap, c ? c.Reason + (c.Note ? ' - ' + c.Note : '') + (c.By ? ' (' + c.By + ')' : '') : '', g.cd, asOfX, g.cds ? Array.from(g.cds).sort().join(', ') : (g.cd || ''), ...mExtra(g)]; }) });
     if ($('#exp')) $('#exp').onclick = () => {
       const b = $('#exp'), d = xData(), oneOf = k => { const v = Array.from(new Set(rows.map(l => l[k]).filter(Boolean))).sort(); return v.length && v.length <= 3 ? v.join(', ') : 'All'; };
       if (!window.stockXlsx) { download(xname.replace(/\.xlsx$/, '.csv'), [d.head].concat(d.rows)); return; }
