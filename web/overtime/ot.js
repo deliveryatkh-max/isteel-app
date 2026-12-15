@@ -60,6 +60,8 @@
   const toMin = s => { const m = String(s || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
   // Times in Khmer (Kim, 9 Dec 2026): ព្រឹក 5:00–11:59, រសៀល 12:00–17:59, យប់ 18:00–4:59; English keeps AM/PM.
   const khPart = h => (h >= 5 && h < 12 ? 'ព្រឹក' : h >= 12 && h < 18 ? 'រសៀល' : 'យប់');
+  // Reasons that must be explained in a box: OT16, OT20, or any reason whose name says "ត្រូវបញ្ជាក់" / "specify" (Kim, 15 Dec 2026).
+  const needMore = pk => /^OT(16|20)\b/.test(pk || '') || /ត្រូវបញ្ជាក់|specify/i.test(pk || '');
   /** English mode shows column B of the OT Reason tab ("OT01-Truck / Container Unloading"); the saved reason stays the Khmer text. */
   function reasonLabel(r, c) {
     if (isKm()) return r;
@@ -266,7 +268,7 @@
     const myGrp = String((state.emp && state.emp.group) || '').toUpperCase();
     const reasons = (c.reasons || []).map((r, i) => ((c.reasonsFor || [])[i] || []).length && myGrp && c.reasonsFor[i].indexOf(myGrp) < 0 ? '' : r.replace(/[.…]+$/, '').trim()).filter(Boolean);
     const coded = reasons.some(r => /^OT\d{2}\s*-/.test(r));   // the fixed list OT01 to OT16: no free "Other", OT16 asks for details
-    const detail = coded && /^OT16\b/.test(d.pick || '');
+    const detail = coded && needMore(d.pick);
     const shifts = shiftList(), sh = myShift(), sg0 = fixedShift() ? null : suggestShift(), lock = !!fixedShift();
 
     $('#view').innerHTML = `
@@ -399,13 +401,13 @@
         const sel = $('#' + id); if (sel && !sel.value) sel.focus();
       });
     });
-    $('#otReason').addEventListener('input', e => { d.reason = /^OT16\b/.test(d.pick || '') ? d.pick + ': ' + e.target.value : e.target.value; saveDraft(); });
+    $('#otReason').addEventListener('input', e => { d.reason = needMore(d.pick) ? d.pick + ': ' + e.target.value : e.target.value; saveDraft(); });
     const sw = $('#shiftSwitch'); if (sw) sw.onclick = () => { chooseShift(sw.dataset.shift); state.sendErr = ''; renderNew(true); };
     document.querySelectorAll('.shiftbtn').forEach(b => { b.onclick = () => { chooseShift(b.dataset.shift); state.sendErr = ''; renderNew(true); }; });
     const rp = $('#otReasonPick');
     if (rp) rp.addEventListener('change', () => {
       d.pick = rp.value;
-      const other = d.pick === '__other', more = /^OT16\b/.test(d.pick || '');
+      const other = d.pick === '__other', more = needMore(d.pick);
       $('#otReason').hidden = !(other || more);
       $('#otReason').placeholder = more ? t('សូមបញ្ជាក់មូលហេតុ', 'Please specify the reason') : t('សរសេរមូលហេតុ ឬការងារដែលធ្វើ', 'Type the reason or work done');
       d.reason = other ? $('#otReason').value : more ? d.pick + ($('#otReason').value ? ': ' + $('#otReason').value : '') : d.pick;
@@ -777,7 +779,7 @@
     if (cc && cc.err) problems.push(cc.err);
     if (cc && !cc.err && c.maxHours != null && cc.hours > c.maxHours) problems.push(t('ម៉ោងថែមលើសកំណត់', 'OT is more than the limit of') + ' ' + c.maxHours + ' ' + t('ម៉ោង។', 'hours.'));
     if (String(d.reason || '').trim().length < 3) problems.push(t('សូមបញ្ចូលមូលហេតុ។', 'Please enter the OT reason.'));
-    else if (/^OT16\b/.test(d.pick || '') && String(d.reason).replace(/^OT16[^:]*:?/, '').trim().length < 3) problems.push(t('សូមបញ្ជាក់មូលហេតុសម្រាប់ OT16។', 'Please specify the reason for OT16.'));
+    else if (needMore(d.pick) && String(d.reason).replace(/^[^:]*:?/, '').trim().length < 3) problems.push(t('សូមបញ្ជាក់មូលហេតុបន្ថែម។', 'Please specify the reason in the box.'));
     if (problems.length) { state.sendErr = problems.join(' '); renderNew(true); return; }
 
     state.sending = true; state.sendErr = ''; renderNew(true);
