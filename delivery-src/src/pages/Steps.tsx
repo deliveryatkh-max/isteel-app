@@ -682,7 +682,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
     catch (e: any) { toast('⚠️ ' + errText(e.message || String(e))); }
     finally { setUndoing(false); }
   }
-  const undoBtn = canUndo ? <button type="button" className="btn w-full mt-2" disabled={undoing} onClick={undoEnd}>{undoing ? '…' : '↩ ' + t('ត្រឡប់វិញ ឡើងទំនិញរួចរាល់ (ចុចខុស)', 'Undo Finish loading (tapped by mistake)')}</button> : null;
+  const undoBtn = canUndo ? <button type="button" className="btn w-full mt-2 !text-bad !border-bad font-bold" disabled={undoing} onClick={undoEnd}>{undoing ? '…' : '↩ ' + t('ត្រឡប់វិញ ឡើងទំនិញរួចរាល់ (ចុចខុស)', 'Undo Finish loading (tapped by mistake)')}</button> : null;
   // Kim (22 Nov 2026): a DN already on another trip is flagged as soon as it is typed or scanned, not at Record.
   // Kim (23 Nov 2026): one DN may have several pickups, so it is only a warning; anyone can still add it.
   const usedMsg = (d: string, ids: string[]) => t('DN ' + d + ' មាននៅលើជើងដឹក ' + ids.join(', ') + ' រួចហើយ។', 'DN ' + d + ' is already on trip ' + ids.join(', ') + '.');
@@ -727,7 +727,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
       <div className="waitline" data-wait="gateout">
         <span className="ok">✅ {t('ឡើងទំនិញរួចរាល់', 'Loading done')}</span>
         <span className="wait">⏳ {t('រង់ចាំថ្លឹងចេញនៅជញ្ជីង', 'Waiting for Gate Out at the scale')}<span className="dots"><i /><i /><i /></span></span>
-        <button type="button" className="btn w-full mt-2" onClick={() => { setWh(trip.wh || ''); setDone(false); setAgain(true); }}>➕ {t('បន្ថែម DN (មុនចេញពីជញ្ជីង)', 'Add DN (before Gate Out)')}</button>
+        <button type="button" className="btn w-full mt-2 !text-white font-bold" style={{ background: '#e8860c', borderColor: '#e8860c' }} onClick={() => { setWh(trip.wh || ''); setDone(false); setAgain(true); }}>➕ {t('បន្ថែម DN (មុនចេញពីជញ្ជីង)', 'Add DN (before Gate Out)')}</button>
         {undoBtn}
       </div>
     );
@@ -735,10 +735,10 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
       <Section icon="✅" title={t('ឡើងទំនិញរួចនៅ ', 'Loading done at ') + (trip.wh || '')}>
         <p className="muted mt-0">{t('តើឡានត្រូវទៅឃ្លាំងមួយទៀតទេ?', 'Does the truck go to another warehouse?')}</p>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className="btn" onClick={() => setAgain(true)}>🏭 {t('ឃ្លាំងបន្ទាប់', 'Next warehouse')}</button>
-          <button type="button" className="btn-primary" onClick={() => setDone(true)}>✔ {t('រួចរាល់', 'Picking done')}</button>
+          <button type="button" className="btn !text-white font-bold" style={{ background: '#0b76a0', borderColor: '#0b76a0' }} onClick={() => setAgain(true)}>🏭 {t('ឃ្លាំងបន្ទាប់', 'Next warehouse')}</button>
+          <button type="button" className="btn !text-white font-bold" style={{ background: '#1e9e4a', borderColor: '#1e9e4a' }} onClick={() => setDone(true)}>✔ {t('រួចរាល់', 'Picking done')}</button>
         </div>
-        <button type="button" className="btn w-full mt-2" onClick={() => { setWh(trip.wh || ''); setAgain(true); }}>➕ {t('បន្ថែម DN (ឃ្លាំងដដែល)', 'Add DN (same warehouse)')}</button>
+        <button type="button" className="btn w-full mt-2 !text-white font-bold" style={{ background: '#e8860c', borderColor: '#e8860c' }} onClick={() => { setWh(trip.wh || ''); setAgain(true); }}>➕ {t('បន្ថែម DN (ឃ្លាំងដដែល)', 'Add DN (same warehouse)')}</button>
         {undoBtn}
       </Section>
     );
