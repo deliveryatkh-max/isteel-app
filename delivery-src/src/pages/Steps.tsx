@@ -727,6 +727,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
       <div className="waitline" data-wait="gateout">
         <span className="ok">✅ {t('ឡើងទំនិញរួចរាល់', 'Loading done')}</span>
         <span className="wait">⏳ {t('រង់ចាំថ្លឹងចេញនៅជញ្ជីង', 'Waiting for Gate Out at the scale')}<span className="dots"><i /><i /><i /></span></span>
+        <button type="button" className="btn w-full mt-2" onClick={() => { setWh(trip.wh || ''); setDone(false); setAgain(true); }}>➕ {t('បន្ថែម DN (មុនចេញពីជញ្ជីង)', 'Add DN (before Gate Out)')}</button>
         {undoBtn}
       </div>
     );
@@ -737,6 +738,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
           <button type="button" className="btn" onClick={() => setAgain(true)}>🏭 {t('ឃ្លាំងបន្ទាប់', 'Next warehouse')}</button>
           <button type="button" className="btn-primary" onClick={() => setDone(true)}>✔ {t('រួចរាល់', 'Picking done')}</button>
         </div>
+        <button type="button" className="btn w-full mt-2" onClick={() => { setWh(trip.wh || ''); setAgain(true); }}>➕ {t('បន្ថែម DN (ឃ្លាំងដដែល)', 'Add DN (same warehouse)')}</button>
         {undoBtn}
       </Section>
     );
