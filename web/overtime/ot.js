@@ -1269,7 +1269,7 @@
       if (action === 'employees') return { list: Object.values(EMP) };
       if (action === 'signup') { const m = { 107598: 'KIM SOPHEAKDEY', 100825: 'ENG SONGPHLY' }[p.id]; if (!m) throw Object.assign(new Error('This ID is not a line manager.'), { code: 'NOTFOUND' }); return { code: 'DEMO', link: 'https://t.me/', manager: m, ready: false }; }
       if (action === 'signupStatus') { const n = +(get('ot_demo_su') || 0) + 1; set('ot_demo_su', n > 2 ? null : String(n)); return n > 2 ? { ok: true, username: '@demo_manager', tgName: 'Demo Manager', chatId: '123456789' } : {}; }
-      if (action === 'plates') return { date: p.date, scale: ['3C-4266', '3B-1180'], trucks: ['3C-4266', '3B-1180', '3A-1234', '2AB-5566'] };
+      if (action === 'plates') return { date: p.date, scale: [], trucks: ['3C-4266', '3B-1180', '3A-1234', '2AB-5566'] };
       if (action === 'lookup') { const e = EMP[p.id]; if (!e) throw Object.assign(new Error('Employee ID not found.'), { code: 'NOTFOUND' }); return e; }
       if (action === 'submit') {
         if (db['k_' + p.key]) return { reqId: db['k_' + p.key], status: 'Pending', repeated: true };
