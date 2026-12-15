@@ -890,8 +890,7 @@ function scalePlates_(date) {
 function platesFor_(date) {
   const d = String(date || '');
   if (serialOf_(d) == null) fail_('INVALID', 'Please choose a valid OT date.');
-  const trucks = trucksMaster_(), isi = {}; trucks.forEach(x => { isi[plateKey_(x)] = 1; });
-  return { date: d, scale: scalePlates_(d).filter(x => isi[plateKey_(x)]), trucks };
+  return { date: d, scale: [], trucks: trucksMaster_() };   // the ISI trucks of the Truck master, same list as the Scale (Kim, 15 Dec 2026)
 }
 function noQrOf_(e, cfg) { return !!e && (cfg.noQrRoles.indexOf('all') >= 0 || (!!e.role && cfg.noQrRoles.indexOf(e.role.toLowerCase()) >= 0)); }
 function submit_(p) {
@@ -912,9 +911,8 @@ function submit_(p) {
   if (emp0 && /^driver$/i.test(emp0.role || '')) {   // drivers name the truck they worked on (Kim, 15 Dec 2026)
     const plate = String(p.plate || '').trim().toUpperCase().slice(0, 20);
     if (!plate) fail_('INVALID', 'Please choose the truck plate.');
-    const onScale = scalePlates_(String(p.date || '')).some(x => plateKey_(x) === plateKey_(plate));
     if (!trucksMaster_().some(x => plateKey_(x) === plateKey_(plate))) fail_('INVALID', 'This truck plate is not an ISI truck in the Truck master. Please pick it from the list.');
-    plateNote = 'Truck ' + plate + (onScale ? '' : ' (no scale record)');
+    plateNote = 'Truck ' + plate;
   }
   const noQr = noQrOf_(emp0, cfg);   // e.g. drivers: no QR scan, no site GPS (Kim, 14 Dec 2026)
   if (!actual && cfg.timeMode === 'auto') {
