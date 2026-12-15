@@ -246,7 +246,7 @@
 
   function saveDraft() {
     const d = state.draft;
-    set(K.draft, JSON.stringify({ date: d.date, start: d.start, end: d.end, reason: d.reason, pick: d.pick, key: d.key }));
+    set(K.draft, JSON.stringify({ date: d.date, start: d.start, end: d.end, reason: d.reason, pick: d.pick, key: d.key, plate: d.plate }));
   }
 
   // ---------- New request ----------
