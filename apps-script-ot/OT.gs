@@ -56,7 +56,7 @@ const SETTING_ROWS = [
   ['Setting', 'Value', 'What it does'],
   ['DATE_TIME_MODE', 'Auto', 'Auto = date is today, Start = end of the shift the employee picks on the form (To Time in Working Shift), End = the time the request is sent; staff cannot change them. Manual = staff type the date and times. Also in the sheet menu OT App → Date & time.'],
   ['WORK_TIME_MODE', 'Actual', 'Actual = staff type the day they worked (start and finish) in ONE request; the app counts only the time before the shift starts and after it ends. Off = use DATE_TIME_MODE as before.'],
-  ['OT_BREAK_MIN', '60', 'Minutes taken off the OT total of one Actual request (lunch break). Type 0 to take nothing off.'],
+  ['OT_BREAK_MIN', '0', 'Extra minutes taken off every Actual request. Normally leave 0: the shift\'s own Break (Working Shift tab) is taken off on holidays and days off.'],
   ['NO_QR_ROLES', 'Driver', 'Roles (column Role in Employee & Approver, separated by commas) that need no department QR scan and no site GPS check. All = nobody scans. Blank = everybody scans.'],
   ['MAX_HOURS_PER_REQUEST', '', 'Largest OT hours one request may have. Blank = no limit.'],
   ['MAX_DAYS_IN_PAST', '7', 'How many days back an OT date may be (today counts as 0). Blank = 7.'],
@@ -210,7 +210,7 @@ function settings_() {
   return {
     timeMode: /^manual/i.test(out.DATE_TIME_MODE || '') ? 'manual' : 'auto',
     workMode: /^(off|no|n|false|0)/i.test(out.WORK_TIME_MODE || 'Actual') ? 'off' : 'actual',
-    breakMin: num('OT_BREAK_MIN') == null ? 60 : num('OT_BREAK_MIN'),   // 1 h lunch unless the sheet says 0 (Kim, 15 Dec 2026)
+    breakMin: num('OT_BREAK_MIN') || 0,
     noQrRoles: String(out.NO_QR_ROLES || '').split(/[,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean),
     maxHours: num('MAX_HOURS_PER_REQUEST'),
     maxPast: num('MAX_DAYS_IN_PAST') == null ? 7 : num('MAX_DAYS_IN_PAST'),   // Kim 2026-10-10: back-dating up to 7 days
@@ -272,7 +272,7 @@ function publicConfig_() {
     needDept: Object.keys(depts_()).length > 0, deptKeys: deptKeys_(),
     workMode: s.workMode, breakMin: s.breakMin, noQrRoles: s.noQrRoles,
     timeMode: s.timeMode, serverNow: now_().getTime(), maxAutoHours: AUTO_MAX_HOURS, workDays: s.workDays,
-    shifts: shifts_().map(x => ({ name: x.name, time: x.time, otStart: hhmm24_(x.end), otFrom: hhmm24_(x.start), workDays: x.workDays })),
+    shifts: shifts_().map(x => ({ name: x.name, time: x.time, otStart: hhmm24_(x.end), otFrom: hhmm24_(x.start), breakMin: x.breakMin || 0, workDays: x.workDays })),
   };
 }
 
@@ -547,7 +547,7 @@ function shifts_() {
     const head = sh.getRange(1, 1, 1, w).getValues()[0].map(norm_);
     const col = (...names) => head.findIndex(k => names.indexOf(k) >= 0);
     const cn = col('shiftid', 'shift', 'shiftname', 'name'), cf = col('fromtime', 'from', 'start', 'starttime'), ct = col('totime', 'to', 'end', 'endtime');
-    const wf = col('workingdayfrom', 'workdayfrom'), wt = col('workingdayto', 'workdayto');
+    const wf = col('workingdayfrom', 'workdayfrom'), wt = col('workingdayto', 'workdayto'), cb = col('break', 'breakmin', 'breakminutes', 'breaktime', 'lunchbreak');
     if (cn >= 0 && cf >= 0 && ct >= 0) {
       const rng = sh.getRange(2, 1, sh.getLastRow() - 1, w);
       const v = rng.getValues(), d = rng.getDisplayValues();
@@ -555,7 +555,7 @@ function shifts_() {
         const name = String(d[r][cn] || '').replace(/\s+/g, ' ').trim();
         const start = parseTime_(v[r][cf], d[r][cf]), end = parseTime_(v[r][ct], d[r][ct]);
         if (!name || start == null || end == null || out.some(x => x.name.toLowerCase() === name.toLowerCase())) continue;
-        out.push({ name, start, end, time: hhmm12_(start) + ' – ' + hhmm12_(end), workDays: wf >= 0 && wt >= 0 ? dayRange_(d[r][wf], d[r][wt]) : null });
+        out.push({ name, start, end, time: hhmm12_(start) + ' – ' + hhmm12_(end), breakMin: cb >= 0 ? breakMin_(v[r][cb], d[r][cb]) : 0, workDays: wf >= 0 && wt >= 0 ? dayRange_(d[r][wf], d[r][wt]) : null });
       }
     }
   }
@@ -563,6 +563,14 @@ function shifts_() {
   return out;
 }
 
+// "Break" of a shift in minutes: 1:00 or 01:00:00 = 60, 1 = 1 hour, 60 = 60 minutes.
+function breakMin_(v, disp) {
+  if (v instanceof Date) return v.getHours() * 60 + v.getMinutes();
+  const t = String(disp == null ? v : disp).trim();
+  let m = t.match(/^(\d{1,2}):(\d{2})/); if (m) return +m[1] * 60 + +m[2];
+  const n = parseFloat(t); if (!isFinite(n) || n <= 0) return 0;
+  return n <= 8 ? Math.round(n * 60) : Math.round(n);
+}
 // The shift the employee picked on the form, checked against "Working Shift". Required once that tab has rows.
 function pickedShift_(name) {
   const list = shifts_();
@@ -930,11 +938,11 @@ function submit_(p) {
     // Holiday, day off, or a reason saying so (OT18): every worked minute is OT (Kim, 15 Dec 2026).
     const dow = (v.serial + 6) % 7, dayOff = /^OT18\b|holiday|rest day|ថ្ងៃបុណ្យ|ថ្ងៃឈប់/i.test(v.reason) || holidays_().some(h => h.date === v.date) || (cfg.workDays && cfg.workDays.length && cfg.workDays.indexOf(dow) < 0);
     let sp = dayOff ? null : splitOt_(v.s, v.e, own, cfg.breakMin);
-    if (dayOff) { let tot = v.minutes; if (cfg.breakMin > 0 && tot > cfg.breakMin) tot -= cfg.breakMin; sp = { before: 0, after: 0, minutes: tot, hours: Math.round(tot / 60 * 100) / 100 }; }
+    if (dayOff) { let tot = v.minutes; const brk = (own && own.breakMin) || cfg.breakMin || 0; if (brk > 0 && tot > brk) tot -= brk; sp = { before: 0, after: 0, minutes: tot, hours: Math.round(tot / 60 * 100) / 100 }; }
     if (sp.minutes <= 0) fail_('NOOT', 'Your times are inside your shift, so there is no OT to request.');
     v.minutes = sp.minutes; v.hours = sp.hours;
     if (cfg.maxHours != null && v.hours > cfg.maxHours) fail_('INVALID', 'OT cannot be more than ' + cfg.maxHours + ' hours in one request.');
-    splitNote = dayOff ? 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · holiday / day off, all time is OT' + (cfg.breakMin ? ' · break −' + cfg.breakMin + ' min' : '') : 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · before shift ' + durText_(sp.before) + ' · after shift ' + durText_(sp.after) + (cfg.breakMin ? ' · break −' + cfg.breakMin + ' min' : '');
+    splitNote = dayOff ? 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · holiday / day off, all time is OT' + (((own && own.breakMin) || cfg.breakMin) ? ' · break −' + ((own && own.breakMin) || cfg.breakMin) + ' min' : '') : 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · before shift ' + durText_(sp.before) + ' · after shift ' + durText_(sp.after) + (cfg.breakMin ? ' · break −' + cfg.breakMin + ' min' : '');
   }
   const deptList = noQr ? {} : depts_();
   let dept = '';
