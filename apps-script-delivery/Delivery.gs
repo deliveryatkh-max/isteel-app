@@ -1351,7 +1351,7 @@ function correct_(p, user) {
  */
 const W_COLS = ['Wait ID', 'Date', 'Warehouse', 'Truck No.', 'Trip', 'Reason', 'Remark', 'Voice', 'Started', 'Ended', 'Minutes', 'Source', 'By', 'Alerted'];
 const WAIT_ALERT_MIN = 30;
-const WAIT_REASONS = [
+const WAIT_REASONS_DEFAULT = [
   { k: 'manpower', kh: 'ខ្វះកម្លាំងពលកម្ម', en: 'Not enough manpower' },
   { k: 'production', kh: 'ផលិតកម្មមិនទាន់រួច', en: 'Production is not complete' },
   { k: 'queue', kh: 'ឡានរង់ចាំច្រើនក្នុងពេលតែមួយ', en: 'Many trucks queue at the same time' },
@@ -1370,7 +1370,27 @@ function waitSheet_() {
   return sh;
 }
 function waitKey_(wh) { return b64url_(Utilities.computeHmacSha256Signature('wait|' + wh, linkSecret_())).slice(0, 16); }
-function waitReason_(k) { return WAIT_REASONS.concat(WAIT_REASONS_TEST).filter(r => r.k === k)[0]; }
+/**
+ * Delay reasons live in the "Wait Reasons" tab (Kim, 15 Dec 2026): Key | Khmer | English | Active | Test only. Kim edits it herself;
+ * the tab is created with the defaults on first use. Row order = button order. Cached 60 s.
+ */
+function waitReasonsAll_() {
+  const cache = CacheService.getScriptCache(), hit = cache.get('wait_reasons_v1');
+  if (hit) return JSON.parse(hit);
+  let sh = ss_().getSheetByName('Wait Reasons');
+  if (!sh) {
+    sh = ss_().insertSheet('Wait Reasons');
+    const rows = WAIT_REASONS_DEFAULT.map(r => [r.k, r.kh, r.en, 'Yes', '']).concat(WAIT_REASONS_TEST.map(r => [r.k, r.kh, r.en, 'Yes', 'Yes']));
+    sh.getRange(1, 1, 1, 5).setValues([['Key', 'Khmer', 'English', 'Active', 'Test only']]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');
+    sh.getRange(2, 1, rows.length, 5).setValues(rows);
+    sh.setFrozenRows(1);
+  }
+  const v = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues();
+  const out = v.filter(r => text_(r[0]) && (text_(r[1]) || text_(r[2]))).map(r => ({ k: text_(r[0]), kh: text_(r[1]) || text_(r[2]), en: text_(r[2]) || text_(r[1]), active: text_(r[3]) === '' || yes_(r[3]), test: yes_(r[4]) }));
+  try { cache.put('wait_reasons_v1', JSON.stringify(out), 60); } catch (e) { /* read each time */ }
+  return out;
+}
+function waitReason_(k) { return waitReasonsAll_().filter(r => r.k === k)[0]; }
 /** New delay reasons (Kim, 15 Dec 2026): shown to the test user (Employee ID 555555) only until Kim approves. */
 const TEST_EMP = '555555';
 const WAIT_REASONS_TEST = [
@@ -1379,7 +1399,7 @@ const WAIT_REASONS_TEST = [
   { k: 'returned', kh: 'ទំនិញត្រឡប់មកឃ្លាំងវិញ (ដោះដាក់ម្តងទៀត)', en: 'Goods returned to the warehouse (double handling)' },
 ];
 function isTester_(user) { return String(user.emp || '') === TEST_EMP; }
-function waitReasonsFor_(user) { return isTester_(user) ? WAIT_REASONS.concat(WAIT_REASONS_TEST) : WAIT_REASONS; }
+function waitReasonsFor_(user) { return waitReasonsAll_().filter(r => r.active && (!r.test || isTester_(user))).map(r => ({ k: r.k, kh: r.kh, en: r.en })); }
 /** Bottleneck report: cases and minutes lost per reason and per warehouse, newest 1500 waits (test user only for now). */
 function waitReport_(p, user) {
   if (!isTester_(user) && user.roleKey !== 'admin') fail_('DENIED', 'Not available yet.');
@@ -1462,7 +1482,7 @@ function waitEndFor_(tripId, plate, how) {
 function waitInfo_(p) {
   const wh = String(p.w || '').trim();
   if (!wh || waitKey_(wh) !== String(p.k || '')) fail_('LINK', 'This QR is not valid.', 'QR នេះមិនត្រឹមត្រូវទេ។');
-  return { wh: wh, reasons: WAIT_REASONS };
+  return { wh: wh, reasons: waitReasonsFor_({}) };
 }
 function waitSave_(p) {
   const i = waitInfo_(p);
