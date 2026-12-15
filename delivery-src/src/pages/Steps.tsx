@@ -696,7 +696,6 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   const dnTotal = batchDns.reduce((a, d) => a + (Number(dnKgs[d]) || 0), 0);
   if (n === 4) {
     if (perDn ? batchDns.some(d => !(Number(dnKgs[d]) > 0)) : !(Number(kgIn) > 0)) miss.kg = t('សូមវាយទំងន់សរុប (kg)', 'Type the total weight (kg)');
-    if (!photos.length) miss.photos = t('សូមថតរូបទំនិញ', 'Take the goods photos');
     if (!websling) miss.websling = t('សូមជ្រើស ប្រើ ឬមិនប្រើ', 'Choose Yes or No');
   }
   const m = tried ? miss : {};
@@ -788,7 +787,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
               <CalcButton value={kgIn} onChange={setKgIn} title={t('ទំងន់សរុបជាក់ស្តែង (kg)', 'Total actual weight (kg)')} /></div>
           </Field>
           )}
-          <Field icon="📷" label={t('រូបថតទំនិញ', 'Goods photos')} required need={!!miss.photos} error={m.photos} id="photos">
+          <Field icon="📷" label={t('រូបថតទំនិញ', 'Goods photos')} id="photos">
             <MultiPhoto value={photos} onChange={setPhotos} />
           </Field>
         <Field icon="🪢" label={t('ប្រើ Websling?', 'Websling used?')} required need={!!miss.websling} error={m.websling} id="websling">
