@@ -261,6 +261,7 @@
     const rp = $('#otReasonPick'), rt = $('#otReason');
     flag(rp, rp && !rp.value);
     flag(rt, rt && !rt.hidden && !rt.value.trim());
+    const pl = $('#otPlateSearch'); if (pl) flag(pl, !pl.value.trim());
     const kh = $('#khName'); if (kh) flag(kh, !kh.value.trim());
   }
   function renderNew(keep) {
@@ -399,7 +400,7 @@
     plateEvents();
     const onTime = () => {
       const od = d.date;
-      d.date = $('#otDate').value; if (od !== d.date && state.emp && state.emp.driver) { d.platePick = ''; d.plate = ''; renderNew(true); } d.start = $('#otStart').value; d.end = $('#otEnd').value; saveDraft();
+      d.date = $('#otDate').value; if (od !== d.date && state.emp && state.emp.driver) { d.plate = ''; renderNew(true); } d.start = $('#otStart').value; d.end = $('#otEnd').value; saveDraft();
       $('#dayInfo').innerHTML = dayHtml(d.date, true);
       $('#total').innerHTML = totalHtml(actualMode() ? actualCalc(d.start, d.end, allOt(d)) : calc(d.start, d.end, (cfg || {}).overnight !== false));
     };
@@ -720,16 +721,17 @@
     const label = `<label class="f" for="otPlate">🚚 ${t('ស្លាកលេខឡាន', 'Truck plate')} <span class="req">*</span></label>`;
     if (!pc || pc.loading) return `<div class="field">${label}<div class="hint">${t('កំពុងពិនិត្យជញ្ជីង…', 'Checking the Scale…')}</div></div>`;
     const scale = pc.scale || [], trucks = pc.trucks || state.trucks || [];
-    const other = d.platePick === '__other' || (!scale.length);
+    const rest = trucks.filter(x => !scale.some(y => y.toUpperCase() === x.toUpperCase()));
     return `<div class="field">${label}
-      ${scale.length ? `<select class="in" id="otPlate"><option value="" ${!d.platePick ? 'selected' : ''} disabled>${t('— ជ្រើសរើសឡាន —', '— Choose the truck —')}</option>${scale.map(x => `<option value="${esc(x)}" ${d.platePick === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__other" ${d.platePick === '__other' ? 'selected' : ''}>${t('ឡានផ្សេង (ស្វែងរក)', 'Other truck (search)')}</option></select>` : `<div class="hint">${t('គ្មានឡានថ្លឹងនៅថ្ងៃនេះ។ សូមស្វែងរកក្នុងបញ្ជីឡាន។', 'No truck was weighed on this date. Search the truck list.')}</div>`}
-      ${other ? `<input class="in" id="otPlateSearch" list="plateList" autocomplete="off" autocapitalize="characters" placeholder="${t('វាយស្វែងរកស្លាកលេខ', 'Type to search the plate')}" value="${esc(d.platePick === '__other' || !scale.length ? d.plate || '' : '')}"><datalist id="plateList">${trucks.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}
+      <input class="in" id="otPlateSearch" list="plateList" autocomplete="off" autocapitalize="characters" placeholder="${t('វាយស្វែងរកស្លាកលេខ', 'Type to search the plate')}" value="${esc(d.plate || '')}">
+      <datalist id="plateList">${scale.map(x => `<option value="${esc(x)}" label="⚖ ${t('ថ្លឹងថ្ងៃនេះ', 'weighed this date')}">`).join('')}${rest.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+      ${scale.length ? `<div class="plate-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><small style="width:100%">⚖ ${t('ថ្លឹងថ្ងៃនេះ', 'Weighed on this date')}:</small>${scale.map(x => `<button type="button" class="btn sm${String(d.plate || '').toUpperCase() === x.toUpperCase() ? ' ok' : ''}" data-plate="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : `<div class="hint">${t('គ្មានឡានថ្លឹងនៅថ្ងៃនេះ។ សូមស្វែងរកក្នុងបញ្ជីឡាន។', 'No truck was weighed on this date. Search the truck list.')}</div>`}
       ${pc.err ? `<div class="hint">⚠ ${esc(pc.err)}</div>` : ''}</div>`;
   }
   function plateEvents() {
-    const d = state.draft, sel = $('#otPlate'), inp = $('#otPlateSearch');
-    if (sel) sel.onchange = () => { d.platePick = sel.value; d.plate = sel.value === '__other' ? '' : sel.value; saveDraft(); renderNew(true); };
-    if (inp) inp.oninput = () => { d.plate = inp.value.trim().toUpperCase(); saveDraft(); };
+    const d = state.draft, inp = $('#otPlateSearch');
+    if (inp) inp.oninput = () => { d.plate = inp.value.trim().toUpperCase(); saveDraft(); markNeed(); };
+    document.querySelectorAll('[data-plate]').forEach(b => b.onclick = () => { d.plate = b.dataset.plate; saveDraft(); renderNew(true); });
   }
   function totalHtml(c) {
     if (!c) return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>—</b>`;
