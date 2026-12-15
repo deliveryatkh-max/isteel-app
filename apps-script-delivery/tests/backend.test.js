@@ -877,3 +877,16 @@ test('Start Loading refuses a DN the plan puts on another truck; Admin/Superviso
   const r = rec(e, WH, { code: 5, tripId: a.tripId, dns: [{ dn: '9000000001' }], confirm: ['DN_SECOND_PICKUP', 'DN_DUPLICATE', 'DN_NOT_IN_PLAN'] });
   assert.match(String(r.error || ''), /PLAN_OTHER_TRUCK/, JSON.stringify(r));
 });
+
+test('End Loading with several DNs keeps a kg for each DN (Kim, 15 Dec 2026)', () => {
+  const e = env(); e.run('setup()');
+  const a = gateIn(e, '3A-9997');
+  step(e); ok(rec(e, LOGI, { code: 2, tripId: a.tripId, dns: [{ dn: '9000000001' }, { dn: '9000000002' }], confirm: ['DN_DUPLICATE', 'DN_NOT_IN_PLAN', 'PLAN_OTHER_TRUCK'] }));
+  step(e); ok(rec(e, LOGI, { code: 3, tripId: a.tripId }));
+  step(e); ok(rec(e, WH, { code: 4, tripId: a.tripId }));
+  step(e); ok(rec(e, ADMIN, { code: 5, tripId: a.tripId, confirm: ['DN_SECOND_PICKUP', 'DN_DUPLICATE', 'DN_NOT_IN_PLAN', 'PLAN_OTHER_TRUCK'], dns: [{ dn: '9000000001' }, { dn: '9000000002' }] }));
+  step(e); const r = ok(rec(e, WH, { code: 6, tripId: a.tripId, wh: 'PNP1', websling: false, dnKg: { '9000000001': 1200, '9000000002': 800 } }));
+  const d = (r.data || r).trip.dns;
+  assert.strictEqual(d.find(x => x.dn === '9000000001').loadKg, 1200);
+  assert.strictEqual(d.find(x => x.dn === '9000000002').loadKg, 800);
+});

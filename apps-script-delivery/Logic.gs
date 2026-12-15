@@ -120,7 +120,12 @@ function tripState(rows, doneElsewhere) {
     if (r.code >= 4 && r.code <= 6) { out.lastLoad = r.code; if (r.wh) out.wh = r.wh; }
     // End Loading carries the warehouse's total kg (22 Nov 2026): it counts for the first DN started at that warehouse.
     if (r.code === 5 && r.dn) { if (startDns.closed) { startDns.list = []; startDns.closed = false; } startDns.list.push(r.dn); }
-    if (r.code === 6) { if (!r.dn && r.kg && startDns.list.length && out.dns[startDns.list[0]]) out.dns[startDns.list[0]].loadKg = (out.dns[startDns.list[0]].loadKg || 0) + Number(r.kg); startDns.closed = true; }
+    if (r.code === 6) {
+      const split = /\[kg ([^\]]+)\]/.exec(String(r.remark || ''));   // per-DN kg (15 Dec 2026)
+      if (split) split[1].split(';').forEach(x => { const a = x.split('='), d = out.dns[a[0]]; if (d && Number(a[1]) > 0) { d.loadKg = (d.loadKg || 0) + Number(a[1]); d.dnKg = Number(a[1]); } });
+      else if (!r.dn && r.kg && startDns.list.length && out.dns[startDns.list[0]]) out.dns[startDns.list[0]].loadKg = (out.dns[startDns.list[0]].loadKg || 0) + Number(r.kg);
+      startDns.closed = true;
+    }
     // Gate Out from the Scale before 27 Nov 2026 kept its DNs only in the remark ("⚖️ WB-… · DN a, b"): when no
     // warehouse recorded Start Loading, those DNs still count as on the truck so the driver can scan them.
     if (r.code === 7 && !r.dn && /^⚖️/.test(String(r.remark || ''))) {

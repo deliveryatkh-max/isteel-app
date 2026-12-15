@@ -581,6 +581,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   // Kim (23 Nov 2026): a DN not in the Delivery Plan gets its customer here (for the live map and the customer's Telegram).
   const [custs, setCusts] = useState<Record<string, { custId: string; custName: string }>>({});
   const [kgIn, setKgIn] = useState('');
+  const [dnKgs, setDnKgs] = useState<Record<string, string>>({});   // Kim (15 Dec 2026): several DNs from one warehouse: a kg for each
   const [photos, setPhotos] = useState<string[]>([]);
   const [websling, setWebsling] = useState<'' | 'yes' | 'no' | 'some'>('');
   const [scan, setScan] = useState(false);
@@ -690,8 +691,11 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
     dns.forEach(d => { if (!inPlan.has(d) && !(custs[d] && (custs[d].custName || custs[d].custId))) miss['cust_' + d] = t('សូមជ្រើសអតិថិជន', 'Choose the customer'); });
   }
   // Kim (22 Nov 2026): the total kg and goods photos are typed when each warehouse finishes loading (step 4).
+  const batchDns = trip.dns.filter(d => d.leg === 'picked' && !(Number(d.loadKg) > 0) && !(Number(d.kg) > 0)).map(d => d.dn);
+  const perDn = n === 4 && batchDns.length > 1;
+  const dnTotal = batchDns.reduce((a, d) => a + (Number(dnKgs[d]) || 0), 0);
   if (n === 4) {
-    if (!(Number(kgIn) > 0)) miss.kg = t('សូមវាយទំងន់សរុប (kg)', 'Type the total weight (kg)');
+    if (perDn ? batchDns.some(d => !(Number(dnKgs[d]) > 0)) : !(Number(kgIn) > 0)) miss.kg = t('សូមវាយទំងន់សរុប (kg)', 'Type the total weight (kg)');
     if (!photos.length) miss.photos = t('សូមថតរូបទំនិញ', 'Take the goods photos');
     if (!websling) miss.websling = t('សូមជ្រើស ប្រើ ឬមិនប្រើ', 'Choose Yes or No');
   }
@@ -714,7 +718,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   }
   async function doEnd() {
     setAskEnd(false);
-    if (await st.save({ ...base, code: 6, wh: trip.wh, kg: Number(kgIn), photos, websling: websling === 'some' ? 'some' : websling === 'yes' }, label(4), afterLoad(6), trip)) clearDraft();
+    if (await st.save({ ...base, code: 6, wh: trip.wh, kg: perDn ? dnTotal : Number(kgIn), ...(perDn ? { dnKg: Object.fromEntries(batchDns.map(d => [d, Number(dnKgs[d])])) } : {}), photos, websling: websling === 'some' ? 'some' : websling === 'yes' }, label(4), afterLoad(6), trip)) clearDraft();
   }
   return (
     <Section icon={n === 2 ? '🏭' : n === 3 ? '🏗️' : '✅'} title={n === 2 ? '2. ' + t('តើអ្នកមកឡើងទំនិញឃ្លាំងមួយណា? សូមជ្រើសរើស', 'Which warehouse are you loading at? Please choose')
@@ -724,7 +728,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
       {askEnd ? (
         <Modal title={'✅ ' + t('បញ្ជាក់ ឡើងទំនិញរួចរាល់', 'Confirm Finish loading')} onClose={() => setAskEnd(false)}>
           <p className="mt-0 font-bold">{trip.plate} · {trip.wh}</p>
-          <p className="muted">{trip.dns.filter(d => d.leg !== 'canceled').map(d => d.dn).join(', ') || '—'} · {kgIn} kg</p>
+          <p className="muted">{trip.dns.filter(d => d.leg !== 'canceled').map(d => d.dn).join(', ') || '—'} · {perDn ? dnTotal : kgIn} kg</p>
           <p>{t('តើឡើងទំនិញរួចរាល់ពិតមែនទេ?', 'Is loading really finished at this warehouse?')}</p>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className="btn" onClick={() => setAskEnd(false)}>{t('មិនទាន់', 'Not yet')}</button>
@@ -767,10 +771,23 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
         </>
       ) : null}
       {n === 4 ? (<>
+          {perDn ? (
+            <Field icon="⚖️" label={t('ទំងន់ជាក់ស្តែង (kg) តាម DN', 'Actual weight (kg) of each DN')} required need={!!miss.kg} error={m.kg} id="kg">
+              <div className="grid gap-2">
+                {batchDns.map(d => (
+                  <div key={d} className="flex items-center gap-2"><b className="text-[14px] w-[112px] shrink-0">{d}</b>
+                    <input className={'in flex-1 min-w-0 ' + (m.kg && !(Number(dnKgs[d]) > 0) ? '!border-bad' : '')} inputMode="decimal" value={dnKgs[d] || ''} onChange={e => setDnKgs(c => ({ ...c, [d]: e.target.value.replace(/[^0-9.]/g, '') }))} />
+                    <CalcButton value={dnKgs[d] || ''} onChange={v => setDnKgs(c => ({ ...c, [d]: v }))} title={'DN ' + d + ' (kg)'} /></div>
+                ))}
+                <div className="muted text-[13.5px]">{t('សរុប', 'Total')}: <b>{dnTotal.toLocaleString('en-US')} kg</b></div>
+              </div>
+            </Field>
+          ) : (
           <Field icon="⚖️" label={t('ទំងន់សរុបជាក់ស្តែង (kg)', 'Total actual weight (kg)')} required need={!!miss.kg} error={m.kg} id="kg">
             <div className="flex gap-2"><input className={'in flex-1 min-w-0 ' + (m.kg ? '!border-bad' : '')} inputMode="decimal" value={kgIn} onChange={e => setKgIn(e.target.value.replace(/[^0-9.]/g, ''))} />
               <CalcButton value={kgIn} onChange={setKgIn} title={t('ទំងន់សរុបជាក់ស្តែង (kg)', 'Total actual weight (kg)')} /></div>
           </Field>
+          )}
           <Field icon="📷" label={t('រូបថតទំនិញ', 'Goods photos')} required need={!!miss.photos} error={m.photos} id="photos">
             <MultiPhoto value={photos} onChange={setPhotos} />
           </Field>
