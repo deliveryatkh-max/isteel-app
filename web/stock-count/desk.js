@@ -1045,8 +1045,49 @@
   // Compare date (Kim, 3 Dec, mockup A): the stock dates kept for a kind, and the nearest one to a day.
   const odDays = k => (OD.info && OD.info.days && OD.info.days[k]) || [];
   // Files still in the SAP Inbox (Kim, 10 Dec): waiting, or why Google could not read them.
-  const inboxNote = kinds => { const L = ((OD.info && OD.info.inbox) || []).filter(f => kinds.some(k => new RegExp(k === 'mb52' ? 'MB52|MB5B' : k, 'i').test(f.name)));
+  const inboxNote0 = kinds => { const L = ((OD.info && OD.info.inbox) || []).filter(f => kinds.some(k => new RegExp(k === 'mb52' ? 'MB52|MB5B' : k, 'i').test(f.name)));
     return L.length ? `<section class="card odmiss">${L.map(f => f.err ? `<div>⚠️ <b>${esc(f.name)}</b>: ${esc(f.err)}</div>` : `<div>📥 <b>${esc(f.name)}</b> · ${T('កំពុងរង់ចាំក្នុង SAP Inbox (អានក្នុង ១ នាទី)', 'waiting in the SAP Inbox (read within a minute)')}</div>`).join('')}</section>` : ''; };
+  const inboxNote = kinds => (DEMO ? '' : `<div class="sapup"><label class="fb-btn sapupb">${SUP.busy ? '⏳ ' + esc(SUP.busy) : '⬆ ' + T('ផ្ទុកឯកសារ SAP', 'Upload SAP file')}<input type="file" data-sapup accept=".xlsx,.xlsm,.xls,.csv" hidden${SUP.busy ? ' disabled' : ''}></label><span class="muted">${T('ឈ្មោះឯកសារត្រូវមាន ' + kinds.map(k => OD_L[k]).join(' / ') + ' និងថ្ងៃ (YYYY-MM-DD)។ កម្មវិធីអាន និងរក្សាទុកភ្លាមៗ។', 'File name must have ' + kinds.map(k => OD_L[k]).join(' / ') + ' and the date (YYYY-MM-DD). It is read and saved right away.')}</span>${SUP.msg ? `<span class="${SUP.bad ? 'bad' : 'in'}">${esc(SUP.msg)}</span>` : ''}</div>`) + inboxNote0(kinds);
+  // Kim, 15 Dec 2026: upload straight from the app. The browser reads the Excel, keeps only the columns the app uses, zips it and
+  // sends it; the server stores it like an SAP Inbox file (same file for everyone). A 14-day MB51 (40K rows) takes seconds.
+  const SUP = { busy: '', msg: '', bad: false };
+  const SUP_KEEP = {
+    mb51: /^(material|batch|reference|material document|purchase order|order|movement type|mvt.*|posting date|storage location|sloc|quantity|qty in unit of entry|base unit of measure|unit of entry|material description|time of entry|user name|movement type text|name 1|plant|material number|material document number|batch number|base unit|reference document|purchasing document|order number|entry time|entered by|debit credit indicator)$/i,
+    mb52: /^(material|material description|plant|storage location|batch|unrestricted|base unit of measure|storage bin|material group.*|closing stock|opening stock|total receipt.*|total issue.*|from date|to date|special stock|material number|batch number|base unit|unrestricted stock)$/i
+  };
+  const supRedraw = () => { if (S.view === 'sap') sap(); else route(); };
+  function sapUpload(f) {
+    const nm = f.name, kind = /MB51/i.test(nm) ? 'mb51' : /MB52|MB5B/i.test(nm) ? 'mb52' : /EWM/i.test(nm) ? 'ewm' : '';
+    if (!kind) { SUP.msg = T('ឈ្មោះឯកសារត្រូវមាន MB51, MB52, MB5B ឬ EWM', 'The file name must have MB51, MB52, MB5B or EWM'); SUP.bad = true; supRedraw(); return; }
+    SUP.busy = T('កំពុងអាន ', 'Reading ') + nm + '…'; SUP.msg = ''; supRedraw();
+    const two = x => (x < 10 ? '0' : '') + x;
+    f.arrayBuffer().then(buf => xlsxLib().then(X => {
+      const wb = X.read(new Uint8Array(buf), { type: 'array', cellDates: true });
+      const sh = wb.SheetNames.map(n => wb.Sheets[n]).reduce((a, b) => { const r = x => (x && x['!ref'] ? X.utils.decode_range(x['!ref']).e.r : -1); return r(b) > r(a) ? b : a; });
+      const rows = X.utils.sheet_to_json(sh, { header: 1, raw: true, defval: '', blankrows: false });
+      const hi = rows.slice(0, 30).findIndex(r => r.some(c => /^material( number)?$/i.test(String(c).trim())));
+      if (hi < 0) throw new Error(T('រកមិនឃើញជួរឈរ Material', 'No "Material" column found'));
+      const head = rows[hi].map(c => String(c).trim()), re = SUP_KEEP[kind];
+      const cols = head.map((h, i) => i).filter(i => head[i] && (!re || re.test(head[i])));
+      const cell = (v, h) => {
+        if (v instanceof Date) return /time/i.test(h) ? two(v.getHours()) + ':' + two(v.getMinutes()) + ':' + two(v.getSeconds()) : v.getFullYear() + '-' + two(v.getMonth() + 1) + '-' + two(v.getDate());
+        const s = String(v == null ? '' : v);
+        if (/date/i.test(h)) { const m = s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](20\d\d)$/); if (m) return m[3] + '-' + two(+m[2]) + '-' + two(+m[1]); }
+        return s;
+      };
+      const q = v => (/[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+      const body = rows.slice(hi + 1).filter(r => r.some(c => String(c).trim() !== ''));
+      const csv = [cols.map(i => q(head[i])).join(',')].concat(body.map(r => cols.map(i => q(cell(r[i], head[i]))).join(','))).join('\r\n');
+      SUP.busy = T('កំពុងផ្ញើ ', 'Sending ') + body.length.toLocaleString() + T(' ជួរ…', ' rows…'); supRedraw();
+      return new Response(new Blob([csv]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(ab => {
+        const u = new Uint8Array(ab); let bin = ''; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+        return SC.api('sapUpload', { name: nm, gz: btoa(bin) });
+      });
+    })).then(r => { SUP.busy = ''; SUP.bad = false; SUP.msg = '✓ ' + nm + ' · ' + (r && r.rows != null ? r.rows.toLocaleString() + T(' ជួរ', ' rows') + ' · ' : '') + T('ថ្ងៃ ', 'date ') + ((r && r.date) || ''); OD.info = null; MB_RESET(); supRedraw(); },
+      e => { SUP.busy = ''; SUP.bad = true; SUP.msg = '⚠️ ' + ((e && e.message) || T('ផ្ទុកមិនបាន', 'Upload failed')); supRedraw(); });
+  }
+  const MB_RESET = () => { try { if (typeof MB === 'object' && MB) { MB.R = null; MB.used = []; } } catch (e) { /* MB not ready */ } };
+  document.addEventListener('change', e => { const t = e.target; if (t && t.matches && t.matches('[data-sapup]') && t.files && t.files[0]) { const f = t.files[0]; t.value = ''; sapUpload(f); } });
   const odNear = (k, d) => odDays(k).map(x => x.date).sort((a, b) => Math.abs(new Date(a) - new Date(d)) - Math.abs(new Date(b) - new Date(d)))[0] || '';
   const dmy = d => (d ? d.slice(8, 10) + '-' + d.slice(5, 7) + '-' + d.slice(0, 4) : '');
   const odBtns = (kinds, cls) => (DEMO ? '' : kinds.filter(k => OD.info && OD.info[k]).map(k => `<button type="button" class="${cls}" data-od="${k}" title="${esc(OD.info[k].file)}">📂 ${OD_L[k]} · OneDrive ${esc(String(OD.info[k].modified || OD.info[k].at).slice(5))}</button>`).join('')

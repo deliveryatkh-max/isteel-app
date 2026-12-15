@@ -102,6 +102,7 @@ function route_(action, p, user) {
     case 'mailReport': return mailReport_(user, p);
     case 'mailDraft': return mailDraft_(user, p);
     case 'sapFiles': return sapFiles_(user, p);
+    case 'sapUpload': return sapUpload_(user, p);
     case 'sapCheck': return sapCheck_(user, p);
     case 'mbCompare': return mbCompare_(user, p);
     case 'sapCheckRun': return sapCheckRunNow_(user, p);
@@ -117,6 +118,23 @@ function route_(action, p, user) {
 const SAP_KINDS = ['mb51', 'mb52', 'ewm'];
 // Kim, 3 Dec (mockup A): MB52 / EWM files are kept per stock date (last 62 days), so the SAP check's Compare date
 // picks the app stock AND the SAP file of the same day. SAP_F_<kind>_<yyyy-MM-dd> = one file; SAP_FILE_<kind> = the newest.
+// Kim, 15 Dec 2026: upload from the app. The browser already kept only the needed columns and zipped them; here the same
+// steps as an SAP Inbox file run (new templates turned into the old layout, kept SLocs only) and it is stored for everyone.
+// A file of the same name still waiting in the SAP Inbox (e.g. one too big for Google) is moved to the bin.
+function sapUpload_(user, p) {
+  counter_(user);
+  const name = String(p.name || '').slice(0, 200), kind = sapInboxKind_(name);
+  if (!kind) fail_('BAD', 'The file name must have MB51, MB52, MB5B or EWM.', 'ឈ្មោះឯកសារត្រូវមាន MB51, MB52, MB5B ឬ EWM។');
+  const date = sapInboxDate_(name, new Date());
+  const text = Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(String(p.gz || '')), 'application/x-gzip', 'x.gz')).getDataAsString('UTF-8').replace(/^\uFEFF/, '');
+  const csv = sapInboxCsv_(kind, Utilities.parseCsv(text));
+  const rows = Math.max(0, csv.split('\r\n').length - 1);
+  const gz = Utilities.gzip(Utilities.newBlob('\uFEFF' + csv, 'text/csv', 'x.csv')).getBytes();
+  withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(new Date(), 'yyyy-MM-dd HH:mm')));
+  try { const base = name.replace(/\.[^.]+$/, '').toLowerCase(), it = sapInboxFolder_().getFiles();
+    while (it.hasNext()) { const f = it.next(); if (f.getName().replace(/\.[^.]+$/, '').toLowerCase() === base) f.setTrashed(true); } } catch (e) { /* Inbox not reachable: nothing to tidy */ }
+  return { kind: kind, date: date, rows: rows };
+}
 function sapFilePush_(body) {
   const key = prop_('PM_SYNC_KEY');
   if (!key || String(body.key || '') !== key) fail_('AUTH', 'Wrong sync key.');
@@ -209,6 +227,8 @@ function sapInboxGrid_(file, kind) {
   if (res.getResponseCode() !== 200) throw new Error('Google could not open the Excel file (' + res.getResponseCode() + ').');
   const tid = JSON.parse(res.getContentText()).id;
   try {
+    const fast = sapInboxFast_(tid, kind);   // Kim, 15 Dec 2026: 14 days of MB51 (40K rows x 61 cols) ran past 6 minutes
+    if (fast) return fast;
     const ss = SpreadsheetApp.openById(tid), tz = ss.getSpreadsheetTimeZone();
     const sh = ss.getSheets().reduce((a, b) => (b.getLastRow() > a.getLastRow() ? b : a));
     const nR = sh.getLastRow(), nC = sh.getLastColumn(), keep = SAP_INBOX_KEEP[kind];
@@ -228,6 +248,44 @@ function sapInboxGrid_(file, kind) {
       return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
     }));
   } finally { try { DriveApp.getFileById(tid).setTrashed(true); } catch (e) { /* gone */ } }
+}
+// Fast read of the temp Google Sheet through the Sheets API: the wanted columns in ONE call, dates as serial numbers turned
+// into yyyy-MM-dd here (no slow per-cell calls). Returns null when the API can't be used, so the old (slower) way runs.
+function sapInboxFast_(tid, kind) {
+  const keep = SAP_INBOX_KEEP[kind];
+  if (!keep) return null;
+  const api = 'https://sheets.googleapis.com/v4/spreadsheets/' + tid, hd = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+  const get = url => { const r = UrlFetchApp.fetch(url, hd); if (r.getResponseCode() !== 200) throw new Error('Sheets API ' + r.getResponseCode()); return JSON.parse(r.getContentText()); };
+  try {
+    const sh = (get(api + '?fields=sheets.properties(title,gridProperties)').sheets || []).map(x => x.properties)
+      .reduce((a, b) => (!a || b.gridProperties.rowCount > a.gridProperties.rowCount ? b : a), null);
+    if (!sh) return null;
+    const t = "'" + sh.title.replace(/'/g, "''") + "'";
+    const top = get(api + '/values/' + encodeURIComponent(t + '!1:20')).values || [];
+    const h0 = top.findIndex(r => (r || []).some(c => /^material( number)?$/i.test(String(c).trim())));
+    if (h0 < 0) return null;
+    const head = top[h0].map(c => String(c).trim());
+    const want = head.map((h, i) => i).filter(i => keep.test(head[i]) || SAP_INBOX_NEWCOLS.test(head[i]));
+    const col = i => { let n = i + 1, s = ''; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+    const q = want.map(i => 'ranges=' + encodeURIComponent(t + '!' + col(i) + (h0 + 2) + ':' + col(i))).join('&');
+    const vr = get(api + '/values:batchGet?' + q + '&majorDimension=COLUMNS&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER').valueRanges || [];
+    const cols = vr.map(v => ((v.values || [])[0]) || []), n = cols.reduce((a, c) => Math.max(a, c.length), 0);
+    const two = x => (x < 10 ? '0' : '') + x;
+    const cell = (v, h) => {
+      if (v === undefined || v === null) return '';
+      if (typeof v === 'number') {
+        if (/date/i.test(h) && v > 20000 && v < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5); return d.toISOString().slice(0, 10); }
+        if (/time/i.test(h) && v >= 0 && v < 1) { const x = Math.round(v * 86400); return two(Math.floor(x / 3600)) + ':' + two(Math.floor(x / 60) % 60) + ':' + two(x % 60); }
+        return String(v);
+      }
+      const s = String(v);
+      if (/date/i.test(h)) { const m = s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](20\d\d)$/); if (m) return m[3] + '-' + two(+m[2]) + '-' + two(+m[1]); }
+      return s;
+    };
+    const hw = want.map(i => head[i]), out = [hw];
+    for (let r = 0; r < n; r++) out.push(cols.map((c, k) => cell(c[r], hw[k])));
+    return out;
+  } catch (e) { console.log('fast read: ' + e.message); return null; }
 }
 // Kim, 8 Dec 2026: new SAP MB51 template ("Material Number", "Debit Credit Indicator", title rows above the header, all plants).
 // It is turned into the old layout, so every reader works the same: Material without the leading zeros, issue (H) = minus and

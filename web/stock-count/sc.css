@@ -983,3 +983,7 @@ table.bstbl tr.tksel td { background: rgba(37,99,235,.08); }
 .sapA .sapkpi .fb-search input[type="search"]{padding-left:28px!important;font-weight:400}
 .sapA .fb-acts [data-fbclr]{font-size:0!important;overflow:hidden}
 .sapA .fb-acts [data-fbclr]::before{font-size:13px}
+/* Upload SAP file from the app (Kim, 15 Dec 2026). */
+.sapup{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0;font-size:12.5px}
+.sapup .sapupb{height:28px;border-radius:8px;border:1px solid #dde3ea;background:#fff;font-weight:700;font-size:12.5px;padding:0 12px;display:inline-flex;align-items:center;cursor:pointer}
+.sapup .in{color:var(--ok,#15803d);font-weight:700}
