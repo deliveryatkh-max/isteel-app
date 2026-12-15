@@ -221,7 +221,7 @@ function roleKey(role) {
   const r = String(role || '').trim().toLowerCase();
   if (!r) return '';
   if (/admin/.test(r)) return 'admin';
-  if (/super|manager|lead/.test(r)) return 'supervisor';
+  if (/super|manager|lead|exec/.test(r)) return 'supervisor';
   if (/secur|សន្តិសុខ/.test(r)) return 'security';
   if (/^lt$|logist|ភស្តុភារ/.test(r)) return 'logistics';
   if (/wareh|ឃ្លាំង/.test(r)) return 'warehouse';

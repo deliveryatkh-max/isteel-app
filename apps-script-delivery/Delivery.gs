@@ -276,7 +276,7 @@ function tableOf_(sh) {
   return { head: v[0].map(h => String(h).trim()), rows: v.slice(1) };
 }
 const yes_ = v => v === true || /^(yes|true|y|1)$/i.test(String(v).trim());
-const JOB_OF = { admin: 'Admin', supervisor: 'Supervisor', reviewer: 'Supervisor', logistics: 'Logistics', warehouse: 'Warehouse', security: 'Security', driver: 'Driver', 'team leader': 'Warehouse' };   // Team Leader = Delivery loading steps (Kim, 15 Dec 2026)
+const JOB_OF = { admin: 'Admin', supervisor: 'Supervisor', reviewer: 'Supervisor', logistics: 'Logistics', warehouse: 'Warehouse', security: 'Security', driver: 'Driver', 'team leader': 'Warehouse', executive: 'Supervisor' };   // Team Leader = Delivery loading steps (Kim, 15 Dec 2026)
 const jobOf_ = role => JOB_OF[String(role || '').trim().toLowerCase()] || '';
 
 /** People from the master "Employee List" tab (one row per employee, Gmails / pseudo-emails comma separated), or null. */

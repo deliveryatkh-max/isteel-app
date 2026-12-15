@@ -317,6 +317,57 @@ function DriverScan() {
   );
 }
 
+/** Event code -> step number of the 9-step bar. */
+const STEP_OF_CODE: Record<number, number> = { 1: 1, 4: 2, 5: 3, 6: 4, 7: 5, 8: 6, 12: 7, 13: 8, 9: 9, 10: 9, 11: 9 };
+/**
+ * Tap a done circle (Kim, 15 Dec 2026): what was recorded for that step (time, who, warehouse, DN, kg, remark, photos).
+ * Supervisor / Executive / Reviewer / Admin also get "Go back to this step", which takes back the later steps one by one (the same
+ * rules as Edit previous step: Gate In / Gate Out come from the scale; a completed trip is admin only).
+ */
+function StepInfo(p: { step: number; trip: TripSummary; rows: TripDetail['rows']; onClose: () => void; onChanged: () => void }) {
+  const { boot } = useApp();
+  const rk = boot.user.roleKey;
+  const canEdit = (rk === 'admin' || rk === 'supervisor') && (!p.trip.closed || rk === 'admin');
+  const sorted = p.rows.slice().sort((a, b) => a.row - b.row);
+  const mine = sorted.filter(r => STEP_OF_CODE[r.code] === p.step);
+  const first = mine.length ? sorted.indexOf(mine[0]) : -1;
+  const later = first >= 0 ? sorted.length - first : 0;
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function goBack() {
+    setBusy(true);
+    try {
+      for (let i = 0; i < later; i++) await api('undoStep', { tripId: p.trip.id, reason: 'Back to step ' + p.step });
+      toast('↩ ' + t('បានត្រឡប់ទៅជំហាននេះ', 'Went back to this step'));
+    } catch (e: any) { toast('⚠️ ' + errText(e.message || String(e))); }
+    finally { setBusy(false); p.onChanged(); }
+  }
+  const photo = (u: string, k: string) => (u ? <a key={k} className="text-[13px]" href={u} target="_blank" rel="noreferrer">📷 {k}</a> : null);
+  return (
+    <Modal title={stepName(p.step)} onClose={p.onClose}>
+      {!mine.length ? <p className="muted">{t('គ្មានកំណត់ត្រា', 'Nothing recorded for this step.')}</p> : mine.map(r => (
+        <div key={r.row} className="py-2 border-b border-line last:border-0 text-[14px]">
+          <b>{fmtDateTime(r.time)}</b> · {r.user || r.recorder}
+          <div className="muted text-[13px]">{[r.wh, r.dn ? 'DN ' + r.dn : '', r.kg ? r.kg + ' kg' : '', r.websling ? 'Websling: ' + r.websling : ''].filter(Boolean).join(' · ')}</div>
+          {r.remark ? <div className="text-[13px]">{r.remark}</div> : null}
+          <div className="flex gap-3 flex-wrap">{photo(r.truckPhoto, 'Truck')}{photo(r.goodsPhoto, 'Goods')}{photo(r.billPhoto, 'Bill')}</div>
+        </div>
+      ))}
+      {canEdit && mine.length ? (
+        ask ? (
+          <div className="mt-3 grid gap-2">
+            <Alert tone="warn">{t('នឹងលុបជំហានក្រោយៗ ' + later + ' កំណត់ត្រា ដើម្បីកែជំហាននេះ។', later + ' record(s) from this step on will be taken back so it can be redone.')}</Alert>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="btn" disabled={busy} onClick={() => setAsk(false)}>{t('ទេ', 'No')}</button>
+              <button type="button" className="btn-primary" disabled={busy} onClick={goBack}>{busy ? '…' : t('បាទ/ចាស', 'Yes')}</button>
+            </div>
+          </div>
+        ) : <button type="button" className="btn w-full mt-3" onClick={() => setAsk(true)}>✏️ {t('កែ៖ ត្រឡប់ទៅជំហាននេះ', 'Edit: go back to this step')}</button>
+      ) : null}
+    </Modal>
+  );
+}
+
 function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
   const { boot, ops, live, tick, refreshOps, patchTrip } = useApp();
   const app = { refreshOps, release: (x: TripSummary | null) => { if (x && patchTrip) patchTrip(x, 'release'); } };
@@ -324,6 +375,7 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
   const [detail, setDetail] = useState<TripDetail | null>(null);
   const [err, setErr] = useState('');
   const [hist, setHist] = useState(false);
+  const [tapStep, setTapStep] = useState(0);   // Kim (15 Dec 2026): tap a circle to review that step
   const [links, setLinks] = useState(false);
   const [n, setN] = useState(0);
   const [cancel, setCancel] = useState(false);
@@ -371,7 +423,8 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
             {Array.from({ length: 9 }, (_, i) => (
               <Fragment key={i}>
                 {i ? <i className={'nl' + (i <= done ? ' d' : '')} /> : null}
-                <span className={'nd' + (i < done ? ' d' : i === done ? ' n' : '')} title={stepName(i + 1)}>{i < done ? '✓' : i + 1}</span>
+                <span className={'nd' + (i < done ? ' d' : i === done ? ' n' : '')} title={stepName(i + 1)} role="button" tabIndex={0} style={{ cursor: i < done ? 'pointer' : undefined }}
+                  onClick={() => { if (i < done) setTapStep(i + 1); }}>{i < done ? '✓' : i + 1}</span>
               </Fragment>
             ))}
           </div>
@@ -387,6 +440,7 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
           </button>
         )}
       </div>
+      {tapStep && detail ? <StepInfo step={tapStep} trip={trip} rows={detail.rows} onClose={() => setTapStep(0)} onChanged={async () => { setTapStep(0); app.release(trip); await app.refreshOps(); setN(x => x + 1); }} /> : null}
       {/* Kim (24 Nov 2026): once the driver part shows the stop card, the stops list repeats it: hidden. */}
       {office && trip.dns.length && !(trip.gateOut && !trip.closed && p.mode !== 'wh') ? <StopsCard trip={trip} /> : null}
       {/* Kim (7 Dec 2026): the page reloads itself for a new app version; never while a step form is open (typed DNs, kg and photos live in the app, not in the boxes live.js checks). */}
