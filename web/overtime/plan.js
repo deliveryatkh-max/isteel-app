@@ -196,7 +196,7 @@
   // People down, the days of the OT cycle (21st to 20th) across. Tap a day to set from, to and reason. Or upload an Excel file.
   const addDays = (s0, n) => { const d = new Date(s0 + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
   const cycleOf = s0 => { const d = new Date(s0 + 'T00:00:00'); let y = d.getFullYear(), m = d.getMonth(); if (d.getDate() < 21) { m -= 1; if (m < 0) { m = 11; y -= 1; } } return { start: ymd(new Date(y, m, 21)), end: ymd(new Date(y, m + 1, 20)) }; };
-  const M = Object.assign({ data: null, cells: {}, loading: false, busy: false, err: '', ok: '', edit: null, up: null, xl: false }, cycleOf(tomorrow()));
+  const M = Object.assign({ data: null, cells: {}, loading: false, busy: false, err: '', ok: '', edit: null, up: null, xl: false, xs: '17:00', xr: '' }, cycleOf(tomorrow()));
   const hm = s0 => { const m = /^(\d{1,2}):(\d{2})/.exec(s0 || ''); return m ? +m[1] * 60 + +m[2] : null; };
   const spanH = (a, b) => { const x = hm(a), y = hm(b); return x == null || y == null ? 0 : ((y <= x ? y + 1440 : y) - x) / 60; };
   const todayS = () => ymd(new Date());
@@ -285,7 +285,9 @@
   function excelCard(d) {
     const u = M.up;
     return `<section class="card" style="margin-top:12px"><h3 style="margin:0 0 6px">📥 ${t('ផ្ទុកឡើងពី Excel', 'Upload from Excel')}</h3>
-      <p class="hint" style="margin:0 0 8px">${t('ជួរ៖ Employee ID · Date · From · To · Reason (កូដ OT01–OT16 ឬអក្សរពេញ)។', 'Columns: Employee ID · Date · From · To · Reason (a code OT01–OT16 or full text).')}</p>
+      <p class="hint" style="margin:0 0 8px">${t('គំរូ៖ បុគ្គលិកនៅខាងឆ្វេង ថ្ងៃនៅខាងលើ ហើយក្នុងប្រអប់ដាក់ចំនួនម៉ោង OT (ឧ. 2)។ ទទេ = គ្មាន OT។ (ទ្រង់ទ្រាយចាស់៖ Employee ID · Date · From · To · Reason ក៏ប្រើបាន។)', 'Template: people down, dates across, and the OT hours in each box (e.g. 2). Empty = no OT. (The old Employee ID · Date · From · To · Reason layout also works.)')}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px"><label style="flex:0 0 120px;font-size:12px">${t('ចាប់ផ្តើម OT', 'OT starts at')}<input type="time" class="in" id="xStart" value="${esc(M.xs)}"></label>
+        <label style="flex:1;min-width:160px;font-size:12px">${t('មូលហេតុ (កូដ ឬអក្សរ)', 'Reason (code or text)')}<input class="in" id="xReason" list="xReasons" value="${esc(M.xr)}" maxlength="120"><datalist id="xReasons">${(d.reasons || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist></label></div>
       <div class="oa-btns"><button type="button" class="btn" id="xTpl">⬇ ${t('ទាញយកគំរូ', 'Download template')}</button>
         <label class="btn ok" style="cursor:pointer">⬆ ${t('ជ្រើសឯកសារ Excel', 'Choose Excel file')}<input type="file" id="xFile" accept=".xlsx,.xls,.csv" hidden></label></div>
       ${u ? (u.err ? `<div class="alert bad" style="margin-top:10px">${esc(u.err)}</div>` : `<div class="oa-tw" style="margin-top:10px"><table class="oa-t"><thead><tr><th>#</th><th>${t('បុគ្គលិក', 'Employee')}</th><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ម៉ោង', 'Time')}</th><th>${t('មូលហេតុ', 'Reason')}</th><th>${t('ពិនិត្យ', 'Check')}</th></tr></thead><tbody>${u.rows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.id)} ${esc(x.name || '')}</td><td>${esc(x.date ? dm(x.date) : x.rawDate)}</td><td>${esc(x.from)}–${esc(x.to)}</td><td>${esc(String(x.reason).slice(0, 40))}</td><td>${x.bad ? `<span class="bad">✕ ${esc(x.bad)}</span>` : '<span class="ok">✓</span>'}</td></tr>`).join('')}</tbody></table></div>
@@ -311,13 +313,34 @@
     let h = +m[1]; if (m[3] === 'pm' && h < 12) h += 12; if (m[3] === 'am' && h === 12) h = 0;
     return h > 23 ? '' : pad2(h) + ':' + (m[2] || '00');
   }
+  // Grid file (people x dates, hours in the box): the start time and the reason come from the two boxes above the preview.
+  function buildGrid(ids) {
+    if (!M.up || !M.up.grid) return;
+    const today = todayS(), a = hm(M.xs) == null ? 1020 : hm(M.xs), reason = M.xr.trim();
+    M.up.rows = M.up.grid.filter(g => g.date >= today).map(g => {
+      const e = Math.round(a + g.hours * 60) % 1440, to = pad2(Math.floor(e / 60)) + ':' + pad2(e % 60);
+      const o = { id: g.id, name: (ids[g.id] || {}).name || '', date: g.date, rawDate: g.date, from: pad2(Math.floor(a / 60)) + ':' + pad2(a % 60), to, reason, bad: '' };
+      if (!ids[g.id]) o.bad = t('មិនមែនក្នុងក្រុមរបស់អ្នក', 'Not in your team');
+      else if (g.hours > 12) o.bad = t('ម៉ោងច្រើនពេក', 'Too many hours');
+      else if (reason.replace(/\s/g, '').length < 3) o.bad = t('ខ្វះមូលហេតុ', 'Reason missing');
+      return o;
+    });
+    M.up.skippedPast = M.up.grid.length - M.up.rows.length;
+    if (!M.up.rows.length) M.up = { err: t('មានតែថ្ងៃកន្លងទៅក្នុងឯកសារ។', 'Only past days found in the file.') };
+  }
   function wireExcel(d) {
+    const ids0 = {}; d.team.forEach(e => { ids0[e.id] = e; });
+    const regrid = () => { M.xs = $('#xStart').value || '17:00'; M.xr = $('#xReason').value; if (M.up && M.up.grid) buildGrid(ids0); renderMonth(); };
+    $('#xStart').onchange = regrid; $('#xReason').onchange = regrid;
     $('#xTpl').onclick = async () => {
       try {
         await needXlsx();
-        const wb = XLSX.utils.book_new(), first = addDays(todayS() > M.start ? todayS() : M.start, 1);
-        const sample = d.team.slice(0, 2).map((e, i) => [e.id, first, i ? '09:00' : '17:00', i ? '11:00' : '19:00', 'OT10']);
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Employee ID', 'Date', 'From', 'To', 'Reason']].concat(sample.length ? sample : [['', first, '17:00', '19:00', 'OT10']])), 'OT Plan');
+        const wb = XLSX.utils.book_new(), days = dayList();
+        const head = ['Employee ID', 'Name'].concat(days.map(x => { const p = x.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }));
+        const ws = XLSX.utils.aoa_to_sheet([head].concat(d.team.map(e => [e.id, e.name])), { cellDates: true });
+        days.forEach((x, k) => { const c = ws[XLSX.utils.encode_cell({ r: 0, c: k + 2 })]; if (c) c.z = 'dd-mmm'; });
+        ws['!cols'] = [{ wch: 12 }, { wch: 24 }].concat(days.map(() => ({ wch: 7 })));
+        XLSX.utils.book_append_sheet(wb, ws, 'OT Plan');
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Employee ID', 'Name']].concat(d.team.map(e => [e.id, e.name]))), 'Team');
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Reasons (use the code, e.g. OT10)']].concat((d.reasons || []).map(x => [x]))), 'Reasons');
         XLSX.writeFile(wb, 'OT Plan template.xlsx');
@@ -330,10 +353,18 @@
         const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
         const ws = wb.Sheets[wb.SheetNames.find(n => /plan/i.test(n)) || wb.SheetNames[0]];
         const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
-        const hd = (aoa[0] || []).map(x => String(x).toLowerCase());
+        const ids = {}; d.team.forEach(e => { ids[e.id] = e; });
+        const hd0 = aoa[0] || [], dcols = [];
+        hd0.forEach((x, k) => { if (k >= 2) { const dt = parseDate(x); if (dt) dcols.push([k, dt]); } });
+        if (dcols.length >= 3) {
+          const grid = [];
+          aoa.slice(1).forEach(r => { const id = String(r[0]).trim().replace(/\.0$/, ''); if (!id) return; dcols.forEach(([k, dt]) => { const h = parseFloat(String(r[k]).replace(/[^0-9.]/g, '')); if (h > 0) grid.push({ id, date: dt, hours: h }); }); });
+          M.up = grid.length ? { grid, busy: false, msg: '' } : { err: t('រកមិនឃើញម៉ោង OT ក្នុងឯកសារ។', 'No OT hours found in the file.') };
+          buildGrid(ids);
+        } else {
+        const hd = hd0.map(x => String(x).toLowerCase());
         const col = (re, dflt) => { const i = hd.findIndex(x => re.test(x)); return i >= 0 ? i : dflt; };
         const ci = { id: col(/id|emp/, 0), date: col(/date/, 1), from: col(/from|start/, 2), to: col(/^to|end/, 3), reason: col(/reason/, 4) };
-        const ids = {}; d.team.forEach(e => { ids[e.id] = e; });
         const today = todayS(), seen = {};
         const rows = aoa.slice(1).filter(r => r.some(x => String(x).trim() !== '')).map(r => {
           const id = String(r[ci.id]).trim().replace(/\.0$/, ''), date = parseDate(r[ci.date]), from = parseTime(r[ci.from]), to = parseTime(r[ci.to]), reason = String(r[ci.reason] || '').trim();
@@ -348,6 +379,7 @@
           return o;
         });
         M.up = rows.length ? { rows, busy: false, msg: '' } : { err: t('រកមិនឃើញជួរទិន្នន័យ។', 'No rows found in the file.') };
+        }
       } catch (e) { M.up = { err: e.message }; }
       renderMonth();
     };
