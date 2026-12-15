@@ -1994,3 +1994,35 @@ function pushOt_(r) {
     }
   } catch (e) { console.warn('push failed: ' + e); }
 }
+
+// ---------------------------------------------------------------- One-off fix (Kim, 15 Dec 2026)
+/** Holiday / day-off requests made before the break rule: take the shift's Break off the OT hours.
+ *  Run fixHolidayBreaksPreview first (only lists), then fixHolidayBreaks. Safe to run twice: fixed rows are marked in Note. */
+function fixHolidayBreaksPreview() { return fixHolidayBreaks_(false); }
+function fixHolidayBreaks() { return fixHolidayBreaks_(true); }
+function fixHolidayBreaks_(apply) {
+  const ds = dataSheet_(), last = ds.sh.getLastRow(), out = [];
+  if (last < 2 || ds.map.note == null) return 'Nothing to fix.';
+  const brk = {}; shifts_().forEach(x => { brk[x.name.toLowerCase()] = x.breakMin || 0; });
+  const rng = ds.sh.getRange(2, 1, last - 1, ds.width), v = rng.getValues();
+  for (let i = 0; i < v.length; i++) {
+    const note = String(v[i][ds.map.note] || '');
+    const st = String(v[i][ds.map.status] || '');
+    if (!/holiday \/ day off, all time is OT/.test(note) || /break −/.test(note) || /^(Rejected|Cancelled)$/i.test(st)) continue;
+    const sname = ds.map.shift != null ? String(v[i][ds.map.shift] || '').trim().toLowerCase() : '';
+    const b = brk[sname] || cfg_().breakMin || 0;
+    const hrs = +v[i][ds.map.hours] || 0;
+    if (!b || hrs * 60 <= b) continue;
+    const nh = Math.round((hrs * 60 - b) / 60 * 100) / 100;
+    out.push('Row ' + (i + 2) + ' ' + v[i][ds.map.name] + ' ' + hrs + ' h -> ' + nh + ' h (' + st + ')');
+    if (apply) {
+      ds.sh.getRange(i + 2, ds.map.hours + 1).setValue(nh);
+      ds.sh.getRange(i + 2, ds.map.note + 1).setValue(note + ' · break −' + b + ' min (fixed 15 Dec)');
+      log_(String(v[i][ds.map.reqId] || ''), 'BREAK_FIX', 'admin', hrs + ' -> ' + nh);
+    }
+  }
+  const msg = (apply ? 'Fixed ' : 'Would fix ') + out.length + ' row(s):\n' + out.join('\n');
+  console.log(msg);
+  return msg;
+}
+function cfg_() { return settings_(); }
