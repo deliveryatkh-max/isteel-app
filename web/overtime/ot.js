@@ -113,7 +113,8 @@
   // ---------- One request for the whole day worked (Kim, 14 Dec 2026) ----------
   // The employee types when the day really started and ended; only the time before the shift starts and after it ends counts.
   const actualMode = () => (cfg || {}).workMode === 'actual';
-  const noQrMe = () => { if (((cfg || {}).noQrRoles || []).indexOf('all') >= 0) return true; const me = getJ('steel_me', null), r = String((me && me.role) || '').toLowerCase(); return !!r && ((cfg || {}).noQrRoles || []).indexOf(r) >= 0; };
+  const noQrMe = () => { if (state && state.emp && typeof state.emp.noQr === 'boolean') return state.emp.noQr;   // the server decides, from the employee's own Role
+    if (((cfg || {}).noQrRoles || []).indexOf('all') >= 0) return true; const me = getJ('steel_me', null), r = String((me && me.role) || '').toLowerCase(); return !!r && ((cfg || {}).noQrRoles || []).indexOf(r) >= 0; };
   function actualCalc(start, end) {
     const a0 = toMin(start), b0 = toMin(end), sh = myShift();
     if (a0 == null || b0 == null) return null;
@@ -635,7 +636,7 @@
     const el = $('#empId'); if (el) el.value = id;
     const p = people().find(x => x.id === id);
     if (p && 'manager' in p) {   // instant: no wait for the server (it re-checks on submit)
-      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '' };
+      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '', noQr: p.noQr };
       state.lookupErr = ''; set(K.id, p.id); renderNew(true); return;
     }
     lookup(id);
