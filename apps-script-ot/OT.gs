@@ -56,7 +56,7 @@ const SETTING_ROWS = [
   ['Setting', 'Value', 'What it does'],
   ['DATE_TIME_MODE', 'Auto', 'Auto = date is today, Start = end of the shift the employee picks on the form (To Time in Working Shift), End = the time the request is sent; staff cannot change them. Manual = staff type the date and times. Also in the sheet menu OT App → Date & time.'],
   ['WORK_TIME_MODE', 'Actual', 'Actual = staff type the day they worked (start and finish) in ONE request; the app counts only the time before the shift starts and after it ends. Off = use DATE_TIME_MODE as before.'],
-  ['OT_BREAK_MIN', '0', 'Minutes taken off the OT total of one Actual request (e.g. 60 for a lunch break worked through). 0 = nothing taken off.'],
+  ['OT_BREAK_MIN', '60', 'Minutes taken off the OT total of one Actual request (lunch break). Type 0 to take nothing off.'],
   ['NO_QR_ROLES', 'Driver', 'Roles (column Role in Employee & Approver, separated by commas) that need no department QR scan and no site GPS check. All = nobody scans. Blank = everybody scans.'],
   ['MAX_HOURS_PER_REQUEST', '', 'Largest OT hours one request may have. Blank = no limit.'],
   ['MAX_DAYS_IN_PAST', '7', 'How many days back an OT date may be (today counts as 0). Blank = 7.'],
@@ -210,7 +210,7 @@ function settings_() {
   return {
     timeMode: /^manual/i.test(out.DATE_TIME_MODE || '') ? 'manual' : 'auto',
     workMode: /^(off|no|n|false|0)/i.test(out.WORK_TIME_MODE || 'Actual') ? 'off' : 'actual',
-    breakMin: num('OT_BREAK_MIN') || 0,
+    breakMin: num('OT_BREAK_MIN') == null ? 60 : num('OT_BREAK_MIN'),   // 1 h lunch unless the sheet says 0 (Kim, 15 Dec 2026)
     noQrRoles: String(out.NO_QR_ROLES || '').split(/[,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean),
     maxHours: num('MAX_HOURS_PER_REQUEST'),
     maxPast: num('MAX_DAYS_IN_PAST') == null ? 7 : num('MAX_DAYS_IN_PAST'),   // Kim 2026-10-10: back-dating up to 7 days
