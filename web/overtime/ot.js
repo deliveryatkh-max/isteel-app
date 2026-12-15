@@ -720,18 +720,43 @@
     if (!pc) setTimeout(loadPlates, 0);
     const label = `<label class="f" for="otPlate">🚚 ${t('ស្លាកលេខឡាន', 'Truck plate')} <span class="req">*</span></label>`;
     if (!pc || pc.loading) return `<div class="field">${label}<div class="hint">${t('កំពុងពិនិត្យជញ្ជីង…', 'Checking the Scale…')}</div></div>`;
-    const scale = pc.scale || [], trucks = pc.trucks || state.trucks || [];
-    const rest = trucks.filter(x => !scale.some(y => y.toUpperCase() === x.toUpperCase()));
     return `<div class="field">${label}
-      <input class="in" id="otPlateSearch" list="plateList" autocomplete="off" autocapitalize="characters" placeholder="${t('វាយស្វែងរកស្លាកលេខ', 'Type to search the plate')}" value="${esc(d.plate || '')}">
-      <datalist id="plateList">${scale.map(x => `<option value="${esc(x)}" label="⚖ ${t('ថ្លឹងថ្ងៃនេះ', 'weighed this date')}">`).join('')}${rest.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-      ${scale.length ? `<div class="plate-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><small style="width:100%">⚖ ${t('ថ្លឹងថ្ងៃនេះ', 'Weighed on this date')}:</small>${scale.map(x => `<button type="button" class="btn sm${String(d.plate || '').toUpperCase() === x.toUpperCase() ? ' ok' : ''}" data-plate="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : `<div class="hint">${t('គ្មានឡានថ្លឹងនៅថ្ងៃនេះ។ សូមស្វែងរកក្នុងបញ្ជីឡាន។', 'No truck was weighed on this date. Search the truck list.')}</div>`}
+      <div class="psearch"><input class="in" id="otPlateSearch" autocomplete="off" autocapitalize="characters" placeholder="${t('ជ្រើស ឬវាយលេខឡាន', 'Pick or type the plate')}" value="${esc(d.plate || '')}"><div class="psugg" id="plateBox" hidden></div></div>
+      ${(pc.scale || []).length ? '' : `<div class="hint">${t('គ្មានឡានថ្លឹងនៅថ្ងៃនេះ។ សូមស្វែងរកក្នុងបញ្ជីឡាន ISI។', 'No truck was weighed on this date. Search the ISI truck list.')}</div>`}
       ${pc.err ? `<div class="hint">⚠ ${esc(pc.err)}</div>` : ''}</div>`;
   }
+  // Same behaviour as the Truck No box on the Scale: tap to see the list, type to narrow it, pick one (Kim, 15 Dec 2026).
   function plateEvents() {
-    const d = state.draft, inp = $('#otPlateSearch');
-    if (inp) inp.oninput = () => { d.plate = inp.value.trim().toUpperCase(); saveDraft(); markNeed(); };
-    document.querySelectorAll('[data-plate]').forEach(b => b.onclick = () => { d.plate = b.dataset.plate; saveDraft(); renderNew(true); });
+    const d = state.draft, input = $('#otPlateSearch'), box = $('#plateBox'); if (!input || !box) return;
+    const pc = plateCache[d.date] || {}, scale = pc.scale || [], trucks = pc.trucks || state.trucks || [];
+    const norm = x => String(x || '').toLowerCase().replace(/[\s\-.]/g, '');
+    const isW = v => scale.some(y => norm(y) === norm(v));
+    const all = scale.map(v => ({ v, sub: '⚖ ' + t('ថ្លឹងថ្ងៃនេះ', 'weighed this date') })).concat(trucks.filter(v => !isW(v)).map(v => ({ v, sub: '' })));
+    let items = [], at = -1;
+    const paint = () => {
+      const q = norm(input.value);
+      items = all.filter(x => !q || norm(x.v).indexOf(q) >= 0).slice(0, 40);
+      box.innerHTML = items.map((x, i) => `<div class="opt${i === at ? ' on' : ''}" data-i="${i}"><span>${esc(x.v)}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div>`).join('') || `<div class="opt none">${t('រកមិនឃើញ', 'No match')}</div>`;
+      box.hidden = false;
+    };
+    const pick = v => { input.value = v; d.plate = v.toUpperCase(); box.hidden = true; at = -1; saveDraft(); markNeed(); };
+    input.addEventListener('focus', () => { at = -1; paint(); });
+    input.addEventListener('input', () => { at = -1; d.plate = ''; paint(); markNeed(); });
+    input.addEventListener('keydown', e => {
+      if (box.hidden) return;
+      if (e.key === 'ArrowDown') { at = Math.min(items.length - 1, at + 1); paint(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { at = Math.max(0, at - 1); paint(); e.preventDefault(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (at >= 0 && items[at]) pick(items[at].v); else if (items.length === 1) pick(items[0].v); }
+      else if (e.key === 'Escape') box.hidden = true;
+    });
+    box.addEventListener('mousedown', e => { const o = e.target.closest('.opt'); if (!o || o.classList.contains('none')) return; e.preventDefault(); pick(items[+o.dataset.i].v); });
+    box.addEventListener('touchstart', e => { const o = e.target.closest('.opt'); if (!o || o.classList.contains('none')) return; e.preventDefault(); pick(items[+o.dataset.i].v); }, { passive: false });
+    input.addEventListener('blur', () => setTimeout(() => {
+      box.hidden = true;
+      const hit = all.find(x => norm(x.v) === norm(input.value));
+      if (hit) { input.value = hit.v; d.plate = hit.v.toUpperCase(); } else d.plate = '';
+      saveDraft(); markNeed();
+    }, 150));
   }
   function totalHtml(c) {
     if (!c) return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>—</b>`;
