@@ -69,7 +69,7 @@ export function WaitBox(p: { trip: TripSummary }) {
         {w.voice ? <a className="text-[13px]" href={w.voice} target="_blank" rel="noreferrer">🎙 {t('សំឡេង', 'Voice note')}</a> : null}
         <div className="muted text-[12px]">{t('ចាប់ផ្តើម ', 'Started ')}{fmtTime(w.started)}{w.wh ? ' · ' + w.wh : ''} · {t('ឈប់ដោយខ្លួនឯងពេលចាប់ផ្តើមឡើងទំនិញ', 'stops by itself at Start Loading')}</div>
         <div className="grid grid-cols-2 gap-2 mt-2">
-          <button type="button" className="btn" onClick={() => setOpen(true)}>✏️ {t('បន្ថែមចំណាំ / សំឡេង', 'Add note / voice')}</button>
+          <button type="button" className="btn" onClick={() => setOpen(true)}>✏️ {t('កែមូលហេតុ / ចំណាំ / សំឡេង', 'Edit reason / note / voice')}</button>
           <button type="button" className="btn" onClick={async () => { try { await api('waitEnd', { tripId: p.trip.id }); toast('✅ ' + t('បានបញ្ចប់', 'Stopped')); await refreshOps(); } catch (e: any) { toast('⚠️ ' + errText(e.message || String(e))); } }}>⏹ {t('បញ្ឈប់ការរង់ចាំ', 'Stop waiting')}</button>
         </div>
         {open ? <NoteForm trip={p.trip} w={w} onClose={() => setOpen(false)} onDone={async () => { setOpen(false); await refreshOps(); }} /> : null}
@@ -114,7 +114,7 @@ function WaitForm(p: { trip: TripSummary; onClose: () => void; onDone: () => voi
 /** Optional note and voice for a wait that is already running (saves over the same wait). */
 function NoteForm(p: { trip: TripSummary; w: { reason: string; remark: string }; onClose: () => void; onDone: () => void }) {
   const { boot } = useApp();
-  const key = ((boot.waitReasons || []).find(r => r.en === p.w.reason) || { k: '' }).k;
+  const [key, setKey] = useState(((boot.waitReasons || []).find(r => r.en === p.w.reason) || { k: '' }).k);   // the reason can be changed here too (Kim, 15 Dec 2026)
   const [remark, setRemark] = useState(p.w.remark || '');
   const [voice, setVoice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -126,7 +126,15 @@ function NoteForm(p: { trip: TripSummary; w: { reason: string; remark: string };
     finally { setBusy(false); }
   }
   return (
-    <Modal title={'✏️ ' + t('ចំណាំ / សំឡេង', 'Note / voice')} onClose={p.onClose}>
+    <Modal title={'✏️ ' + t('មូលហេតុ ចំណាំ សំឡេង', 'Reason, note, voice')} onClose={p.onClose}>
+      <div className="border-t border-line mb-2">
+        {(boot.waitReasons || []).map(r => (
+          <button key={r.k} type="button" className={'w-full flex items-center gap-2.5 text-left border-0 border-b border-line py-1.5 px-1 cursor-pointer text-[14.5px] leading-tight ' + (r.k === key ? 'bg-soft font-bold' : 'bg-transparent')} onClick={() => setKey(r.k)}>
+            <span className="shrink-0 w-[74px] pr-2 border-r-2 border-line text-accent font-extrabold text-[12.5px] uppercase overflow-hidden text-ellipsis whitespace-nowrap">{r.k}</span>
+            <span className="flex-1 min-w-0">{t(r.kh, r.en)}</span>{r.k === key ? <span>✓</span> : null}
+          </button>
+        ))}
+      </div>
       <textarea className="in min-h-[64px] mb-2" placeholder={t('កំណត់ចំណាំ', 'Remark')} value={remark} onChange={e => setRemark(e.target.value)} />
       <VoiceRecorder value={voice} onChange={setVoice} />
       {err ? <div className="mt-2"><Alert tone="bad">{err}</Alert></div> : null}
