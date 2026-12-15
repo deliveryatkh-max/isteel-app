@@ -847,16 +847,17 @@ function planCheck_(id, v, cfg) {
 const SCALE_SHEET_DEFAULT = '16Nbz8jK_OdfhQmm_NioVxzzNH6Gpo-qakWZOzBnZ_wc';   // SSK-WEIGHT-SCALE-DATA; Script property SCALE_SHEET_ID wins
 const plateKey_ = x => String(x || '').toUpperCase().replace(/[^A-Z0-9\u1780-\u17FF]/g, '');
 function trucksMaster_() {
-  const cache = CacheService.getScriptCache(), hit = cache.get('trucks_v1');
+  const cache = CacheService.getScriptCache(), hit = cache.get('trucks_v2');
   if (hit) return JSON.parse(hit);
   const out = [], sh = mdTab_('Truck');
   if (sh && sh.getLastRow() > 1) {
     const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(x => String(x).trim().toUpperCase());
     let c = head.indexOf('CODE'); if (c < 0) c = 0;
-    const seen = {};
-    sh.getRange(2, c + 1, sh.getLastRow() - 1, 1).getDisplayValues().forEach(r => { const v = String(r[0]).trim(); if (v && !seen[plateKey_(v)]) { seen[plateKey_(v)] = 1; out.push(v); } });
+    let co = head.indexOf('ក្រុមហ៊ុន'); if (co < 0) co = 0;   // company column; only ISI's own trucks are listed (Kim, 15 Dec 2026)
+    const seen = {}, w = Math.max(c, co) + 1;
+    sh.getRange(2, 1, sh.getLastRow() - 1, w).getDisplayValues().forEach(r => { const v = String(r[c]).trim(); if (v && /^ISI/i.test(String(r[co]).trim()) && !seen[plateKey_(v)]) { seen[plateKey_(v)] = 1; out.push(v); } });
   }
-  try { cache.put('trucks_v1', JSON.stringify(out), 600); } catch (e) { /* too big to cache */ }
+  try { cache.put('trucks_v2', JSON.stringify(out), 600); } catch (e) { /* too big to cache */ }
   return out;
 }
 function scalePlates_(date) {
@@ -889,7 +890,8 @@ function scalePlates_(date) {
 function platesFor_(date) {
   const d = String(date || '');
   if (serialOf_(d) == null) fail_('INVALID', 'Please choose a valid OT date.');
-  return { date: d, scale: scalePlates_(d), trucks: trucksMaster_() };
+  const trucks = trucksMaster_(), isi = {}; trucks.forEach(x => { isi[plateKey_(x)] = 1; });
+  return { date: d, scale: scalePlates_(d).filter(x => isi[plateKey_(x)]), trucks };
 }
 function noQrOf_(e, cfg) { return !!e && (cfg.noQrRoles.indexOf('all') >= 0 || (!!e.role && cfg.noQrRoles.indexOf(e.role.toLowerCase()) >= 0)); }
 function submit_(p) {
@@ -911,7 +913,7 @@ function submit_(p) {
     const plate = String(p.plate || '').trim().toUpperCase().slice(0, 20);
     if (!plate) fail_('INVALID', 'Please choose the truck plate.');
     const onScale = scalePlates_(String(p.date || '')).some(x => plateKey_(x) === plateKey_(plate));
-    if (!onScale && !trucksMaster_().some(x => plateKey_(x) === plateKey_(plate))) fail_('INVALID', 'This truck plate is not in the Truck master. Please pick it from the list.');
+    if (!trucksMaster_().some(x => plateKey_(x) === plateKey_(plate))) fail_('INVALID', 'This truck plate is not an ISI truck in the Truck master. Please pick it from the list.');
     plateNote = 'Truck ' + plate + (onScale ? '' : ' (no scale record)');
   }
   const noQr = noQrOf_(emp0, cfg);   // e.g. drivers: no QR scan, no site GPS (Kim, 14 Dec 2026)
