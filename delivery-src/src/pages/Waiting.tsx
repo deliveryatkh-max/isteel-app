@@ -78,7 +78,7 @@ export function WaitBox(p: { trip: TripSummary }) {
   }
   return (
     <>
-      <button type="button" className="btn w-full" onClick={() => setOpen(true)}>⏳ {t('ឡានកំពុងរង់ចាំ', 'Truck is waiting')}</button>
+      <button type="button" className="btn w-full !bg-bad !border-bad !text-white font-extrabold" onClick={() => setOpen(true)}>⏳ {t('ឡានកំពុងរង់ចាំ', 'Truck is waiting')}</button>
       {open ? <WaitForm trip={p.trip} onClose={() => setOpen(false)} onDone={async () => { setOpen(false); await refreshOps(); }} /> : null}
     </>
   );
