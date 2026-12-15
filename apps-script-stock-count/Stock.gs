@@ -1246,9 +1246,12 @@ function varSaveCore_(by, p) {
     }
   });
   // An open case that matches in this SAP file is closed by itself.
-  cases.forEach(c => { if (!isResolved_(c.Status) && matched[c.Key]) { c.Status = 'Resolved'; c.Action = c.Action || 'Matched in SAP'; c['Resolved At'] = now; c['Updated By'] = by; closed++; } });
+  const shut = {};
+  cases.forEach(c => { if (!isResolved_(c.Status) && matched[c.Key]) { c.Status = 'Resolved'; c.Action = c.Action || 'Matched in SAP'; c['Resolved At'] = now; c['Updated By'] = by; closed++;
+    if (c['Assignee Email']) (shut[c['Assignee Email']] = shut[c['Assignee Email']] || []).push(c); } });
   writeObjs_(SH.VSN, VSN_COLS, snaps);
   writeObjs_(SH.VAR, VAR_COLS, cases);
+  Object.keys(shut).forEach(k => { try { invNotify_(shut[k], 'closed', {}); } catch (e) { console.log('closed note: ' + e.message); } });
   return { snapshot: sid, added: added, updated: updated, closed: closed };
 }
 // Variance comments on the Stock list (Kim, 14 Dec 2026): one row per stock date + material + UoM, written by a Supervisor,
@@ -1292,10 +1295,13 @@ function varUpdate_(user, p) {
     if (!s) fail_('BAD', 'Unknown status.');
     if (s === 'Resolved' && !c.Action) fail_('BAD', 'Choose the action before you resolve it.', 'សូមជ្រើសសកម្មភាព មុនបិទ។');
     c['Resolved At'] = s === 'Resolved' ? (isResolved_(c.Status) ? c['Resolved At'] : fmt_(new Date(), 'yyyy-MM-dd HH:mm')) : '';
+    var justClosed = s === 'Resolved' && !isResolved_(c.Status);
     c.Status = s;
   }
   c['Updated By'] = name_(who, user);
   writeObjs_(SH.VAR, VAR_COLS, cases);
+  // Kim, 15 Dec 2026: an assigned case that is closed gets one "Closed" message; reminders stop (they skip resolved cases).
+  if (justClosed && c['Assignee Email']) { try { invNotify_([c], 'closed', {}); } catch (e) { console.log('closed note: ' + e.message); } }
   return { case: c };
 }
 // Product Master as { MATERIAL: { ppb, kg, desc, uom } }.
@@ -1971,24 +1977,24 @@ function invNotify_(list, kind, o) {
   const rg = list.map(c => String(c['Last Seen'] || c['First Seen'] || '').match(/\d{4}-\d{2}-\d{2}/g) || []).reduce((a, m) => a.concat(m), []).sort();
   const c0 = list[0], url = 'https://isteel-app.pages.dev/stock-count/?inv=' + encodeURIComponent(list.slice(0, 60).map(c => c['Case ID']).join(','))
     + (rg.length ? '&from=' + rg[0] + '&to=' + rg[rg.length - 1] : '');
-  const head = kind === 'new' ? 'Variance investigation' : kind === 'soon' ? 'Reminder: due tomorrow' : 'OVERDUE investigation';
+  const head = kind === 'new' ? 'Variance investigation' : kind === 'soon' ? 'Reminder: due tomorrow' : kind === 'closed' ? 'Investigation CLOSED' : 'OVERDUE investigation';
   const line = c => [c['Case ID'], c.Material, c.Description, c.Bin || c.SLOC, (num_(c.Variance) > 0 ? '+' : '') + c.Variance + ' ' + c.UoM, c.Result].filter(Boolean).join(' · ');
   const out = { email: 0, tg: false };
   if (o.email !== false && c0['Assignee Email'] && MailApp.getRemainingDailyQuota() > 2) {
     const rows = list.map(c => '<tr><td style="padding:4px 8px;border-bottom:1px solid #dde3ea">' + invEsc_(c['Case ID']) + '</td><td style="padding:4px 8px;border-bottom:1px solid #dde3ea">' + invEsc_(c.Material) + ' ' + invEsc_(c.Description)
       + '</td><td style="padding:4px 8px;border-bottom:1px solid #dde3ea;text-align:right">' + invEsc_((num_(c.Variance) > 0 ? '+' : '') + c.Variance + ' ' + c.UoM) + '</td><td style="padding:4px 8px;border-bottom:1px solid #dde3ea">' + invEsc_(c.Result) + '</td><td style="padding:4px 8px;border-bottom:1px solid #dde3ea">' + invEsc_(invDm_(c['Due Date'])) + '</td></tr>').join('');
     const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#14213d;max-width:720px"><div style="background:#011e41;color:#fff;padding:10px 14px;border-radius:8px 8px 0 0;font-weight:bold">ISI <span style="color:#61cbf4">STEEL</span> · ' + invEsc_(head) + '</div>'
-      + '<div style="border:1px solid #dde3ea;border-top:0;border-radius:0 0 8px 8px;padding:14px;line-height:1.5"><p>' + invEsc_(c0.Owner) + ', ' + (kind === 'new' ? invEsc_(c0['Assigned By']) + ' assigned you <b>' + list.length + ' variance line' + (list.length > 1 ? 's' : '') + '</b> to investigate and fix.' : 'you still have <b>' + list.length + ' open investigation' + (list.length > 1 ? 's' : '') + '</b>.')
+      + '<div style="border:1px solid #dde3ea;border-top:0;border-radius:0 0 8px 8px;padding:14px;line-height:1.5"><p>' + invEsc_(c0.Owner) + ', ' + (kind === 'new' ? invEsc_(c0['Assigned By']) + ' assigned you <b>' + list.length + ' variance line' + (list.length > 1 ? 's' : '') + '</b> to investigate and fix.' : kind === 'closed' ? '<b>' + list.length + ' investigation' + (list.length > 1 ? 's are' : ' is') + ' closed</b>. No more reminders will be sent.' : 'you still have <b>' + list.length + ' open investigation' + (list.length > 1 ? 's' : '') + '</b>.')
       + '</p>' + (c0['Task Note'] && kind === 'new' ? '<p><i>' + invEsc_(c0['Task Note']) + '</i></p>' : '') + '<table style="border-collapse:collapse;font-size:13px"><tr><th align="left">Case</th><th align="left">Material</th><th>Variance</th><th align="left">Result</th><th align="left">Fix by</th></tr>' + rows + '</table>'
       + '<p>When fixed: open the case in Stock Count › 📉 Variance history, choose Reason and Action, then Resolved.</p><p><a href="' + url + '">Open Stock Count</a></p></div></div>';
     const cc = [o.cc, kind !== 'new' ? c0['Assigner Email'] : ''].filter(x => x && x !== c0['Assignee Email']).join(',');
     try { MailApp.sendEmail({ to: c0['Assignee Email'], cc: cc, subject: 'Stock Count · ' + head + ' (' + list.length + ')', htmlBody: html, body: list.map(line).join('\n'), name: 'iSteel Stock Count' }); out.email = 1; } catch (e) { console.log('mail: ' + e.message); }
   }
   if (o.tg !== false) {
-    const ic = kind === 'new' ? '🔎' : kind === 'soon' ? '⏰' : '🚨';
+    const ic = kind === 'new' ? '🔎' : kind === 'soon' ? '⏰' : kind === 'closed' ? '✅' : '🚨';
     // Telegram layout (Kim, 8 Dec): • VC-… = +2800 KG · Only in SAP
-    const tgLine = c => c['Case ID'] + ' = ' + (num_(c.Variance) > 0 ? '+' : '') + c.Variance + ' ' + c.UoM + (c.Result ? ' · ' + c.Result : '');
-    const txt = ic + ' ' + invEsc_(head) + '\n👤 ' + invEsc_(c0.Owner) + (kind === 'new' ? ' · from ' + invEsc_(c0['Assigned By']) : '') + ' · fix by ' + invEsc_(invDm_(c0['Due Date'])) + '\n'
+    const tgLine = c => c['Case ID'] + ' = ' + (num_(c.Variance) > 0 ? '+' : '') + c.Variance + ' ' + c.UoM + (kind === 'closed' ? (c.Action ? ' · ✔ ' + c.Action : '') : (c.Result ? ' · ' + c.Result : ''));
+    const txt = ic + ' ' + invEsc_(head) + '\n👤 ' + invEsc_(c0.Owner) + (kind === 'new' ? ' · from ' + invEsc_(c0['Assigned By']) : '') + (kind === 'closed' ? ' · closed by ' + invEsc_(c0['Updated By'] || '') + ' · no more reminders' : ' · fix by ' + invEsc_(invDm_(c0['Due Date']))) + '\n'
       + list.slice(0, 15).map(c => '• ' + invEsc_(tgLine(c))).join('\n') + (list.length > 15 ? '\n… +' + (list.length - 15) : '') + (c0['Task Note'] && kind === 'new' ? '\n📝 ' + invEsc_(c0['Task Note']) : '') + '\n<a href="' + url + '">Open Stock Count</a>';
     out.tg = stockTg_(txt);
   }
