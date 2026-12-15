@@ -890,3 +890,23 @@ test('End Loading with several DNs keeps a kg for each DN (Kim, 15 Dec 2026)', (
   assert.strictEqual(d.find(x => x.dn === '9000000001').loadKg, 1200);
   assert.strictEqual(d.find(x => x.dn === '9000000002').loadKg, 800);
 });
+
+test('one DN loaded at two warehouses: the scale prefill adds the kg up (Kim, 15 Dec 2026)', () => {
+  const e = env(); e.run('setup()');
+  const a = gateIn(e, 'TEST-0001');
+  const CF = ['DN_SECOND_PICKUP', 'DN_DUPLICATE', 'DN_NOT_IN_PLAN', 'PLAN_OTHER_TRUCK'];
+  step(e); ok(rec(e, WH, { code: 5, tripId: a.tripId, wh: 'PNP1', dns: [{ dn: '9000000001' }], confirm: CF }));
+  step(e); ok(rec(e, WH, { code: 6, tripId: a.tripId, wh: 'PNP1', kg: 400, websling: false }));
+  step(e); ok(rec(e, WH, { code: 5, tripId: a.tripId, wh: 'PNP2', dns: [{ dn: '9000000001' }], confirm: CF }));
+  step(e); ok(rec(e, WH, { code: 6, tripId: a.tripId, wh: 'PNP2', kg: 600, websling: false }));
+  assert.deepStrictEqual(ok(e.call('scaleTrip', { plate: 'TEST-0001' }, GUARD)).dns.map(d => d.kg), [1000]);
+});
+
+test('no waiting on a truck that left or a canceled trip; Cancel trip ends a running wait (15 Dec 2026)', () => {
+  const e = env(); e.run('setup()');
+  const a = gateIn(e, 'TEST-0001');
+  ok(e.call('waitStart', { tripId: a.tripId, reason: 'queue' }, WH));
+  ok(rec(e, ADMIN, { code: 10, tripId: a.tripId, remark: 'customer cancelled' }));
+  assert.deepStrictEqual(ok(e.call('ops', {}, ADMIN)).waits, {});
+  assert.ok(!e.call('waitStart', { tripId: a.tripId, reason: 'queue' }, WH).ok);
+});

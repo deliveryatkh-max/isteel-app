@@ -887,7 +887,7 @@ function scaleTrip_(p) {
   const st = tripState(rows);
   const k = driverLinkToken_(tripId);   // driver link QR on the weighing ticket (Kim, 24 Nov 2026)
   if (st.lastLoad !== 6) return { found: true, tripId: tripId, k: k, ready: false };
-  const out = [], seen = {};
+  const out = [], byDn = {};
   let batch = [], closed = false;
   rows.forEach(r => {
     if (r.code === 5 && r.dn) {
@@ -897,11 +897,16 @@ function scaleTrip_(p) {
     if (r.code === 6) {
       const dnsHere = Array.from(new Set(batch.map(x => x.dn)));
       const kg = Number(r.kg) || batch.reduce((a, x) => a + (Number(x.kg) || 0), 0);
+      const split = {}, m = /\[kg ([^\]]+)\]/.exec(String(r.remark || ''));   // per-DN kg of this End Loading
+      if (m) m[1].split(';').forEach(x => { const a = x.split('='); if (Number(a[1]) > 0) split[a[0]] = Number(a[1]); });
       dnsHere.forEach(dn => {
         const d = st.dns[dn];
-        if (seen[dn] || (d && (d.leg === 'canceled' || d.leg === 'moved'))) return;
-        seen[dn] = 1;
-        out.push({ dn: dn, kg: d && d.dnKg > 0 ? d.dnKg : (dnsHere.length === 1 && kg > 0 ? kg : null), wh: r.wh || (batch[0] && batch[0].wh) || '' });
+        if (d && (d.leg === 'canceled' || d.leg === 'moved')) return;
+        const part = split[dn] > 0 ? split[dn] : (dnsHere.length === 1 && kg > 0 ? kg : null);
+        let o = byDn[dn];
+        if (!o) { o = byDn[dn] = { dn: dn, kg: null, wh: r.wh || (batch[0] && batch[0].wh) || '' }; out.push(o); }
+        // a DN loaded at two warehouses adds up (Kim, 15 Dec 2026: one DN, several warehouses)
+        if (part != null) o.kg = (o.kg || 0) + part;
       });
       closed = true;
     }
@@ -1028,7 +1033,7 @@ function saveEvent_(p, who) {
     // join the trip on the Gate Out row(s), so the driver can scan them at the customer.
     const newAtOut = code === 7 ? dns.filter(d => !st.dns[d.dn]) : [];
     const targets = code === 7 ? (newAtOut.length ? newAtOut : [null])
-      : (ev.scope === 'trip' && !(code === 5 && dns.length)) || (code === 10 && !dns.length) ? [null] : dns;
+      : (ev.scope === 'trip' && !(code === 5 && dns.length)) || (code === 10 && !dnsIn.length) ? [null] : dns;
     targets.forEach(d => {
       const row = base();
       const key = nextKey(tripId, keys);
@@ -1120,7 +1125,7 @@ function saveEvent_(p, who) {
     if (code === 9) res.rate = newRows.map(r => ({ dn: r.dn, k: rateToken_(r.dn, tripId) }));
     if (code === 9) { try { res.notifiedDone = tgDelivered_(tripId, newRows, rowsWhere_('trip', [tripId])[0].plate, p.receiver); } catch (e) { console.error('tgDelivered: ' + e); } }   // Telegram: delivered + rating link
     if (code === 10 || code === 11) newRows.forEach(r => { try { PropertiesService.getScriptProperties().deleteProperty(tgMsgKey_(r.dn, tripId)); } catch (e) { /* none */ } });
-    if (code === 5 || code === 6 || code === 7) { try { waitEndFor_(tripId, plate, code === 5 ? 'Start loading' : code === 6 ? 'End loading' : 'Gate Out'); } catch (e) { console.error('wait end: ' + e); } }   // the waiting timer stops when loading starts, ends, or the truck leaves (Kim, 15 Dec 2026)
+    if (code === 5 || code === 6 || code === 7 || (code === 10 && !dnsIn.length)) { try { waitEndFor_(tripId, plate, code === 5 ? 'Start loading' : code === 6 ? 'End loading' : code === 10 ? 'Canceled' : 'Gate Out'); } catch (e) { console.error('wait end: ' + e); } }   // the waiting timer stops when loading starts, ends, or the truck leaves (Kim, 15 Dec 2026)
     if (code === 1 || code === 7) CacheService.getScriptCache().remove('home_waiting');   // home menu truck count
     if (code === 7) { try { res.notified = trackNotify_(tripId); } catch (e) { console.error('trackNotify: ' + e); } }   // live map link to the customer
     if (ref) cache.put('ref_' + ref, JSON.stringify(res), 21600);
@@ -1503,7 +1508,9 @@ function waitStart_(p, user) {
   const tripId = String(p.tripId || '');
   const rows = tripId ? rowsWhere_('trip', [tripId]) : [];
   if (!rows.length) fail_('NOTFOUND', 'That trip was not found.', 'រកមិនឃើញជើងដឹកនោះទេ។');
-  const wh = String(p.wh || '') || (tripState(rows).wh || '');
+  const st0 = tripState(rows);
+  if (st0.gateOut != null || st0.canceled) fail_('BAD', 'This truck already left or the trip is canceled, so it cannot wait at the warehouse.', 'ឡានបានចេញរួច ឬជើងដឹកត្រូវបានលុបចោល មិនអាចកត់ត្រារង់ចាំបានទេ។');
+  const wh = String(p.wh || '') || (st0.wh || '');
   const res = waitBegin_({ wh: wh, plate: rows[0].plate, tripId: tripId, reason: p.reason, remark: p.remark, voice: p.voice, source: 'App', by: user.email });
   return { ok: true, started: res.started, existed: res.existed };
 }
