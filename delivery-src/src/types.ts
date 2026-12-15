@@ -2,7 +2,7 @@ export type Label = { kh: string; en: string };
 export type EventDef = { code: number; key: string; kh: string; en: string; scope: 'trip' | 'dn' | 'any'; allowed: string; can: boolean };
 export type PlanRow = { dn: string; date: string; plate: string; driver: string; round: string; custId: string; custName: string; so: string; fleet: string; kg: number; sched: string };
 export type Boot = {
-  user: { email: string; name: string; role: string; roleKey: string };
+  user: { email: string; name: string; role: string; roleKey: string; test?: boolean };
   events: EventDef[]; canCorrect: boolean; isAdmin: boolean;
   plates: { plate: string; type: string }[]; drivers: { name: string; plate: string; co: string }[];
   customers: { id: string; name: string }[]; warehouses: string[]; whNames?: Record<string, string>; whEntr?: string[]; plan: PlanRow[];

@@ -96,6 +96,7 @@ function route_(action, p, user) {
     case 'undoEnd': return undoEnd_(p, user);
     case 'undoStep': return undoStep_(p, user);
     case 'waitStart': return waitStart_(p, user);
+    case 'waitReport': return waitReport_(p, user);
     case 'waitEnd': return waitEnd_(p, user);
     case 'waitQr': need_(user, 'supervisor'); return waitQr_();
     case 'staleList': need_(user, 'admin'); return staleTrips_();
@@ -237,7 +238,7 @@ function authenticate_(token, open) {
   }
   const u = usersCached_().find(x => x.email === email && (open ? x.active : x.ok));
   if (!u) fail_('NOACCESS', email + ' has no Delivery access. Ask the admin to tick ដឹកជញ្ជូន in Users.', email + ' មិនទាន់មានសិទ្ធិ ដឹកជញ្ជូន ទេ។ សូមស្នើអ្នកគ្រប់គ្រងធីក ដឹកជញ្ជូន ក្នុង Users។');
-  return { email: email, name: u.name, role: u.role, roleKey: roleKey(u.role), session: session };
+  return { email: email, name: u.name, role: u.role, roleKey: roleKey(u.role), emp: u.emp || '', session: session };
 }
 function need_(user, level) {
   const ok = level === 'admin' ? user.roleKey === 'admin' : (user.roleKey === 'admin' || user.roleKey === 'supervisor');
@@ -286,14 +287,14 @@ function masterUsers_() {
   const c = name => t.head.indexOf(name);
   const e = c('Email'), r = c('Role'), a = c('Active'), tr = c(TRANSPORT_COL);
   if (e < 0 || r < 0) return null;
-  const kh = c('Khmer Name'), fn = c('Full Name'), an = c('App Name'), ph = c('Phone');
+  const kh = c('Khmer Name'), fn = c('Full Name'), an = c('App Name'), ph = c('Phone'), ei = c('Employee ID');
   const out = [];
   t.rows.forEach(x => {
     const name = text_(x[an < 0 ? -1 : an]) || text_(x[kh < 0 ? -1 : kh]) || text_(x[fn < 0 ? -1 : fn]);
     const fuelAdmin = /admin/i.test(text_(x[r]));
     const role = jobOf_(x[r]);
     String(x[e] == null ? '' : x[e]).split(/[,;\s]+/).map(v => v.trim().toLowerCase()).filter(Boolean).forEach(email => {
-      out.push({ email: email, name: name, role: role, phone: ph < 0 ? '' : text_(x[ph]).replace(/\.0+$/, ''),
+      out.push({ email: email, name: name, role: role, emp: ei < 0 ? '' : text_(x[ei]).replace(/\.0+$/, ''), phone: ph < 0 ? '' : text_(x[ph]).replace(/\.0+$/, ''),
         ok: (a < 0 || yes_(x[a])) && (tr < 0 || yes_(x[tr]) || fuelAdmin), active: a < 0 || yes_(x[a]) });
     });
   });
@@ -471,12 +472,12 @@ function boot_(user) {
   const plateCo = {};
   Object.keys(co).forEach(k => { if (co[k] !== 'ISI') plateCo[k] = co[k]; });
   return {
-    user: { email: user.email, name: user.name, role: user.role, roleKey: user.roleKey },
+    user: { email: user.email, name: user.name, role: user.role, roleKey: user.roleKey, test: isTester_(user) },
     events: EVENTS.map(e => ({ code: e.code, key: e.key, kh: e.kh, en: e.en, scope: e.scope, allowed: allowed[e.code] || '', can: canRecord(user.role, allowed[e.code], e.code) })),
     flow: FLOW,
     canCorrect: user.roleKey === 'admin' || user.roleKey === 'supervisor',
     isAdmin: user.roleKey === 'admin',
-    waitReasons: WAIT_REASONS,
+    waitReasons: waitReasonsFor_(user),
     plates: m.plates, drivers: m.drivers, customers: m.customers, warehouses: m.warehouses, whNames: m.whNames || {}, whEntr: m.whEntr || [], plan: planList,
     stages: STAGES, dnStatuses: DN_STATUS, legs: LEG, today: today, serverNow: Date.now(),
     settings: { warnMin: set.INSIDE_WARN_MIN, lateMin: set.INSIDE_LATE_MIN, farKm: set.FAR_KM },
@@ -1369,7 +1370,29 @@ function waitSheet_() {
   return sh;
 }
 function waitKey_(wh) { return b64url_(Utilities.computeHmacSha256Signature('wait|' + wh, linkSecret_())).slice(0, 16); }
-function waitReason_(k) { return WAIT_REASONS.filter(r => r.k === k)[0]; }
+function waitReason_(k) { return WAIT_REASONS.concat(WAIT_REASONS_TEST).filter(r => r.k === k)[0]; }
+/** New delay reasons (Kim, 15 Dec 2026): shown to the test user (Employee ID 555555) only until Kim approves. */
+const TEST_EMP = '555555';
+const WAIT_REASONS_TEST = [
+  { k: 'nogr', kh: 'ផលិតរួច ប៉ុន្តែមិនទាន់ GR', en: 'Production finished, but not yet GR' },
+  { k: 'nolabel', kh: 'ផលិត និង GR រួច ប៉ុន្តែគ្មានស្លាកលើទំនិញ', en: 'Production and GR finished, but no label sticker on product' },
+  { k: 'returned', kh: 'ទំនិញត្រឡប់មកឃ្លាំងវិញ (ដោះដាក់ម្តងទៀត)', en: 'Goods returned to the warehouse (double handling)' },
+];
+function isTester_(user) { return String(user.emp || '') === TEST_EMP; }
+function waitReasonsFor_(user) { return isTester_(user) ? WAIT_REASONS.concat(WAIT_REASONS_TEST) : WAIT_REASONS; }
+/** Bottleneck report: cases and minutes lost per reason and per warehouse, newest 1500 waits (test user only for now). */
+function waitReport_(p, user) {
+  if (!isTester_(user) && user.roleKey !== 'admin') fail_('DENIED', 'Not available yet.');
+  const byR = {}, byW = {}, nowMs = Date.now();
+  waitRows_().forEach(r => {
+    if (!r.started) return;
+    const mins = Math.max(0, Math.round(((r.ended || nowMs) - r.started) / 60000));
+    const a = byR[r.reason] = byR[r.reason] || { k: r.reason, cases: 0, minutes: 0 }; a.cases++; a.minutes += mins;
+    const b = byW[r.wh || '-'] = byW[r.wh || '-'] || { k: r.wh || '-', cases: 0, minutes: 0 }; b.cases++; b.minutes += mins;
+  });
+  const arr = o => Object.keys(o).map(k => o[k]).sort((x, y) => y.minutes - x.minutes);
+  return { reasons: arr(byR), warehouses: arr(byW) };
+}
 /** Newest 1500 rows of the log as objects (row = sheet row). */
 function waitRows_() {
   const sh = waitSheet_(), last = sh.getLastRow();
