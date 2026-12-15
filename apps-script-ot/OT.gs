@@ -94,6 +94,7 @@ function doPost(e) {
     switch (body.action) {
       case 'config': return json_({ ok: true, data: Object.assign(publicConfig_(), p.withEmployees ? employeeList_() : {}) });
       case 'lookup': return json_({ ok: true, data: lookupPublic_(p.id) });
+      case 'plates': return json_({ ok: true, data: platesFor_(p.date) });
       case 'employees': return json_({ ok: true, data: employeeList_() });
       case 'dept': return json_({ ok: true, data: deptPublic_(p.code) });
       case 'submit': return json_({ ok: true, data: submit_(p) });
@@ -472,7 +473,7 @@ function employeeList_() {
     if (employees[id].length > 1) return;   // duplicated IDs are refused at lookup and submit
     const e = employees[id][0];
     const r = resolveApprover_(id, employees, approvers);
-    list.push({ id, en: e.en, kh: e.kh || kh[id] || '', manager: e.manager || '', ready: r.ok, shift: e.shift || '', shiftTime: e.shiftTime || '', otStart: shiftEndHHMM_(e.shiftTime), group: e.group || '', noQr: noQrOf_(e, cfg0) });
+    list.push({ id, en: e.en, kh: e.kh || kh[id] || '', manager: e.manager || '', ready: r.ok, shift: e.shift || '', shiftTime: e.shiftTime || '', otStart: shiftEndHHMM_(e.shiftTime), group: e.group || '', noQr: noQrOf_(e, cfg0), driver: /^driver$/i.test(e.role || '') });
   });
   list.sort((a, b) => a.en.localeCompare(b.en));
   return { list };
@@ -488,7 +489,7 @@ function lookupPublic_(id) {
   return {
     id: emp.id, en: emp.en, kh: emp.kh || khmerFromHistory_()[emp.id] || '',
     manager: emp.manager || '', ready: r.ok, problem: r.ok ? '' : r.code,
-    shift: emp.shift || '', shiftTime: emp.shiftTime || '', otStart: shiftEndHHMM_(emp.shiftTime), group: emp.group || '', noQr: noQrOf_(emp, settings_()),
+    shift: emp.shift || '', shiftTime: emp.shiftTime || '', otStart: shiftEndHHMM_(emp.shiftTime), group: emp.group || '', noQr: noQrOf_(emp, settings_()), driver: /^driver$/i.test(emp.role || ''),
   };
 }
 
@@ -834,6 +835,54 @@ function planCheck_(id, v, cfg) {
   return { note: inside ? '' : 'Over plan (plan ' + rows.map(r => r.from + '-' + r.to).join(', ') + ')' };
 }
 
+// ---- Truck plates for drivers (Kim, 15 Dec 2026): plates weighed on the Scale that day + the Truck master for searching ----
+const SCALE_SHEET_DEFAULT = '16Nbz8jK_OdfhQmm_NioVxzzNH6Gpo-qakWZOzBnZ_wc';   // SSK-WEIGHT-SCALE-DATA; Script property SCALE_SHEET_ID wins
+const plateKey_ = x => String(x || '').toUpperCase().replace(/[^A-Z0-9\u1780-\u17FF]/g, '');
+function trucksMaster_() {
+  const cache = CacheService.getScriptCache(), hit = cache.get('trucks_v1');
+  if (hit) return JSON.parse(hit);
+  const out = [], sh = mdTab_('Truck');
+  if (sh && sh.getLastRow() > 1) {
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(x => String(x).trim().toUpperCase());
+    let c = head.indexOf('CODE'); if (c < 0) c = 0;
+    const seen = {};
+    sh.getRange(2, c + 1, sh.getLastRow() - 1, 1).getDisplayValues().forEach(r => { const v = String(r[0]).trim(); if (v && !seen[plateKey_(v)]) { seen[plateKey_(v)] = 1; out.push(v); } });
+  }
+  try { cache.put('trucks_v1', JSON.stringify(out), 600); } catch (e) { /* too big to cache */ }
+  return out;
+}
+function scalePlates_(date) {
+  const cache = CacheService.getScriptCache(), key = 'sp_' + date, hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  const out = [];
+  try {
+    const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SCALE_SHEET_ID') || SCALE_SHEET_DEFAULT);
+    const sh = ss.getSheetByName('Scale Tickets');
+    if (sh && sh.getLastRow() > 1) {
+      const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(x => String(x).trim());
+      const cT = head.indexOf('Truck No') + 1, c1 = head.indexOf('1st Time') + 1, cC = head.indexOf('Created At') + 1;
+      if (cT > 0) {
+        const n = sh.getLastRow() - 1, tz = ss.getSpreadsheetTimeZone();
+        const col = c => c > 0 ? sh.getRange(2, c, n, 1).getValues() : null;
+        const plates = col(cT), t1 = col(c1), cr = col(cC), seen = {};
+        for (let i = 0; i < n; i++) {
+          const dv = t1 && t1[i][0] instanceof Date ? t1[i][0] : (cr && cr[i][0] instanceof Date ? cr[i][0] : null);
+          if (!dv || Utilities.formatDate(dv, tz, 'yyyy-MM-dd') !== date) continue;
+          const v = String(plates[i][0] || '').trim();
+          if (v && !seen[plateKey_(v)]) { seen[plateKey_(v)] = 1; out.push(v); }
+        }
+      }
+    }
+  } catch (e) { console.warn('Scale plates: ' + e); }
+  out.sort();
+  try { cache.put(key, JSON.stringify(out), 120); } catch (e) { /* ignore */ }
+  return out;
+}
+function platesFor_(date) {
+  const d = String(date || '');
+  if (serialOf_(d) == null) fail_('INVALID', 'Please choose a valid OT date.');
+  return { date: d, scale: scalePlates_(d), trucks: trucksMaster_() };
+}
 function noQrOf_(e, cfg) { return !!e && (cfg.noQrRoles.indexOf('all') >= 0 || (!!e.role && cfg.noQrRoles.indexOf(e.role.toLowerCase()) >= 0)); }
 function submit_(p) {
   const key = String(p.key || '');
@@ -849,6 +898,14 @@ function submit_(p) {
   const cfg = settings_();
   const actual = cfg.workMode === 'actual';
   const emp0 = (employeesCached_()[id] || [])[0];
+  let plateNote = '';
+  if (emp0 && /^driver$/i.test(emp0.role || '')) {   // drivers name the truck they worked on (Kim, 15 Dec 2026)
+    const plate = String(p.plate || '').trim().toUpperCase().slice(0, 20);
+    if (!plate) fail_('INVALID', 'Please choose the truck plate.');
+    const onScale = scalePlates_(String(p.date || '')).some(x => plateKey_(x) === plateKey_(plate));
+    if (!onScale && !trucksMaster_().some(x => plateKey_(x) === plateKey_(plate))) fail_('INVALID', 'This truck plate is not in the Truck master. Please pick it from the list.');
+    plateNote = 'Truck ' + plate + (onScale ? '' : ' (no scale record)');
+  }
   const noQr = noQrOf_(emp0, cfg);   // e.g. drivers: no QR scan, no site GPS (Kim, 14 Dec 2026)
   if (!actual && cfg.timeMode === 'auto') {
     // Auto: the server sets the date and both times; anything the phone sent for them is ignored.
@@ -936,7 +993,7 @@ function submit_(p) {
     put('reqId', reqId);
     put('status', route.ok ? STATUS.PENDING : STATUS.FOLLOW);
     put('approver', emp.manager);
-    put('note', [route.ok ? '' : route.msg, pl.note, splitNote].filter(Boolean).join(' · '));
+    put('note', [route.ok ? '' : route.msg, pl.note, plateNote, splitNote].filter(Boolean).join(' · '));
     put('dept', dept);
     put('shift', shift ? shift.name : '');
     put('delay', recordDelay_(v.serial, v.s, v.e, now));
@@ -1124,7 +1181,7 @@ function requestText_(rec, header) {
     '• OT Time: ' + esc_(rec.from) + ' – ' + esc_(rec.to),
     '• Total OT Hours: <b>' + esc_(rec.hours) + '</b>' + (/before shift/.test(rec.note || '') ? ' (' + esc_((rec.note.match(/before shift [^·]*· after shift [^·]*/) || [''])[0].trim()) + ')' : ''),
     '• Reason: ' + esc_(rec.reason || '-'),
-  ].join('\n');
+  ].concat(/Truck [^·]+/.test(rec.note || '') ? ['• ' + esc_((rec.note.match(/Truck [^·]+/) || [''])[0].trim())] : []).join('\n');
 }
 
 // Red-flag lines for the approver (shown under the request in Telegram). Best effort: any failure just means no flags.

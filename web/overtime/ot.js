@@ -344,6 +344,7 @@
 `}          <div class="field">
             <div class="total" id="total">${totalHtml(auto ? ac : calcd)}</div>
           </div>
+          ${state.emp && state.emp.driver ? plateHtml(d) : ''}
           <div class="field">
             <label class="f" for="otReason">${t('មូលហេតុ / ការងារដែលធ្វើ', 'Reason / work done')} <span class="req">*</span></label>
             ${reasons.length ? `<select class="in" id="otReasonPick">
@@ -395,8 +396,10 @@
     if ($('#rescan')) $('#rescan').onclick = () => { setDept(null); renderNew(); };
     $('#form').addEventListener('click', e => { if (!e.target.closest('.idrow')) hideSugg(); });
 
+    plateEvents();
     const onTime = () => {
-      d.date = $('#otDate').value; d.start = $('#otStart').value; d.end = $('#otEnd').value; saveDraft();
+      const od = d.date;
+      d.date = $('#otDate').value; if (od !== d.date && state.emp && state.emp.driver) { d.platePick = ''; d.plate = ''; renderNew(true); } d.start = $('#otStart').value; d.end = $('#otEnd').value; saveDraft();
       $('#dayInfo').innerHTML = dayHtml(d.date, true);
       $('#total').innerHTML = totalHtml(actualMode() ? actualCalc(d.start, d.end, allOt(d)) : calc(d.start, d.end, (cfg || {}).overnight !== false));
     };
@@ -647,7 +650,7 @@
     const el = $('#empId'); if (el) el.value = id;
     const p = people().find(x => x.id === id);
     if (p && 'manager' in p) {   // instant: no wait for the server (it re-checks on submit)
-      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '', noQr: p.noQr };
+      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '', noQr: p.noQr, driver: !!p.driver };
       state.lookupErr = ''; set(K.id, p.id); renderNew(true); return;
     }
     lookup(id);
@@ -701,6 +704,33 @@
     return lead;
   }
 
+  // ---------- Drivers: truck plate (Kim, 15 Dec 2026) ----------
+  // The list holds the plates weighed on the Scale on the OT date; any other truck is searched in the Truck master.
+  const plateCache = {};
+  function loadPlates() {
+    const date = state.draft.date;
+    if (!date || (plateCache[date] && plateCache[date].ok)) return;
+    plateCache[date] = plateCache[date] || { loading: true };
+    api('plates', { date }).then(r => { plateCache[date] = { ok: true, scale: r.scale || [], trucks: r.trucks || [] }; state.trucks = r.trucks || state.trucks || []; }, e => { plateCache[date] = { err: e.message }; })
+      .then(() => { if (state.tab === 'new' && !state.result && state.draft.date === date) renderNew(true); });
+  }
+  function plateHtml(d) {
+    const pc = plateCache[d.date];
+    if (!pc) setTimeout(loadPlates, 0);
+    const label = `<label class="f" for="otPlate">🚚 ${t('ស្លាកលេខឡាន', 'Truck plate')} <span class="req">*</span></label>`;
+    if (!pc || pc.loading) return `<div class="field">${label}<div class="hint">${t('កំពុងពិនិត្យជញ្ជីង…', 'Checking the Scale…')}</div></div>`;
+    const scale = pc.scale || [], trucks = pc.trucks || state.trucks || [];
+    const other = d.platePick === '__other' || (!scale.length);
+    return `<div class="field">${label}
+      ${scale.length ? `<select class="in" id="otPlate"><option value="" ${!d.platePick ? 'selected' : ''} disabled>${t('— ជ្រើសរើសឡាន —', '— Choose the truck —')}</option>${scale.map(x => `<option value="${esc(x)}" ${d.platePick === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__other" ${d.platePick === '__other' ? 'selected' : ''}>${t('ឡានផ្សេង (ស្វែងរក)', 'Other truck (search)')}</option></select>` : `<div class="hint">${t('គ្មានឡានថ្លឹងនៅថ្ងៃនេះ។ សូមស្វែងរកក្នុងបញ្ជីឡាន។', 'No truck was weighed on this date. Search the truck list.')}</div>`}
+      ${other ? `<input class="in" id="otPlateSearch" list="plateList" autocomplete="off" autocapitalize="characters" placeholder="${t('វាយស្វែងរកស្លាកលេខ', 'Type to search the plate')}" value="${esc(d.platePick === '__other' || !scale.length ? d.plate || '' : '')}"><datalist id="plateList">${trucks.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}
+      ${pc.err ? `<div class="hint">⚠ ${esc(pc.err)}</div>` : ''}</div>`;
+  }
+  function plateEvents() {
+    const d = state.draft, sel = $('#otPlate'), inp = $('#otPlateSearch');
+    if (sel) sel.onchange = () => { d.platePick = sel.value; d.plate = sel.value === '__other' ? '' : sel.value; saveDraft(); renderNew(true); };
+    if (inp) inp.oninput = () => { d.plate = inp.value.trim().toUpperCase(); saveDraft(); };
+  }
   function totalHtml(c) {
     if (!c) return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>—</b>`;
     if (c.err) return `<span class="msg-err" style="margin:0">${esc(c.err)}</span>`;
@@ -791,6 +821,11 @@
     const cc = auto ? (ac && !ac.err ? ac : null) : actualMode() ? actualCalc(d.start, d.end, allOt(d)) : calc(d.start, d.end, c.overnight !== false);
     if (cc && cc.err) problems.push(cc.err);
     if (cc && !cc.err && c.maxHours != null && cc.hours > c.maxHours) problems.push(t('ម៉ោងថែមលើសកំណត់', 'OT is more than the limit of') + ' ' + c.maxHours + ' ' + t('ម៉ោង។', 'hours.'));
+    if (state.emp && state.emp.driver) {
+      const pcx = plateCache[d.date] || {}, list = (pcx.trucks || state.trucks || []), pl = String(d.plate || '').trim().toUpperCase();
+      if (!pl) problems.push(t('សូមជ្រើសរើសស្លាកលេខឡាន។', 'Please choose the truck plate.'));
+      else if (!(pcx.scale || []).some(x => x.toUpperCase() === pl) && list.length && !list.some(x => x.toUpperCase() === pl)) problems.push(t('ស្លាកលេខនេះមិនមានក្នុងបញ្ជីឡានទេ។ សូមជ្រើសពីបញ្ជី។', 'This plate is not in the truck list. Pick it from the list.'));
+    }
     if (String(d.reason || '').trim().length < 3) problems.push(t('សូមបញ្ចូលមូលហេតុ។', 'Please enter the OT reason.'));
     else if (needMore(d.pick) && String(d.reason).replace(/^[^:]*:?/, '').trim().length < 3) problems.push(t('សូមបញ្ជាក់មូលហេតុបន្ថែម។', 'Please specify the reason in the box.'));
     if (problems.length) { state.sendErr = problems.join(' '); renderNew(true); return; }
@@ -799,6 +834,7 @@
     try {
       const tm = auto ? ac : d;   // in Auto the server sets the date and times itself
       const payload = { key: d.key, id: state.emp.id, date: tm.date, start: tm.start, end: tm.end, reason: String(d.reason).trim(), dept: state.dept && !noQrMe() ? state.dept.code : '', shift: shNow ? shNow.name : '' };
+      if (state.emp.driver) payload.plate = String(d.plate || '').trim().toUpperCase();
       if (!state.emp.kh && khTyped) payload.kh = khTyped;
       if (c.needGps && !noQrMe()) Object.assign(payload, await getGps());
       const r = await api('submit', payload);
@@ -1194,7 +1230,7 @@
   function demo(action, p) {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const EMP = {
-      100027: { id: '100027', en: 'TOUCH E', kh: 'ទូច អេ', manager: 'Kim Sopheakdey', ready: true, shift: 'Shift 1', shiftTime: '7:00 AM to 4:00 PM', otStart: '16:00' },
+      100027: { id: '100027', en: 'TOUCH E', kh: 'ទូច អេ', manager: 'Kim Sopheakdey', ready: true, shift: 'Shift 1', shiftTime: '7:00 AM to 4:00 PM', otStart: '16:00', driver: true },
       100037: { id: '100037', en: 'KANG VANNA', kh: 'កាំង វណ្ណា', manager: 'Kim Sopheakdey', ready: true, shift: 'Shift 3', shiftTime: '12:00 PM to 4:00 AM', otStart: '04:00' },
       100022: { id: '100022', en: 'SENG VICHEA', kh: '', manager: 'Kim Sopheakdey', ready: false },
     };
@@ -1206,6 +1242,7 @@
       if (action === 'employees') return { list: Object.values(EMP) };
       if (action === 'signup') { const m = { 107598: 'KIM SOPHEAKDEY', 100825: 'ENG SONGPHLY' }[p.id]; if (!m) throw Object.assign(new Error('This ID is not a line manager.'), { code: 'NOTFOUND' }); return { code: 'DEMO', link: 'https://t.me/', manager: m, ready: false }; }
       if (action === 'signupStatus') { const n = +(get('ot_demo_su') || 0) + 1; set('ot_demo_su', n > 2 ? null : String(n)); return n > 2 ? { ok: true, username: '@demo_manager', tgName: 'Demo Manager', chatId: '123456789' } : {}; }
+      if (action === 'plates') return { date: p.date, scale: ['3C-4266', '3B-1180'], trucks: ['3C-4266', '3B-1180', '3A-1234', '2AB-5566'] };
       if (action === 'lookup') { const e = EMP[p.id]; if (!e) throw Object.assign(new Error('Employee ID not found.'), { code: 'NOTFOUND' }); return e; }
       if (action === 'submit') {
         if (db['k_' + p.key]) return { reqId: db['k_' + p.key], status: 'Pending', repeated: true };
