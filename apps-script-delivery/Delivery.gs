@@ -275,7 +275,7 @@ function tableOf_(sh) {
   return { head: v[0].map(h => String(h).trim()), rows: v.slice(1) };
 }
 const yes_ = v => v === true || /^(yes|true|y|1)$/i.test(String(v).trim());
-const JOB_OF = { admin: 'Admin', supervisor: 'Supervisor', reviewer: 'Supervisor', logistics: 'Logistics', warehouse: 'Warehouse', security: 'Security', driver: 'Driver' };
+const JOB_OF = { admin: 'Admin', supervisor: 'Supervisor', reviewer: 'Supervisor', logistics: 'Logistics', warehouse: 'Warehouse', security: 'Security', driver: 'Driver', 'team leader': 'Warehouse' };   // Team Leader = Delivery loading steps (Kim, 15 Dec 2026)
 const jobOf_ = role => JOB_OF[String(role || '').trim().toLowerCase()] || '';
 
 /** People from the master "Employee List" tab (one row per employee, Gmails / pseudo-emails comma separated), or null. */
@@ -667,6 +667,7 @@ function tripSummary_(id, rows, tripsIdx, done) {
 
 // ---------------------------------------------------------------- Operations
 function ops_(p, user) {
+  try { const c = CacheService.getScriptCache(); if (!c.get('scale_sync')) { c.put('scale_sync', '1', 90); scaleSync_(); } } catch (e) { console.error('Scale sync: ' + e); }
   const rows = tailRows_(OPS_ROWS);
   const groups = groupTrips_(rows);
   const idx = tripsSheetIndex_();
@@ -1718,6 +1719,39 @@ function queueCall_(p, user) {
 }
 // ---------------------------------------------------------------- Clean-up: trips the scale no longer has (Kim, 8 Dec 2026)
 const SCALE_SHEET_DEFAULT = '16Nbz8jK_OdfhQmm_NioVxzzNH6Gpo-qakWZOzBnZ_wc';   // SSK-WEIGHT-SCALE-DATA (SCALE_SHEET_ID property overrides)
+
+/**
+ * Picks up finished scale tickets by itself (Kim, 15 Dec 2026): a truck whose 2nd weigh is Done in the Scale sheet but whose Gate Out
+ * never reached Delivery (scale PC offline/signed out) gets its Gate Out recorded here. Same call the scale app makes; safe to repeat
+ * (ref scale_out_<ticket>). Only tickets weighed out after the trip's Gate In, last 2 days.
+ */
+function scaleSync_() {
+  const sh = SpreadsheetApp.openById(prop_('SCALE_SHEET_ID') || SCALE_SHEET_DEFAULT).getSheetByName('Scale Tickets');
+  if (!sh) return { synced: 0 };
+  const last = sh.getLastRow();
+  if (last < 2) return { synced: 0 };
+  const from = Math.max(2, last - 199);
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => text_(h));
+  const col = (name, alt) => { const i = head.indexOf(name); return i >= 0 ? i : (alt ? head.indexOf(alt) : -1); };
+  const iT = col('Ticket No'), iS = col('Status'), iP = col('Truck No'), iC = col('Come to'), iD = col('DN No'), iQ = col('2nd Time'), iN = col('Net');
+  if (iT < 0 || iS < 0 || iP < 0 || iQ < 0) return { synced: 0 };
+  const rows = sh.getRange(from, 1, last - from + 1, head.length).getValues();
+  const idx = tripsSheetIndex_();
+  const done = {}; done[STAGES.completed.kh] = 1; done[STAGES.canceled.kh] = 1;
+  const user = { email: 'scale-sync', roleKey: 'admin' };
+  let n = 0;
+  rows.map(r => ({ r: r, t: timeOf_(r[iQ]) })).filter(x => x.t && Date.now() - x.t < 2 * 86400000 && text_(x.r[iS]) === 'Done'
+      && (iC < 0 || !/unload/i.test(text_(x.r[iC])))).sort((a, b) => a.t - b.t).forEach(x => {
+    const plate = normPlate(x.r[iP]);
+    if (!plate) return;
+    const open = Object.keys(idx).filter(id => idx[id].plate === plate && idx[id].gateIn && !idx[id].gateOut && !done[idx[id].status]);
+    if (!open.length || x.t < Math.max.apply(null, open.map(id => idx[id].gateIn))) return;
+    const dns = iD < 0 ? [] : text_(x.r[iD]).split(/[,;\s]+/).filter(Boolean);
+    const res = scaleGate_({ kind: 'out', plate: plate, ticket: text_(x.r[iT]), net: iN < 0 ? 0 : Number(x.r[iN]) || 0, dns: dns }, user);
+    if (res && res.tripId) n++;
+  });
+  return { synced: n };
+}
 /** Plates that have a scale ticket still Open (on site, waiting for the 2nd weigh). */
 function scaleOpenPlates_() {
   const sh = SpreadsheetApp.openById(prop_('SCALE_SHEET_ID') || SCALE_SHEET_DEFAULT).getSheetByName('Scale Tickets');
