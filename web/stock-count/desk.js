@@ -1084,8 +1084,8 @@
         const u = new Uint8Array(ab); let bin = ''; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
         return SC.api('sapUpload', { name: nm, gz: btoa(bin) });
       });
-    })).then(r => { SUP.busy = ''; SUP.bad = false; SUP.msg = '✓ ' + nm + ' · ' + (r && r.rows != null ? r.rows.toLocaleString() + T(' ជួរ', ' rows') + ' · ' : '') + T('ថ្ងៃ ', 'date ') + ((r && r.date) || ''); OD.info = null; MB_RESET(); supRedraw(); },
-      e => { SUP.busy = ''; SUP.bad = true; SUP.msg = '⚠️ ' + ((e && e.message) || T('ផ្ទុកមិនបាន', 'Upload failed')); supRedraw(); });
+    })).then(r => { SUP.busy = ''; SUP.bad = false; SUP.msg = '✓ ' + nm + ' · ' + (r && r.rows != null ? r.rows.toLocaleString() + T(' ជួរ', ' rows') + ' · ' : '') + T('ថ្ងៃ ', 'date ') + ((r && r.date) || ''); OD.info = null; MB_RESET(); supRedraw(); toast(SUP.msg); },
+      e => { SUP.busy = ''; SUP.bad = true; SUP.msg = '⚠️ ' + ((e && e.message) || T('ផ្ទុកមិនបាន', 'Upload failed')); supRedraw(); toast(SUP.msg); });
   }
   const MB_RESET = () => { try { if (typeof MB === 'object' && MB) { MB.R = null; MB.used = []; } } catch (e) { /* MB not ready */ } };
   document.addEventListener('change', e => { const t = e.target; if (t && t.matches && t.matches('[data-sapup]') && t.files && t.files[0]) { const f = t.files[0]; t.value = ''; sapUpload(f); } });
