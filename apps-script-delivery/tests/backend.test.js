@@ -866,3 +866,14 @@ test('finished scale ticket whose Gate Out never arrived is picked up (Kim, 15 D
   const tr = (o.trips || []).find(x => x.id === a.tripId);
   assert.ok(tr && tr.gateOut, JSON.stringify(tr));
 });
+
+test('Start Loading refuses a DN the plan puts on another truck; Admin/Supervisor may confirm (Kim, 15 Dec 2026)', () => {
+  const e = env(); e.run('setup()');
+  const a = gateIn(e, '3A-9998');
+  step(e); ok(rec(e, LOGI, { code: 2, tripId: a.tripId, dns: [{ dn: '9000000001' }], confirm: ['DN_DUPLICATE', 'DN_NOT_IN_PLAN', 'PLAN_OTHER_TRUCK'] }));
+  step(e); ok(rec(e, LOGI, { code: 3, tripId: a.tripId }));
+  step(e); ok(rec(e, WH, { code: 4, tripId: a.tripId }));
+  step(e);
+  const r = rec(e, WH, { code: 5, tripId: a.tripId, dns: [{ dn: '9000000001' }], confirm: ['DN_SECOND_PICKUP', 'DN_DUPLICATE', 'DN_NOT_IN_PLAN'] });
+  assert.match(String(r.error || ''), /PLAN_OTHER_TRUCK/, JSON.stringify(r));
+});
