@@ -901,7 +901,7 @@ function scaleTrip_(p) {
         const d = st.dns[dn];
         if (seen[dn] || (d && (d.leg === 'canceled' || d.leg === 'moved'))) return;
         seen[dn] = 1;
-        out.push({ dn: dn, kg: dnsHere.length === 1 && kg > 0 ? kg : null, wh: r.wh || (batch[0] && batch[0].wh) || '' });
+        out.push({ dn: dn, kg: d && d.dnKg > 0 ? d.dnKg : (dnsHere.length === 1 && kg > 0 ? kg : null), wh: r.wh || (batch[0] && batch[0].wh) || '' });
       });
       closed = true;
     }
@@ -940,6 +940,14 @@ function saveEvent_(p, who) {
   const cache = CacheService.getScriptCache();
   if (ref) { const done = cache.get('ref_' + ref); if (done) return JSON.parse(done); }   // network retry: same answer, nothing written twice
 
+  // End Loading with several DNs (Kim, 15 Dec 2026): a kg per DN. The total is their sum; the split is kept in the remark as "[kg dn=kg;dn=kg]".
+  if (code === 6 && p.dnKg && typeof p.dnKg === 'object') {
+    const parts = Object.keys(p.dnKg).map(k => [normDn(k), Number(p.dnKg[k]) || 0]).filter(x => x[0] && x[1] > 0);
+    if (parts.length) {
+      p.kg = parts.reduce((a, x) => a + x[1], 0);
+      p.remark = (String(p.remark || '') + ' [kg ' + parts.map(x => x[0] + '=' + x[1]).join(';') + ']').trim();
+    }
+  }
   const plan = plan_();
   const confirm = {};
   (p.confirm || []).forEach(c => { confirm[c] = 1; });
