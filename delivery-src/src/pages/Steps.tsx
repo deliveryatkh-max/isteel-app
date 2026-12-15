@@ -536,7 +536,7 @@ function useStep(link?: { t: string; k: string }, onSaved?: () => void, drv?: Dr
         if (app) app.patchTrip!(trip, 'release');
         const ok = r.ok || ('queued' in r && r.queued);
         if (ok) { toast('✅ ' + t('បានកត់ត្រា', 'Recorded') + ': ' + label); if (r.ok && onAnswer) onAnswer(r.data || {}); }
-        else if ('warnings' in r && r.warnings) { askFirst.add(key); toast('⚠️ ' + r.warnings.map(w => t(w.kh, w.en)).join(' ') + ' ' + t('សូមកត់ត្រាម្តងទៀត។', 'Please record again.')); }
+        else if ('warnings' in r && r.warnings) { askFirst.add(key); window.setTimeout(() => { save(payload, label, optimistic, trip, onAnswer); }, 300); }   // Kim (15 Dec 2026): ask at once, not "click again"
         else toast('⚠️ ' + t('មិនបានកត់ត្រា', 'Not recorded') + ': ' + label + ('error' in r && r.error ? ' · ' + r.error : ''));
         if (app) { if (ok && r.ok && r.data && r.data.trip) keepTrip(app, r.data.trip); app.refreshOps(); } else drv!.settle!();
       });
