@@ -12,6 +12,14 @@ import type { TripSummary } from '../types';
  */
 export const WAIT_ALERT_MIN = 30;
 
+/** One soft color per reason Group (order of first appearance), shown behind each row (Kim, 15 Dec 2026). */
+const GROUP_COLORS = ['#fde8e8', '#e8f1ff', '#e6f6ea', '#fff3d6', '#efe8fb', '#e1f5f6', '#fde9f3', '#eceff3'];
+function groupBg(list: { g?: string }[], g?: string) {
+  if (!g) return undefined;
+  const groups = Array.from(new Set(list.map(r => r.g).filter(Boolean)));
+  return GROUP_COLORS[groups.indexOf(g) % GROUP_COLORS.length];
+}
+
 /** Hold to record a voice note; gives back a data URL (kept small: a few minutes of speech). */
 export function VoiceRecorder(p: { value: string; onChange: (v: string) => void }) {
   const [rec, setRec] = useState(false);
@@ -100,7 +108,7 @@ function WaitForm(p: { trip: TripSummary; onClose: () => void; onDone: () => voi
       <p className="mt-0">{p.trip.plate}{p.trip.wh ? ' · ' + p.trip.wh : ''}</p>
       <div className="border-t border-line">
         {(boot.waitReasons || []).map(r => (
-          <button key={r.k} type="button" className="w-full flex items-center gap-2.5 text-left bg-transparent border-0 border-b border-line py-1.5 px-1 cursor-pointer text-[14.5px] leading-tight disabled:opacity-60" disabled={!!busy} onClick={() => go(r.k)}>
+          <button key={r.k} type="button" className="w-full flex items-center gap-2.5 text-left border-0 border-b border-line py-1.5 px-1 cursor-pointer text-[14.5px] leading-tight disabled:opacity-60" style={{ background: groupBg(boot.waitReasons || [], r.g) }} disabled={!!busy} onClick={() => go(r.k)}>
             <span className="shrink-0 w-[74px] pr-2 border-r-2 border-line text-accent font-extrabold text-[12.5px] uppercase overflow-hidden text-ellipsis whitespace-nowrap">{r.k}</span>
             <span className="flex-1 min-w-0">{busy === r.k ? '…' : t(r.kh, r.en)}</span>
           </button>
@@ -129,7 +137,7 @@ function NoteForm(p: { trip: TripSummary; w: { reason: string; remark: string };
     <Modal title={'✏️ ' + t('មូលហេតុ ចំណាំ សំឡេង', 'Reason, note, voice')} onClose={p.onClose}>
       <div className="border-t border-line mb-2">
         {(boot.waitReasons || []).map(r => (
-          <button key={r.k} type="button" className={'w-full flex items-center gap-2.5 text-left border-0 border-b border-line py-1.5 px-1 cursor-pointer text-[14.5px] leading-tight ' + (r.k === key ? 'bg-soft font-bold' : 'bg-transparent')} onClick={() => setKey(r.k)}>
+          <button key={r.k} type="button" className={'w-full flex items-center gap-2.5 text-left border-0 border-b border-line py-1.5 px-1 cursor-pointer text-[14.5px] leading-tight ' + (r.k === key ? 'font-bold' : '')} style={{ background: groupBg(boot.waitReasons || [], r.g), outline: r.k === key ? '2px solid #1f6fc5' : undefined }} onClick={() => setKey(r.k)}>
             <span className="shrink-0 w-[74px] pr-2 border-r-2 border-line text-accent font-extrabold text-[12.5px] uppercase overflow-hidden text-ellipsis whitespace-nowrap">{r.k}</span>
             <span className="flex-1 min-w-0">{t(r.kh, r.en)}</span>{r.k === key ? <span>✓</span> : null}
           </button>

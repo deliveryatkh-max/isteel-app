@@ -11,7 +11,7 @@ export type Boot = {
   complaintTypes?: string[]; canKpi?: boolean;
   /** Kim's 9-step flow (20 Nov 2026); missing when the Apps Script is older. */
   flow?: { n: number; code: number; by: string }[];
-  waitReasons?: { k: string; kh: string; en: string }[];
+  waitReasons?: { k: string; kh: string; en: string; g?: string }[];
 };
 export type TripDn = { dn: string; cust: string; leg: string; kg: number; loadKg?: number };
 export type TripSummary = {
