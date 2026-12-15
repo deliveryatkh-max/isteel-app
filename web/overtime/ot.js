@@ -722,7 +722,6 @@
     if (!pc || pc.loading) return `<div class="field">${label}<div class="hint">${t('កំពុងពិនិត្យជញ្ជីង…', 'Checking the Scale…')}</div></div>`;
     return `<div class="field">${label}
       <div class="psearch"><input class="in" id="otPlateSearch" autocomplete="off" autocapitalize="characters" placeholder="${t('ជ្រើស ឬវាយលេខឡាន', 'Pick or type the plate')}" value="${esc(d.plate || '')}"><div class="psugg" id="plateBox" hidden></div></div>
-      ${(pc.scale || []).length ? '' : `<div class="hint">${t('គ្មានឡានថ្លឹងនៅថ្ងៃនេះ។ សូមស្វែងរកក្នុងបញ្ជីឡាន ISI។', 'No truck was weighed on this date. Search the ISI truck list.')}</div>`}
       ${pc.err ? `<div class="hint">⚠ ${esc(pc.err)}</div>` : ''}</div>`;
   }
   // Same behaviour as the Truck No box on the Scale: tap to see the list, type to narrow it, pick one (Kim, 15 Dec 2026).
