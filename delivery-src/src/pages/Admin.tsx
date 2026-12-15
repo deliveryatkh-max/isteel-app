@@ -4,6 +4,33 @@ import { errText, fmtDateTime, L, t, useLang } from '../i18n';
 import { matches, tripHref, useApp } from '../state';
 import { Alert, Spinner, toast } from '../components/ui';
 
+/** Bottleneck report (test user only for now): cases and hours lost per delay reason and per warehouse. */
+function BottleneckCard() {
+  useLang();
+  const [d, setD] = useState<{ reasons: { k: string; cases: number; minutes: number }[]; warehouses: { k: string; cases: number; minutes: number }[] } | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { api('waitReport', {}).then((r: any) => setD(r)).catch((e: any) => setErr(errText(e))); }, []);
+  const tbl = (rows: { k: string; cases: number; minutes: number }[], name: string) => {
+    const max = Math.max(1, ...rows.map(r => r.minutes));
+    return (
+      <table className="w-full text-[13.5px] border-collapse mb-3">
+        <thead><tr className="text-left"><th>{name}</th><th>{t('ករណី', 'Cases')}</th><th>{t('ម៉ោង', 'Hours')}</th><th /></tr></thead>
+        <tbody>{rows.map(r => (
+          <tr key={r.k} className="border-t border-line"><td className="py-1 pr-2">{r.k}</td><td>{r.cases}</td><td>{(r.minutes / 60).toFixed(1)}</td>
+            <td className="w-1/4"><div className="bg-bad h-2.5 rounded" style={{ width: Math.round(r.minutes / max * 100) + '%' }} /></td></tr>))}</tbody>
+      </table>
+    );
+  };
+  return (
+    <section className="card">
+      <h2 className="text-[15px] font-bold mt-0 mb-2">📊 {t('ចំណុចកកស្ទះ (សាកល្បង)', 'Bottlenecks (test)')}</h2>
+      {err ? <Alert tone="bad">{err}</Alert> : !d ? <Spinner /> : !d.reasons.length ? <p className="muted text-sm m-0">{t('មិនទាន់មានទិន្នន័យ', 'No waiting recorded yet.')}</p> : (
+        <>{tbl(d.reasons, t('មូលហេតុ', 'Reason'))}{tbl(d.warehouses, t('ឃ្លាំង', 'Warehouse'))}</>
+      )}
+    </section>
+  );
+}
+
 /** More: who is signed in, steps waiting on this phone, and the Supervisor / Admin screens. */
 export function MorePage() {
   useLang();
@@ -24,6 +51,7 @@ export function MorePage() {
         <b>{boot.user.name || boot.user.email}</b>
         <div className="muted text-[13.5px]">{boot.user.email} · {t('តួនាទី', 'Role')}: {boot.user.role || '–'}</div>
       </section>
+      {boot.user.test ? <BottleneckCard /> : null}
       <section className="card" id="outbox">
         <h2 className="text-[15px] font-bold mt-0 mb-1">⏳ {t('រង់ចាំផ្ញើ', 'Waiting to send')} ({list.length})</h2>
         {!list.length ? <p className="muted text-sm m-0">{t('គ្មាន។ អ្វីៗទាំងអស់បានផ្ញើរួចហើយ។', 'Nothing. Everything has been sent.')}</p> : (
