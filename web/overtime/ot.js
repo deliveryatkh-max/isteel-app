@@ -224,7 +224,7 @@
 
   // ---------- state ----------
   let cfg = getJ(K.cfg, null);
-  const state0 = getJ(K.draft, {}); delete state0.date;   // the form always opens on today's date
+  const state0 = {}; set(K.draft, null);   // the form always opens empty: nothing from the last submission is pre-filled (Kim, 15 Dec 2026)
   const state = { skew: 0, dept: null, deptErr: '', deptChecking: false, tab: 'new', group: 1, emp: null, lookingUp: false, lookupErr: '', draft: state0, sending: false, sendErr: '', result: null };
   let redraw = () => {};
 
@@ -246,7 +246,7 @@
 
   function saveDraft() {
     const d = state.draft;
-    set(K.draft, JSON.stringify({ date: d.date, start: d.start, end: d.end, reason: d.reason, pick: d.pick, key: d.key, plate: d.plate }));
+    /* not saved on purpose */
   }
 
   // ---------- New request ----------
