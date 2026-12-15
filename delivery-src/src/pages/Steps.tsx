@@ -450,7 +450,7 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
       {p.mode === 'wh' ? (trip.closed ? null : <WarehouseStep trip={trip} truckType={truckType} />)
         : <DriverSteps trip={trip} truckType={truckType} dn={p.dn} sites={detail ? detail.sites : undefined} />}
       </div>
-      {canBack ? <button type="button" className="btn w-full" disabled={backing} onClick={() => (trip.closed ? setBack(true) : goBack())}>{backing ? '…' : '↩ ' + t('កែជំហានមុន', 'Edit previous step')}</button> : null}
+      {canBack ? <button type="button" className="btn w-full !text-white font-bold" style={{ background: '#e8860c', borderColor: '#e8860c' }} disabled={backing} onClick={() => (trip.closed ? setBack(true) : goBack())}>{backing ? '…' : '↩ ' + t('កែជំហានមុន', 'Edit previous step')}</button> : null}
       <WaitBox trip={trip} />
       {office && detail ? (
         <div className="grid gap-2">
@@ -458,7 +458,7 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
           {links ? <TripSections d={detail} reload={() => setN(n + 1)} show="links" /> : null}
           <button type="button" className="btn w-full" onClick={() => setHist(!hist)}>🕒 {t('ប្រវត្តិ · រូបថត · ភស្តុតាង', 'History · photos · proof')}</button>
           {hist ? <TripSections d={detail} reload={() => setN(n + 1)} show="history" /> : null}
-          {canCancel ? <button type="button" className="btn w-full !text-bad" onClick={() => setCancel(true)}>🚫 {t('លុបចោលជើងដឹក', 'Cancel trip')}</button> : null}
+          {canCancel ? <button type="button" className="btn w-full !bg-bad !border-bad !text-white font-bold" onClick={() => setCancel(true)}>🚫 {t('លុបចោលជើងដឹក', 'Cancel trip')}</button> : null}
         </div>
       ) : null}
       {back ? <BackStep trip={trip} onClose={() => setBack(false)} onDone={() => { setBack(false); setN(n + 1); }} /> : null}
