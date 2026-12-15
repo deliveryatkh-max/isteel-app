@@ -170,16 +170,8 @@ export function Picker(p: {
     p.onChange(o.value, o); setOpen(false);
   };
   const showChips = !!p.chips && !q.trim() && !p.digits && !p.addNew && !p.allowFree;
-  const groups = useMemo(() => {
-    // Grouped by product group (the part of the sub line after the dot, e.g. "WH IB · Trading" gives Trading); no sub line: first letter.
-    const order: string[] = [], g: Record<string, Opt[]> = {};
-    p.options.forEach(o => {
-      const k = (o.sub ? o.sub.split('·').pop() || '' : '').trim() || (o.label.trim().charAt(0) || '#').toUpperCase();
-      if (!g[k]) { g[k] = []; order.push(k); }
-      g[k].push(o);
-    });
-    return order.sort((a, b) => a.localeCompare(b)).map(k => ({ k, list: g[k] }));
-  }, [p.options]);
+  // Flat list sorted A-Z, no groups (Kim, 15 Dec 2026).
+  const sorted = useMemo(() => p.options.slice().sort((x, y) => x.label.localeCompare(y.label, undefined, { numeric: true, sensitivity: 'base' })), [p.options]);
   const cur = p.options.find(o => o.value === p.value);
   const free = q.trim() && p.allowFree && !p.digits && !p.options.some(o => o.value.toLowerCase() === q.trim().toLowerCase());
   return (
@@ -211,7 +203,7 @@ export function Picker(p: {
                 const chip = (o: Opt) => <button key={o.value} type="button" title={o.sub} className={'btn !min-w-[64px] !h-[50px] text-[19px] font-extrabold ' + (o.value === p.value ? '!bg-accent !text-white !border-accent' : '')} onClick={() => choose(o)}>{o.label}</button>;
                 return (<>
                   {rec.length ? <><div className="muted text-[12px] font-extrabold uppercase tracking-wider mt-1">⭐ {t('ប្រើថ្មីៗ', 'Recent')}</div><div className="flex flex-wrap gap-2">{rec.map(chip)}</div></> : null}
-                  {groups.map(g => <div key={g.k}><div className="muted text-[12px] font-extrabold uppercase tracking-wider mt-2 mb-1">{g.k}</div><div className="flex flex-wrap gap-2">{g.list.map(chip)}</div></div>)}
+                  <div className="flex flex-wrap gap-2 mt-2">{sorted.map(chip)}</div>
                 </>); })()}
             </div>
           ) : null}
