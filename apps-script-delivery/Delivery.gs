@@ -1383,7 +1383,7 @@ function waitKey_(wh) { return b64url_(Utilities.computeHmacSha256Signature('wai
  * the tab is created with the defaults on first use. Row order = button order. Cached 60 s.
  */
 function waitReasonsAll_() {
-  const cache = CacheService.getScriptCache(), hit = cache.get('wait_reasons_v1');
+  const cache = CacheService.getScriptCache(), hit = cache.get('wait_reasons_v2');
   if (hit) return JSON.parse(hit);
   let sh = ss_().getSheetByName('Wait Reasons');
   if (!sh) {
@@ -1393,9 +1393,10 @@ function waitReasonsAll_() {
     sh.getRange(2, 1, rows.length, 5).setValues(rows);
     sh.setFrozenRows(1);
   }
-  const v = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues();
-  const out = v.filter(r => text_(r[0]) && (text_(r[1]) || text_(r[2]))).map(r => ({ k: text_(r[0]), kh: text_(r[1]) || text_(r[2]), en: text_(r[2]) || text_(r[1]), active: text_(r[3]) === '' || yes_(r[3]), test: yes_(r[4]) }));
-  try { cache.put('wait_reasons_v1', JSON.stringify(out), 60); } catch (e) { /* read each time */ }
+  if (!text_(sh.getRange(1, 6).getValue())) sh.getRange(1, 6).setValue('Group').setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');   // rows with the same Group share a color (Kim, 15 Dec 2026)
+  const v = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues();
+  const out = v.filter(r => text_(r[0]) && (text_(r[1]) || text_(r[2]))).map(r => ({ k: text_(r[0]), kh: text_(r[1]) || text_(r[2]), en: text_(r[2]) || text_(r[1]), active: text_(r[3]) === '' || yes_(r[3]), test: yes_(r[4]), g: text_(r[5]) }));
+  try { cache.put('wait_reasons_v2', JSON.stringify(out), 60); } catch (e) { /* read each time */ }
   return out;
 }
 function waitReason_(k) { return waitReasonsAll_().filter(r => r.k === k)[0]; }
@@ -1407,7 +1408,7 @@ const WAIT_REASONS_TEST = [
   { k: 'returned', kh: 'ទំនិញត្រឡប់មកឃ្លាំងវិញ (ដោះដាក់ម្តងទៀត)', en: 'Goods returned to the warehouse (double handling)' },
 ];
 function isTester_(user) { return String(user.emp || '') === TEST_EMP; }
-function waitReasonsFor_(user) { return waitReasonsAll_().filter(r => r.active && (!r.test || isTester_(user))).map(r => ({ k: r.k, kh: r.kh, en: r.en })); }
+function waitReasonsFor_(user) { return waitReasonsAll_().filter(r => r.active && (!r.test || isTester_(user))).map(r => ({ k: r.k, kh: r.kh, en: r.en, g: r.g || '' })); }
 /** Bottleneck report: cases and minutes lost per reason and per warehouse, newest 1500 waits (test user only for now). */
 function waitReport_(p, user) {
   if (!isTester_(user) && user.roleKey !== 'admin') fail_('DENIED', 'Not available yet.');
