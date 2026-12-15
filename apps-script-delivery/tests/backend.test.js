@@ -853,3 +853,16 @@ test('waiting log (Kim, 8 Dec): wall QR and the trip page start a wait, Start Lo
   assert.ok(!e.call('waitStart', { tripId, reason: 'queue' }, as('nobody@test.kh')).ok);
   ok(e.call('waitStart', { tripId, reason: 'queue', remark: 'x' }, WH));
 });
+
+test('finished scale ticket whose Gate Out never arrived is picked up (Kim, 15 Dec 2026)', () => {
+  const now = new Date();
+  const e = makeEnv(fixture(), { props: { SCALE_SHEET_ID: 'scale' }, books: { scale: { 'Scale Tickets': [['Ticket No', 'Status', 'Truck No', 'Come to', 'DN No', '2nd Time', 'Net'],
+    ['W9', 'Done', 'TEST-0001', 'Load', '5000978752, 5000978754', new Date(now.getTime() + 60000), 12000]] } } });
+  e.run('setup()');
+  const a = gateIn(e, 'TEST-0001');
+  e.run('scaleSync_()');
+  e.run('scaleSync_()');
+  const o = ok(e.call('ops', {}, ADMIN));
+  const tr = (o.trips || []).find(x => x.id === a.tripId);
+  assert.ok(tr && tr.gateOut, JSON.stringify(tr));
+});
