@@ -130,7 +130,7 @@
     if (a0 == null || b0 == null) return null;
     if (a0 === b0) return { err: t('ម៉ោងចាប់ផ្តើម និងម៉ោងបញ្ចប់មិនអាចដូចគ្នាទេ។', 'Start and end time cannot be the same.') };
     const a = a0, b = b0 <= a0 ? b0 + 1440 : b0;
-    if (all) { let tot = b - a; const br0 = +((cfg || {}).breakMin) || 0; if (br0 > 0 && tot > br0) tot -= br0; return { hours: Math.round(tot / 60 * 100) / 100, overnight: b > 1440, dayOff: true }; }
+    if (all) { let tot = b - a; const br0 = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 0; if (br0 > 0 && tot > br0) tot -= br0; return { hours: Math.round(tot / 60 * 100) / 100, overnight: b > 1440, dayOff: true }; }
     if (!sh || !sh.otFrom || !sh.otStart) return { err: t(ERR_KM.NOSHIFT, 'Please choose your shift.') };
     let S = toMin(sh.otFrom), E = toMin(sh.otStart); if (E <= S) E += 1440;
     let best = null;
