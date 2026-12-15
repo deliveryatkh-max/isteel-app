@@ -568,6 +568,9 @@ const afterDeliver = (dns: string[]) => (x: TripSummary): TripSummary => ({
   dns: x.dns.map(d => (dns.indexOf(d.dn) >= 0 && !['delivered', 'failed', 'canceled', 'moved'].includes(d.leg) ? { ...d, leg: 'delivered' } : d)),
 });
 
+/** Goods photos typed in but not saved yet: too big for the session draft, so kept in memory while the page stays open (a remount keeps them). */
+const photoKeep = new Map<string, string[]>();
+
 function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   const { boot, ops, refreshOps } = useApp();
   const trip = p.trip;
@@ -598,19 +601,20 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   // Draft (Kim, 10 Dec 2026: "data input half way was reset"): what is typed here is kept in this phone's session for 30 minutes,
   // so a reload or a stale refresh puts it back instead of clearing the form. Photos are too big to keep, so they are not part of it.
   const draftKey = 'wdraft:' + trip.id + ':' + ll;
-  const clearDraft = () => { try { sessionStorage.removeItem(draftKey); } catch (e) { /* nothing to clear */ } };
+  const clearDraft = () => { photoKeep.delete(draftKey); try { sessionStorage.removeItem(draftKey); } catch (e) { /* nothing to clear */ } };
   useEffect(() => {
-    setTried(false); setPhotos([]);
-    let d: { at: number; wh: string; dns: string[]; dnIn: string; custs: Record<string, { custId: string; custName: string }>; kgIn: string; websling: '' | 'yes' | 'no' | 'some' } | null = null;
+    setTried(false); setPhotos(photoKeep.get(draftKey) || []);
+    let d: { at: number; dnKgs?: Record<string, string>; wh: string; dns: string[]; dnIn: string; custs: Record<string, { custId: string; custName: string }>; kgIn: string; websling: '' | 'yes' | 'no' | 'some' } | null = null;
     try { d = JSON.parse(sessionStorage.getItem(draftKey) || 'null'); } catch (e) { d = null; }
-    if (d && Date.now() - d.at < 30 * 60 * 1000) { setWh(d.wh || ''); setDns(d.dns || []); setDnIn(d.dnIn || ''); setCusts(d.custs || {}); setKgIn(d.kgIn || ''); setWebsling(d.websling || ''); }
-    else { setCusts({}); setWh(''); setDns([]); setDnIn(''); setKgIn(''); setWebsling(''); }
+    if (d && Date.now() - d.at < 30 * 60 * 1000) { setWh(d.wh || ''); setDns(d.dns || []); setDnIn(d.dnIn || ''); setCusts(d.custs || {}); setKgIn(d.kgIn || ''); setDnKgs(d.dnKgs || {}); setWebsling(d.websling || ''); }
+    else { setCusts({}); setWh(''); setDns([]); setDnIn(''); setKgIn(''); setDnKgs({}); setWebsling(''); }
   }, [draftKey]);
   useEffect(() => {
     try {
-      if (wh || dns.length || dnIn || kgIn || websling || Object.keys(custs).length) sessionStorage.setItem(draftKey, JSON.stringify({ at: Date.now(), wh, dns, dnIn, custs, kgIn, websling }));
+      if (wh || dns.length || dnIn || kgIn || websling || Object.keys(custs).length || Object.keys(dnKgs).length) sessionStorage.setItem(draftKey, JSON.stringify({ at: Date.now(), wh, dns, dnIn, custs, kgIn, dnKgs, websling }));
     } catch (e) { /* storage full or blocked: the form just works without a draft */ }
-  }, [draftKey, wh, dns, dnIn, custs, kgIn, websling]);
+  }, [draftKey, wh, dns, dnIn, custs, kgIn, dnKgs, websling]);
+  useEffect(() => { if (photos.length) photoKeep.set(draftKey, photos); else photoKeep.delete(draftKey); }, [draftKey, photos]);
 
   if (trip.gateOut) return <Alert tone="ok">⚖️ {t('ឡានបានចេញពីជញ្ជីងហើយ', 'The truck has gone out at the scale')}</Alert>;
   const n = ll === 0 ? 2 : ll === 4 ? 3 : ll === 5 ? 4 : again ? 3 : 0;
