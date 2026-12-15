@@ -115,12 +115,23 @@
   const actualMode = () => (cfg || {}).workMode === 'actual';
   const noQrMe = () => { if (state && state.emp && typeof state.emp.noQr === 'boolean') return state.emp.noQr;   // the server decides, from the employee's own Role
     if (((cfg || {}).noQrRoles || []).indexOf('all') >= 0) return true; const me = getJ('steel_me', null), r = String((me && me.role) || '').toLowerCase(); return !!r && ((cfg || {}).noQrRoles || []).indexOf(r) >= 0; };
-  function actualCalc(start, end) {
+  // Holiday, day off, or a reason that says so (OT18): every worked minute is OT (Kim, 15 Dec 2026).
+  const allOt = d => {
+    if (!d) return false;
+    if (/^OT18\b|holiday|rest day|ថ្ងៃបុណ្យ|ថ្ងៃឈប់/i.test(d.pick || '')) return true;
+    const c = cfg || {}, m = String(d.date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return false;
+    if ((c.holidays || []).some(x => x.date === d.date)) return true;
+    const w = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay();
+    return Array.isArray(c.workDays) && c.workDays.length > 0 && c.workDays.indexOf(w) < 0;
+  };
+  function actualCalc(start, end, all) {
     const a0 = toMin(start), b0 = toMin(end), sh = myShift();
     if (a0 == null || b0 == null) return null;
-    if (!sh || !sh.otFrom || !sh.otStart) return { err: t(ERR_KM.NOSHIFT, 'Please choose your shift.') };
     if (a0 === b0) return { err: t('ម៉ោងចាប់ផ្តើម និងម៉ោងបញ្ចប់មិនអាចដូចគ្នាទេ។', 'Start and end time cannot be the same.') };
     const a = a0, b = b0 <= a0 ? b0 + 1440 : b0;
+    if (all) { let tot = b - a; const br0 = +((cfg || {}).breakMin) || 0; if (br0 > 0 && tot > br0) tot -= br0; return { hours: Math.round(tot / 60 * 100) / 100, overnight: b > 1440, dayOff: true }; }
+    if (!sh || !sh.otFrom || !sh.otStart) return { err: t(ERR_KM.NOSHIFT, 'Please choose your shift.') };
     let S = toMin(sh.otFrom), E = toMin(sh.otStart); if (E <= S) E += 1440;
     let best = null;
     [-1440, 0, 1440].forEach(k => { const ov = Math.max(0, Math.min(b, E + k) - Math.max(a, S + k)), dist = Math.abs((S + E) / 2 + k - (a + b) / 2); if (!best || ov > best.ov || (ov === best.ov && dist < best.dist)) best = { k, ov, dist }; });
@@ -263,7 +274,7 @@
     if (!d.date) d.date = c.today || localYmd();
     if (!d.key) { d.key = uuid(); saveDraft(); }
     const idVal = keep && $('#empId') ? $('#empId').value : (state.emp ? state.emp.id : (get(K.id) || ''));
-    const calcd = actualMode() ? actualCalc(d.start, d.end) : calc(d.start, d.end, c.overnight !== false);
+    const calcd = actualMode() ? actualCalc(d.start, d.end, allOt(d)) : calc(d.start, d.end, c.overnight !== false);
     const auto = isAuto(), ac = auto ? autoCalc(state.emp) : null;
     // Each reason lists the groups that may use it (OT Reason column "For"); a person with a group sees only theirs.
     const myGrp = String((state.emp && state.emp.group) || '').toUpperCase();
@@ -387,7 +398,7 @@
     const onTime = () => {
       d.date = $('#otDate').value; d.start = $('#otStart').value; d.end = $('#otEnd').value; saveDraft();
       $('#dayInfo').innerHTML = dayHtml(d.date, true);
-      $('#total').innerHTML = totalHtml(actualMode() ? actualCalc(d.start, d.end) : calc(d.start, d.end, (cfg || {}).overnight !== false));
+      $('#total').innerHTML = totalHtml(actualMode() ? actualCalc(d.start, d.end, allOt(d)) : calc(d.start, d.end, (cfg || {}).overnight !== false));
     };
     ['#otDate', '#otStartBox', '#otEndBox'].forEach(s => { const el = $(s); if (!el) return; el.addEventListener('input', onTime); el.addEventListener('change', onTime); });
     [['#otStartBox', 'otStart', 'pS', 'start'], ['#otEndBox', 'otEnd', 'pE', 'end']].forEach(([box, id, pk, vk]) => {
@@ -694,6 +705,7 @@
     if (!c) return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>—</b>`;
     if (c.err) return `<span class="msg-err" style="margin:0">${esc(c.err)}</span>`;
     if (c.before != null) return `<div style="width:100%"><div class="brk"><span>${t('មុនវេន', 'Before shift')}</span><b>${durTxt(c.before)}</b></div><div class="brk"><span>${t('ក្រោយវេន', 'After shift')}</span><b>${durTxt(c.after)}</b></div>${c.br ? `<div class="brk"><span>${t('ដកម៉ោងសម្រាក', 'Break')}</span><b>−${durTxt(c.br)}</b></div>` : ''}<div style="display:flex;justify-content:space-between;margin-top:4px"><span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b></div></div>`;
+    if (c.dayOff) return `<span>${t('ថ្ងៃបុណ្យ / ថ្ងៃឈប់: គ្រប់ម៉ោងជា OT', 'Holiday / day off: all time is OT')}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b>`;
     return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')} ${c.overnight ? `<span class="tag">🌙 ${t('ឆ្លងថ្ងៃ', 'Overnight')}</span>` : ''}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b>`;
   }
 
@@ -776,7 +788,7 @@
     if (d.date && c.maxFuture != null && d.date > addDays(today, c.maxFuture)) problems.push(t('ថ្ងៃនេះឆ្ងាយពេកទៅមុខ។', 'The OT date is too far ahead.'));
     if (!d.start || !d.end) problems.push(t('សូមបញ្ចូលម៉ោងចាប់ផ្តើម និងម៉ោងបញ្ចប់។', 'Please enter the start and end time.'));
     }
-    const cc = auto ? (ac && !ac.err ? ac : null) : actualMode() ? actualCalc(d.start, d.end) : calc(d.start, d.end, c.overnight !== false);
+    const cc = auto ? (ac && !ac.err ? ac : null) : actualMode() ? actualCalc(d.start, d.end, allOt(d)) : calc(d.start, d.end, c.overnight !== false);
     if (cc && cc.err) problems.push(cc.err);
     if (cc && !cc.err && c.maxHours != null && cc.hours > c.maxHours) problems.push(t('ម៉ោងថែមលើសកំណត់', 'OT is more than the limit of') + ' ' + c.maxHours + ' ' + t('ម៉ោង។', 'hours.'));
     if (String(d.reason || '').trim().length < 3) problems.push(t('សូមបញ្ចូលមូលហេតុ។', 'Please enter the OT reason.'));
