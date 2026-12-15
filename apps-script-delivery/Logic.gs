@@ -285,7 +285,7 @@ function checkEvent(ctx) {
           const en = 'DN ' + dn + ' is already on trip ' + others.join(', ') + '.', kh = 'DN ' + dn + ' មាននៅលើជើងដឹក ' + others.join(', ') + ' រួចហើយ។';
           warn('DN_DUPLICATE', en + ' Record it again only if it is split or re-delivered.', kh + ' កត់ត្រាម្តងទៀតតែពេលបែងចែក ឬដឹកម្តងទៀត។');
         }
-        if (info.plan && info.plan.plate && ctx.plate && normPlate(info.plan.plate) !== normPlate(ctx.plate)) warn('PLAN_OTHER_TRUCK', 'Delivery Plan puts DN ' + dn + ' on truck ' + info.plan.plate + '.', 'Delivery Plan ដាក់ DN ' + dn + ' លើឡាន ' + info.plan.plate + '។');
+        if (info.plan && info.plan.plate && ctx.plate && normPlate(info.plan.plate) !== normPlate(ctx.plate)) (ctx.approver || ev.code !== 5 ? warn : err)('PLAN_OTHER_TRUCK', 'Delivery Plan puts DN ' + dn + ' on truck ' + info.plan.plate + '.', 'Delivery Plan ដាក់ DN ' + dn + ' លើឡាន ' + info.plan.plate + '។');
       });
     }
   }
