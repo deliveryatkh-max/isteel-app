@@ -630,7 +630,10 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   const trip = p.trip;
   const ll = lastLoadOf(trip);
   const [again, setAgain] = useState(false);
-  const [done, setDone] = useState(false);
+  // "Picking done" is remembered on this phone (it used to reset on every refresh, and the question came back; Kim, 15 Dec 2026).
+  const doneKey = 'wpick:' + trip.id + ':' + trip.dns.length + ':' + trip.wh;
+  const [done, setDoneRaw] = useState(() => { try { return localStorage.getItem(doneKey) === '1'; } catch (e) { return false; } });
+  const setDone = (v: boolean) => { setDoneRaw(v); try { if (v) localStorage.setItem(doneKey, '1'); else localStorage.removeItem(doneKey); } catch (e) { /* storage blocked: stays on screen only */ } };
   const [wh, setWh] = useState('');
   const [dns, setDns] = useState<string[]>([]);
   const [dnIn, setDnIn] = useState('');

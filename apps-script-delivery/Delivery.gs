@@ -1120,7 +1120,7 @@ function saveEvent_(p, who) {
     if (code === 9) res.rate = newRows.map(r => ({ dn: r.dn, k: rateToken_(r.dn, tripId) }));
     if (code === 9) { try { res.notifiedDone = tgDelivered_(tripId, newRows, rowsWhere_('trip', [tripId])[0].plate, p.receiver); } catch (e) { console.error('tgDelivered: ' + e); } }   // Telegram: delivered + rating link
     if (code === 10 || code === 11) newRows.forEach(r => { try { PropertiesService.getScriptProperties().deleteProperty(tgMsgKey_(r.dn, tripId)); } catch (e) { /* none */ } });
-    if (code === 5) { try { waitEndFor_(tripId, plate, 'Start loading'); } catch (e) { console.error('wait end: ' + e); } }   // the waiting timer stops when loading starts
+    if (code === 5 || code === 6 || code === 7) { try { waitEndFor_(tripId, plate, code === 5 ? 'Start loading' : code === 6 ? 'End loading' : 'Gate Out'); } catch (e) { console.error('wait end: ' + e); } }   // the waiting timer stops when loading starts, ends, or the truck leaves (Kim, 15 Dec 2026)
     if (code === 1 || code === 7) CacheService.getScriptCache().remove('home_waiting');   // home menu truck count
     if (code === 7) { try { res.notified = trackNotify_(tripId); } catch (e) { console.error('trackNotify: ' + e); } }   // live map link to the customer
     if (ref) cache.put('ref_' + ref, JSON.stringify(res), 21600);
