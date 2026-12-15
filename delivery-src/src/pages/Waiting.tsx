@@ -98,9 +98,12 @@ function WaitForm(p: { trip: TripSummary; onClose: () => void; onDone: () => voi
   return (
     <Modal title={'⏳ ' + t('ឡានកំពុងរង់ចាំ៖ ហេតុអ្វី?', 'Truck is waiting: why?')} onClose={p.onClose}>
       <p className="mt-0">{p.trip.plate}{p.trip.wh ? ' · ' + p.trip.wh : ''}</p>
-      <div className="grid gap-2">
+      <div className="border-t border-line">
         {(boot.waitReasons || []).map(r => (
-          <button key={r.k} type="button" className="btn w-full text-left" disabled={!!busy} onClick={() => go(r.k)}>{busy === r.k ? '…' : t(r.kh, r.en)}</button>
+          <button key={r.k} type="button" className="w-full flex items-center gap-2.5 text-left bg-transparent border-0 border-b border-line py-1.5 px-1 cursor-pointer text-[14.5px] leading-tight disabled:opacity-60" disabled={!!busy} onClick={() => go(r.k)}>
+            <span className="shrink-0 w-[74px] pr-2 border-r-2 border-line text-accent font-extrabold text-[12.5px] uppercase overflow-hidden text-ellipsis whitespace-nowrap">{r.k}</span>
+            <span className="flex-1 min-w-0">{busy === r.k ? '…' : t(r.kh, r.en)}</span>
+          </button>
         ))}
       </div>
       {err ? <div className="mt-2"><Alert tone="bad">{err}</Alert></div> : null}
