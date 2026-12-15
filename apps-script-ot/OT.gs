@@ -63,7 +63,7 @@ const SETTING_ROWS = [
   ['MAX_DAYS_IN_FUTURE', '', 'How many days ahead an OT date may be. Blank = no limit.'],
   ['ALLOW_OVERNIGHT', 'Yes', 'Yes = End time earlier than Start means the next morning (e.g. 10:00 PM – 12:30 AM).'],
   ['SITE_LATLONG', '', 'Site GPS as "lat, long" (e.g. 11.5564, 104.9282). Several sites: separate with ; . Blank = no location check.'],
-  ['SITE_RADIUS_M', '100', 'How close to the site (metres) the phone must be when SITE_LATLONG is set.'],
+  ['SITE_RADIUS_M', '500', 'How close to the site (metres) the phone must be when SITE_LATLONG is set.'],
   ['REMIND_AFTER_H', '', 'Remind the line manager on Telegram once when a request is still Pending after this many hours. Blank = off.'],
   ['UNPLANNED_OT', 'Allow', 'Staff who are not in the supervisor\'s OT plan for that date (tab OT Plan). Allow = request as usual. Tag = request is saved with the note Unplanned. Block = cannot request.'],
   ['PLAN_TOL_MIN', '15', 'Minutes of difference between the plan and the request that still count as the same OT.'],
@@ -204,7 +204,7 @@ function settings_() {
   }
   const num = k => (out[k] === '' || isNaN(+out[k]) ? null : +out[k]);
   // Several sites allowed (Kim, 13 Dec 2026): separate them with ; or a new line. The phone must be near ANY of them.
-  const rad = num('SITE_RADIUS_M') || 100;
+  const rad = num('SITE_RADIUS_M') || 500;
   const sites = String(out.SITE_LATLONG || '').split(/[;\n]+/).map(x => x.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/)).filter(Boolean).map(m => ({ lat: +m[1], lng: +m[2], radius: rad }));
   return {
     timeMode: /^manual/i.test(out.DATE_TIME_MODE || '') ? 'manual' : 'auto',
@@ -463,6 +463,7 @@ function employeesCached_() {
 // It also carries each person's line manager name and whether that manager can get Telegram yet, so picking a
 // name fills the form at once. The server still re-checks the employee and manager on every submit.
 function employeeList_() {
+  const cfg0 = settings_();
   const employees = employeesCached_();
   const approvers = readApprovers_();
   const kh = khmerFromHistory_();
@@ -471,7 +472,7 @@ function employeeList_() {
     if (employees[id].length > 1) return;   // duplicated IDs are refused at lookup and submit
     const e = employees[id][0];
     const r = resolveApprover_(id, employees, approvers);
-    list.push({ id, en: e.en, kh: e.kh || kh[id] || '', manager: e.manager || '', ready: r.ok, shift: e.shift || '', shiftTime: e.shiftTime || '', otStart: shiftEndHHMM_(e.shiftTime), group: e.group || '' });
+    list.push({ id, en: e.en, kh: e.kh || kh[id] || '', manager: e.manager || '', ready: r.ok, shift: e.shift || '', shiftTime: e.shiftTime || '', otStart: shiftEndHHMM_(e.shiftTime), group: e.group || '', noQr: noQrOf_(e, cfg0) });
   });
   list.sort((a, b) => a.en.localeCompare(b.en));
   return { list };
@@ -487,7 +488,7 @@ function lookupPublic_(id) {
   return {
     id: emp.id, en: emp.en, kh: emp.kh || khmerFromHistory_()[emp.id] || '',
     manager: emp.manager || '', ready: r.ok, problem: r.ok ? '' : r.code,
-    shift: emp.shift || '', shiftTime: emp.shiftTime || '', otStart: shiftEndHHMM_(emp.shiftTime), group: emp.group || '',
+    shift: emp.shift || '', shiftTime: emp.shiftTime || '', otStart: shiftEndHHMM_(emp.shiftTime), group: emp.group || '', noQr: noQrOf_(emp, settings_()),
   };
 }
 
@@ -833,6 +834,7 @@ function planCheck_(id, v, cfg) {
   return { note: inside ? '' : 'Over plan (plan ' + rows.map(r => r.from + '-' + r.to).join(', ') + ')' };
 }
 
+function noQrOf_(e, cfg) { return !!e && (cfg.noQrRoles.indexOf('all') >= 0 || (!!e.role && cfg.noQrRoles.indexOf(e.role.toLowerCase()) >= 0)); }
 function submit_(p) {
   const key = String(p.key || '');
   if (!/^[A-Za-z0-9-]{12,64}$/.test(key)) fail_('INVALID', 'Please reload the page and try again.');
@@ -847,7 +849,7 @@ function submit_(p) {
   const cfg = settings_();
   const actual = cfg.workMode === 'actual';
   const emp0 = (employeesCached_()[id] || [])[0];
-  const noQr = !!emp0 && (cfg.noQrRoles.indexOf('all') >= 0 || (!!emp0.role && cfg.noQrRoles.indexOf(emp0.role.toLowerCase()) >= 0));   // e.g. drivers: no QR scan, no site GPS (Kim, 14 Dec 2026)
+  const noQr = noQrOf_(emp0, cfg);   // e.g. drivers: no QR scan, no site GPS (Kim, 14 Dec 2026)
   if (!actual && cfg.timeMode === 'auto') {
     // Auto: the server sets the date and both times; anything the phone sent for them is ignored.
     const one = employeesCached_()[id];
