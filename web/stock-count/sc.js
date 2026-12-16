@@ -1145,9 +1145,12 @@
       const l0 = line(), src0 = l0 || (m.pick ? { material: m.pick.material, batch: $('#mBatch').value.trim() } : null);
       if (src0 && !m.dupOk) { const sig = sigOf({ bin: b.bin, material: src0.material, batch: src0.batch, type: m.type, qty: m.qty, reference: $('#mRef') ? $('#mRef').value.trim() : ($('#mTo') ? $('#mTo').value.trim() : '') });
         const hitR = recentGet().filter(x => x.sig === sig).pop();
-        if (hitR) { m.dupOk = true; const mins = Math.max(1, Math.round((Date.now() - hitR.t) / 60000));
-          $('#mAfter').innerHTML = `<div class="dupwarn">⚠️ <b>${T('អាចជាការស្ទួន', 'Possible duplicate')}</b><br>${T(`អ្នកបាន${typeLabel(m.type)} ${fmtQty(m.qty)} ${esc(m.unit.uom)} នេះ ${mins} នាទីមុន។`, `You already did ${typeLabel(m.type)} ${fmtQty(m.qty)} ${esc(m.unit.uom)} of this line ${mins} min ago.`)}</div>`;
-          $('#mSave').textContent = T('នៅតែរក្សាទុកដដែរ', 'Save anyway'); return; } }
+        if (hitR) {   // Kim, 16 Dec: same detailed pop-up as the server check (not a small box)
+          const mins = Math.max(1, Math.round((Date.now() - hitR.t) / 60000)), ref0 = $('#mRef') ? $('#mRef').value.trim() : '', isIn0 = m.type === 'IN';
+          const tm = new Date(hitR.t).toTimeString().slice(0, 5), mat0 = src0.material, q0 = fmtQty(m.qty) + ' ' + ((m.unit || {}).uom || '');
+          const msg = T(typeLabel(m.type) + (ref0 ? ' DN ' + ref0 : '') + ' សម្ភារៈ ' + mat0 + ' ចំនួន ' + q0 + ' បានរក្សាទុករួចហើយ ' + mins + ' នាទីមុន (' + tm + ', ទីតាំង ' + b.bin + ', ទូរស័ព្ទនេះ)។',
+            typeLabel(m.type) + (ref0 ? ' with DN ' + ref0 : '') + ', material ' + mat0 + ' and qty ' + q0 + ' was already saved ' + mins + ' min ago (' + tm + ', bin ' + b.bin + ', this phone).');
+          dupAsk(m.type, msg, () => { m.dupOk = true; $('#mSave').click(); }); return; } }
       if ($('#mRef')) histAdd(isIn ? 'ref_in' : 'ref_out', $('#mRef').value); if ($('#mBatch')) histAdd('batch', $('#mBatch').value); if ($('#mTo')) histAdd('bin', $('#mTo').value);
       const l = line(); saveMove(l, isIn && !l, l ? null : { material: m.pick.material, batch: $('#mBatch').value.trim(), sloc: guessSloc(m.pick), desc: m.pick.desc, uom: m.unit.uom }); };
     refresh();
@@ -1199,7 +1202,7 @@
     const bg = document.createElement('div');
     bg.className = 'sheet-bg';
     const isIn = type === 'IN';
-    bg.innerHTML = `<div class="sheet dupask" role="alertdialog" aria-modal="true">
+    bg.innerHTML = `<div class="sheet dupask pulse" role="alertdialog" aria-modal="true">
       <div class="dupask-ic">⚠️</div>
       <h3>${isIn ? T('DN + សម្ភារៈ + ចំនួន នេះបានទទួលរួចហើយ', 'This DN + Material + Qty was already received') : T('DN + សម្ភារៈ + ចំនួន នេះបានចេញរួចហើយ', 'This DN + Material + Qty was already issued')}</h3>
       <p>${esc(msg)}</p>
