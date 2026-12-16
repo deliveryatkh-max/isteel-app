@@ -1147,7 +1147,7 @@
         const hitR = recentGet().filter(x => x.sig === sig).pop();
         if (hitR) { m.dupOk = true; const mins = Math.max(1, Math.round((Date.now() - hitR.t) / 60000));
           $('#mAfter').innerHTML = `<div class="dupwarn">⚠️ <b>${T('អាចជាការស្ទួន', 'Possible duplicate')}</b><br>${T(`អ្នកបាន${typeLabel(m.type)} ${fmtQty(m.qty)} ${esc(m.unit.uom)} នេះ ${mins} នាទីមុន។`, `You already did ${typeLabel(m.type)} ${fmtQty(m.qty)} ${esc(m.unit.uom)} of this line ${mins} min ago.`)}</div>`;
-          $('#mSave').textContent = T('រក្សាទុកទោះយ៉ាងណា', 'Save anyway'); return; } }
+          $('#mSave').textContent = T('នៅតែរក្សាទុកដដែរ', 'Save anyway'); return; } }
       if ($('#mRef')) histAdd(isIn ? 'ref_in' : 'ref_out', $('#mRef').value); if ($('#mBatch')) histAdd('batch', $('#mBatch').value); if ($('#mTo')) histAdd('bin', $('#mTo').value);
       const l = line(); saveMove(l, isIn && !l, l ? null : { material: m.pick.material, batch: $('#mBatch').value.trim(), sloc: guessSloc(m.pick), desc: m.pick.desc, uom: m.unit.uom }); };
     refresh();
@@ -1203,8 +1203,8 @@
       <div class="dupask-ic">⚠️</div>
       <h3>${isIn ? T('DN + សម្ភារៈ + ចំនួន នេះបានទទួលរួចហើយ', 'This DN + Material + Qty was already received') : T('DN + សម្ភារៈ + ចំនួន នេះបានចេញរួចហើយ', 'This DN + Material + Qty was already issued')}</h3>
       <p>${esc(msg)}</p>
-      <p class="muted">${T('ពិនិត្យមុនពេលរក្សាទុក។ បើជាការដឹកជញ្ជូនថ្មីពិតប្រាកដ ចុច «រក្សាទុកដដែល»។', 'Please check before saving. If this really is a new delivery, tap Save anyway.')}</p>
-      <div class="dupask-btns"><button type="button" class="btn ghost" data-no>${T('បោះបង់', 'Cancel')}</button><button type="button" class="btn warn" data-yes>${T('រក្សាទុកដដែល', 'Save anyway')}</button></div></div>`;
+      <p class="muted">${T('ពិនិត្យមុនពេលរក្សាទុក។ បើជាការដឹកជញ្ជូនថ្មីពិតប្រាកដ ចុច «នៅតែរក្សាទុកដដែរ»។', 'Please check before saving. If this really is a new delivery, tap Save anyway.')}</p>
+      <div class="dupask-btns"><button type="button" class="btn ghost" data-no>${T('បោះបង់', 'Cancel')}</button><button type="button" class="btn warn" data-yes>${T('នៅតែរក្សាទុកដដែរ', 'Save anyway')}</button></div></div>`;
     const close = () => bg.remove();
     bg.onclick = e => { if (e.target === bg || e.target.closest('[data-no]')) close(); else if (e.target.closest('[data-yes]')) { close(); onYes(); } };
     document.body.appendChild(bg);
