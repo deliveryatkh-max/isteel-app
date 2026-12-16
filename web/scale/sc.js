@@ -1289,7 +1289,7 @@
     back.className = 'popwrap'; back.id = 'warnPop';
     back.innerHTML = `<div class="popbox warnpop" role="alertdialog" aria-modal="true"><h3>⚠️ ${t('សូមពិនិត្យមុនរក្សាទុក', 'Please check before saving')}</h3>
       ${PENDING.warn.map(x => `<div class="wline">⚠️ ${esc(t(x.km, x.en))}</div>`).join('')}
-      <div class="btns"><button type="button" class="btn big" id="wCancel">${t('បោះបង់ ហើយពិនិត្យ', 'Cancel and check')}</button><button type="button" class="btn warnbtn big" id="wForce">${t('រក្សាទុកដដែល', 'Save anyway')}</button></div></div>`;
+      <div class="btns"><button type="button" class="btn big" id="wCancel">${t('បោះបង់ ហើយពិនិត្យ', 'Cancel and check')}</button><button type="button" class="btn warnbtn big" id="wForce">${t('នៅតែរក្សាទុកដដែរ', 'Save anyway')}</button></div></div>`;
     document.body.appendChild(back);
     back.querySelector('#wCancel').onclick = () => { PENDING = null; paintWarn(); };
     back.querySelector('#wForce').onclick = () => { back.remove(); weigh2(true); };
