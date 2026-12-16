@@ -1542,8 +1542,9 @@
     if (VR.busy || (!force && Date.now() - VR.at < 60000)) return;
     if (!VR.at && !VR.cases.length) { const c = SC.cget('varList', {}); if (c) { VR.cases = c.cases || []; VR.snaps = c.snaps || []; } }
     VR.busy = true;
-    SC.api('varList', {}).then(r => { VR.cases = r.cases || []; VR.snaps = r.snaps || []; VR.err = ''; }, e => { VR.err = String(e && e.message || e); })
-      .then(() => { VR.busy = false; VR.at = Date.now(); if (S.view === again) route(); });
+    let ok = false;
+    SC.api('varList', {}).then(r => { VR.cases = r.cases || []; VR.snaps = r.snaps || []; VR.err = ''; ok = true; }, e => { VR.err = String(e && e.message || e); })
+      .then(() => { VR.busy = false; VR.at = ok ? Date.now() : Date.now() - 50000; if (S.view === again) route(); });   // failed: try again in 10 s
   }
   const RS = {};   // reason / remark typed on the SAP check, by line key, until saved
   const openCase = (lv, key) => VR.cases.find(c => c.Key === lv + ':' + key && !/^resolved/i.test(c.Status));
@@ -1580,6 +1581,10 @@
     const b = $('#varSave'); if (b) { b.disabled = true; b.textContent = T('កំពុងរក្សាទុក…', 'Saving…'); }
     try {
       const r = DEMO ? demoVarSave(p) : await SC.api('varSave', p);
+      // Kim, 16 Dec: what was just saved stays on this screen even if the list refresh below is slow or fails.
+      if (!DEMO) p.rows.forEach(x => { const key = lv + ':' + x.key; let c = VR.cases.find(z => z.Key === key && !/^resolved/i.test(z.Status));
+        if (!c) { c = { Key: key, Status: 'Open', Material: x.material, Bin: x.bin, SLOC: x.sloc }; VR.cases.push(c); }
+        c.Reason = x.reason; c.Remark = x.remark; });
       Object.keys(RS).forEach(k => { delete RS[k]; });
       toast(T(`បានរក្សាទុក៖ ថ្មី ${r.added} · កែ ${r.updated} · បិទ ${r.closed}`, `Saved: ${r.added} new · ${r.updated} updated · ${r.closed} closed`));
       VR.at = 0; loadVar('sap', true);
