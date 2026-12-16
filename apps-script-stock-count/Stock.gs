@@ -1293,7 +1293,10 @@ function stkCmtSave_(user, p) {
 }
 function varList_(user) {
   const see = seeFn_(counter_(user));
-  return { cases: objs_(SH.VAR, VAR_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC)).slice(-3000), snaps: objs_(SH.VSN, VSN_COLS).slice(-60), reasons: varReasons_() };
+  // Kim, 16 Dec 2026: every OPEN case (the log passed 4,700 rows and the old "last 3000" cut dropped saved reasons), + last 1000 resolved.
+  const all = objs_(SH.VAR, VAR_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC));
+  const done = all.filter(r => isResolved_(r.Status)).slice(-1000), keepD = {}; done.forEach(r => { keepD[r['Case ID']] = 1; });
+  return { cases: all.filter(r => !isResolved_(r.Status) || keepD[r['Case ID']]), snaps: objs_(SH.VSN, VSN_COLS).slice(-60), reasons: varReasons_() };
 }
 // Variance reasons (Kim, 16 Dec 2026): master file tab "Variance Reasons" = Reason (English) | Reason (Khmer) | Active. Blank = app's own list.
 function varReasons_() {
