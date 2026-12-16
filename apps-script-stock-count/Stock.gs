@@ -80,6 +80,8 @@ function route_(action, p, user) {
     case 'editLine': return withLock_(() => editLine_(user, p));
     case 'products': return productTable_(user);
     case 'varSave': return withLock_(() => varSave_(user, p));
+    case 'matchConfirm': return withLock_(() => matchConfirm_(user, p));
+    case 'matchUndo': return withLock_(() => matchUndo_(user, p));
     case 'varList': return varList_(user);
     case 'stkCmtList': return stkCmtList_(user, p);
     case 'stkCmtSave': return withLock_(() => stkCmtSave_(user, p));
@@ -1218,6 +1220,40 @@ function writeObjs_(name, cols, list) {
   const last = sh.getLastRow();
   if (last > 1) sh.getRange(2, 1, last - 1, head.length).clearContent();
   if (list.length) sh.getRange(2, 1, list.length, head.length).setNumberFormat('@').setValues(list.map(o => head.map(h => (o[h] == null ? '' : String(o[h])))));
+}
+// Confirm match (Kim, 16 Dec 2026, mockup https://claude.ai/artifact/XXogHUojbkCcrKYg2iGpxW): ticked Match lines on the SAP check are written
+// to the Variance Log as Resolved, Action "Confirmed match", Last Seen = the compare date, with the counted and SAP qty in the Remark.
+function matchConfirm_(user, p) {
+  const who = counter_(user), by = name_(who, user), level = clip_(p.level, 60), day = clip_(p.day, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) fail_('BAD', 'No compare date.');
+  const rows = Array.isArray(p.rows) ? p.rows.slice(0, 3000) : [];
+  const cases = objs_(SH.VAR, VAR_COLS), now = new Date(), stamp = fmt_(now, 'yyyy-MM-dd HH:mm');
+  const have = {}; cases.forEach(c => { if (c.Action === 'Confirmed match') have[c.Key + '|' + String(c['Last Seen']).slice(0, 10)] = 1; });
+  let seq = cases.filter(c => String(c['Case ID']).indexOf('VC-' + fmt_(now, 'yyMMdd')) === 0).length;
+  const q = v => Number(Math.round((Number(v) || 0) * 1000) / 1000).toLocaleString('en-US');
+  const dd = day.slice(8, 10) + '/' + day.slice(5, 7), out = [];
+  rows.forEach(r => {
+    const key = level + ':' + String(r.key || '').toUpperCase();
+    if (!r.key || have[key + '|' + day]) return;
+    const u = clip_(r.uom, 10), cnt = r.counted == null || r.counted === '' ? null : num_(r.counted), unc = num_(r.unc);
+    const tot = cnt == null ? num_(r.digital) : cnt + unc;
+    const rmk = 'Confirmed ' + dd + ': Counted ' + q(tot) + ' ' + u + (cnt != null && unc ? ' (' + q(cnt) + ' counted + ' + q(unc) + ' app)' : '') + ' = SAP ' + q(r.sap) + ' ' + u + ' · ' + by + ' ' + fmt_(now, 'dd/MM HH:mm');
+    seq++;
+    const c = { 'Case ID': 'VC-' + fmt_(now, 'yyMMdd') + '-' + ('00' + seq).slice(-3), 'First Seen': day, 'Last Seen': day, Times: '1', Key: key, Bin: clip_(r.bin, 40), Material: clip_(r.material, 40),
+      Batch: clip_(r.batch, 40), SLOC: clip_(r.sloc, 20), Description: clip_(r.desc, 120), UoM: u, Digital: String(num_(r.digital)), SAP: String(num_(r.sap)), Variance: '0', Result: 'match',
+      Reason: '', Remark: rmk, Owner: '', Status: 'Resolved', Action: 'Confirmed match', 'Resolved At': stamp, 'Updated By': by, 'Last Snapshot': 'CM-' + day };
+    cases.push(c); have[key + '|' + day] = 1; out.push(c);
+  });
+  if (out.length) writeObjs_(SH.VAR, VAR_COLS, cases);
+  return { cases: out };
+}
+function matchUndo_(user, p) {
+  const who = counter_(user);
+  if (!who.admin) fail_('DENIED', 'Only an admin can undo a confirmed match.', 'មានតែ Admin ទេដែលអាចដកការបញ្ជាក់បាន។');
+  const cases = objs_(SH.VAR, VAR_COLS), id = String(p.id || '');
+  const left = cases.filter(c => !(c['Case ID'] === id && c.Action === 'Confirmed match'));
+  if (left.length !== cases.length) writeObjs_(SH.VAR, VAR_COLS, left);
+  return { removed: cases.length - left.length };
 }
 function varSave_(user, p) {
   const who = counter_(user);
