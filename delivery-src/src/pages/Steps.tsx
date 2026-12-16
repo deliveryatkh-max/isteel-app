@@ -763,6 +763,8 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   }
   const m = tried ? miss : {};
   async function submit() {
+    // Kim (16 Dec 2026): a DN typed in the box but not added with ➕ is added by Save, so it is never lost.
+    if (n === 3 && /^[0-9A-Z-]{4,20}$/.test(cleanDn(dnIn)) && dns.indexOf(cleanDn(dnIn)) < 0) { await addDn(dnIn); return; }
     setTried(true);
     if (Object.keys(miss).length) { scrollToMissing(); return; }
     if (n === 2) { if (await st.save({ ...base, code: 4, wh }, label(2), afterLoad(4, wh), trip)) clearDraft(); }
