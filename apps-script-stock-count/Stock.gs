@@ -1293,7 +1293,15 @@ function stkCmtSave_(user, p) {
 }
 function varList_(user) {
   const see = seeFn_(counter_(user));
-  return { cases: objs_(SH.VAR, VAR_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC)).slice(-3000), snaps: objs_(SH.VSN, VSN_COLS).slice(-60) };
+  return { cases: objs_(SH.VAR, VAR_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC)).slice(-3000), snaps: objs_(SH.VSN, VSN_COLS).slice(-60), reasons: varReasons_() };
+}
+// Variance reasons (Kim, 16 Dec 2026): master file tab "Variance Reasons" = Reason (English) | Reason (Khmer) | Active. Blank = app's own list.
+function varReasons_() {
+  const sh = mdTab_('Variance Reasons');
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 3).getDisplayValues()
+    .filter(r => String(r[0]).trim() && !/^(no|n|false|0)$/i.test(String(r[2]).trim()))
+    .map(r => [String(r[0]).trim(), String(r[1]).trim() || String(r[0]).trim()]);
 }
 function varUpdate_(user, p) {
   const who = counter_(user);
