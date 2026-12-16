@@ -1550,12 +1550,13 @@ function move_(user, p) {
   const b = activeBin_(p.bin);
   let s = findLine_(stock_(b.bin), b.bin, p);
   if (!s && type === 'OUT') fail_('NOLINE', 'This material and batch is not in this bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងនេះទេ។');
-  if (type === 'OUT' && reference) {   // Kim, 14 Dec: a DN already used for this line can't be saved again
+  if (reference && !p.confirmDup) {   // Kim, 16 Dec: DN + Material + Qty seen before = warning; the phone asks, then resends with confirmDup
     const led = objs_(SH.LED, LED_COLS), revd = {}; led.forEach(r => { if (r.Reverses) revd[r.Reverses] = 1; });
-    const hit = dnUsed(led.map(r => ({ id: r['Txn ID'], type: r.Type, bin: r.Bin, material: r.Material, batch: r.Batch, reference: r.Reference, date: r.Date, time: r.Time, qty: r.Out, uom: r.UoM, user: r.User })),
-      revd, reference, b.bin, s.material, s.batch);
-    if (hit) fail_('DN_USED', 'DN ' + reference + ' was already used to take this material out of this bin (' + hit.date + ' ' + hit.time + ', ' + hit.qty + ' ' + hit.uom + ', ' + hit.user + ', ' + hit.id + '). It cannot be saved again.',
-      'DN ' + reference + ' បានប្រើចេញស្តុកសម្ភារៈនេះពីទីតាំងនេះរួចហើយ (' + hit.date + ' ' + hit.time + ', ' + hit.qty + ' ' + hit.uom + ', ' + hit.user + ', ' + hit.id + ')។ មិនអាចរក្សាទុកម្តងទៀតបានទេ។');
+    const mat = s ? s.material : String(p.material || '');
+    const hit = dnUsed(led.map(r => ({ id: r['Txn ID'], type: r.Type, bin: r.Bin, material: r.Material, reference: r.Reference, date: r.Date, time: r.Time, qty: r.Type === 'IN' ? r.In : r.Out, uom: r.UoM, user: r.User })),
+      revd, reference, type, mat, p.qty);
+    if (hit) fail_('DN_USED', 'Stock ' + type + ' with DN ' + reference + ', material ' + mat + ' and qty ' + p.qty + ' was already saved (' + hit.date + ' ' + hit.time + ', bin ' + hit.bin + ', ' + hit.user + ', ' + hit.id + ').',
+      'ស្តុក ' + (type === 'IN' ? 'ចូល' : 'ចេញ') + ' DN ' + reference + ' សម្ភារៈ ' + mat + ' ចំនួន ' + p.qty + ' បានរក្សាទុករួចហើយ (' + hit.date + ' ' + hit.time + ', ទីតាំង ' + hit.bin + ', ' + hit.user + ', ' + hit.id + ')។');
   }
   const late = lateDate_(who, p);
   if (late && type === 'OUT' && lowSince_(s, b.bin, late) - Number(p.qty) < 0)
