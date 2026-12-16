@@ -1474,10 +1474,22 @@ const findLine_ = (stock, bin, l) => stock.find(x => lineKey_(Object.assign({}, 
 const txnId_ = (prefix, now) => prefix + fmt_(now, 'yyMMddHHmmss') + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
 
 // A request already posted (the user tapped Save twice, or the phone re-sent a saved movement) is answered again, not posted again.
+// Only the ledger rows whose cell in column `col` matches (TextFinder in the sheet), so a save doesn't read the whole ledger
+// (Kim, 16 Dec 2026: "saving is slow").
+function ledFind_(col, text, regex) {
+  const sh = sheet_(SH.LED, LED_COLS), last = sh.getLastRow(), lc = sh.getLastColumn();
+  if (last < 2) return [];
+  const head = sh.getRange(1, 1, 1, lc).getDisplayValues()[0].map(h => String(h).trim()), c = head.indexOf(col);
+  if (c < 0) return [];
+  const tf = sh.getRange(2, c + 1, last - 1, 1).createTextFinder(text).matchEntireCell(true).matchCase(false);
+  if (regex) tf.useRegularExpression(true);
+  return tf.findAll().map(rg => { const r = sh.getRange(rg.getRow(), 1, 1, lc).getDisplayValues()[0], o = {};
+    head.forEach((h, i) => { o[h] = String(r[i] == null ? '' : r[i]).trim(); }); return o; });
+}
 function posted_(requestId) {
   const id = clip_(requestId, 80);
   if (!id) fail_('BAD', 'Missing request id.');
-  const rows = objs_(SH.LED, LED_COLS).filter(r => r['Request ID'] === id);
+  const rows = ledFind_('Request ID', id).filter(r => r['Request ID'] === id);
   return rows.length ? { id: rows[0]['Transfer ID'] || rows[0]['Txn ID'], balance: num_(rows[0].Balance), duplicate: true } : null;
 }
 
@@ -1551,8 +1563,10 @@ function move_(user, p) {
   let s = findLine_(stock_(b.bin), b.bin, p);
   if (!s && type === 'OUT') fail_('NOLINE', 'This material and batch is not in this bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងនេះទេ។');
   if (reference && !p.confirmDup) {   // Kim, 16 Dec: DN + Material + Qty seen before = warning; the phone asks, then resends with confirmDup
-    const led = objs_(SH.LED, LED_COLS), revd = {}; led.forEach(r => { if (r.Reverses) revd[r.Reverses] = 1; });
-    const mat = s ? s.material : String(p.material || '');
+    const r0 = String(reference).trim().replace(/^0+/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const led = r0 ? ledFind_('Reference', '0*' + r0, true) : [], revd = {};
+    const mat = s ? s.material : String(p.material || ''), M = v => String(v || '').trim().toUpperCase().replace(/^0+/, '');
+    led.forEach(r => { if (r['Txn ID'] && r.Type === type && M(r.Material) === M(mat) && ledFind_('Reverses', r['Txn ID']).length) revd[r['Txn ID']] = 1; });   // a reversed line doesn't count
     const hit = dnUsed(led.map(r => ({ id: r['Txn ID'], type: r.Type, bin: r.Bin, material: r.Material, reference: r.Reference, date: r.Date, time: r.Time, qty: r.Type === 'IN' ? r.In : r.Out, uom: r.UoM, user: r.User })),
       revd, reference, type, mat, p.qty);
     if (hit) fail_('DN_USED', 'Stock ' + type + ' with DN ' + reference + ', material ' + mat + ' and qty ' + p.qty + ' was already saved (' + hit.date + ' ' + hit.time + ', bin ' + hit.bin + ', ' + hit.user + ', ' + hit.id + ').',
