@@ -298,6 +298,27 @@
   }
   window.addEventListener('online', () => { flush().then(() => route()); });
   window.SC_REFRESH = () => { boot(); };
+  // Kim, 16 Dec 2026: a new IN / OUT / transfer / count shows on other screens within ~10 s. Every 8 s a tiny 'ver' call asks
+  // the server for its change number; only when it changed is the data loaded again (never while typing or a form is open).
+  let liveVer = null, liveBusy = false;
+  setInterval(async () => {
+    if (DEMO || liveBusy || document.visibilityState !== 'visible' || !navigator.onLine || !S.user || !signedIn()) return;
+    liveBusy = true;
+    try {
+      const r = await apiNet('ver', {}), v = r && r.v;
+      const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox';
+      const form = Array.from(document.querySelectorAll('.sheet')).some(x => x.offsetParent !== null && !x.hidden);
+      const calm = /^(home|dash|stock|moves|binsum|review|varhist|tasks)$/.test(String(S.view || '')) && !typing && !form;
+      if (v && liveVer !== null && v !== liveVer && calm) {
+        const y = window.scrollY;
+        const b = await api('boot'); useBoot(b); put(CACHE_KEY, JSON.stringify(b));
+        if (window.SC_LIVE) window.SC_LIVE();
+        route(); requestAnimationFrame(() => window.scrollTo(0, y));
+        liveVer = v;
+      } else if (v && (liveVer === null || calm)) liveVer = v;
+    } catch (e) { /* offline or server busy: try again next time */ }
+    liveBusy = false;
+  }, 8000);
 
   // ------------------------------------------------------------------ screens
   // Screens go into the browser history (Kim, 19 Nov): the ‹ button and the phone's back gesture return to the previous

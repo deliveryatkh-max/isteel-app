@@ -67,6 +67,7 @@ function doPost(e) {
 
 function route_(action, p, user) {
   switch (action) {
+    case 'ver': return { v: scVer_() };
     case 'boot': return boot_(user);
     case 'bin': return binInfo_(user, p.bin);
     case 'submit': return withLock_(() => submit_(user, p.count || {}));
@@ -1446,6 +1447,7 @@ function out_(user, c) {
 // Adds one row to Counts, matching each value to its column by header name (new names and the old ones).
 // A value whose column is not in the sheet is simply not saved. Without a Note column, the note goes into Remark.
 function appendCount_(sh, r) {
+  scBump_();
   const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(h => String(h).trim().toLowerCase());
   if (r.dmgType) ['Damaged Qty', 'Damage Type'].forEach(h => { if (head.indexOf(h.toLowerCase()) < 0) { sh.getRange(1, head.length + 1).setValue(h); head.push(h.toLowerCase()); } });
   const hasNote = head.indexOf('note') >= 0;
@@ -1480,7 +1482,12 @@ function posted_(requestId) {
 }
 
 // Adds ledger rows in one write, matched to the sheet's columns by header name.
+// Kim, 16 Dec 2026: screens show a new movement within ~10 s. Every save bumps one number; phones ask for only that number
+// every 8 s (tiny call) and reload the data only when it changed.
+function scVer_() { const c = CacheService.getScriptCache(), v = c.get('SC_VER'); if (v) return v; const p = prop_('SC_VER') || '0'; c.put('SC_VER', p, 21600); return p; }
+function scBump_() { const v = String(Date.now()); try { PropertiesService.getScriptProperties().setProperty('SC_VER', v); CacheService.getScriptCache().put('SC_VER', v, 21600); } catch (e) { /* the next save bumps it */ } }
 function ledgerAppend_(rows) {
+  scBump_();
   const sh = sheet_(SH.LED, LED_COLS);
   const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(h => String(h).trim());
   LED_COLS.filter(c => head.indexOf(c) < 0 && rows.some(r => r[c] != null && r[c] !== '')).forEach(c => { sh.getRange(1, head.length + 1).setValue(c); head.push(c); });

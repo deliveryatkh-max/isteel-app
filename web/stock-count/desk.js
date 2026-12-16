@@ -50,6 +50,7 @@
       D.old = true; D.ledger = ((S.dash && S.dash.recent) || []).slice().reverse();
     }).then(() => { D.busy = false; D.at = Date.now(); if (S.view === again) route(); });
   }
+  window.SC_LIVE = () => { D.at = 0; AS.d = ''; AS.rows = null; if (S.view === 'moves' || S.view === 'stock' || S.view === 'dash') loadLedger(S.view); };
   const oldNote = () => (!DEMO && D.old ? `<p class="muted">⚠️ ${T('បង្ហាញតែចលនា ១០ ចុងក្រោយ។ សូម paste Code.gs ថ្មី ដើម្បីមើលទាំងអស់។', 'Showing the last 10 movements only. Re-paste Code.gs to see them all.')}</p>` : '');
   const $$ = s => Array.from(document.querySelectorAll(s));
   const SNAP = !DEMO ? [] : D.stock.map(l => Object.assign({}, l));   // stock at page load = base of the SAP sample files
