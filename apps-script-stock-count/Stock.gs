@@ -403,6 +403,16 @@ function sapInboxRun_(budget) {
 function sapFiles_(user, p) {
   const props = PropertiesService.getScriptProperties(), all = props.getProperties(), out = { days: {} };
   const pub = m => ({ date: m.date || '', file: m.file, modified: m.modified, at: m.at, size: m.size });
+  // A stored file deleted in Drive (Kim, 16 Dec: "I deleted all", still shown) is forgotten: one search lists the live files.
+  try {
+    const live = {}, it = DriveApp.searchFiles("title contains 'SAP-' and trashed = false");
+    while (it.hasNext()) live[it.next().getId()] = 1;
+    Object.keys(all).filter(x => /^SAP_(FILE|F)_/.test(x)).forEach(x => {
+      let m = null; try { m = JSON.parse(all[x]); } catch (e) { /* bad entry */ }
+      if (!m || !m.id || live[m.id]) return;
+      props.deleteProperty(x); delete all[x];
+    });
+  } catch (e) { /* Drive search failed: show what is saved */ }
   SAP_KINDS.forEach(k => {
     if (all['SAP_FILE_' + k]) out[k] = pub(JSON.parse(all['SAP_FILE_' + k]));
     out.days[k] = Object.keys(all).filter(x => x.indexOf('SAP_F_' + k + '_') === 0).sort().reverse().map(x => pub(JSON.parse(all[x])));
