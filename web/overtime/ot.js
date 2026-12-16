@@ -279,7 +279,8 @@
     const auto = isAuto(), ac = auto ? autoCalc(state.emp) : null;
     // Each reason lists the groups that may use it (OT Reason column "For"); a person with a group sees only theirs.
     const myGrp = String((state.emp && state.emp.group) || '').toUpperCase();
-    const reasons = (c.reasons || []).map((r, i) => ((c.reasonsFor || [])[i] || []).length && myGrp && c.reasonsFor[i].indexOf(myGrp) < 0 ? '' : r.replace(/[.…]+$/, '').trim()).filter(Boolean);
+    let reasons = (c.reasons || []).map((r, i) => ((c.reasonsFor || [])[i] || []).length && myGrp && c.reasonsFor[i].indexOf(myGrp) < 0 ? '' : r.replace(/[.…]+$/, '').trim()).filter(Boolean);
+    if (!reasons.length) reasons = (c.reasons || []).map(r => r.replace(/[.…]+$/, '').trim()).filter(Boolean);   // no reason is listed for this person's group: show all, never an empty box
     const coded = reasons.some(r => /^OT\d{2}\s*-/.test(r));   // the fixed list OT01 to OT16: no free "Other", OT16 asks for details
     const detail = coded && needMore(d.pick);
     const shifts = shiftList(), sh = myShift(), sg0 = fixedShift() ? null : suggestShift(), lock = !!fixedShift();
