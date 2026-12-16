@@ -1043,7 +1043,8 @@ function submit_(p) {
     if (plateVal) {
       let endM = v.e; if (v.overnight) endM += 1440;
       const sc = scaleCompare_(plateVal, v.date, endM);
-      put('plateM', plateVal); put('lastTruck', sc[0] ? plateVal : ''); put('lastTime', sc[0]); put('cmp', sc[1]);
+      const siteWork = /^OT21\b|construction|ការដ្ឋានសំណង់/i.test(v.reason);   // helping at a construction site: no scale record is expected
+      put('plateM', plateVal); put('lastTruck', siteWork ? '' : (sc[0] ? plateVal : '')); put('lastTime', siteWork ? '' : sc[0]); put('cmp', siteWork ? 'Site work' : sc[1]);
     }
     put('dept', dept);
     put('shift', shift ? shift.name : '');

@@ -61,7 +61,8 @@
   // Times in Khmer (Kim, 9 Dec 2026): ព្រឹក 5:00–11:59, រសៀល 12:00–17:59, យប់ 18:00–4:59; English keeps AM/PM.
   const khPart = h => (h >= 5 && h < 12 ? 'ព្រឹក' : h >= 12 && h < 18 ? 'រសៀល' : 'យប់');
   // Reasons that must be explained in a box: OT16, OT20, or any reason whose name says "ត្រូវបញ្ជាក់" / "specify" (Kim, 15 Dec 2026).
-  const needMore = pk => /^OT(16|20)\b/.test(pk || '') || /ត្រូវបញ្ជាក់|specify/i.test(pk || '');
+  const isSite = pk => /^OT21\b|construction|ការដ្ឋានសំណង់/i.test(pk || '');   // driver helping at a construction site: the site name is required (Kim, 16 Dec 2026)
+  const needMore = pk => /^OT(16|20)\b/.test(pk || '') || /ត្រូវបញ្ជាក់|specify/i.test(pk || '') || isSite(pk);
   /** English mode shows column B of the OT Reason tab ("OT01-Truck / Container Unloading"); the saved reason stays the Khmer text. */
   function reasonLabel(r, c) {
     if (isKm()) return r;
@@ -354,7 +355,7 @@
               ${reasons.map(r => `<option value="${esc(r)}" ${d.pick === r ? 'selected' : ''}>${esc(reasonLabel(r, c))}</option>`).join('')}
               ${coded ? '' : `<option value="__other" ${d.pick === '__other' ? 'selected' : ''}>${t('ផ្សេងៗ (សរសេរខាងក្រោម)', 'Other (type below)')}</option>`}
             </select>` : ''}
-            <textarea class="in" id="otReason" maxlength="500" ${reasons.length && d.pick !== '__other' && !detail ? 'hidden' : ''} placeholder="${esc(detail ? t('សូមបញ្ជាក់មូលហេតុ', 'Please specify the reason') : t('សរសេរមូលហេតុ ឬការងារដែលធ្វើ', 'Type the reason or work done'))}">${esc(d.pick && d.pick !== '__other' ? '' : (d.reason || ''))}</textarea>
+            <textarea class="in" id="otReason" maxlength="500" ${reasons.length && d.pick !== '__other' && !detail ? 'hidden' : ''} placeholder="${esc(detail ? (isSite(d.pick) ? t('ឈ្មោះការដ្ឋានសំណង់', 'Construction site name') : t('សូមបញ្ជាក់មូលហេតុ', 'Please specify the reason')) : t('សរសេរមូលហេតុ ឬការងារដែលធ្វើ', 'Type the reason or work done'))}">${esc(d.pick && d.pick !== '__other' ? '' : (d.reason || ''))}</textarea>
           </div>
         </section>
 
@@ -426,7 +427,7 @@
       d.pick = rp.value;
       const other = d.pick === '__other', more = needMore(d.pick);
       $('#otReason').hidden = !(other || more);
-      $('#otReason').placeholder = more ? t('សូមបញ្ជាក់មូលហេតុ', 'Please specify the reason') : t('សរសេរមូលហេតុ ឬការងារដែលធ្វើ', 'Type the reason or work done');
+      $('#otReason').placeholder = more ? (isSite(d.pick) ? t('ឈ្មោះការដ្ឋានសំណង់', 'Construction site name') : t('សូមបញ្ជាក់មូលហេតុ', 'Please specify the reason')) : t('សរសេរមូលហេតុ ឬការងារដែលធ្វើ', 'Type the reason or work done');
       d.reason = other ? $('#otReason').value : more ? d.pick + ($('#otReason').value ? ': ' + $('#otReason').value : '') : d.pick;
       saveDraft();
       if (other || more) $('#otReason').focus();
