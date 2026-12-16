@@ -691,14 +691,14 @@
   function undoBar() {
     const left = undoLeft();
     if (left <= 0) return '';
-    return `<div class="undobar"><span>✓ ${esc(S.lastMove.text)}</span><button type="button" id="undoBtn">↶ ${T('មិនធ្វើវិញ', 'Undo')} ${Math.floor(left / 60000)}:${('0' + Math.floor(left / 1000) % 60).slice(-2)}</button></div>`;
+    return `<div class="undobar"><span>✓ ${esc(S.lastMove.text)}</span><button type="button" id="undoBtn">↶ ${T('ធ្វើអោយដូចដើម', 'Undo')} ${Math.floor(left / 60000)}:${('0' + Math.floor(left / 1000) % 60).slice(-2)}</button></div>`;
   }
   function undoWire() {
     const b = $('#undoBtn'); if (!b) return;
     b.onclick = async () => {
       b.disabled = true;
       const out = await doReverse(S.lastMove.id, { undo: true });
-      if (out) { toast(T('បានមិនធ្វើវិញ', 'Undone')); S.view = S.bin ? 'bin' : 'home'; S.result = null; route(); } else b.disabled = false;
+      if (out) { toast(T('បានធ្វើអោយដូចដើម', 'Undone')); S.view = S.bin ? 'bin' : 'home'; S.result = null; route(); } else b.disabled = false;
     };
   }
   async function doReverse(id, o) {
