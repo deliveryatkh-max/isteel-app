@@ -291,7 +291,9 @@
     const left = [];
     for (const item of q) {
       try { await api(item.action, item.payload); }
-      catch (e) { if (e.code === 'NET') left.push(item); else toast(e.message); }
+      catch (e) { if (e.code === 'NET') left.push(item);
+        else if (e.code === 'DN_USED' && !item.payload.confirmDup) { item.payload.confirmDup = true; try { await api(item.action, item.payload); toast('⚠️ ' + String(e.message || '').replace(/^DN_USED:\s*/, '')); } catch (e2) { if (e2.code === 'NET') left.push(item); else toast(e2.message); } }   // saved offline already: keep it, show the warning
+        else toast(e.message); }
     }
     saveQueue(left);
     if (q.length !== left.length) toast(T('បានផ្ញើការរាប់ដែលរក្សាទុកក្នុងទូរស័ព្ទ', 'Saved counts sent'));
@@ -1160,16 +1162,21 @@
     if (isNew) { pl.desc = src.desc; pl.uom = src.uom; }
     if ($('#mBd').value || $('#mPc').value) { pl.bundles = Number($('#mBd').value) || 0; pl.pieces = Number($('#mPc').value) || 0; }
     if (isTr) pl.toBin = $('#mTo').value.trim();
+    if (m.dupOk && pl.reference && !isTr) { pl.confirmDup = true; pl.remark = [pl.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · '); }   // already said Save anyway to the phone's own warning: don't ask twice
     if (!isTr && $('#mPost') && $('#mPost').value && $('#mPost').value !== today()) pl.postDate = $('#mPost').value;   // late entry (Kim, 7 Dec 2026)
     const action = isTr ? 'transfer' : 'move';
     const btn = $('#mSave'); btn.disabled = true; btn.textContent = T('កំពុងរក្សាទុក…', 'Saving…');
     let out, offline = false;
-    try { out = DEMO ? demoMove(pl, l) : await api(action, pl); }
+    const resend = () => { const b2 = $('#mSave'); if (b2) { b2.disabled = true; b2.textContent = T('កំពុងរក្សាទុក…', 'Saving…'); } finish(pl); };
+    const finish = async pl => { try { out = DEMO ? demoMove(pl, l) : await api(action, pl); }
     catch (e) {
       if (e.code === 'NET') { saveQueue(queue().concat([{ action: action, payload: pl }])); offline = true; out = {}; }
       else { if (e.code === 'AUTH') { S.signedOut = true; route(); return; }
-        if (e.code === 'DN_USED' || /DN_USED/.test(e.message || '')) { const msg = String(e.message || '').replace(/^DN_USED:\s*/, ''); $('#mAfter').innerHTML = `<div class="dupwarn">⛔ <b>${T('DN នេះប្រើរួចហើយ', 'DN already used')}</b><br>${esc(msg)}</div>`; window.alert('⛔ ' + msg); }
-        else toast(e.message); btn.disabled = false; btn.textContent = T('បញ្ជាក់', 'Confirm') + ' ' + typeLabel(m.type); return; }
+        btn.disabled = false; btn.textContent = T('បញ្ជាក់', 'Confirm') + ' ' + typeLabel(m.type);
+        // Kim, 16 Dec: DN + Material + Qty seen before = warning pop-up, the user decides (no hard block).
+        if (e.code === 'DN_USED' || /DN_USED/.test(e.message || '')) { const msg = String(e.message || '').replace(/^DN_USED:\s*/, '');
+          dupAsk(m.type, msg, () => { pl.confirmDup = true; pl.remark = [pl.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · '); resend(); }); return; }
+        toast(e.message); return; }
     }
     recentAdd({ sig: sigOf({ bin: b.bin, material: src.material, batch: src.batch, type: m.type, qty: m.qty, reference: pl.reference || pl.toBin || '' }) });
     // Keep the phone's copy in step, then refresh quietly from the server.
@@ -1184,7 +1191,23 @@
     S.result = { kind: 'move', status: 'MATCH', offline: offline, title: typeLabel(m.type) + ' ' + T('រួចរាល់', 'posted'),
       detail: offline ? '' : `${fmtQty(qty)} ${uom} · ${T('សមតុល្យថ្មី', 'New balance')}: ${fmtQty(out.balance)} ${uom}` + (isTr ? ` · ${out.toBin || pl.toBin}: ${fmtQty(out.toBalance)} ${uom}` : ''),
       docId: out.id || '' };
-    S.view = 'result'; route();
+    S.view = 'result'; route(); };
+    finish(pl);
+  }
+  // ⚠️ pop-up when DN + Material + Qty was already received/issued (Kim, 16 Dec 2026): Cancel or Save anyway.
+  function dupAsk(type, msg, onYes) {
+    const bg = document.createElement('div');
+    bg.className = 'sheet-bg';
+    const isIn = type === 'IN';
+    bg.innerHTML = `<div class="sheet dupask" role="alertdialog" aria-modal="true">
+      <div class="dupask-ic">⚠️</div>
+      <h3>${isIn ? T('DN + សម្ភារៈ + ចំនួន នេះបានទទួលរួចហើយ', 'This DN + Material + Qty was already received') : T('DN + សម្ភារៈ + ចំនួន នេះបានចេញរួចហើយ', 'This DN + Material + Qty was already issued')}</h3>
+      <p>${esc(msg)}</p>
+      <p class="muted">${T('ពិនិត្យមុនពេលរក្សាទុក។ បើជាការដឹកជញ្ជូនថ្មីពិតប្រាកដ ចុច «រក្សាទុកដដែល»។', 'Please check before saving. If this really is a new delivery, tap Save anyway.')}</p>
+      <div class="dupask-btns"><button type="button" class="btn ghost" data-no>${T('បោះបង់', 'Cancel')}</button><button type="button" class="btn warn" data-yes>${T('រក្សាទុកដដែល', 'Save anyway')}</button></div></div>`;
+    const close = () => bg.remove();
+    bg.onclick = e => { if (e.target === bg || e.target.closest('[data-no]')) close(); else if (e.target.closest('[data-yes]')) { close(); onYes(); } };
+    document.body.appendChild(bg);
   }
   // Fresh data from the server without leaving the current screen.
   function refreshQuiet() {
@@ -1207,10 +1230,11 @@
   };
   function demoMove(pl, l) {
     if (DEMO_LEDGER.some(r => r.requestId === pl.requestId)) return { duplicate: true, balance: l ? l.book : 0 };
-    if (pl.type === 'OUT' && pl.reference && l) { const N = v => String(v || '').trim().toUpperCase(), r0 = N(pl.reference).replace(/^0+/, ''), revd = {}; DEMO_LEDGER.forEach(r => { if (r.reverses) revd[r.reverses] = 1; });
-      const hit = DEMO_LEDGER.find(r => r.type === 'OUT' && N(r.reference).replace(/^0+/, '') === r0 && N(r.bin) === N(pl.bin) && N(r.material) === N(l.material) && N(r.batch) === N(l.batch) && !revd[r.id]);
-      if (hit) throw Object.assign(new Error(T('DN ' + pl.reference + ' បានប្រើចេញស្តុកសម្ភារៈនេះពីទីតាំងនេះរួចហើយ (' + hit.date + ' ' + hit.time + ', ' + hit.qtyOut + ' ' + hit.uom + ')។ មិនអាចរក្សាទុកម្តងទៀតបានទេ។',
-        'DN ' + pl.reference + ' was already used to take this material out of this bin (' + hit.date + ' ' + hit.time + ', ' + hit.qtyOut + ' ' + hit.uom + '). It cannot be saved again.')), { code: 'DN_USED' }); }
+    if ((pl.type === 'OUT' || pl.type === 'IN') && pl.reference && !pl.confirmDup) { const N = v => String(v || '').trim().toUpperCase(), r0 = N(pl.reference).replace(/^0+/, ''), revd = {}; DEMO_LEDGER.forEach(r => { if (r.reverses) revd[r.reverses] = 1; });
+      const mat = N(l ? l.material : pl.material), q = Math.round(Number(pl.qty) * 1000);
+      const hit = DEMO_LEDGER.find(r => r.type === pl.type && N(r.reference).replace(/^0+/, '') === r0 && N(r.material) === mat && Math.round(Number(pl.type === 'IN' ? r.qtyIn : r.qtyOut) * 1000) === q && !revd[r.id]);
+      if (hit) throw Object.assign(new Error(T('ស្តុក' + (pl.type === 'IN' ? 'ចូល' : 'ចេញ') + ' DN ' + pl.reference + ' សម្ភារៈ ' + mat + ' ចំនួន ' + pl.qty + ' បានរក្សាទុករួចហើយ (' + hit.date + ' ' + hit.time + ', ទីតាំង ' + hit.bin + ', ' + hit.user + ')។',
+        'Stock ' + pl.type + ' with DN ' + pl.reference + ', material ' + mat + ' and qty ' + pl.qty + ' was already saved (' + hit.date + ' ' + hit.time + ', bin ' + hit.bin + ', ' + hit.user + ').')), { code: 'DN_USED' }); }
     const isTr = pl.type === 'TRANSFER', to = isTr ? pl.toBin.trim().toUpperCase() : '';
     if (isTr && !DEMO_BINS.some(x => x.bin === to)) throw Object.assign(new Error(T('រកមិនឃើញទីតាំងទៅ', 'Destination bin not found')), { code: 'NOBIN' });
     let s = l ? demoLine(pl.bin, l) : null;
