@@ -1296,7 +1296,22 @@ function varList_(user) {
   // Kim, 16 Dec 2026: every OPEN case (the log passed 4,700 rows and the old "last 3000" cut dropped saved reasons), + last 1000 resolved.
   const all = objs_(SH.VAR, VAR_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC));
   const done = all.filter(r => isResolved_(r.Status)).slice(-1000), keepD = {}; done.forEach(r => { keepD[r['Case ID']] = 1; });
-  return { cases: all.filter(r => !isResolved_(r.Status) || keepD[r['Case ID']]), snaps: objs_(SH.VSN, VSN_COLS).slice(-60), reasons: varReasons_() };
+  return { cases: all.filter(r => !isResolved_(r.Status) || keepD[r['Case ID']]), snaps: objs_(SH.VSN, VSN_COLS).slice(-60), reasons: varReasons_(), varQ: varQ_() };
+}
+// Quarterly physical count (Kim, 16 Dec 2026): tab "Variance Q", Material + Difference (col M) + Q. Summed per material; newest Q label.
+function varQ_() {
+  const sh = ss_().getSheetByName('Variance Q');
+  if (!sh || sh.getLastRow() < 2) return { q: '', m: {} };
+  const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), head = v[0].map(h => String(h).replace(/[\s\u200b]+/g, ' ').trim().toLowerCase());
+  const cM = head.indexOf('material'), cD = head.indexOf('difference') >= 0 ? head.indexOf('difference') : 12, cQ = head.indexOf('q');
+  // Only the newest quarter (Q3-2026 < Q4-2026 < Q1-2027); rows without a Q count with it.
+  const qn = x => { const a = String(x || '').match(/Q\s*(\d)\D*(\d{4})/i); return a ? Number(a[2]) * 10 + Number(a[1]) : 0; };
+  const top = cQ < 0 ? 0 : Math.max.apply(null, [0].concat(v.slice(1).map(r => qn(r[cQ]))));
+  const m = {}, qs = {};
+  v.slice(1).forEach(r => { if (top && cQ >= 0 && String(r[cQ] || '').trim() && qn(r[cQ]) !== top) return; const mat = String(r[cM] == null ? '' : r[cM]).trim().toUpperCase().replace(/^0+/, ''); if (!mat) return;
+    const d = Number(String(r[cD]).replace(/,/g, '')); if (!isFinite(d) || String(r[cD]).trim() === '' || String(r[cD]).trim() === '-') return;
+    m[mat] = Math.round(((m[mat] || 0) + d) * 1000) / 1000; if (cQ >= 0 && r[cQ]) qs[String(r[cQ]).trim()] = 1; });
+  return { q: Object.keys(qs).sort().join(', '), m: m };
 }
 // Variance reasons (Kim, 16 Dec 2026): master file tab "Variance Reasons" = Reason (English) | Reason (Khmer) | Active. Blank = app's own list.
 function varReasons_() {
