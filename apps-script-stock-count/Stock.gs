@@ -132,13 +132,37 @@ function sapUpload_(user, p) {
   if (!kind) fail_('BAD', 'The file name must have MB51, MB52, MB5B or EWM.', 'ឈ្មោះឯកសារត្រូវមាន MB51, MB52, MB5B ឬ EWM។');
   const date = sapInboxDate_(name, new Date());
   const text = Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(String(p.gz || '')), 'application/x-gzip', 'x.gz')).getDataAsString('UTF-8').replace(/^\uFEFF/, '');
-  const csv = sapInboxCsv_(kind, Utilities.parseCsv(text));
+  const grid0 = Utilities.parseCsv(text);
+  if (kind === 'mb52' || kind === 'ewm') { try { sapBatchSave_(grid0); } catch (e) { console.warn('batch list: ' + e.message); } }   // every SLoc, before the SLoc filter
+  const csv = sapInboxCsv_(kind, grid0);
   const rows = Math.max(0, csv.split('\r\n').length - 1);
   const gz = Utilities.gzip(Utilities.newBlob('\uFEFF' + csv, 'text/csv', 'x.csv')).getBytes();
   withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(new Date(), 'yyyy-MM-dd HH:mm')));
   try { const base = name.replace(/\.[^.]+$/, '').toLowerCase(), it = sapInboxFolder_().getFiles();
     while (it.hasNext()) { const f = it.next(); if (f.getName().replace(/\.[^.]+$/, '').toLowerCase() === base) f.setTrashed(true); } } catch (e) { /* Inbox not reachable: nothing to tidy */ }
   return { kind: kind, date: date, rows: rows };
+}
+// Batch -> material list from every uploaded MB52 / EWM (all SLocs, Kim 17 Dec 2026), kept in Drive as SAP-batches.json.
+function sapBatchFile_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('SAP_BATCH_ID');
+  if (id) { try { const f = DriveApp.getFileById(id); if (!f.isTrashed()) return f; } catch (e) { /* gone */ } }
+  if (!props.getProperty('SC_FOLDER_ID')) props.setProperty('SC_FOLDER_ID', DriveApp.createFolder('Stock Count Photos').getId());
+  const f = DriveApp.getFolderById(props.getProperty('SC_FOLDER_ID')).createFile('SAP-batches.json', '{}', 'application/json');
+  props.setProperty('SAP_BATCH_ID', f.getId());
+  return f;
+}
+function sapBatchSave_(grid) {
+  const hr = grid.findIndex((r, i) => i < 30 && r.some(c => /^(material|product)( number)?$/i.test(String(c).trim())));
+  if (hr < 0) return 0;
+  const H = grid[hr].map(h => String(h).trim()), cM = H.findIndex(h => /^(material|product)( number)?$/i.test(h)), cB = H.findIndex(h => /^batch/i.test(h));
+  if (cB < 0) return 0;
+  const f = sapBatchFile_(); let map = {};
+  try { map = JSON.parse(f.getBlob().getDataAsString() || '{}'); } catch (e) { map = {}; }
+  let n = 0;
+  grid.slice(hr + 1).forEach(r => { const b = String(r[cB] || '').trim(), m = String(r[cM] || '').trim().replace(/^0+(?=\d)/, ''); if (!b || !m) return; const k = (b + '|' + m).toUpperCase(); if (!map[k]) { map[k] = [b, m]; n++; } });
+  if (n) f.setContent(JSON.stringify(map));
+  CacheService.getScriptCache().remove('BATJ');
+  return n;
 }
 function sapFilePush_(body) {
   const key = prop_('PM_SYNC_KEY');
@@ -1378,6 +1402,11 @@ function batches_(user) {
     if (list.length) files.push(meta.file || meta.id);
     list.forEach(x => { const k = (x[0] + '|' + x[1]).toUpperCase(); if (!out[k]) out[k] = x; });   // one batch can be on several materials (e.g. POSCO)
   });
+  try {   // + every batch from uploaded MB52 / EWM files, all SLocs
+    const c = CacheService.getScriptCache(); let js = c.get('BATJ');
+    if (!js) { js = sapBatchFile_().getBlob().getDataAsString() || '{}'; if (js.length < 95000) c.put('BATJ', js, 21600); }
+    const map = JSON.parse(js); Object.keys(map).forEach(k => { if (!out[k]) out[k] = map[k]; });
+  } catch (e) { console.warn('batch file: ' + e.message); }
   return { rows: Object.keys(out).map(k => out[k]).filter(x => !see || see(x[1])), files: files };
 }
 function varReasons_() {
