@@ -90,6 +90,7 @@ function route_(action, p, user) {
     case 'fixMove': return withLock_(() => fixMove_(user, p));
     case 'giConfirm': return withLock_(() => giConfirm_(user, p));
     case 'giList': return giList_(user);
+    case 'giUndo': return withLock_(() => giUndo_(user, p));
     case 'docScan': return withLock_(() => docScan_(user, p));
     case 'docList': return docList_(user);
     case 'docDel': return withLock_(() => docDel_(user, p));
@@ -1825,6 +1826,25 @@ function giConfirm_(user, p) {
     sh.getRange(sh.getLastRow() + 1, 1, add.length, head.length).setValues(add.map(r => head.map(h => (r[h] == null ? '' : r[h]))));
   }
   return { id: gid, added: add.length, skipped: lines.length - add.length, at: at, by: by };
+}
+// Undo GI confirm / correction (Kim, 17 Dec 2026): deletes the GI Reconciliation rows of these keys. Admin, or who confirmed them.
+function giUndo_(user, p) {
+  const who = counter_(user), by = String(name_(who, user) || '').trim().toUpperCase();
+  const keys = {}; (Array.isArray(p.keys) ? p.keys : []).slice(0, 500).forEach(k => { const v = String(k || '').trim().toUpperCase(); if (v) keys[v] = 1; });
+  if (!Object.keys(keys).length) fail_('BAD', 'Nothing to undo.');
+  const sh = sheet_(SH.GI, GI_COLS), last = sh.getLastRow();
+  if (last < 2) return { removed: 0 };
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim().toLowerCase());
+  const cK = head.indexOf('key'), cB = head.indexOf('confirmed by');
+  if (cK < 0) fail_('BAD', 'GI Reconciliation has no Key column.');
+  const vals = sh.getRange(2, 1, last - 1, head.length).getDisplayValues(), del = [];
+  vals.forEach((r, i) => {
+    if (!keys[String(r[cK]).trim().toUpperCase()]) return;
+    if (!who.admin && String(cB >= 0 ? r[cB] : '').trim().toUpperCase() !== by) fail_('DENIED', 'Only an admin or the person who confirmed it can undo.', 'មានតែ Admin ឬអ្នកបញ្ជាក់ទេ ដែលអាចធ្វើអោយដូចដើមបាន។');
+    del.push(i + 2);
+  });
+  del.reverse().forEach(row => sh.deleteRow(row));
+  return { removed: del.length };
 }
 function giList_(user) {
   counter_(user);
