@@ -4646,7 +4646,7 @@ function otAdmin_(p, user) {
       String(g('reason') || '').trim(), String(g('status') || '').trim(), String(g('approver') || g('reviewed') || '').trim(), ms(g('decided')), ms(g('record')),
       String(g('reqId') || ''), String(g('dept') || '').trim(), String(g('shift') || '').trim(), String(g('rejectReason') || '').trim(),
       String(who.fn || '').trim(), String(who.section || '').trim(), m.delay == null ? '' : g('delay'),
-      gd('fp'), gd('scaleTime'), String(g('scalePlate') || '').trim(), String(g('ticket') || '').trim(), String(g('scaleCmp') || '').trim()]);
+      gd('fp'), gd('scaleTime'), String(g('scalePlate') || '').trim() || (gd('scaleTime') ? ((String(g('note') || '').match(/Truck ([^\s·(]+)/) || [])[1] || '') : ''), String(g('ticket') || '').trim(), String(g('scaleCmp') || '').trim()]);
   }
   // Admin and HR see everyone; a supervisor sees only the people under them (Kim, 10 Dec 2026).
   let out = rows;
