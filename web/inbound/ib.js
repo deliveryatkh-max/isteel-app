@@ -1130,7 +1130,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
   }
   // Camera scan of a barcode or QR code (3PL DN, Kim 15 Nov 2026), same as the Incident app: Android uses the built-in
   // BarcodeDetector, other phones load the zxing reader. The number can always be typed instead.
-  const HINTS = () => new Map([[3, true], [2, [3, 1, 6, 5, 7, 10]]]);   // TRY_HARDER + only Code128, Code39, EAN, ITF and QR (no Codabar/Code93 false reads)
+  const HINTS = () => new Map([[3, true], [2, [4, 2, 6, 7, 14, 8, 11]]]);   // TRY_HARDER + only Code128 (4), Code39 (2), EAN-8 (6), EAN-13 (7), UPC-A (14), ITF (8) and QR (11): no Codabar/Code93 false reads. The numbers are zxing's BarcodeFormat ids (the first version had the wrong ids and switched Code128 off on iPhone, 17 Dec 2026)
   function scanCode(onCode) {
     let stream = null, stopped = false, timer = 0, ctrl = null;
     const bg = document.createElement('div');
