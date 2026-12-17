@@ -202,7 +202,7 @@
       <p class="hint">${esc(M.person)} · ${esc(dmy(d.cycle.start))} – ${esc(dmy(d.cycle.end))}</p>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px">${chips} <button type="button" class="btn" id="pDl" style="margin-left:auto">⬇ ${t('ទាញយក', 'Download')}</button></div>
       <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ម៉ោង', 'Time')}</th><th class="n">${t('ម៉ោង OT', 'OT h')}</th><th>${t('ប្រភេទ', 'Type')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th><th>${t('មូលហេតុបដិសេធ', 'Reject reason')}</th><th>${t('សម្រេច', 'Decide')}</th></tr></thead>
-        <tbody>${days.map(x => `<tr><td>${esc(dm(x.date))}${x.hol ? ' 🎌' : ''}</td><td>${esc(x.from)} – ${esc(x.to)}${x.check ? ' ⚠' : ''}${x.remark ? `<small title="${esc(x.remark)}">✂ ${esc(t('បំបែកដោយស្វ័យប្រវត្តិ ១០ យប់ / ៥ ព្រឹក', 'Auto-split at 10 PM / 5 AM'))}<br>${esc(x.remark.replace(/^Auto-split at 10 PM \/ 5 AM from /, t('ដើម៖ ', 'Was: ')))}</small>` : ''}</td><td class="n">${hrs(x.hours)}</td><td>${esc(x.mult)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td><td>${esc(x.rej || '')}</td><td>${d.canDecide && x.reqId && (x.status === 'Pending' || x.status === 'Requires Follow-up') ? `<button type="button" class="btn ok" data-dec="approve" data-req="${esc(x.reqId)}">✓</button> <button type="button" class="btn" data-dec="reject" data-req="${esc(x.reqId)}">✕</button>` : ''}</td></tr>`).join('')}</tbody>
+        <tbody>${days.map(x => `<tr><td>${esc(dm(x.date))}${x.hol ? ' 🎌' : ''}</td><td>${esc(x.from)} – ${esc(x.to)}${x.check ? ' ⚠' : ''}${x.remark ? `<small title="${esc(x.remark)}">✂ ${esc(t('បំបែកដោយស្វ័យប្រវត្តិ ១០ យប់ / ៥ ព្រឹក', 'Auto-split at 10 PM / 5 AM'))}<br>${esc(x.remark.replace(/^Auto-split at 10 PM \/ 5 AM from /, t('ដើម៖ ', 'Was: ')))}</small>` : ''}</td><td class="n">${hrs(x.hours)}</td><td>${esc(x.mult)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td><td>${esc(x.rej || '')}</td><td>${d.canDecide && x.reqId && (x.status === 'Pending' || x.status === 'Requires Follow-up') ? `<button type="button" class="btn ok" data-dec="approve" data-req="${esc(x.reqId)}">✓</button> <button type="button" class="btn" data-dec="reject" data-req="${esc(x.reqId)}">✕</button>` : d.canDecide && x.reqId && (x.status === 'Approved' || x.status === 'Rejected') ? `<button type="button" class="btn sm" data-dec="${x.status === 'Approved' ? 'reject' : 'approve'}" data-chg="1" data-req="${esc(x.reqId)}">✎ ${t('កែ', 'Change')}</button>` : ''}</td></tr>`).join('')}</tbody>
         <tfoot><tr style="font-weight:700"><td colspan="2">${t('សរុប', 'Total')}</td><td class="n">${hrs(days.filter(x => x.status !== 'Rejected').reduce((a, x) => a + (+x.hours || 0), 0))}</td><td colspan="5" style="font-weight:400;opacity:.7">${t('មិនរាប់ដែលបានបដិសេធ', 'Rejected not counted')}</td></tr></tfoot></table></div>
       <p class="hint">⚠ ${t('ឆ្លងកាត់ម៉ោង 10 យប់ ឬ 5 ព្រឹក', 'Crosses 10 PM or 5 AM')} · 🎌 ${t('ថ្ងៃបុណ្យ', 'Public holiday')}</p>`, renderPerson, 'person');
     $('#mBack').onclick = () => { M.person = ''; M.pf = ''; renderMonth(); };
@@ -224,17 +224,18 @@
       loadMonth();
     };
     document.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => {
-      if (b.dataset.dec === 'approve') return decide(b.dataset.req, 'approve');
+      if (b.dataset.dec === 'approve' && !b.dataset.chg) return decide(b.dataset.req, 'approve');
+      const chg = !!b.dataset.chg, toApprove = b.dataset.dec === 'approve';
       const box = document.createElement('div');
       box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50';
       box.innerHTML = `<div class="card" style="background:var(--card,#fff);max-width:360px;width:100%;padding:16px;border-radius:12px">
-        <b>${t('មូលហេតុបដិសេធ', 'Reason for rejecting')}</b>
-        <textarea class="in" id="rjWhy" maxlength="200" rows="3" style="width:100%;margin:8px 0" placeholder="${t('ជាជម្រើស', 'Optional')}"></textarea>
-        <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="rjNo">${t('បោះបង់', 'Cancel')}</button><button type="button" class="btn ok" id="rjOk">${t('បដិសេធ', 'Reject')}</button></div></div>`;
+        <b>${chg ? (toApprove ? t('ប្តូរទៅ អនុម័ត', 'Change to Approved') : t('ប្តូរទៅ បដិសេធ', 'Change to Rejected')) + ' · ' + t('សូមសរសេរមូលហេតុ', 'please type why') : t('មូលហេតុបដិសេធ', 'Reason for rejecting')}</b>
+        <textarea class="in" id="rjWhy" maxlength="200" rows="3" style="width:100%;margin:8px 0" placeholder="${chg ? t('តម្រូវ', 'Required') : t('ជាជម្រើស', 'Optional')}"></textarea>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="rjNo">${t('បោះបង់', 'Cancel')}</button><button type="button" class="btn ok" id="rjOk">${chg ? (toApprove ? t('អនុម័ត', 'Approve') : t('បដិសេធ', 'Reject')) : t('បដិសេធ', 'Reject')}</button></div></div>`;
       document.body.appendChild(box);
       box.querySelector('#rjWhy').focus();
       box.querySelector('#rjNo').onclick = () => box.remove();
-      box.querySelector('#rjOk').onclick = () => { const w = box.querySelector('#rjWhy').value; box.remove(); decide(b.dataset.req, 'reject', w); };
+      box.querySelector('#rjOk').onclick = () => { const w = box.querySelector('#rjWhy').value; if (chg && w.trim().length < 3) { box.querySelector('#rjWhy').style.borderColor = '#c62828'; return; } box.remove(); decide(b.dataset.req, b.dataset.dec, w); };
     });
   }
 
