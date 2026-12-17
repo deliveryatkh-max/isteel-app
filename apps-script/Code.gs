@@ -4626,6 +4626,44 @@ function otSeeAll_(user) { return isAdmin_(user) || user.job === 'ot checker' ||
 function needOtView_(user) {
   if (!otSeeAll_(user) && user.job !== 'supervisor') throw new Error('NOACCESS: Admins, HR and Supervisors only. / សម្រាប់តែ Admin និង Supervisor ប៉ុណ្ណោះ។');
 }
+
+/**
+ * Last Delivery step per plate and day (Kim, 17 Dec 2026): for the OT report. Reads the newest rows of the Delivery
+ * workbook's Time Log and returns {"PLATE|yyyy-mm-dd": [step name, time ms]}, the newest step of that plate on that day
+ * (Bangkok date). Only the last 45 days. Script property DELIVERY_SHEET_ID wins over the default.
+ */
+const DLV_SHEET_DEFAULT = '1vHhgWrdMLKkmo3qhlITTX2jOmWwgSDz0IjEguQ7cZ44';   // SSK-DELIVERY-DATA
+const DLV_STEPS_ = [['ចាប់ផ្តើមទំលាក់', 'Start unloading'], ['ទំលាក់ទំនិញរួចរាល់', 'Finish unloading'], ['បានប្រគល់ទំនិញ', 'Delivered'],
+  ['មកដល់ទីតាំងទំលាក់', 'At customer'], ['លុបចោល', 'Canceled'], ['បរាជ័យ', 'Failed'], ['ចេញពីកន្លែងថ្លឹង', 'Gate Out'],
+  ['ឡើងទំនិញ រួចរាល់', 'Loading done'], ['ចាប់ផ្តើម ឡើងទំនិញ', 'Start loading'], ['ដល់ឃ្លាំង', 'At warehouse'], ['ដល់់ឃ្លាំង', 'At warehouse'],
+  ['ចូលថ្លឹង', 'Gate In']];
+function otaDlvSteps_() {
+  const out = {};
+  try {
+    const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('DELIVERY_SHEET_ID') || DLV_SHEET_DEFAULT);
+    const sh = ss.getSheetByName('Time Log'), last = sh.getLastRow();
+    if (last < 2) return out;
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim());
+    const cp = head.indexOf('ផ្លាកលេខឡាន'), ce = head.indexOf('ស្ថានភាពដឹកជញ្ជូន'), ct = head.indexOf('Date & Time of Record');
+    if (cp < 0 || ce < 0 || ct < 0) return out;
+    const n = Math.min(last - 1, 9000), first = last - n + 1;
+    const pl = sh.getRange(first, cp + 1, n, 1).getValues(), ev = sh.getRange(first, ce + 1, n, 1).getValues(), tm = sh.getRange(first, ct + 1, n, 1).getValues();
+    const since = Date.now() - 45 * 86400000;
+    for (let i = 0; i < n; i++) {
+      const d = tm[i][0];
+      if (!(d instanceof Date) || d.getTime() < since) continue;
+      const plate = String(pl[i][0] || '').toUpperCase().replace(/\s+/g, '');
+      if (!plate) continue;
+      const e = String(ev[i][0] || '');
+      const hit = DLV_STEPS_.filter(x => e.indexOf(x[0]) >= 0)[0];
+      if (!hit) continue;
+      const key = plate + '|' + Utilities.formatDate(d, 'Asia/Phnom_Penh', 'yyyy-MM-dd'), ms = d.getTime();
+      if (!out[key] || ms >= out[key][1]) out[key] = [hit[1], ms];
+    }
+  } catch (err) { console.warn('OT admin: Delivery steps not read: ' + err); }
+  return out;
+}
+
 function otAdmin_(p, user) {
   needOtView_(user);
   const ss = otSS_();
@@ -4655,9 +4693,11 @@ function otAdmin_(p, user) {
     w.team.forEach(e => { ids[String(e.id).trim()] = true; });
     out = rows.filter(r => ids[String(r[2]).trim()]);
   }
+  const dlv = otaDlvSteps_();
+  out.forEach(r => { const k = String(r[22] || '').toUpperCase().replace(/\s+/g, '') + '|' + r[1], h = dlv[k]; r.push(h ? h[0] : '', h ? h[1] : 0); });
   const set = otaSettingTab_(ss);
   return {
-    cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason', 'fn', 'section', 'delay', 'fp', 'scaleTime', 'scalePlate', 'ticket', 'scaleCmp'],
+    cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason', 'fn', 'section', 'delay', 'fp', 'scaleTime', 'scalePlate', 'ticket', 'scaleCmp', 'step', 'stepTime'],
     rows: out, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), cycles: (function () { try { return otmCycles_(ss); } catch (e) { return []; } })(), workDays: otaWorkDays_(ss), shiftDays: otaShiftDays_(),
   };
 }

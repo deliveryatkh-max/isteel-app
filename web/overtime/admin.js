@@ -29,6 +29,46 @@
   const showDay = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd || ''); return m ? `${+m[3]} ${MON[+m[2] - 1]} ${m[1]}` : ''; };
   const showTime = ms => { if (!ms) return ''; const d = new Date(ms); return `${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
   const hrs = n => (Math.round((+n || 0) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const stepAt = ms => ms ? new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Phnom_Penh' }) : '';
+  // Columns button (Kim, 17 Dec 2026): show, hide and order the Requests columns; kept in this browser.
+  const CK = 'ot_rep_cols_v1';
+  const ckLoad = () => { try { return JSON.parse(localStorage.getItem(CK) || 'null') || {}; } catch (e) { return {}; } };
+  const ckSave = o => { try { localStorage.setItem(CK, JSON.stringify(o)); } catch (e) { /* no storage: layout is not kept */ } };
+  function colOrder(n) {
+    const o = (ckLoad().order || []).filter(i => i >= 0 && i < n && o0(i));
+    const seen = {}; const out = [];
+    o.forEach(i => { if (!seen[i]) { seen[i] = 1; out.push(i); } });
+    for (let i = 0; i < n; i++) if (!seen[i]) out.push(i);
+    return out;
+    function o0(i) { return i === (i | 0); }
+  }
+  function visCols(n) {
+    const hide = (ckLoad().hide || []), v = colOrder(n).filter(i => hide.indexOf(i) < 0);
+    return v.length ? v : colOrder(n);
+  }
+  function openCols(names, done) {
+    let order = colOrder(names.length), hide = (ckLoad().hide || []).slice();
+    const back = document.createElement('div');
+    back.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:99999';
+    const close = () => back.remove();
+    const draw = () => {
+      back.innerHTML = '<div style="background:Canvas;color:CanvasText;border-radius:14px;padding:16px;width:calc(100% - 32px);max-width:420px;max-height:86vh;display:flex;flex-direction:column;gap:10px">'
+        + '<h3 style="margin:0;font-size:17px">☰ ' + t('ជួរឈរ', 'Columns') + '</h3><p style="margin:0;font-size:13px;opacity:.7">' + t('ដាក់ ឬដកជួរ ហើយប្តូរលំដាប់ដោយប៊ូតុង ▲ ▼។', 'Tick to show or hide a column, use ▲ ▼ to change the order.') + '</p>'
+        + '<div style="overflow:auto;border:1px solid rgba(127,127,127,.35);border-radius:10px">'
+        + order.map((c, k) => '<div style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid rgba(127,127,127,.2)"><label style="flex:1;display:flex;gap:8px;align-items:center;margin:0">'
+          + '<input type="checkbox" data-c="' + c + '"' + (hide.indexOf(c) < 0 ? ' checked' : '') + '> ' + esc(names[c]) + (c === 15 ? ' <small style="background:#fff3c4;color:#6b5200;border-radius:6px;padding:0 5px">NEW</small>' : '') + '</label>'
+          + '<button type="button" data-up="' + k + '"' + (k ? '' : ' disabled') + ' style="padding:2px 8px">▲</button><button type="button" data-dn="' + k + '"' + (k < order.length - 1 ? '' : ' disabled') + ' style="padding:2px 8px">▼</button></div>').join('')
+        + '</div><div style="display:flex;gap:8px"><button type="button" id="ocReset" style="flex:1;padding:8px">' + t('កំណត់ដើម', 'Reset') + '</button><button type="button" id="ocDone" style="flex:1;padding:8px;background:#0e2342;color:#fff;border:0;border-radius:8px;font-weight:700">' + t('រួចរាល់', 'Done') + '</button></div></div>';
+      back.querySelectorAll('input[data-c]').forEach(cb => { cb.onchange = () => { const c = +cb.dataset.c; if (cb.checked) hide = hide.filter(x => x !== c); else if (order.length - hide.length > 1) hide.push(c); draw(); }; });
+      back.querySelectorAll('[data-up]').forEach(b => { b.onclick = () => { const k = +b.dataset.up; order.splice(k - 1, 0, order.splice(k, 1)[0]); draw(); }; });
+      back.querySelectorAll('[data-dn]').forEach(b => { b.onclick = () => { const k = +b.dataset.dn; order.splice(k + 1, 0, order.splice(k, 1)[0]); draw(); }; });
+      back.querySelector('#ocReset').onclick = () => { order = names.map((_, i) => i); hide = []; draw(); };
+      back.querySelector('#ocDone').onclick = () => { ckSave({ order: order, hide: hide }); close(); done(); };
+    };
+    back.onclick = ev => { if (ev.target === back) close(); };
+    document.body.appendChild(back);
+    draw();
+  }
   const WAIT = ['Pending', 'Requires Follow-up'];
 
   let H = null, scr = '', redraw = null;
@@ -81,7 +121,7 @@
       reason: r[k.reason], status: r[k.status] || 'Recorded', approver: r[k.approver], decided: r[k.decided], record: r[k.record],
       reqId: r[k.reqId], dept: r[k.dept] || '—', shift: r[k.shift], rej: r[k.rejectReason],
       fn: r[k.fn] || '', sec: r[k.section] || '', delay: k.delay >= 0 ? r[k.delay] : '',
-      fp: k.fp >= 0 ? r[k.fp] : '', scTime: k.scaleTime >= 0 ? r[k.scaleTime] : '', scPlate: k.scalePlate >= 0 ? r[k.scalePlate] : '', ticket: k.ticket >= 0 ? r[k.ticket] : '', scCmp: k.scaleCmp >= 0 ? r[k.scaleCmp] : '',
+      fp: k.fp >= 0 ? r[k.fp] : '', scTime: k.scaleTime >= 0 ? r[k.scaleTime] : '', scPlate: k.scalePlate >= 0 ? r[k.scalePlate] : '', ticket: k.ticket >= 0 ? r[k.ticket] : '', scCmp: k.scaleCmp >= 0 ? r[k.scaleCmp] : '', step: k.step >= 0 ? r[k.step] : '', stepMs: k.stepTime >= 0 ? r[k.stepTime] : 0,
     }));
     return ROWS;
   }
@@ -337,9 +377,9 @@
         [t('សរុប', 'Total'), tot[0], tot[1], hrs(tot[2]), hrs(tot[3]), hrs(tot[1] ? tot[2] / tot[1] : 0)]];
     }
     const tot = list.reduce((s, r) => s + r.hours, 0);
-    return [[t('ថ្ងៃ', 'Date'), t('លេខកាត', 'ID'), t('ឈ្មោះ', 'Name'), t('ផ្នែក', 'Dept'), t('ចាប់ពី', 'From'), t('ដល់', 'To'), t('ម៉ោង', 'OT hr'), t('មូលហេតុ', 'Reason'), t('ស្ថានភាព', 'Status'), t('អ្នកអនុម័ត', 'Approver'), t('ស្កេនម្រាមដៃចេញ', 'Fingerprint out'), t('ស្កេនចូលចុងក្រោយ', 'Last 1st scale-in'), t('ស្លាកលេខ', 'Plate'), t('លេខសំបុត្រ', 'Ticket no.'), t('ស្កេនចូល vs OT ដល់', 'Scale-in vs OT end'), t('លេខសំណើ', 'Request ID')],
-      list.map(r => [dmy(r.date), r.id, r.name, r.dept, r.from, r.to, hrs(r.hours), r.reason, r.status, r.approver, r.fp, r.scTime, r.scPlate, r.ticket, r.scCmp, r.reqId]), [6],
-      [t('សរុប', 'Total') + ' (' + list.length + ')', '', '', '', '', '', hrs(tot), '', '', '', '', '', '', '', '', '']];
+    return [[t('ថ្ងៃ', 'Date'), t('លេខកាត', 'ID'), t('ឈ្មោះ', 'Name'), t('ផ្នែក', 'Dept'), t('ចាប់ពី', 'From'), t('ដល់', 'To'), t('ម៉ោង', 'OT hr'), t('មូលហេតុ', 'Reason'), t('ស្ថានភាព', 'Status'), t('អ្នកអនុម័ត', 'Approver'), t('ស្កេនម្រាមដៃចេញ', 'Fingerprint out'), t('ស្កេនចូលចុងក្រោយ', 'Last 1st scale-in'), t('ស្លាកលេខ', 'Plate'), t('លេខសំបុត្រ', 'Ticket no.'), t('ស្កេនចូល vs OT ដល់', 'Scale-in vs OT end'), t('ជំហានដឹកជញ្ជូនចុងក្រោយ', 'Last delivery step'), t('លេខសំណើ', 'Request ID')],
+      list.map(r => [dmy(r.date), r.id, r.name, r.dept, r.from, r.to, hrs(r.hours), r.reason, r.status, r.approver, r.fp, r.scTime, r.scPlate, r.ticket, r.scCmp, r.step ? r.step + ' ' + stepAt(r.stepMs) : '', r.reqId]), [6],
+      [t('សរុប', 'Total') + ' (' + list.length + ')', '', '', '', '', '', hrs(tot), '', '', '', '', '', '', '', '', '', '']];
   }
   function renderReport() {
     if (!signedIn()) return needSignIn(renderReport);
@@ -350,14 +390,23 @@
     const fns = uniq(all.map(r => r.fn)), secs = uniq(all.map(r => r.sec));
     const opt = (v, label, on) => `<option value="${esc(v)}"${v === on ? ' selected' : ''}>${esc(label)}</option>`;
     const list = filtered();
-    const [head, body, nums, foot] = table(list);
+    let [head, body, nums, foot] = table(list);
+    const fullHead = head;
+    let ix = head.map((_, i) => i);
+    if (R.tab === 'req') {
+      ix = visCols(head.length);
+      body = body.map(r => ix.map(i => r[i]));
+      nums = nums.map(n => ix.indexOf(n)).filter(n => n >= 0);
+      foot = ix.map(i => foot[i]);
+      head = ix.map(i => head[i]);
+    }
     const MAX = 500, shown = body.slice(0, MAX);
-    const cell = (v, i, tag) => `<${tag}${nums.indexOf(i) >= 0 ? ' class="n"' : ''}>${i === 8 && R.tab === 'req' && tag === 'td' ? chip(v) : i === 14 && R.tab === 'req' && tag === 'td' && /^Over/.test(v) ? `<b style="color:#b3261e">${esc(v)}</b>` : i === 14 && R.tab === 'req' && tag === 'td' && /^OK/.test(v) ? `<span style="color:#14612f">${esc(v)}</span>` : esc(v)}</${tag}>`;
+    const cell = (v, i, tag) => `<${tag}${nums.indexOf(i) >= 0 ? ' class="n"' : ''}>${ix[i] === 8 && R.tab === 'req' && tag === 'td' ? chip(v) : ix[i] === 14 && R.tab === 'req' && tag === 'td' && /^Over/.test(v) ? `<b style="color:#b3261e">${esc(v)}</b>` : ix[i] === 14 && R.tab === 'req' && tag === 'td' && /^OK/.test(v) ? `<span style="color:#14612f">${esc(v)}</span>` : esc(v)}</${tag}>`;
     const fb = window.FB;
     show(`${backBtn('oaBack')}
       <div class="fb-wrap">
         ${fb.head('otr', '📑 ' + t('របាយការណ៍ OT', 'OT report'),
-          `<button type="button" class="fb-btn" id="oaXl">${fb.xl} Excel</button><button type="button" class="fb-btn" id="oaPrint">🖨 PDF</button><button type="button" class="fb-btn" id="oaRef">${loading ? '<span class="sp"></span>' : '↻'}</button>`,
+          `${R.tab === 'req' ? '<button type="button" class="fb-btn" id="oaCols">☰ ' + t('ជួរឈរ', 'Columns') + '</button>' : ''}<button type="button" class="fb-btn" id="oaXl">${fb.xl} Excel</button><button type="button" class="fb-btn" id="oaPrint">🖨 PDF</button><button type="button" class="fb-btn" id="oaRef">${loading ? '<span class="sp"></span>' : '↻'}</button>`,
           () => { Object.assign(R, { from: '', to: '', dept: '', fn: '', sec: '', status: '', appr: '', q: '' }); renderReport(); })}
         ${fb.panel('otr', fb.range('rFrom', 'rTo', R.from, R.to)
           + fb.field(t('ផ្នែក', 'Department'), `<select id="rDept">${opt('', t('ទាំងអស់', 'All'), R.dept)}${depts.map(d => opt(d, d, R.dept)).join('')}</select>`)
@@ -386,6 +435,7 @@
     $('#rQ').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { R.q = $('#rQ').value; renderReport(); const q = $('#rQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); };
     $$('[data-oatab]').forEach(b => b.onclick = () => { R.tab = b.dataset.oatab; renderReport(); });
     $$('tr[data-k]').forEach(tr => tr.onclick = () => { FIXBACK = null; renderFix(list[+tr.dataset.k]); });
+    if ($('#oaCols')) $('#oaCols').onclick = () => openCols(fullHead, renderReport);
     $('#oaXl').onclick = () => excel(head, body, foot);
     $('#oaPrint').onclick = () => window.print();
   }
