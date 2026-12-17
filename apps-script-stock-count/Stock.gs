@@ -90,6 +90,7 @@ function route_(action, p, user) {
     case 'fixMove': return withLock_(() => fixMove_(user, p));
     case 'giConfirm': return withLock_(() => giConfirm_(user, p));
     case 'giList': return giList_(user);
+    case 'batches': return batches_(user);
     case 'giUndo': return withLock_(() => giUndo_(user, p));
     case 'docScan': return withLock_(() => docScan_(user, p));
     case 'docList': return docList_(user);
@@ -1351,6 +1352,31 @@ function varQ_() {
   return { q: Object.keys(qs).sort().join(', '), m: m };
 }
 // Variance reasons (Kim, 16 Dec 2026): master file tab "Variance Reasons" = Reason (English) | Reason (Khmer) | Active. Blank = app's own list.
+// Batch -> material (Kim, 17 Dec 2026: "the batch list is in the MB52"): Material + Batch of the newest stored MB52 and EWM files.
+// The phone asks once when Stock IN opens; scanning a batch then fills the material.
+function batches_(user) {
+  const see = seeFn_(counter_(user)), out = {}, files = [];
+  ['mb52', 'ewm'].forEach(k => {
+    const raw = prop_('SAP_FILE_' + k); if (!raw) return;
+    const meta = JSON.parse(raw); files.push(meta.file || k);
+    const ck = 'BAT2|' + meta.id, hit = CacheService.getScriptCache().get(ck);
+    let list = hit ? JSON.parse(hit) : null;
+    if (!list) {
+      list = [];
+      try {
+        const rows = Utilities.parseCsv(Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^\uFEFF/, ''));
+        const hr = rows.findIndex((r, i) => i < 15 && r.some(c => /^(material|product)$/i.test(String(c).trim())));
+        if (hr >= 0) {
+          const H = rows[hr].map(h => String(h).trim()), cM = H.findIndex(h => /^(material|product)$/i.test(h)), cB = H.findIndex(h => /^batch/i.test(h));
+          if (cB >= 0) rows.slice(hr + 1).forEach(r => { const bt = String(r[cB] || '').trim(), m = String(r[cM] || '').trim(); if (bt && m) list.push([bt, m]); });
+        }
+      } catch (e) { console.warn('batches ' + k + ': ' + e.message); }
+      const js = JSON.stringify(list); if (js.length < 95000) { try { CacheService.getScriptCache().put(ck, js, 21600); } catch (e) { /* too big */ } }
+    }
+    list.forEach(x => { const k = (x[0] + '|' + x[1]).toUpperCase(); if (!out[k]) out[k] = x; });   // one batch can be on several materials (e.g. POSCO)
+  });
+  return { rows: Object.keys(out).map(k => out[k]).filter(x => !see || see(x[1])), files: files };
+}
 function varReasons_() {
   const sh = mdTab_('Variance Reasons');
   if (!sh || sh.getLastRow() < 2) return [];

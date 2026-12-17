@@ -589,7 +589,8 @@
   const fmtQty = n => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));
   // SAP 8-digit references starting with 81 are 0081… in MB51 (Kim, 7 Dec): add the 00 by itself.
   const refFix = v => { const t = String(v == null ? '' : v).trim(); return /^81\d{6}$/.test(t) ? '00' + t : t; };
-  const refOk = v => /^(0081\d{6}|501\d{7}|510\d{7})$/.test(refFix(v));
+  const FIRST_IN = 'First Time Stock In';   // Kim, 17 Dec: reference for the first stock in of a line (no GR / PO)
+  const refOk = v => /^(0081\d{6}|501\d{7}|510\d{7})$/.test(refFix(v)) || String(v || '').trim().toUpperCase() === FIRST_IN.toUpperCase();
   const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'r' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
   const typeLabel = t => ({ IN: T('ចូលស្តុក', 'Stock IN'), OUT: T('ចេញស្តុក', 'Stock OUT'), TRANSFER: T('ផ្ទេរ', 'Transfer'),
     'TRANSFER OUT': T('ផ្ទេរចេញ', 'Transfer out'), 'TRANSFER IN': T('ផ្ទេរចូល', 'Transfer in'), ADJUST: T('កែតម្រូវ', 'Adjustment'), REVERSAL: T('បញ្ច្រាស', 'Reversal') }[t] || t);
@@ -987,7 +988,7 @@
           <input id="mPost" type="date" value="${today()}" min="${daysAgo(7)}" max="${today()}">
           <p class="latenote" id="mLate" hidden>⚠️ ${T('បញ្ចូលយឺត៖ រក្សាទុកនៅថ្ងៃដែលបានជ្រើស ហើយស្តុកចាប់ពីថ្ងៃនោះត្រូវគណនាឡើងវិញ។ ឈ្មោះ និងម៉ោងពិតរបស់អ្នកត្រូវបានរក្សាទុក។', 'Late entry: saved on the chosen day and stock from that day on is recalculated. Your name and the real time are kept.')}</p>` : ''}
         ${isTr || HIDE_REF ? '' : `<label for="mRef">${isIn ? T('លេខឯកសារយោង (GR / PO)', 'Reference document (GR / PO)') : T('លេខ DN / ឯកសារយោង', 'Delivery note / reference')}</label>
-        <div class="row"><input id="mRef" type="text" maxlength="60" autocomplete="off" class="need"><button type="button" class="btn ghost shrink" id="mRefScan" title="Scan">📷</button></div>`}
+        <div class="row"><input id="mRef" type="text" maxlength="60" autocomplete="off" class="need"><button type="button" class="btn ghost shrink" id="mRefScan" title="Scan">📷</button></div>${isIn ? `<div class="refchips"><button type="button" class="chip" id="mFirst">🆕 ${T('ស្តុកចូលលើកដំបូង', 'First Time Stock In')}</button></div>` : ''}`}
         <label for="mRmk">${T('កំណត់សម្គាល់ (មិនចាំបាច់)', 'Remark (optional)')}</label>
         <input id="mRmk" type="text" maxlength="150" autocomplete="off" placeholder="${T('ឧ. Sale Return, ទំនិញត្រឡប់មកវិញ', 'e.g. Sale Return')}">
         <div class="live" id="mAfter"></div>
@@ -1086,6 +1087,27 @@
       openCalc(bn ? bn.textContent : T('ចំនួន', 'Quantity'), v => { $('#' + act).value = act === 'mKgIn' ? String(v) : String(Math.round(v)); ex[act] = null; refresh(); });
     };
 
+    // Batch -> material (Kim, 17 Dec): batches of the newest MB52 / EWM file (asked once), else a stock line anywhere with that batch.
+    if (isIn && !DEMO && !S.batchAsk) { S.batchAsk = 1; api('batches', {}).then(r => { S.batches = r.rows || []; }, () => {}); }
+    // A batch can sit on several materials (MB52: POSCO, 168 ...): one = filled at once, several = shown to pick from.
+    const batchMats = v => {
+      const k = String(v || '').trim().toUpperCase(); if (!k) return [];
+      const mats = {};
+      (S.batches || []).forEach(x => { if (String(x[0]).trim().toUpperCase() === k) mats[String(x[1]).trim().toUpperCase()] = 1; });
+      (S.stock || []).forEach(l => { if (l.batch && String(l.batch).trim().toUpperCase() === k && String(l.batch).toUpperCase() !== String(l.material).toUpperCase()) mats[String(l.material).toUpperCase()] = 1; });
+      return products().filter(x => mats[String(x.material).toUpperCase()]);
+    };
+    const fromBatch = () => {
+      if (!isIn) return;
+      const L = batchMats($('#mBatch').value); if (!L.length) return;
+      m.batchUser = true;
+      if (m.pick && L.some(p => String(p.material).toUpperCase() === String(m.pick.material).toUpperCase())) return;
+      if (L.length === 1 && !m.pick) return choose(L[0]);
+      if (L.length === 1) return toast('⚠️ ' + T('បាច់នេះជារបស់ ', 'This batch belongs to ') + L[0].material + ' · ' + (L[0].desc || ''));
+      const sug = $('#mSug');
+      sug.innerHTML = `<p class="muted">${T('បាច់នេះមានលើសម្ភារៈ ' + L.length + ' · ជ្រើសមួយ', 'This batch is on ' + L.length + ' materials · pick one')}</p>` + L.slice(0, 30).map((p, i) => `<button type="button" data-b="${i}"><b>${esc(p.material)}</b><span>${esc(p.desc || '')}</span></button>`).join('');
+      sug.hidden = false; sug.querySelectorAll('[data-b]').forEach(el => { el.onclick = () => choose(L[Number(el.dataset.b)]); });
+    };
     // Material picker: type part of the code or description (any order of words), tap an item.
     const choose = p => {
       m.pick = p; $('#mMat').value = pickText(p); $('#mSug').hidden = true;
@@ -1110,8 +1132,9 @@
       $('#mMat').oninput = () => { m.pick = null; show(); refresh(); };
       $('#mMat').onfocus = show;
       document.addEventListener('click', function off(e) { if (!document.body.contains(sug)) return document.removeEventListener('click', off); if (!e.target.closest('#mSug, #mMat')) sug.hidden = true; });
-      $('#mBatchScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { $('#mBatch').value = text.trim(); m.batchUser = true; refresh(); }, 'D261119007');
+      $('#mBatchScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { $('#mBatch').value = text.trim(); m.batchUser = true; fromBatch(); refresh(); }, 'D261119007');
       $('#mBatch').addEventListener('input', () => { m.batchUser = true; });
+      $('#mBatch').addEventListener('change', fromBatch);
     }
     // Product barcode: matched to a line of this bin (batch or material code), or for IN to a Product Master material.
     $('#mScan').onclick = () => scanSheet(T('ស្កេនបាកូដទំនិញ', 'Scan the product barcode'), text => {
@@ -1120,6 +1143,7 @@
       if (isIn) {
         const l = lines[i], p = products().find(x => up.indexOf(String(x.material).toUpperCase()) >= 0 || (l && String(x.material).toUpperCase() === String(l.material).toUpperCase()));
         if (p) { if (l && l.batch && up.indexOf(String(l.batch).toUpperCase()) >= 0) { $('#mBatch').value = l.batch; m.batchUser = true; } choose(p); }
+        else if (batchMats(text).length) { $('#mBatch').value = text.trim(); fromBatch(); refresh(); }
         else { $('#mMat').value = text; m.pick = null; $('#mMat').focus(); toast(T('រកមិនឃើញក្នុង Product Master', 'Not found in the Product Master')); refresh(); }
         return;
       }
@@ -1132,6 +1156,7 @@
     if ($('#mRefScan')) $('#mRefScan').onclick = () => scanSheet(T('ស្កេនបាកូដឯកសារ', 'Scan the document barcode'), text => { $('#mRef').value = refFix(text); refresh(); }, isIn ? 'GR-2611-0042' : 'DN-2611-0188');
     if ($('#mToScan')) $('#mToScan').onclick = () => scanSheet(T('ស្កេនទីតាំងទៅ', 'Scan the destination bin'), text => { $('#mTo').value = text; refresh(); }, (DEMO_BINS.find(x => x.bin !== b.bin) || {}).bin);
     if ($('#mRef')) $('#mRef').addEventListener('change', e => { e.target.value = refFix(e.target.value); });
+    if ($('#mFirst')) $('#mFirst').onclick = () => { $('#mRef').value = FIRST_IN; refresh(); };
     histBox($('#mRef'), isIn ? 'ref_in' : 'ref_out', refresh); histBox($('#mBatch'), 'batch', () => { m.batchUser = true; refresh(); }); histBox($('#mTo'), 'bin', refresh);
     $('#mShortBtn').onclick = () => { $('#mShortIn').hidden = !$('#mShortIn').hidden; if (!$('#mShortIn').hidden) $('#mSp').focus(); };
     $('#mSadd').onclick = () => { const u = unit(), v = Math.round(Number($('#mSp').value)); if (!u || !(v > 0) || v >= u.ppb) { toast(T('ចំនួនរាយត្រូវតិចជាងស្តង់ដារ', 'Pcs must be less than the standard')); return; }
