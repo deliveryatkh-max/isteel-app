@@ -1135,6 +1135,7 @@
       $('#mBatchScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { $('#mBatch').value = text.trim(); m.batchUser = true; fromBatch(); refresh(); }, 'D261119007');
       $('#mBatch').addEventListener('input', () => { m.batchUser = true; });
       $('#mBatch').addEventListener('change', fromBatch);
+      let bT = 0; $('#mBatch').addEventListener('input', () => { clearTimeout(bT); bT = setTimeout(fromBatch, 600); });   // typed: look up without leaving the box
     }
     // Product barcode: matched to a line of this bin (batch or material code), or for IN to a Product Master material.
     $('#mScan').onclick = () => scanSheet(T('ស្កេនបាកូដទំនិញ', 'Scan the product barcode'), text => {

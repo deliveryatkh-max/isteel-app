@@ -1356,9 +1356,11 @@ function varQ_() {
 // The phone asks once when Stock IN opens; scanning a batch then fills the material.
 function batches_(user) {
   const see = seeFn_(counter_(user)), out = {}, files = [];
-  ['mb52', 'ewm'].forEach(k => {
-    const raw = prop_('SAP_FILE_' + k); if (!raw) return;
-    const meta = JSON.parse(raw); files.push(meta.file || k);
+  // The 8 newest stored MB52 / EWM files, newest first; a file without a Batch column (MB5B) simply adds nothing.
+  const all = PropertiesService.getScriptProperties().getProperties();
+  const metas = Object.keys(all).filter(x => /^SAP_F_(mb52|ewm)_\d{4}-\d{2}-\d{2}$/.test(x)).sort((a, b) => b.slice(-10).localeCompare(a.slice(-10))).slice(0, 8).map(x => JSON.parse(all[x]));
+  metas.forEach(meta => {
+    const k = meta.file || meta.id;
     const ck = 'BAT2|' + meta.id, hit = CacheService.getScriptCache().get(ck);
     let list = hit ? JSON.parse(hit) : null;
     if (!list) {
@@ -1373,6 +1375,7 @@ function batches_(user) {
       } catch (e) { console.warn('batches ' + k + ': ' + e.message); }
       const js = JSON.stringify(list); if (js.length < 95000) { try { CacheService.getScriptCache().put(ck, js, 21600); } catch (e) { /* too big */ } }
     }
+    if (list.length) files.push(meta.file || meta.id);
     list.forEach(x => { const k = (x[0] + '|' + x[1]).toUpperCase(); if (!out[k]) out[k] = x; });   // one batch can be on several materials (e.g. POSCO)
   });
   return { rows: Object.keys(out).map(k => out[k]).filter(x => !see || see(x[1])), files: files };
