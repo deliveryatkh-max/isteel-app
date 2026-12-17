@@ -5159,15 +5159,40 @@ function otmSplit_(o, hol, wd) {
   const total = e - g, hours = o.hours > 0 ? o.hours : total / 60;
   const nextDay = d => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
   const remark = 'Auto-split at 10 PM / 5 AM from ' + o.from + ' – ' + o.to + ' (' + otmR_(o.hours) + ' h)';
+  // Kim, 17 Dec 2026: on a normal working day only the time OUTSIDE the person's shift is OT, so each piece gets its real outside-shift minutes
+  // (5:30 AM-11:30 PM on a 7-4 shift: 1.5 + 6 h by day, 1.5 h by night). On a holiday or day off every minute counts, so the pieces share the hours by clock time.
+  const dayOff = !!hol[o.date] || (wd || [1, 2, 3, 4, 5, 6]).indexOf(new Date(o.date + 'T00:00:00Z').getUTCDay()) < 0;
+  const win = dayOff ? null : otmShiftWin_(o.shift);
+  let outside = null;
+  if (win) {
+    let S = win.s, E = win.e <= win.s ? win.e + 1440 : win.e;
+    let bestK = 0, bestOv = -1;
+    [-1440, 0, 1440].forEach(k => { const ov = Math.max(0, Math.min(e, E + k) - Math.max(g, S + k)); if (ov > bestOv) { bestOv = ov; bestK = k; } });
+    S += bestK; E += bestK;
+    outside = [];
+    for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; outside.push((b - a) - Math.max(0, Math.min(b, E) - Math.max(a, S))); }
+    const sum = outside.reduce((x, y) => x + y, 0);
+    if (sum <= 0) outside = null; else outside = outside.map(x => x * (hours * 60) / sum);   // keep the request's own total (it already has the break taken off)
+  }
   const parts = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1];
-    const seg = Object.assign({}, o, { date: a >= 1440 ? nextDay(o.date) : o.date, from: otmClock_(a), to: otmClock_(b), hours: otmR_(hours * (b - a) / total), split: true, remark });
+    const segH = outside ? outside[i] / 60 : hours * (b - a) / total;
+    if (outside && segH < 0.005) continue;
+    const seg = Object.assign({}, o, { date: a >= 1440 ? nextDay(o.date) : o.date, from: otmClock_(a), to: otmClock_(b), hours: otmR_(segH), split: true, remark });
     Object.assign(seg, otmType_(seg, hol, wd));
     seg.check = false;
     parts.push(seg);
   }
   return parts.length > 1 ? parts : null;
+}
+/** Start and end (minutes) of a shift from the master Working Shift tab, by shift name. Read once per run. */
+let OTM_SHIFTS_ = null;
+function otmShiftWin_(name) {
+  const k = String(name || '').trim().toLowerCase();
+  if (!k) return null;
+  if (!OTM_SHIFTS_) { OTM_SHIFTS_ = {}; try { teamShifts_().forEach(x => { const s0 = otmMins_(x.from), e0 = otmMins_(x.to); if (s0 != null && e0 != null) OTM_SHIFTS_[x.name.toLowerCase()] = { s: s0, e: e0 }; }); } catch (x) { /* no shift list: the pieces share the hours by clock time */ } }
+  return OTM_SHIFTS_[k] || null;
 }
 function otmHol_(ss) {
   const hol = {};
