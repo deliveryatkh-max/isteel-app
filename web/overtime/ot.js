@@ -131,15 +131,18 @@
     if (a0 == null || b0 == null) return null;
     if (a0 === b0) return { err: t('ម៉ោងចាប់ផ្តើម និងម៉ោងបញ្ចប់មិនអាចដូចគ្នាទេ។', 'Start and end time cannot be the same.') };
     const a = a0, b = b0 <= a0 ? b0 + 1440 : b0;
-    if (all) { let tot = b - a; const br0 = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 0; if (br0 > 0) { const bs = (cfg && cfg.breakStart != null) ? +cfg.breakStart : 660; tot -= Math.max(0, Math.min(b, bs + br0) - Math.max(a, bs)); } /* only the part inside the break window (11:00 + break) comes off */ return { hours: Math.round(tot / 60 * 100) / 100, overnight: b > 1440, dayOff: true }; }
+    if (all) { let tot = b - a; const br0 = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 60; if (br0 > 0) { const bs = (cfg && cfg.breakStart != null) ? +cfg.breakStart : 660; tot -= Math.max(0, Math.min(b, bs + br0) - Math.max(a, bs)); } /* only the part inside the break window (11:00 + break) comes off */ return { hours: Math.round(tot / 60 * 100) / 100, overnight: b > 1440, dayOff: true }; }
     if (!sh || !sh.otFrom || !sh.otStart) return { err: t(ERR_KM.NOSHIFT, 'Please choose your shift.') };
     let S = toMin(sh.otFrom), E = toMin(sh.otStart); if (E <= S) E += 1440;
     let best = null;
     [-1440, 0, 1440].forEach(k => { const ov = Math.max(0, Math.min(b, E + k) - Math.max(a, S + k)), dist = Math.abs((S + E) / 2 + k - (a + b) / 2); if (!best || ov > best.ov || (ov === best.ov && dist < best.dist)) best = { k, ov, dist }; });
     S += best.k; E += best.k;
     const before = Math.max(0, Math.min(b, S) - a), after = Math.max(0, b - Math.max(a, E));
-    let total = before + after; const br = +((cfg || {}).breakMin) || 0;
-    if (br > 0 && total > br) total -= br;
+    // The lunch break (11:00 for the shift's Break, else 1 h) always comes off the OT that falls inside it (Kim, 17 Dec 2026).
+    const brk = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 60, bs = (cfg && cfg.breakStart != null) ? +cfg.breakStart : 660;
+    const inBrk = (x, y) => [0, 1440].reduce((n, k) => n + Math.max(0, Math.min(y, bs + k + brk) - Math.max(x, bs + k)), 0);
+    const br = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b);
+    let total = before + after - br;
     if (total <= 0) return { err: t('ម៉ោងរបស់អ្នកស្ថិតក្នុងវេន ដូច្នេះគ្មានម៉ោងថែមទេ។', 'Your times are inside your shift, so there is no OT.') };
     return { hours: Math.round(total / 60 * 100) / 100, overnight: b > 1440, before, after, br };
   }
