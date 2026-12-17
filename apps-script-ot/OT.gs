@@ -79,6 +79,7 @@ const DATA_FIELDS = {
   reviewed: ['reviewedby'], reqId: ['requestid'], status: ['status'], approver: ['approver'], decided: ['decisiontime'],
   rejectReason: ['rejectionreason'], tgRef: ['telegramref'], note: ['note'], dept: ['department'], shift: ['shift'], delay: ['recorddelayh', 'recorddelay'], dist: ['distancem', 'distance'], site: ['nearestsite'],
   plateM: ['platefrommaster'], lastTruck: ['truckfromlastscaleinonotdate'], lastTime: ['timefromlastscaleinonotdate'], cmp: ['comparewithotendtime'],
+  ticket: ['scaleticketno', 'ticketno', 'scaleticket'], fp: ['fingerprintcheckout', 'fingerprintcheckouttime', 'fingerprintout'],
 };
 const REQUIRED_DATA = ['date', 'id', 'name', 'from', 'to', 'hours'];
 
@@ -895,7 +896,7 @@ function scalePlates_(date) {
 }
 // Last time each truck weighed IN (1st weigh) on a date, from the Scale (Kim, 15 Dec 2026). Used to see whether a driver's OT end is later than the truck's last scale-in.
 function scaleDay_(date) {
-  const cache = CacheService.getScriptCache(), key = 'sd_' + date, hit = cache.get(key);
+  const cache = CacheService.getScriptCache(), key = 'sd2_' + date, hit = cache.get(key);
   if (hit) return JSON.parse(hit);
   const out = {};
   try {
@@ -903,16 +904,16 @@ function scaleDay_(date) {
     const sh = ss.getSheetByName('Scale Tickets');
     if (sh && sh.getLastRow() > 1) {
       const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(x => String(x).trim());
-      const cT = head.indexOf('Truck No') + 1, c1 = head.indexOf('1st Time') + 1;
+      const cT = head.indexOf('Truck No') + 1, c1 = head.indexOf('1st Time') + 1, cN = head.indexOf('Ticket No') + 1;
       if (cT > 0 && c1 > 0) {
         const n = sh.getLastRow() - 1, tz = ss.getSpreadsheetTimeZone();
-        const plates = sh.getRange(2, cT, n, 1).getValues(), t1 = sh.getRange(2, c1, n, 1).getValues();
+        const plates = sh.getRange(2, cT, n, 1).getValues(), t1 = sh.getRange(2, c1, n, 1).getValues(), tk = cN > 0 ? sh.getRange(2, cN, n, 1).getValues() : null;
         for (let i = 0; i < n; i++) {
           const dv = t1[i][0];
           if (!(dv instanceof Date) || Utilities.formatDate(dv, tz, 'yyyy-MM-dd') !== date) continue;
           const k = plateKey_(plates[i][0]); if (!k) continue;
           const mins = +Utilities.formatDate(dv, tz, 'H') * 60 + +Utilities.formatDate(dv, tz, 'm');
-          if (out[k] == null || mins > out[k]) out[k] = mins;
+          if (out[k] == null || mins > out[k].m) out[k] = { m: mins, tk: tk ? String(tk[i][0] || '').trim() : '' };   // the truck's LAST scale-in of the day and its ticket
         }
       }
     }
@@ -922,11 +923,12 @@ function scaleDay_(date) {
 }
 /** [last scale-in time text, comparison text] for a plate, OT date and OT end (minutes). */
 function scaleCompare_(plate, date, endMin) {
-  const last = scaleDay_(date)[plateKey_(plate)];
-  if (last == null) return ['', 'No scale record'];
+  const hit = scaleDay_(date)[plateKey_(plate)];
+  if (hit == null) return ['', 'No scale record', ''];
+  const last = hit.m;
   const diff = endMin - last;   // OT end after the truck's last scale-in = time claimed after the last known work
   const txt = Math.floor(Math.abs(diff) / 60) + ':' + String(Math.abs(diff) % 60).padStart(2, '0');
-  return [hhmm12_(last), diff > 0 ? 'Over +' + txt : 'OK (' + txt + ' before end)'];
+  return [hhmm12_(last), diff > 0 ? 'Over +' + txt : 'OK (' + txt + ' before end)', hit.tk || ''];
 }
 function platesFor_(date) {
   const d = String(date || '');
@@ -1047,7 +1049,7 @@ function submit_(p) {
       let endM = v.e; if (v.overnight) endM += 1440;
       const sc = scaleCompare_(plateVal, v.date, endM);
       const siteWork = /^OT21\b|construction|ការដ្ឋានសំណង់/i.test(v.reason);   // helping at a construction site: no scale record is expected
-      put('plateM', plateVal); put('lastTruck', siteWork ? '' : (sc[0] ? plateVal : '')); put('lastTime', siteWork ? '' : sc[0]); put('cmp', siteWork ? 'Site work' : sc[1]);
+      put('plateM', plateVal); put('lastTruck', siteWork ? '' : (sc[0] ? plateVal : '')); put('lastTime', siteWork ? '' : sc[0]); put('cmp', siteWork ? 'Site work' : sc[1]); put('ticket', siteWork ? '' : sc[2]);
     }
     put('dept', dept);
     put('shift', shift ? shift.name : '');
@@ -2124,7 +2126,8 @@ function fillScaleCompare() {
   let n = 0;
   for (let i = 0; i < v.length; i++) {
     const m = String(v[i][ds.map.note] || '').match(/Truck ([^\s·(]+)/);
-    if (!m || String(v[i][ds.map.cmp] || '').trim() || /^(Rejected|Cancelled)$/i.test(String(v[i][ds.map.status] || ''))) continue;
+    const needTk = ds.map.ticket != null && !String(v[i][ds.map.ticket] || '').trim() && !/^(Site work|No scale record)$/i.test(String(v[i][ds.map.cmp] || '').trim());   // older rows: ticket no. was not saved
+    if (!m || (String(v[i][ds.map.cmp] || '').trim() && !needTk) || /^(Rejected|Cancelled)$/i.test(String(v[i][ds.map.status] || ''))) continue;
     const dt = v[i][ds.map.date]; if (!(dt instanceof Date)) continue;
     const ymd = fmt_(dt, 'yyyy-MM-dd'), endM = minutesOf_(disp[i][ds.map.to]);
     if (endM == null) continue;
@@ -2132,7 +2135,7 @@ function fillScaleCompare() {
     if (ds.map.plateM != null) ds.sh.getRange(r, ds.map.plateM + 1).setValue(m[1]);
     if (ds.map.lastTruck != null) ds.sh.getRange(r, ds.map.lastTruck + 1).setValue(sc[0] ? m[1] : '');
     if (ds.map.lastTime != null) ds.sh.getRange(r, ds.map.lastTime + 1).setValue(sc[0]);
-    ds.sh.getRange(r, ds.map.cmp + 1).setValue(sc[1]); n++;
+    ds.sh.getRange(r, ds.map.cmp + 1).setValue(sc[1]); if (ds.map.ticket != null) ds.sh.getRange(r, ds.map.ticket + 1).setValue(sc[2]); n++;
   }
   return 'Filled ' + n + ' row(s).';
 }

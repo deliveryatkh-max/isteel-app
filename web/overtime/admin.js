@@ -81,6 +81,7 @@
       reason: r[k.reason], status: r[k.status] || 'Recorded', approver: r[k.approver], decided: r[k.decided], record: r[k.record],
       reqId: r[k.reqId], dept: r[k.dept] || '—', shift: r[k.shift], rej: r[k.rejectReason],
       fn: r[k.fn] || '', sec: r[k.section] || '', delay: k.delay >= 0 ? r[k.delay] : '',
+      fp: k.fp >= 0 ? r[k.fp] : '', scTime: k.scaleTime >= 0 ? r[k.scaleTime] : '', scPlate: k.scalePlate >= 0 ? r[k.scalePlate] : '', ticket: k.ticket >= 0 ? r[k.ticket] : '', scCmp: k.scaleCmp >= 0 ? r[k.scaleCmp] : '',
     }));
     return ROWS;
   }
@@ -336,9 +337,9 @@
         [t('សរុប', 'Total'), tot[0], tot[1], hrs(tot[2]), hrs(tot[3]), hrs(tot[1] ? tot[2] / tot[1] : 0)]];
     }
     const tot = list.reduce((s, r) => s + r.hours, 0);
-    return [[t('ថ្ងៃ', 'Date'), t('លេខកាត', 'ID'), t('ឈ្មោះ', 'Name'), t('ផ្នែក', 'Dept'), t('ចាប់ពី', 'From'), t('ដល់', 'To'), t('ម៉ោង', 'OT hr'), t('មូលហេតុ', 'Reason'), t('ស្ថានភាព', 'Status'), t('អ្នកអនុម័ត', 'Approver'), t('លេខសំណើ', 'Request ID')],
-      list.map(r => [dmy(r.date), r.id, r.name, r.dept, r.from, r.to, hrs(r.hours), r.reason, r.status, r.approver, r.reqId]), [6],
-      [t('សរុប', 'Total') + ' (' + list.length + ')', '', '', '', '', '', hrs(tot), '', '', '', '']];
+    return [[t('ថ្ងៃ', 'Date'), t('លេខកាត', 'ID'), t('ឈ្មោះ', 'Name'), t('ផ្នែក', 'Dept'), t('ចាប់ពី', 'From'), t('ដល់', 'To'), t('ម៉ោង', 'OT hr'), t('មូលហេតុ', 'Reason'), t('ស្ថានភាព', 'Status'), t('អ្នកអនុម័ត', 'Approver'), t('ស្កេនម្រាមដៃចេញ', 'Fingerprint out'), t('ស្កេនចូលចុងក្រោយ', 'Last 1st scale-in'), t('ស្លាកលេខ', 'Plate'), t('លេខសំបុត្រ', 'Ticket no.'), t('ស្កេនចូល vs OT ដល់', 'Scale-in vs OT end'), t('លេខសំណើ', 'Request ID')],
+      list.map(r => [dmy(r.date), r.id, r.name, r.dept, r.from, r.to, hrs(r.hours), r.reason, r.status, r.approver, r.fp, r.scTime, r.scPlate, r.ticket, r.scCmp, r.reqId]), [6],
+      [t('សរុប', 'Total') + ' (' + list.length + ')', '', '', '', '', '', hrs(tot), '', '', '', '', '', '', '', '', '']];
   }
   function renderReport() {
     if (!signedIn()) return needSignIn(renderReport);
@@ -351,7 +352,7 @@
     const list = filtered();
     const [head, body, nums, foot] = table(list);
     const MAX = 500, shown = body.slice(0, MAX);
-    const cell = (v, i, tag) => `<${tag}${nums.indexOf(i) >= 0 ? ' class="n"' : ''}>${i === 8 && R.tab === 'req' && tag === 'td' ? chip(v) : esc(v)}</${tag}>`;
+    const cell = (v, i, tag) => `<${tag}${nums.indexOf(i) >= 0 ? ' class="n"' : ''}>${i === 8 && R.tab === 'req' && tag === 'td' ? chip(v) : i === 14 && R.tab === 'req' && tag === 'td' && /^Over/.test(v) ? `<b style="color:#b3261e">${esc(v)}</b>` : i === 14 && R.tab === 'req' && tag === 'td' && /^OK/.test(v) ? `<span style="color:#14612f">${esc(v)}</span>` : esc(v)}</${tag}>`;
     const fb = window.FB;
     show(`${backBtn('oaBack')}
       <div class="fb-wrap">
