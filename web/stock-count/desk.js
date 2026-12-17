@@ -1926,8 +1926,11 @@
     const old = bg.querySelector('.fixrow'); if (old) old.remove();
     const q0 = (Number(r.qtyIn) || 0) + (Number(r.qtyOut) || 0), row = document.createElement('tr'); row.className = 'fixrow';
     row.innerHTML = `<td colspan="14"><form class="fixf"><b>✎ ${esc(r.id)} · ${esc(tLabel(r.type))} · ${esc(r.bin)}</b>
+      <label>${T('ប្រភេទ', 'Type')}<select name="type">${['IN', 'OUT'].map(t => `<option value="${t}"${r.type === t ? ' selected' : ''}>${esc(tLabel(t))}</option>`).join('')}</select></label>
+      <label>${T('សម្ភារៈ', 'Material')}<input name="mat" list="fixMats" value="${esc(r.material || x.material || '')}" maxlength="40" autocomplete="off"><datalist id="fixMats">${(S.products || []).slice(0, 5000).map(p => `<option value="${esc(p.material)}">${esc(p.desc || '')}</option>`).join('')}</datalist></label>
       <label>${T('ឯកសារយោង', 'Reference')}<input name="ref" value="${esc(r.reference || '')}" maxlength="60"></label>
-      <label>${T('ចំនួន', 'Qty')} (${esc(r.uom)})<input name="qty" type="number" step="any" min="0" inputmode="decimal" value="${esc(q0)}"></label>
+      <label>${T('ចំនួន', 'Qty')}<input name="qty" type="number" step="any" min="0" inputmode="decimal" value="${esc(q0)}"></label>
+      <label>UoM<select name="uom">${Array.from(new Set([String(r.uom || 'PC').toUpperCase(), 'KG', 'PC', 'M', 'TON', 'BAG', 'ROL', 'SET', 'BOX'])).map(u => `<option${u === String(r.uom || 'PC').toUpperCase() ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
       <label class="grow">${T('មូលហេតុ', 'Reason')} *<input name="why" maxlength="200" placeholder="${esc(T('ឧ. វាយចំនួនខុស', 'e.g. wrong qty typed'))}"></label>
       <button class="btn sm" type="submit">💾 ${T('រក្សាទុក', 'Save')}</button><button class="btn sm ghost" type="button" data-cx>${T('បោះបង់', 'Cancel')}</button>
       <span class="muted">${T('ចំនួន 0 = លុបចលនា (Reverse)', 'Qty 0 = remove the movement (reverse)')}</span></form></td>`;
@@ -1936,16 +1939,20 @@
     row.querySelector('[data-cx]').onclick = () => row.remove();
     f.onsubmit = async e => {
       e.preventDefault();
-      const why = f.why.value.trim(), qty = Number(f.qty.value), ref = SC.refFix(f.ref.value);
+      // Kim, 17 Dec: Type, Material and UoM can be corrected too (the old line is reversed, the corrected one posted).
+      const why = f.why.value.trim(), qty = Number(f.qty.value), ref = SC.refFix(f.ref.value), typ = f.type.value, mat = f.mat.value.trim().split(/\s/)[0], uom = f.uom.value;
+      if (!mat) { f.mat.classList.add('need'); return; }
       if (!why) { f.why.classList.add('need'); return; }
       if (!(qty >= 0)) { f.qty.classList.add('need'); return; }
       if (qty > 0 && !SC.refOk(ref)) { f.ref.classList.add('need'); f.ref.title = T('១០ ខ្ទង់ ចាប់ផ្តើម 0081, 501 ឬ 510', '10 digits starting with 0081, 501 or 510'); return; }
-      if (qty === q0 && ref === String(r.reference || '')) { row.remove(); return; }
+      const mat0 = String(r.material || x.material || ''), uom0 = String(r.uom || 'PC').toUpperCase();
+      if (qty === q0 && ref === String(r.reference || '') && typ === r.type && mat.toUpperCase() === mat0.toUpperCase() && uom === uom0) { row.remove(); return; }
+      const pm = (S.products || []).find(p => String(p.material).toUpperCase() === mat.toUpperCase());
       const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = T('កំពុងរក្សាទុក…', 'Saving…');
       try {
         if (DEMO) throw new Error(T('សាកល្បង: មិនរក្សាទុក', 'Demo: not saved'));
-        await SC.api('fixMove', { giKey: giKeyOf(x), requestId: 'fx' + Date.now() + Math.random().toString(36).slice(2, 8), id: r.id, reason: why, type: r.type, bin: r.bin, material: r.material || x.material,
-          batch: r.batch, sloc: r.sloc, uom: r.uom, qty: qty, reference: ref, postDate: r.date });
+        await SC.api('fixMove', { giKey: giKeyOf(x), requestId: 'fx' + Date.now() + Math.random().toString(36).slice(2, 8), id: r.id, reason: why, type: typ, bin: r.bin, material: mat,
+          batch: mat.toUpperCase() !== mat0.toUpperCase() && String(r.batch || '').toUpperCase() === mat0.toUpperCase() ? mat : r.batch, sloc: r.sloc, uom: uom, desc: mat.toUpperCase() !== mat0.toUpperCase() ? (pm && pm.desc) || '' : r.desc, qty: qty, reference: ref, postDate: r.date });
         toast('✓ ' + T('បានកែ', 'Fixed') + ' ' + r.id); D.at = 0; loadLedger(true);
         bg.remove(); setTimeout(() => { if (S.view === 'moves') moves(); }, 50);
       } catch (er) { toast('⚠️ ' + (/Unknown action/i.test(er.message || er) ? T('សូម Admin បិទភ្ជាប់ Stock.gs ថ្មី', 'Ask the admin to re-paste the new Stock.gs') : errText(er))); b.disabled = false; b.textContent = '💾 ' + T('រក្សាទុក', 'Save'); }
