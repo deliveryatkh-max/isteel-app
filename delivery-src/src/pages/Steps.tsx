@@ -853,7 +853,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
           </Field>
           )}
           <Field icon="📷" label={t('រូបថតទំនិញ', 'Goods photos')} id="photos">
-            <MultiPhoto value={photos} onChange={setPhotos} />
+            <MultiPhoto value={photos} onChange={setPhotos} max={25} />
           </Field>
         <Field icon="🪢" label={t('ប្រើ Websling?', 'Websling used?')} required need={!!miss.websling} error={m.websling} id="websling">
           <Segmented value={websling} onChange={setWebsling} options={[{ v: 'yes', km: 'ប្រើ', en: 'Yes' }, { v: 'no', km: 'មិនប្រើ', en: 'No' }, { v: 'some', km: 'ប្រើខ្លះ អត់ខ្លះ', en: 'Some yes, some no' }]} />
