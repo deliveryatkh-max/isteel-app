@@ -910,3 +910,16 @@ test('no waiting on a truck that left or a canceled trip; Cancel trip ends a run
   assert.deepStrictEqual(ok(e.call('ops', {}, ADMIN)).waits, {});
   assert.ok(!e.call('waitStart', { tripId: a.tripId, reason: 'queue' }, WH).ok);
 });
+
+test('2-character plates like 16 are accepted; an open Load ticket with no Gate In opens the trip (Kim, 17 Dec 2026)', () => {
+  const now = new Date();
+  const e = makeEnv(fixture(), { props: { SCALE_SHEET_ID: 'scale' }, books: { scale: { 'Scale Tickets': [['Ticket No', 'Status', 'Truck No', 'Company', 'Come to', 'DN No', 'Driver', '1st Time', '1st Weight (kg)', '2nd Time', 'Net'],
+    ['W16', 'Open', '16', 'RM', 'Load', '', '', new Date(now.getTime() - 60000), '680', '', '']] } } });
+  e.run('setup()');
+  const g = ok(e.call('scaleGate', { kind: 'in', plate: '04', ticket: 'W04', kg: 600 }, GUARD));
+  assert.ok(g.tripId);
+  e.run('scaleSync_()'); e.run('scaleSync_()');
+  const o = ok(e.call('ops', {}, ADMIN));
+  assert.ok((o.trips || []).some(x => x.plate === '16'), 'trip for plate 16');
+  assert.strictEqual((o.trips || []).filter(x => x.plate === '16').length, 1);
+});

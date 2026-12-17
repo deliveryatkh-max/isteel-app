@@ -625,7 +625,7 @@ function findZeroPlates() {
 const REJECT_COLS = ['Time', 'Truck No.', 'Truck Company', "Driver's Name", 'Warehouse', 'User'];
 function whReject_(p, user) {
   const plate = normPlate(p.plate);
-  if (!/^[A-Z0-9ក-៿.-]{3,15}$/.test(plate)) fail_('BAD', 'Type the truck plate (example 3A-1234).', 'សូមវាយផ្លាកលេខឡាន (ឧ. 3A-1234)។');
+  if (!/^[A-Z0-9ក-៿.-]{2,15}$/.test(plate)) fail_('BAD', 'Type the truck plate (example 3A-1234).', 'សូមវាយផ្លាកលេខឡាន (ឧ. 3A-1234)។');
   const idx = tripsSheetIndex_();
   const done = { [STAGES.completed.kh]: 1, [STAGES.canceled.kh]: 1 };
   const inside = Object.keys(idx).filter(id => idx[id].plate === plate && idx[id].gateIn && !idx[id].gateOut && !done[idx[id].status] && Date.now() - idx[id].gateIn < 3 * 86400000);
@@ -973,7 +973,7 @@ function saveEvent_(p, who) {
 
     if (code === 1) {
       if (!plate) fail_('BAD', 'Type or choose the truck plate.', 'សូមវាយ ឬជ្រើសផ្លាកលេខឡាន។');
-      if (!/^[A-Z0-9ក-៿.-]{3,15}$/.test(plate)) fail_('BAD', 'Plate "' + plate + '" does not look right (example 3A-1234).', 'ផ្លាកលេខ "' + plate + '" មិនត្រឹមត្រូវ (ឧ. 3A-1234)។');
+      if (!/^[A-Z0-9ក-៿.-]{2,15}$/.test(plate)) fail_('BAD', 'Plate "' + plate + '" does not look right (example 3A-1234).', 'ផ្លាកលេខ "' + plate + '" មិនត្រឹមត្រូវ (ឧ. 3A-1234)។');
       // The same truck may make several trips a day; warn only when an earlier trip is still open.
       const recent = Object.keys(idx).filter(id => idx[id].plate === plate);
       const openPrev = recent.filter(id => idx[id].status && idx[id].status !== STAGES.completed.kh && idx[id].status !== STAGES.canceled.kh);
@@ -1808,6 +1808,20 @@ function scaleSync_() {
     const dns = iD < 0 ? [] : text_(x.r[iD]).split(/[,;\s]+/).filter(Boolean);
     const res = scaleGate_({ kind: 'out', plate: plate, ticket: text_(x.r[iT]), net: iN < 0 ? 0 : Number(x.r[iN]) || 0, dns: dns }, user);
     if (res && res.tripId) n++;
+  });
+  // A truck weighed in at the scale whose Gate In never reached Delivery (for example a 2-character plate refused
+  // before 17 Dec 2026): open the trip now, once per ticket (Kim, 17 Dec 2026).
+  const i1 = col('1st Time'), iW = col('1st Weight (kg)'), iDr = col('Driver'), iCo = col('Company');
+  if (i1 >= 0) rows.map(r => ({ r: r, t: timeOf_(r[i1]) })).filter(x => x.t && Date.now() - x.t < 86400000 && text_(x.r[iS]) === 'Open'
+      && iC >= 0 && /load/i.test(text_(x.r[iC])) && !/unload/i.test(text_(x.r[iC]))).sort((a, b) => a.t - b.t).forEach(x => {
+    const plate = normPlate(x.r[iP]);
+    if (!plate) return;
+    const seen = Object.keys(idx).some(id => idx[id].plate === plate && idx[id].gateIn && idx[id].gateIn >= x.t - 10 * 60000);
+    if (seen) return;
+    try {
+      const res = scaleGate_({ kind: 'in', plate: plate, ticket: text_(x.r[iT]), kg: iW < 0 ? 0 : Number(String(x.r[iW]).replace(/,/g, '')) || 0, driver: iDr < 0 ? '' : text_(x.r[iDr]), company: iCo < 0 ? '' : text_(x.r[iCo]) }, user);
+      if (res && res.tripId && !res.existed) { n++; idx[res.tripId] = { plate: plate, gateIn: Date.now(), status: STAGES.waiting.kh }; }
+    } catch (e) { console.error('scale gate in recover: ' + e); }
   });
   return { synced: n };
 }
