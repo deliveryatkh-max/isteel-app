@@ -145,6 +145,7 @@ const ACTIONS = {
   otMonth: otMonth_,
   otMonthConfirm: otMonthConfirm_,
   otMonthDecide: otmDecide_,
+  otMonthDecideBulk: otmDecideBulk_,
   otPending: otPending_,
   otPlanInit: otPlanInit_,
   otPlanSave: otPlanSave_,
@@ -5159,15 +5160,40 @@ function otmSplit_(o, hol, wd) {
   const total = e - g, hours = o.hours > 0 ? o.hours : total / 60;
   const nextDay = d => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
   const remark = 'Auto-split at 10 PM / 5 AM from ' + o.from + ' – ' + o.to + ' (' + otmR_(o.hours) + ' h)';
+  // Kim, 17 Dec 2026: on a normal working day only the time OUTSIDE the person's shift is OT, so each piece gets its real outside-shift minutes
+  // (5:30 AM-11:30 PM on a 7-4 shift: 1.5 + 6 h by day, 1.5 h by night). On a holiday or day off every minute counts, so the pieces share the hours by clock time.
+  const dayOff = !!hol[o.date] || (wd || [1, 2, 3, 4, 5, 6]).indexOf(new Date(o.date + 'T00:00:00Z').getUTCDay()) < 0;
+  const win = dayOff ? null : otmShiftWin_(o.shift);
+  let outside = null;
+  if (win) {
+    let S = win.s, E = win.e <= win.s ? win.e + 1440 : win.e;
+    let bestK = 0, bestOv = -1;
+    [-1440, 0, 1440].forEach(k => { const ov = Math.max(0, Math.min(e, E + k) - Math.max(g, S + k)); if (ov > bestOv) { bestOv = ov; bestK = k; } });
+    S += bestK; E += bestK;
+    outside = [];
+    for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; outside.push((b - a) - Math.max(0, Math.min(b, E) - Math.max(a, S))); }
+    const sum = outside.reduce((x, y) => x + y, 0);
+    if (sum <= 0) outside = null; else outside = outside.map(x => x * (hours * 60) / sum);   // keep the request's own total (it already has the break taken off)
+  }
   const parts = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1];
-    const seg = Object.assign({}, o, { date: a >= 1440 ? nextDay(o.date) : o.date, from: otmClock_(a), to: otmClock_(b), hours: otmR_(hours * (b - a) / total), split: true, remark });
+    const segH = outside ? outside[i] / 60 : hours * (b - a) / total;
+    if (outside && segH < 0.005) continue;
+    const seg = Object.assign({}, o, { date: a >= 1440 ? nextDay(o.date) : o.date, from: otmClock_(a), to: otmClock_(b), hours: otmR_(segH), split: true, remark });
     Object.assign(seg, otmType_(seg, hol, wd));
     seg.check = false;
     parts.push(seg);
   }
   return parts.length > 1 ? parts : null;
+}
+/** Start and end (minutes) of a shift from the master Working Shift tab, by shift name. Read once per run. */
+let OTM_SHIFTS_ = null;
+function otmShiftWin_(name) {
+  const k = String(name || '').trim().toLowerCase();
+  if (!k) return null;
+  if (!OTM_SHIFTS_) { OTM_SHIFTS_ = {}; try { teamShifts_().forEach(x => { const s0 = otmMins_(x.from), e0 = otmMins_(x.to); if (s0 != null && e0 != null) OTM_SHIFTS_[x.name.toLowerCase()] = { s: s0, e: e0 }; }); } catch (x) { /* no shift list: the pieces share the hours by clock time */ } }
+  return OTM_SHIFTS_[k] || null;
 }
 function otmHol_(ss) {
   const hol = {};
@@ -5530,6 +5556,51 @@ function otmDecide_(p, user) {
     otaLog_(ss, reqId, changing ? 'CHANGED' : next.toUpperCase(), user, who.name + (changing ? ' changed ' + status + ' → ' + next + ': ' + String(p.reason || '').trim().slice(0, 120) : ' (in app)'));
     otmBust_();
     return { reqId, status: next };
+  } finally { lock.releaseLock(); }
+}
+
+/** Approve or reject several PENDING requests at once (Kim, 17 Dec 2026: Approve all / Reject all on ticked rows). Same rights as otmDecide_;
+ *  rows that are not pending, or that this person may not decide, are skipped and reported. One sheet read, one lock. */
+function otmDecideBulk_(p, user) {
+  const ids = (Array.isArray(p.reqIds) ? p.reqIds : []).map(x => String(x || '').trim().toUpperCase()).filter(x => /^OT-\d{6}-[A-Z0-9]{5}$/.test(x));
+  if (!ids.length) throw new Error('INVALID: No requests were ticked.');
+  if (ids.length > 200) throw new Error('INVALID: Too many requests at once (max 200).');
+  const approve = p.decision === 'approve';
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = otSS_();
+    const sh = otaTab_(ss, 'OT Data');
+    const v = sh.getDataRange().getValues();
+    const m = otaMap_(v[0] || [], OTA_FIELDS);
+    if (m.reqId == null || m.status == null || m.reviewed == null || m.decided == null) throw new Error('OT Data is missing a column (Request ID, Status, Reviewed By or Decision Time).');
+    const emps = otmEmployees_();
+    const who = otmWho_({}, user, emps);
+    if (!who.name) throw new Error('NOACCESS: Your name is not in the Employee List.');
+    const rowOf = {}; for (let i = 1; i < v.length; i++) rowOf[String(v[i][m.reqId]).trim().toUpperCase()] = i;
+    const why = String(p.reason || '').trim().slice(0, 200);
+    const done = [], skipped = [], now = new Date();
+    ids.forEach(reqId => {
+      const r = rowOf[reqId];
+      if (r == null) { skipped.push(reqId + ': not found'); return; }
+      const id = otId_(v[r][m.id]);
+      const emp = emps.list.find(e => e.id === id);
+      const direct = !!emp && (otmName_(emp.mgr) === otmName_(who.name) || (!!emp.otAppr && otmName_(emp.otAppr) === otmName_(who.name)));
+      const inChain = !!emp && who.team.some(e => e.id === id);
+      if (!direct && !(user.job === 'supervisor' && inChain)) { skipped.push(reqId + ': not yours to decide'); return; }
+      const status = String(v[r][m.status] || '').trim();
+      if (status !== 'Pending' && status !== 'Requires Follow-up') { skipped.push(reqId + ': already ' + (status || 'decided')); return; }
+      const next = approve ? 'Approved' : 'Rejected';
+      sh.getRange(r + 1, m.status + 1).setValue(next);
+      if (!approve && m.rejectReason != null) sh.getRange(r + 1, m.rejectReason + 1).setValue(why);
+      sh.getRange(r + 1, m.reviewed + 1).setValue(who.name);
+      sh.getRange(r + 1, m.decided + 1).setValue(now).setNumberFormat('d-mmm-yy h:mm am/pm');
+      otaLog_(ss, reqId, next.toUpperCase(), user, who.name + ' (in app, ' + ids.length + ' at once)');
+      done.push(reqId);
+    });
+    SpreadsheetApp.flush();
+    otmBust_();
+    return { done: done.length, skipped };
   } finally { lock.releaseLock(); }
 }
 

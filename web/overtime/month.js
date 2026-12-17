@@ -29,7 +29,7 @@
 
   let H = null, scr = '';
   let I = getJ(INIT, null);                  // { manager, admin, name, cycles, cur }
-  const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '', pf: '', view: 'rate', only: '' };   // manager screen
+  const M = { cycle: '', data: null, loading: false, err: '', busy: false, person: '', pf: '', sel: {}, view: 'rate', only: '' };   // manager screen
   const C = { cycle: '', dept: '', fn: '', sub: '', data: null, loading: false, err: '', show: 'check', fk: '', fi: -1 };    // HR screen
   let sign = getJ(SIGN, { prep: '', prepPos: '', checkName: '', checkPos: '', apprName: '', apprPos: '', appr2Name: 'Kao Meng Chhuon', appr2Pos: 'Supply Chain Director' });
 
@@ -198,15 +198,52 @@
     const chips = [['', t('ទាំងអស់', 'All')], ['Approved', t('អនុម័ត', 'Approved')], ['Rejected', t('បដិសេធ', 'Rejected')], ['Pending', t('រង់ចាំ', 'Pending')]]
       .map(c => `<button type="button" class="btn${M.pf === c[0] ? ' ok' : ''}" data-pf="${c[0]}">${c[1]} (${cnt(c[0])})</button>`).join(' ');
     const stCls = s => s === 'Approved' || s === 'Recorded' ? 'ok' : s === 'Rejected' ? 'bad' : 'warn';
+    const decidable = days.filter(x => x.reqId && pend(x));
+    Object.keys(M.sel).forEach(k => { if (!all.some(x => x.reqId === k && pend(x))) delete M.sel[k]; });
+    const nSel = Object.keys(M.sel).length;
+    const holCell = x => x.hol ? `<span style="color:#d93025;font-weight:600">🎌 ${esc(x.hol)}</span>` : new Date(x.date + 'T00:00:00').getDay() === 0 ? `<span style="color:#d93025">${t('ថ្ងៃអាទិត្យ', 'Sunday')}</span>` : '–';
     show(`<div class="oa-top">${backBtn('mBack')}<h2>${esc(p.name)}</h2></div>
       <p class="hint">${esc(M.person)} · ${esc(dmy(d.cycle.start))} – ${esc(dmy(d.cycle.end))}</p>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px">${chips} <button type="button" class="btn" id="pDl" style="margin-left:auto">⬇ ${t('ទាញយក', 'Download')}</button></div>
-      <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ម៉ោង', 'Time')}</th><th class="n">${t('ម៉ោង OT', 'OT h')}</th><th>${t('ប្រភេទ', 'Type')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th><th>${t('មូលហេតុបដិសេធ', 'Reject reason')}</th><th>${t('សម្រេច', 'Decide')}</th></tr></thead>
-        <tbody>${days.map(x => `<tr><td>${esc(dm(x.date))}${x.hol ? ' 🎌' : ''}</td><td>${esc(x.from)} – ${esc(x.to)}${x.check ? ' ⚠' : ''}${x.remark ? `<small title="${esc(x.remark)}">✂ ${esc(t('បំបែកដោយស្វ័យប្រវត្តិ ១០ យប់ / ៥ ព្រឹក', 'Auto-split at 10 PM / 5 AM'))}<br>${esc(x.remark.replace(/^Auto-split at 10 PM \/ 5 AM from /, t('ដើម៖ ', 'Was: ')))}</small>` : ''}</td><td class="n">${hrs(x.hours)}</td><td>${esc(x.mult)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td><td>${esc(x.rej || '')}</td><td>${d.canDecide && x.reqId && (x.status === 'Pending' || x.status === 'Requires Follow-up') ? `<button type="button" class="btn ok" data-dec="approve" data-req="${esc(x.reqId)}">✓</button> <button type="button" class="btn" data-dec="reject" data-req="${esc(x.reqId)}">✕</button>` : d.canDecide && x.reqId && (x.status === 'Approved' || x.status === 'Rejected') ? `<button type="button" class="btn sm" data-dec="${x.status === 'Approved' ? 'reject' : 'approve'}" data-chg="1" data-req="${esc(x.reqId)}">✎ ${t('កែ', 'Change')}</button>` : ''}</td></tr>`).join('')}</tbody>
-        <tfoot><tr style="font-weight:700"><td colspan="2">${t('សរុប', 'Total')}</td><td class="n">${hrs(days.filter(x => x.status !== 'Rejected').reduce((a, x) => a + (+x.hours || 0), 0))}</td><td colspan="5" style="font-weight:400;opacity:.7">${t('មិនរាប់ដែលបានបដិសេធ', 'Rejected not counted')}</td></tr></tfoot></table></div>
+      ${nSel ? `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card,#fff);border:1px solid #0b4a9b;border-radius:12px;padding:8px 10px;margin:0 0 10px;position:sticky;top:0;z-index:5"><b>${nSel} ${t('បានជ្រើស', 'ticked')}</b><span style="flex:1"></span><button type="button" class="btn ok" id="pApAll">✓ ${t('អនុម័តទាំងអស់', 'Approve all')} (${nSel})</button><button type="button" class="btn" id="pRjAll" style="color:#b3261e;border-color:#b3261e">✕ ${t('បដិសេធទាំងអស់', 'Reject all')} (${nSel})</button></div>` : ''}
+      <div class="oa-tw"><table class="oa-t"><thead><tr>${d.canDecide && decidable.length ? `<th><input type="checkbox" id="pAll" title="${t('ជ្រើសទាំងអស់', 'Tick all')}"${decidable.length && decidable.every(x => M.sel[x.reqId]) ? ' checked' : ''}></th>` : ''}<th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ថ្ងៃបុណ្យ', 'Holiday')}</th><th>${t('ម៉ោង', 'Time')}</th><th class="n">${t('ម៉ោង OT', 'OT h')}</th><th>${t('ប្រភេទ', 'Type')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th><th>${t('មូលហេតុបដិសេធ', 'Reject reason')}</th><th>${t('សម្រេច', 'Decide')}</th></tr></thead>
+        <tbody>${days.map(x => `<tr>${d.canDecide && decidable.length ? `<td>${x.reqId && pend(x) ? `<input type="checkbox" data-sel="${esc(x.reqId)}"${M.sel[x.reqId] ? ' checked' : ''}>` : ''}</td>` : ''}<td><a href="#" class="dlink" data-day="${esc(x.date)}" style="text-decoration:underline;font-weight:600">${esc(dm(x.date))}</a></td><td>${holCell(x)}</td><td>${esc(x.from)} – ${esc(x.to)}${x.check ? ' ⚠' : ''}${x.remark ? `<small title="${esc(x.remark)}">✂ ${esc(t('បំបែកដោយស្វ័យប្រវត្តិ ១០ យប់ / ៥ ព្រឹក', 'Auto-split at 10 PM / 5 AM'))}<br>${esc(x.remark.replace(/^Auto-split at 10 PM \/ 5 AM from /, t('ដើម៖ ', 'Was: ')))}</small>` : ''}</td><td class="n">${hrs(x.hours)}</td><td>${esc(x.mult)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td><td>${esc(x.rej || '')}</td><td>${d.canDecide && x.reqId && (x.status === 'Pending' || x.status === 'Requires Follow-up') ? `<button type="button" class="btn ok" data-dec="approve" data-req="${esc(x.reqId)}">✓</button> <button type="button" class="btn" data-dec="reject" data-req="${esc(x.reqId)}">✕</button>` : d.canDecide && x.reqId && (x.status === 'Approved' || x.status === 'Rejected') ? `<button type="button" class="btn sm" data-dec="${x.status === 'Approved' ? 'reject' : 'approve'}" data-chg="1" data-req="${esc(x.reqId)}">✎ ${t('កែ', 'Change')}</button>` : ''}</td></tr>`).join('')}</tbody>
+        <tfoot><tr style="font-weight:700"><td colspan="${d.canDecide && decidable.length ? 4 : 3}">${t('សរុប', 'Total')}</td><td class="n">${hrs(days.filter(x => x.status !== 'Rejected').reduce((a, x) => a + (+x.hours || 0), 0))}</td><td colspan="5" style="font-weight:400;opacity:.7">${t('មិនរាប់ដែលបានបដិសេធ', 'Rejected not counted')}</td></tr></tfoot></table></div>
       <p class="hint">⚠ ${t('ឆ្លងកាត់ម៉ោង 10 យប់ ឬ 5 ព្រឹក', 'Crosses 10 PM or 5 AM')} · 🎌 ${t('ថ្ងៃបុណ្យ', 'Public holiday')}</p>`, renderPerson, 'person');
     $('#mBack').onclick = () => { M.person = ''; M.pf = ''; renderMonth(); };
     document.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { M.pf = b.dataset.pf; renderPerson(); });
+    document.querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { if (c.checked) M.sel[c.dataset.sel] = 1; else delete M.sel[c.dataset.sel]; renderPerson(); });
+    if ($('#pAll')) $('#pAll').onchange = e => { decidable.forEach(x => { if (e.target.checked) M.sel[x.reqId] = 1; else delete M.sel[x.reqId]; }); renderPerson(); };
+    const bulk = async (decision, reason) => {
+      const ids = Object.keys(M.sel);
+      ['#pApAll', '#pRjAll'].forEach(q => { if ($(q)) $(q).disabled = true; });
+      try { const r = await api('otMonthDecideBulk', { reqIds: ids, decision, reason: reason || '' }); M.sel = {}; toast(r.done + ' ' + t('បានសម្រេច', 'decided') + (r.skipped && r.skipped.length ? ' · ' + r.skipped.length + ' ' + t('រំលង', 'skipped') : '')); }
+      catch (e) { toast(e.message); }
+      refreshBadge(); loadMonth();
+    };
+    if ($('#pApAll')) $('#pApAll').onclick = () => bulk('approve');
+    if ($('#pRjAll')) $('#pRjAll').onclick = () => {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50';
+      box.innerHTML = `<div class="card" style="background:var(--card,#fff);max-width:360px;width:100%;padding:16px;border-radius:12px"><b>${t('មូលហេតុបដិសេធ', 'Reason for rejecting')} (${Object.keys(M.sel).length})</b><textarea class="in" id="rjWhy" maxlength="200" rows="3" style="width:100%;margin:8px 0" placeholder="${t('ជាជម្រើស', 'Optional')}"></textarea><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="rjNo">${t('បោះបង់', 'Cancel')}</button><button type="button" class="btn ok" id="rjOk">${t('បដិសេធ', 'Reject')}</button></div></div>`;
+      document.body.appendChild(box); box.querySelector('#rjWhy').focus();
+      box.querySelector('#rjNo').onclick = () => box.remove();
+      box.querySelector('#rjOk').onclick = () => { const w = box.querySelector('#rjWhy').value; box.remove(); bulk('reject', w); };
+    };
+    document.querySelectorAll('.dlink').forEach(a => a.onclick = ev => {
+      ev.preventDefault();
+      const day = a.dataset.day, rows = d.days.filter(x => x.date === day).sort((x, y) => String(x.name || '').localeCompare(String(y.name || '')));
+      const nameOf = id => (d.people.find(q => q.id === id) || {});
+      const tot = rows.filter(x => x.status !== 'Rejected').reduce((n, x) => n + (+x.hours || 0), 0);
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px;z-index:50';
+      box.innerHTML = `<div class="card" style="background:var(--card,#fff);max-width:760px;width:100%;max-height:88vh;overflow:auto;padding:14px;border-radius:12px"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${t('OT នៅថ្ងៃទី', 'OT on')} ${esc(dm(day))}</b><div class="hint" style="margin:2px 0">${rows.length} ${t('សំណើ', 'requests')} · ${esc(rows.length ? (rows[0].hol || '') : '')}</div></div><button type="button" class="btn" id="dcClose">✕</button></div>
+        <div class="oa-tw"><table class="oa-t"><thead><tr><th>${t('ឈ្មោះ', 'Name')}</th><th>${t('តួនាទី', 'Title')}</th><th>${t('ម៉ោង', 'Time')}</th><th class="n">${t('ម៉ោង OT', 'OT h')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th></tr></thead><tbody>${rows.map(x => `<tr style="${x.id === M.person ? 'background:#fff7d6;font-weight:600' : ''}"><td>${esc(nameOf(x.id).name || x.id)}</td><td>${esc(nameOf(x.id).title || '')}</td><td>${esc(x.from)} – ${esc(x.to)}</td><td class="n">${hrs(x.hours)}</td><td>${chip(stCls(x.status), x.status)}</td><td>${esc(x.reason)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr style="font-weight:700"><td colspan="3">${t('សរុប (មិនរាប់បដិសេធ)', 'Total (not rejected)')}</td><td class="n">${hrs(tot)}</td><td colspan="2"></td></tr></tfoot></table></div></div>`;
+      document.body.appendChild(box);
+      box.querySelector('#dcClose').onclick = () => box.remove();
+      box.onclick = e => { if (e.target === box) box.remove(); };
+    });
     $('#pDl').onclick = async () => {
       try {
         await needXlsx();
