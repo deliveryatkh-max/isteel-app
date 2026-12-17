@@ -2075,6 +2075,47 @@ function fixHolidayBreaks_(apply) {
 }
 function cfg_() { return settings_(); }
 
+/** Kim, 17 Dec 2026: every OT inside the 11:00-12:00 break loses that hour (all shifts). This lists, then fixes, Approved and Pending requests
+ *  saved before the rule whose hours still include the break. Run fixBreakOverlapPreview first (only lists), then fixBreakOverlap.
+ *  Safe to run twice: a fixed row gets "break −" in its Note and is skipped. Rejected rows are never touched. */
+function fixBreakOverlapPreview() { return fixBreakOverlap_(false); }
+function fixBreakOverlap() { return fixBreakOverlap_(true); }
+function fixBreakOverlap_(apply) {
+  const ds = dataSheet_(), last = ds.sh.getLastRow(), out = [], cfg = cfg_();
+  if (last < 2 || ds.map.note == null || ds.map.from == null || ds.map.to == null) return 'Nothing to fix.';
+  const sh = {}; shifts_().forEach(x => { sh[x.name.toLowerCase()] = x; });
+  const rng = ds.sh.getRange(2, 1, last - 1, ds.width), v = rng.getValues(), d = rng.getDisplayValues();
+  const bs = cfg.breakStart == null ? 660 : cfg.breakStart;
+  for (let i = 0; i < v.length; i++) {
+    const st = String(v[i][ds.map.status] || '');
+    const note = String(v[i][ds.map.note] || '');
+    if (!/^(Approved|Pending)$/i.test(st) || /break −/.test(note)) continue;
+    const a = minutesOf_(d[i][ds.map.from]); let b = minutesOf_(d[i][ds.map.to]);
+    if (a == null || b == null) continue;
+    if (b <= a) b += 1440;
+    const own = sh[String(ds.map.shift != null ? v[i][ds.map.shift] : '').trim().toLowerCase()];
+    const h0 = +v[i][ds.map.hours] || 0;
+    let cut = 0, nh = null;
+    if (/holiday \/ day off, all time is OT/.test(note)) {
+      const brk = (own && own.breakMin) || cfg.breakMin || 60;
+      cut = Math.max(0, Math.min(b, bs + brk) - Math.max(a, bs));
+      if (cut > 0 && Math.abs(h0 * 60 - (b - a)) < 1) nh = Math.round((b - a - cut) / 60 * 100) / 100;
+    } else if (/Worked .* before shift/.test(note) && own) {
+      try { const sp = splitOt_(a, b, own, cfg.breakMin, cfg.breakStart); cut = sp.brk || 0; if (cut > 0 && Math.abs(h0 * 60 - (sp.before + sp.after)) < 1) nh = sp.hours; } catch (x) { /* skip rows that cannot be worked out */ }
+    }
+    if (nh == null || nh >= h0) continue;
+    out.push('Row ' + (i + 2) + ' ' + v[i][ds.map.name] + ' ' + d[i][ds.map.date] + ' ' + d[i][ds.map.from] + '–' + d[i][ds.map.to] + ': ' + h0 + ' h -> ' + nh + ' h (' + st + ')');
+    if (apply) {
+      ds.sh.getRange(i + 2, ds.map.hours + 1).setValue(nh);
+      ds.sh.getRange(i + 2, ds.map.note + 1).setValue(note + ' · break −' + cut + ' min (fixed ' + fmt_(new Date(), 'd MMM') + ')');
+      log_(String(v[i][ds.map.reqId] || ''), 'BREAK_FIX', 'admin', h0 + ' -> ' + nh);
+    }
+  }
+  const msg = (apply ? 'Fixed ' : 'Would fix ') + out.length + ' row(s):\n' + out.join('\n');
+  console.log(msg);
+  return msg;
+}
+
 /** Fill the 4 Scale-compare columns for driver requests made before they existed (rows with "Truck XX" in Note and an empty Compare cell). Safe to run twice. */
 function fillScaleCompare() {
   const ds = dataSheet_(), last = ds.sh.getLastRow();
