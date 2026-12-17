@@ -1818,9 +1818,23 @@ function fixMove_(user, p) {
   if (!(qty >= 0)) fail_('BAD', 'Quantity is not a number.', 'ចំនួនមិនត្រឹមត្រូវ។');
   const today = fmt_(new Date(), 'yyyy-MM-dd'), post = String(p.postDate || '') === today ? '' : String(p.postDate || '');
   if (qty > 0 && post) lateDate_(who, { postDate: post });   // check the date before anything is written
+  // Kim, 17 Dec: UoM can be corrected. The line must be empty once the old movement is reversed (checked before anything is written).
+  const uom = clip_(p.uom, 10).toUpperCase(); let uFix = null;
+  if (qty > 0) {
+    const s0 = findLine_(stock_(p.bin), p.bin, p);
+    const o = s0 ? ledFind_('Txn ID', clip_(p.id, 60))[0] || {} : {}, same = s0 && o.Bin && lineKey_({ bin: o.Bin, material: o.Material, batch: o.Batch, sloc: o.SLOC }) === lineKey_(s0);
+    const after = s0 ? Math.round((Number(s0.book) - (same ? num_(o.In) - num_(o.Out) : 0)) * 1000) / 1000 : 0;
+    // Type changed to OUT: the stock must be there once the old movement is reversed.
+    if (String(p.type).toUpperCase() === 'OUT' && after < qty) fail_('BAD', 'Not enough stock for this OUT (' + after + ' left after the fix).', 'ស្តុកមិនគ្រប់សម្រាប់ចេញ (នៅសល់ ' + after + ' ក្រោយកែ)។');
+    if (s0 && uom && String(s0.uom).toUpperCase() !== uom) {
+      if (after) fail_('BAD', 'This line still has ' + after + ' ' + s0.uom + ' in stock, so its UoM cannot change.', 'បន្ទាត់នេះនៅមានស្តុក ' + after + ' ' + s0.uom + ' មិនអាចប្តូរឯកតាបានទេ។');
+      uFix = s0;
+    }
+  }
   const rv = reverse_(user, { requestId: String(p.requestId || '') + '-r', id: p.id, reason: '✎ ' + reason });
   if (!(qty > 0)) return { reversed: rv };
-  const mv = move_(user, { requestId: String(p.requestId || '') + '-m', type: p.type, bin: p.bin, material: p.material, batch: p.batch, sloc: p.sloc, uom: p.uom,
+  if (uFix) setUom_(sheet_(SH.STK, STK_COLS), uFix, uom);
+  const mv = move_(user, { requestId: String(p.requestId || '') + '-m', type: p.type, bin: p.bin, material: p.material, batch: p.batch, sloc: p.sloc, uom: p.uom, desc: p.desc,
     qty: qty, reference: p.reference, remark: '✎ ' + clip_(p.id, 60) + ' · ' + reason, postDate: post });
   return { reversed: rv, moved: mv };
 }
@@ -2012,6 +2026,13 @@ function addCounted_(sh, s, l, now, by) {
 }
 
 // Writes the new book qty into the Stock On Hand row of this line.
+function setUom_(sh, s, uom) {
+  const last = sh.getLastRow();
+  if (last < 2) return;
+  const v = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
+  const i = v.findIndex(r => lineKey_({ bin: r[0], material: r[1], batch: r[3], sloc: r[4] }) === lineKey_({ bin: s.bin, material: s.material, batch: s.batch, sloc: s.sloc }));
+  if (i >= 0) sh.getRange(i + 2, 6).setValue(uom);
+}
 function setBook_(sh, s, qty) {
   const last = sh.getLastRow();
   if (last < 2) return;
