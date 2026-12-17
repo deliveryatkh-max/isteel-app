@@ -585,7 +585,7 @@ function pickedShift_(name) {
 }
 
 /** Actual mode: the OT inside one worked day = the time before the shift starts + the time after it ends (minutes). */
-function splitOt_(a, b, shift, breakMin) {
+function splitOt_(a, b, shift, breakMin, breakStart) {
   if (!shift || shift.start == null || shift.end == null) fail_('NOSHIFT', 'Please choose your shift.');
   if (b <= a) b += 1440;
   let S = shift.start, E = shift.end;
@@ -598,9 +598,12 @@ function splitOt_(a, b, shift, breakMin) {
   });
   S += best.k; E += best.k;
   const before = Math.max(0, Math.min(b, S) - a), after = Math.max(0, b - Math.max(a, E));
-  let total = before + after;
-  if (breakMin > 0 && total > breakMin) total -= breakMin;
-  return { before, after, minutes: total, hours: Math.round(total / 60 * 100) / 100 };
+  // The lunch break (default 11:00 for the shift's Break length, else 1 h) always comes off the OT that falls inside it, in S1, S2 or any shift (Kim, 17 Dec 2026).
+  const brk = (shift && shift.breakMin) || breakMin || 60, bs = breakStart == null ? 660 : breakStart;
+  const inBrk = (x, y) => [0, 1440].reduce((n, k) => n + Math.max(0, Math.min(y, bs + k + brk) - Math.max(x, bs + k)), 0);
+  const cut = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b);
+  const total = before + after - cut;
+  return { before, after, minutes: total, hours: Math.round(total / 60 * 100) / 100, brk: cut };
 }
 const durText_ = m => Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
 
@@ -975,12 +978,12 @@ function submit_(p) {
     const own = shift || parseShift_(employeesCached_()[id][0].shiftTime);
     // Holiday, day off, or a reason saying so (OT18): every worked minute is OT (Kim, 15 Dec 2026).
     const dow = (v.serial + 6) % 7, dayOff = /^OT18\b|holiday|rest day|ថ្ងៃបុណ្យ|ថ្ងៃឈប់/i.test(v.reason) || holidays_().some(h => h.date === v.date) || (cfg.workDays && cfg.workDays.length && cfg.workDays.indexOf(dow) < 0);
-    let sp = dayOff ? null : splitOt_(v.s, v.e, own, cfg.breakMin);
-    if (dayOff) { let tot = v.minutes; const brk = (own && own.breakMin) || cfg.breakMin || 0; if (brk > 0) { const bs = cfg.breakStart == null ? 660 : cfg.breakStart; tot -= Math.max(0, Math.min(v.e, bs + brk) - Math.max(v.s, bs)); } sp = { before: 0, after: 0, minutes: tot, hours: Math.round(tot / 60 * 100) / 100 }; }
+    let sp = dayOff ? null : splitOt_(v.s, v.e, own, cfg.breakMin, cfg.breakStart);
+    if (dayOff) { let tot = v.minutes; const brk = (own && own.breakMin) || cfg.breakMin || 60; let cutH = 0; if (brk > 0) { const bs = cfg.breakStart == null ? 660 : cfg.breakStart; cutH = Math.max(0, Math.min(v.e, bs + brk) - Math.max(v.s, bs)); tot -= cutH; } sp = { before: 0, after: 0, minutes: tot, hours: Math.round(tot / 60 * 100) / 100, brk: cutH }; }
     if (sp.minutes <= 0) fail_('NOOT', 'Your times are inside your shift, so there is no OT to request.');
     v.minutes = sp.minutes; v.hours = sp.hours;
     if (cfg.maxHours != null && v.hours > cfg.maxHours) fail_('INVALID', 'OT cannot be more than ' + cfg.maxHours + ' hours in one request.');
-    splitNote = dayOff ? 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · holiday / day off, all time is OT' + (((own && own.breakMin) || cfg.breakMin) ? ' · break −' + ((own && own.breakMin) || cfg.breakMin) + ' min' : '') : 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · before shift ' + durText_(sp.before) + ' · after shift ' + durText_(sp.after) + (cfg.breakMin ? ' · break −' + cfg.breakMin + ' min' : '');
+    splitNote = dayOff ? 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · holiday / day off, all time is OT' + (sp.brk ? ' · break −' + sp.brk + ' min' : '') : 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · before shift ' + durText_(sp.before) + ' · after shift ' + durText_(sp.after) + (sp.brk ? ' · break −' + sp.brk + ' min' : '');
   }
   const deptList = noQr ? {} : depts_();
   let dept = '';
