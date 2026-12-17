@@ -1097,16 +1097,22 @@
       (S.stock || []).forEach(l => { if (l.batch && String(l.batch).trim().toUpperCase() === k && String(l.batch).toUpperCase() !== String(l.material).toUpperCase()) mats[String(l.material).toUpperCase()] = 1; });
       return products().filter(x => mats[String(x.material).toUpperCase()]);
     };
-    const fromBatch = () => {
+    // Kim, 17 Dec: a batch that matches no material (or another material) clears the material picked before.
+    // While typing it only fills on a match; the clearing waits for the scan / leaving the box.
+    const fromBatch = typing => {
       if (!isIn) return;
-      const L = batchMats($('#mBatch').value); if (!L.length) return;
+      const bv = $('#mBatch').value.trim(); if (!bv) return;
+      const L = batchMats(bv), pk = m.pick ? String(m.pick.material).toUpperCase() : '';
       m.batchUser = true;
-      if (m.pick && L.some(p => String(p.material).toUpperCase() === String(m.pick.material).toUpperCase())) return;
-      if (L.length === 1 && !m.pick) return choose(L[0]);
-      if (L.length === 1) return toast('⚠️ ' + T('បាច់នេះជារបស់ ', 'This batch belongs to ') + L[0].material + ' · ' + (L[0].desc || ''));
+      if (pk && (L.some(p => String(p.material).toUpperCase() === pk) || bv.toUpperCase() === pk)) return;
+      if (L.length === 1) return choose(L[0]);
+      if (typing === true) return;
+      if (pk) { m.pick = null; $('#mMat').value = ''; }
+      if (!L.length) { $('#mSug').hidden = true; if (pk) toast(T('រកមិនឃើញបាច់នេះ · បានសម្អាតសម្ភារៈ', 'Batch not found · material cleared')); refresh(); return; }
       const sug = $('#mSug');
       sug.innerHTML = `<p class="muted">${T('បាច់នេះមានលើសម្ភារៈ ' + L.length + ' · ជ្រើសមួយ', 'This batch is on ' + L.length + ' materials · pick one')}</p>` + L.slice(0, 30).map((p, i) => `<button type="button" data-b="${i}"><b>${esc(p.material)}</b><span>${esc(p.desc || '')}</span></button>`).join('');
       sug.hidden = false; sug.querySelectorAll('[data-b]').forEach(el => { el.onclick = () => choose(L[Number(el.dataset.b)]); });
+      refresh();
     };
     // Material picker: type part of the code or description (any order of words), tap an item.
     const choose = p => {
@@ -1134,8 +1140,8 @@
       document.addEventListener('click', function off(e) { if (!document.body.contains(sug)) return document.removeEventListener('click', off); if (!e.target.closest('#mSug, #mMat')) sug.hidden = true; });
       $('#mBatchScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { $('#mBatch').value = text.trim(); m.batchUser = true; fromBatch(); refresh(); }, 'D261119007');
       $('#mBatch').addEventListener('input', () => { m.batchUser = true; });
-      $('#mBatch').addEventListener('change', fromBatch);
-      let bT = 0; $('#mBatch').addEventListener('input', () => { clearTimeout(bT); bT = setTimeout(fromBatch, 600); });   // typed: look up without leaving the box
+      $('#mBatch').addEventListener('change', () => fromBatch());
+      let bT = 0; $('#mBatch').addEventListener('input', () => { clearTimeout(bT); bT = setTimeout(() => fromBatch(true), 600); });   // typed: look up without leaving the box
     }
     // Product barcode: matched to a line of this bin (batch or material code), or for IN to a Product Master material.
     $('#mScan').onclick = () => scanSheet(T('ស្កេនបាកូដទំនិញ', 'Scan the product barcode'), text => {
