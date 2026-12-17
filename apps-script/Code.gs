@@ -5154,6 +5154,7 @@ const otmCounts_ = st => st === 'Approved' || st === '';       // old rows (befo
 const otmWaits_ = st => st === 'Pending' || st === 'Requires Follow-up';
 
 /** OT Data rows inside [from, to] as objects, with type and counting flags. */
+var OTM_X_ = {};
 function otmRows_(ss, from, to, hol) {
   const wd = [1, 2, 3, 4, 5, 6];   // Kim 29 Nov: Sunday is the only weekend day, like the report template
   const sh = otaTab_(ss, 'OT Data');
@@ -5173,8 +5174,11 @@ function otmRows_(ss, from, to, hol) {
   const blk = sh.getRange(r0, 1, n, lastCol).getValues();
   const fromD = m.from == null ? null : sh.getRange(r0, m.from + 1, n, 1).getDisplayValues();
   const toD = m.to == null ? null : sh.getRange(r0, m.to + 1, n, 1).getDisplayValues();
-  const v = [head[0]].concat(blk), d = [[]].concat(blk.map((row, i) => { const x = []; if (m.from != null) x[m.from] = fromD[i][0]; if (m.to != null) x[m.to] = toD[i][0]; return x; }));
+  const fpD = m.fp == null ? null : sh.getRange(r0, m.fp + 1, n, 1).getDisplayValues();
+  const stD = m.scaleTime == null ? null : sh.getRange(r0, m.scaleTime + 1, n, 1).getDisplayValues();
+  const v = [head[0]].concat(blk), d = [[]].concat(blk.map((row, i) => { const x = []; if (m.from != null) x[m.from] = fromD[i][0]; if (m.to != null) x[m.to] = toD[i][0]; if (m.fp != null) x[m.fp] = fpD[i][0]; if (m.scaleTime != null) x[m.scaleTime] = stD[i][0]; return x; }));
   const out = [];
+  OTM_X_ = {};
   for (let r = 1; r < v.length; r++) {
     const date = otaYmd_(v[r][m.date]);
     if (!date || date < from || date > to) continue;
@@ -5182,6 +5186,8 @@ function otmRows_(ss, from, to, hol) {
     const o = { row: r0 + r - 1, date, id: otId_(g('id')), name: String(g('name') || '').trim(), from: gd('from'), to: gd('to'), hours: +g('hours') || 0,
       reason: String(g('reason') || '').trim(), status: String(g('status') || '').trim(), reqId: String(g('reqId') || ''), shift: String(g('shift') || '').trim(), rej: String(g('rejectReason') || '').trim() };
     if (!o.id) continue;
+    // Kim, 17 Dec 2026: the evidence columns of the OT report (fingerprint, last scale-in, plate, ticket, compare) on the person screen too.
+    OTM_X_[o.row] = { fp: gd('fp'), sc: gd('scaleTime'), plate: String(g('scalePlate') || '').trim() || (gd('scaleTime') ? ((String(g('note') || '').match(/Truck ([^\s·(]+)/) || [])[1] || '') : ''), ticket: String(g('ticket') || '').trim(), cmp: String(g('scaleCmp') || '').trim(), date: date };
     Object.assign(o, otmType_(o, hol, wd));
     o.counts = otmCounts_(o.status);
     o.waits = otmWaits_(o.status);
@@ -5532,8 +5538,13 @@ function otMonth_(p, user) {
     .sort((a, b) => b.total - a.total);
   const tot = otmSum_(rows);
   const pending = rows.filter(r => r.waits).length;
-  const days = rows.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.from).localeCompare(String(b.from))).map(r => ({
-    id: r.id, row: r.row, date: r.date, from: r.from, to: r.to, hours: r.hours, type: r.type, mult: r.mult, check: r.check, remark: r.remark || '', status: r.status || 'Recorded', reason: r.reason, rej: r.rej, reqId: r.reqId, hol: hol[r.date] || '' }));
+  const dlv = otaDlvSteps_();
+  const days = rows.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.from).localeCompare(String(b.from))).map(r => {
+    const x = OTM_X_[r.row] || {}, st = dlv[String(x.plate || '').toUpperCase().replace(/\s+/g, '') + '|' + r.date];
+    return {
+      id: r.id, row: r.row, date: r.date, from: r.from, to: r.to, hours: r.hours, type: r.type, mult: r.mult, check: r.check, remark: r.remark || '', status: r.status || 'Recorded', reason: r.reason, rej: r.rej, reqId: r.reqId, hol: hol[r.date] || '',
+      fp: x.fp || '', sc: x.sc || '', plate: x.plate || '', ticket: x.ticket || '', cmp: x.cmp || '', step: st ? st[0] : '', stepMs: st ? st[1] : 0 };
+  });
   return { cycle: pick.cur, cycles, manager: w.name, staff: w.team.length, confirmer: user.job === 'supervisor', canDecide: true, people, days, totals: tot, pending, checks: rows.filter(r => r.check && r.counts).length, requests: rows.length,
     confirm: otmConfirmOf_(otmConfirms_(ss), pick.cur.key, w.name, tot.total) };
 }
