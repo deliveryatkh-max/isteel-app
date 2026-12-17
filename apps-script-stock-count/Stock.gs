@@ -155,11 +155,12 @@ function sapBatchSave_(grid) {
   const hr = grid.findIndex((r, i) => i < 30 && r.some(c => /^(material|product)( number)?$/i.test(String(c).trim())));
   if (hr < 0) return 0;
   const H = grid[hr].map(h => String(h).trim()), cM = H.findIndex(h => /^(material|product)( number)?$/i.test(h)), cB = H.findIndex(h => /^batch/i.test(h));
+  const cU = H.findIndex(h => /^(base unit( of measure)?|uom|unit)$/i.test(h));
   if (cB < 0) return 0;
   const f = sapBatchFile_(); let map = {};
   try { map = JSON.parse(f.getBlob().getDataAsString() || '{}'); } catch (e) { map = {}; }
   let n = 0;
-  grid.slice(hr + 1).forEach(r => { const b = String(r[cB] || '').trim(), m = String(r[cM] || '').trim().replace(/^0+(?=\d)/, ''); if (!b || !m) return; const k = (b + '|' + m).toUpperCase(); if (!map[k]) { map[k] = [b, m]; n++; } });
+  grid.slice(hr + 1).forEach(r => { const b = String(r[cB] || '').trim(), m = String(r[cM] || '').trim().replace(/^0+(?=\d)/, ''); if (!b || !m) return; const k = (b + '|' + m).toUpperCase(), u = cU >= 0 ? String(r[cU] || '').trim().toUpperCase() : ''; if (!map[k] || (u && !map[k][2])) { map[k] = u ? [b, m, u] : [b, m]; n++; } });   // + UoM (Kim, 17 Dec)
   if (n) f.setContent(JSON.stringify(map));
   CacheService.getScriptCache().remove('BATJ');
   return n;

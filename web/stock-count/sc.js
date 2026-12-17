@@ -919,6 +919,7 @@
       if (!p) { out[k] = { material: l.material, desc: l.desc, uom: l.uom, ppb: l.pcsPerBundle, kg: l.kgPerPc || 0 }; list.push(out[k]); }
       else if (!p.uom) p.uom = l.uom;
     });
+    if (S.uomOf) list.forEach(p => { if (!p.uom) p.uom = S.uomOf[String(p.material).toUpperCase()] || ''; });   // no UoM in the master: MB52 base unit (Kim, 17 Dec)
     return list;
   }
   // Total in the SAP unit (Kim, 19 Nov): bundles x pcs per bundle + loose pcs, turned into kg when SAP books the line in kg.
@@ -1007,14 +1008,14 @@
     const unit = () => {
       const l = line(), p = isIn ? m.pick : null;
       if (l) return { uom: l.uom, ppb: Number(l.pcsPerBundle) || (p && p.ppb) || 1, kg: Number(l.kgPerPc) || (p && p.kg) || 0, book: l.book };
-      if (p) return { uom: p.uom || 'PC', ppb: Number(p.ppb) || 1, kg: Number(p.kg) || 0, book: 0 };
+      if (p) return { uom: m.uomSel || p.uom || 'PC', ppb: Number(p.ppb) || 1, kg: Number(p.kg) || 0, book: 0 };   // new line: the tapped box can set the unit
       return null;
     };
     const refresh = () => {
       const l = line(), u = unit(), ref = $('#mRef') ? $('#mRef').value.trim() : '';
       // A kg line with no kg per piece in the master can only be entered in kg.
       // No Kg/PC: a KG line can only take kg, a PC line can only take bundles and pieces.
-      const noConv = !!u && !u.kg;
+      const noConv = !!u && !u.kg && !!l;   // Kim, 17 Dec: a new line keeps every box open (the box sets its unit)
       $('#mBd').disabled = $('#mPc').disabled = noConv && isKg(u.uom);
       $('#mKgIn').disabled = noConv && !isKg(u.uom);
       // Form 5 (Kim, 19 Nov): chosen item as a card, Bundle | Kg | Pcs tabs, big on-screen keypad.
@@ -1073,7 +1074,14 @@
     let act = null;
     const ex = {};
     document.querySelectorAll('.form input, .form select').forEach(el => { if (el.id !== 'mMat') { el.oninput = refresh; el.onchange = refresh; } });
-    document.querySelectorAll('#mSeg [data-box]').forEach(bn => { bn.onclick = () => { act = bn.dataset.box; refresh(); }; });
+    document.querySelectorAll('#mSeg [data-box]').forEach(bn => { bn.onclick = () => {
+      act = bn.dataset.box;
+      // New line in this bin and no Kg/PC in the master: Kg = a KG line, Bundle / Pcs = a PC line; the other boxes are emptied.
+      const u0 = unit(); if (isIn && !line() && m.pick && u0 && !u0.kg) {
+        const want = act === 'mKgIn' ? 'KG' : 'PC';
+        if (isKg(u0.uom) !== (want === 'KG')) { m.uomSel = want; ['mBd', 'mKgIn', 'mPc'].filter(id => id !== act).forEach(id => { $('#' + id).value = ''; ex[id] = null; }); }
+      }
+      refresh(); }; });
     $('#mPad').onclick = e => {
       const k = e.target.closest('[data-k]'); if (!k || k.disabled || !act) return;
       const el = $('#' + act);
@@ -1088,14 +1096,15 @@
     };
 
     // Batch -> material (Kim, 17 Dec): batches of the newest MB52 / EWM file (asked once), else a stock line anywhere with that batch.
-    if (isIn && !DEMO && !S.batchAsk) { S.batchAsk = 1; api('batches', {}).then(r => { S.batches = r.rows || []; }, () => {}); }
+    if (isIn && !DEMO && !S.batchAsk) { S.batchAsk = 1; api('batches', {}).then(r => { S.batches = r.rows || []; S.uomOf = {}; S.batches.forEach(x => { if (x[2]) S.uomOf[String(x[1]).trim().toUpperCase()] = String(x[2]).toUpperCase(); }); }, () => {}); }
     // A batch can sit on several materials (MB52: POSCO, 168 ...): one = filled at once, several = shown to pick from.
     const batchMats = v => {
       const k = String(v || '').trim().toUpperCase(); if (!k) return [];
       const mats = {};
       (S.batches || []).forEach(x => { if (String(x[0]).trim().toUpperCase() === k) mats[String(x[1]).trim().toUpperCase()] = 1; });
       (S.stock || []).forEach(l => { if (l.batch && String(l.batch).trim().toUpperCase() === k && String(l.batch).toUpperCase() !== String(l.material).toUpperCase()) mats[String(l.material).toUpperCase()] = 1; });
-      return products().filter(x => mats[String(x.material).toUpperCase()]);
+      const uomOf = {}; (S.batches || []).forEach(x => { if (x[2]) uomOf[String(x[1]).trim().toUpperCase()] = String(x[2]).toUpperCase(); });
+      return products().filter(x => mats[String(x.material).toUpperCase()]).map(x => (!x.uom && uomOf[String(x.material).toUpperCase()] ? Object.assign(x, { uom: uomOf[String(x.material).toUpperCase()] }) : x));
     };
     // Kim, 17 Dec: a batch that matches no material (or another material) clears the material picked before.
     // While typing it only fills on a match; the clearing waits for the scan / leaving the box.
@@ -1116,7 +1125,7 @@
     };
     // Material picker: type part of the code or description (any order of words), tap an item.
     const choose = p => {
-      m.pick = p; $('#mMat').value = pickText(p); $('#mSug').hidden = true;
+      m.pick = p; m.uomSel = ''; $('#mMat').value = pickText(p); $('#mSug').hidden = true;
       // Batch = first 10 digits of the material code (Kim, 20 Nov), unless a batch was typed or scanned.
       const auto = String(p.material || '').replace(/\D/g, '').slice(0, 10), bt = $('#mBatch').value.trim();
       if (auto && (!m.batchUser || !bt || bt === m.autoBatch)) { $('#mBatch').value = auto; m.autoBatch = auto; m.batchUser = false; }
