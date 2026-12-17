@@ -15,8 +15,8 @@ export function MultiPhoto(p: { value: string[]; onChange: (v: string[]) => void
     if (!files) return;
     const room = MAX - p.value.length;
     const out: string[] = [];
-    // First 5 photos sharp (1024 px), the rest smaller (800 px) so 25 photos stay light on Drive (Kim, 17 Dec 2026)
-    for (const f of Array.from(files).slice(0, room)) { const n = p.value.length + out.length; out.push(n < 5 ? await shrinkPhoto(f, 1024) : await shrinkPhoto(f, 800, 0.62)); }
+    // First 5 photos sharp (1024 px), the rest smaller (640 px) so 25 photos stay light on Drive (Kim, 17 Dec 2026)
+    for (const f of Array.from(files).slice(0, room)) { const n = p.value.length + out.length; out.push(n < 5 ? await shrinkPhoto(f, 1024, 0.66) : await shrinkPhoto(f, 640, 0.55)); }
     p.onChange(p.value.concat(out));
   };
   return (
