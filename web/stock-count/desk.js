@@ -1838,8 +1838,24 @@
     const ord = { qty: 0, sap: 1, app: 2, ok: 3, bin: 4, cor: 5 };
     return out.sort((a, b) => ord[a.res] - ord[b.res] || Math.abs(b.diff || 0) - Math.abs(a.diff || 0));
   }
+  // Kim, 17 Dec ("no app transactions now" on 1 Dec): the plain ledger load is the last 1,000 movements, which no longer reach
+  // back to early December. The MB51 compare asks the server for every movement from its From date instead.
+  const ML = { from: '', rows: null, busy: false, at: 0 };
+  function mbLed(from) {
+    if (DEMO || !from) return D.ledger;
+    if (D.ledger.length && (D.ledger.length < 1000 || String(D.ledger[0].date) < from)) return D.ledger;
+    const fresh = ML.rows && ML.from <= from;
+    if ((!fresh || Date.now() - ML.at > 30000) && !ML.busy) {
+      ML.busy = true;
+      SC.api('ledger', { from: from }).then(r => { if (r.from) { ML.rows = r.rows || []; ML.from = from; } }, () => {})
+        .then(() => { ML.busy = false; ML.at = Date.now(); if (S.view === 'moves' && ML.rows) route(); });
+    }
+    return fresh ? ML.rows : D.ledger;
+  }
+  const mbFrom = () => (MB.R && MB.R.from) || (MB.rows || []).map(r => r.date).filter(Boolean).sort()[0] || '';
   function mbCompare() {
-    const known = new Set(D.stock.map(l => String(l.sloc)).concat(D.ledger.map(r => String(r.sloc))).filter(Boolean));
+    const LED = mbLed(mbFrom());
+    const known = new Set(D.stock.map(l => String(l.sloc)).concat(LED.map(r => String(r.sloc))).filter(Boolean));
     const fileSloc = new Set(MB.rows.map(r => r.sloc).filter(Boolean));
     const keepSloc = s => !known.size || !s || known.has(String(s));
     // Kim, 30 Nov ("previous file had qty, now 0"): a 641 / 643 issue also writes a + line with no SLoc (stock in transit at the
@@ -1847,12 +1863,12 @@
     const transit = r => fileSloc.size > 0 && !String(r.sloc || '').trim();
     const sap = MB.rows.filter(r => !transit(r) && keepSloc(r.sloc) && catOk(r.mat, r.sloc));
     const dates = sap.map(r => r.date).filter(Boolean).sort(), from = MB.R ? MB.R.from : dates[0] || '', to = MB.R ? MB.R.to : dates[dates.length - 1] || '';
-    const revd = new Set(D.ledger.map(r => r.reverses).filter(Boolean));   // a reversed movement (question 2) is not compared
+    const revd = new Set(LED.map(r => r.reverses).filter(Boolean));   // a reversed movement (question 2) is not compared
     // Transfers compared too (Kim, 30 Nov, option A): the OUT side of each transfer; a bin move with no MB51 line is fine (green).
     // Kim, 14 Dec: app lines saved without SLOC take it from the same bin + material + batch in Stock On Hand (else same bin + material).
     const SKU = {}; D.stock.forEach(l => { if (!l.sloc) return; const b = String(l.bin).toUpperCase(), m = String(l.material).toUpperCase(); SKU[b + '|' + m + '|' + String(l.batch || '').toUpperCase()] = l.sloc; if (!SKU[b + '|' + m]) SKU[b + '|' + m] = l.sloc; });
     const stkSloc = r => { const b = String(r.bin || '').toUpperCase(), m = String(r.material || '').toUpperCase(); return SKU[b + '|' + m + '|' + String(r.batch || '').toUpperCase()] || SKU[b + '|' + m] || ''; };
-    const app = D.ledger.filter(r => (r.type === 'IN' || r.type === 'OUT' || r.type === 'TRANSFER OUT' || r.type === 'TRANSFER IN') && !revd.has(r.id) && (!from || String(r.date) >= from) && (!to || String(r.date) <= to) && (!fileSloc.size || !r.sloc || fileSloc.has(String(r.sloc))));
+    const app = LED.filter(r => (r.type === 'IN' || r.type === 'OUT' || r.type === 'TRANSFER OUT' || r.type === 'TRANSFER IN') && !revd.has(r.id) && (!from || String(r.date) >= from) && (!to || String(r.date) <= to) && (!fileSloc.size || !r.sloc || fileSloc.has(String(r.sloc))));
     // App side: one group per Reference + Material + Batch.
     const ag = {};
     // Transfers (Kim, 30 Nov): one row for the OUT bin and one for the IN bin of each transfer (by Transfer ID), so both qtys show.
@@ -2533,7 +2549,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     loadLedger('moves'); loadGi('moves'); loadVar('moves');
     // Speed (Kim, 4 Dec "super slow" with the July MB51, 41k lines): the compare is worked out once per file + ledger, and the table
     // draws 300 lines at a time ("Show more"); totals and chips still count every line.
-    const F = MB.F, ck = MB.ck || {}, res = !MB.rows ? null : ck.rows === MB.rows && ck.led === D.ledger && ck.stock === D.stock ? ck.res : (MB.ck = { rows: MB.rows, led: D.ledger, stock: D.stock, res: mbCompare() }).res;
+    const F = MB.F, ck = MB.ck || {}, res = !MB.rows ? null : ck.rows === MB.rows && ck.led === mbLed(mbFrom()) && ck.stock === D.stock ? ck.res : (MB.ck = { rows: MB.rows, led: mbLed(mbFrom()), stock: D.stock, res: mbCompare() }).res;
     const LL = res ? res.list : [];
     // Variance lines ticked for an investigation (Kim, 8 Dec): not matched, not a correction.
     const invPick = () => LL.filter(x => MB.tick.has(x.key) && x.res !== 'ok' && x.res !== 'cor');
