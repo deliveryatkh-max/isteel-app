@@ -4540,6 +4540,8 @@ const OTA_FIELDS = {
   reason: ['reasonofot', 'reason', 'otreason'], record: ['datetimerecord', 'submitted'], reqId: ['requestid'],
   status: ['status'], approver: ['approver'], reviewed: ['reviewedby'], decided: ['decisiontime'],
   rejectReason: ['rejectionreason'], note: ['note'], dept: ['department'], shift: ['shift'], delay: ['recorddelayh'],
+  scalePlate: ['truckfromlastscaleinonotdate'], scaleTime: ['timefromlastscaleinonotdate'], scaleCmp: ['comparewithotendtime'],
+  ticket: ['scaleticketno', 'ticketno', 'scaleticket'], fp: ['fingerprintcheckout', 'fingerprintcheckouttime', 'fingerprintout'],
 };
 const OTA_RULES = {
   DATE_TIME_MODE: 'Auto = date is today, Start = end of the shift picked, End = time sent. Manual = staff type them.',
@@ -4643,7 +4645,8 @@ function otAdmin_(p, user) {
     rows.push([r + 1, date, id, String(g('name') || '').trim(), String(g('kh') || '').trim(), gd('from'), gd('to'), +g('hours') || 0,
       String(g('reason') || '').trim(), String(g('status') || '').trim(), String(g('approver') || g('reviewed') || '').trim(), ms(g('decided')), ms(g('record')),
       String(g('reqId') || ''), String(g('dept') || '').trim(), String(g('shift') || '').trim(), String(g('rejectReason') || '').trim(),
-      String(who.fn || '').trim(), String(who.section || '').trim(), m.delay == null ? '' : g('delay')]);
+      String(who.fn || '').trim(), String(who.section || '').trim(), m.delay == null ? '' : g('delay'),
+      gd('fp'), gd('scaleTime'), String(g('scalePlate') || '').trim(), String(g('ticket') || '').trim(), String(g('scaleCmp') || '').trim()]);
   }
   // Admin and HR see everyone; a supervisor sees only the people under them (Kim, 10 Dec 2026).
   let out = rows;
@@ -4654,7 +4657,7 @@ function otAdmin_(p, user) {
   }
   const set = otaSettingTab_(ss);
   return {
-    cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason', 'fn', 'section', 'delay'],
+    cols: ['row', 'date', 'id', 'name', 'kh', 'from', 'to', 'hours', 'reason', 'status', 'approver', 'decided', 'record', 'reqId', 'dept', 'shift', 'rejectReason', 'fn', 'section', 'delay', 'fp', 'scaleTime', 'scalePlate', 'ticket', 'scaleCmp'],
     rows: out, holidays: otaHolidays_(set).list.map(h => ({ date: h.date, en: h.en })), rates: otaRates_(set), now: Date.now(), cycles: (function () { try { return otmCycles_(ss); } catch (e) { return []; } })(), workDays: otaWorkDays_(ss), shiftDays: otaShiftDays_(),
   };
 }
