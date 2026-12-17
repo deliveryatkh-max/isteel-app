@@ -587,6 +587,14 @@
   const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
   const HIDE_REF = false;   // Kim, 20 Nov 2026: shown again (set true to hide) Reference document (GR / PO, DN) on Stock IN / OUT for now
   const fmtQty = n => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));
+  // MB52 unrestricted stock per batch + material (Kim, 17 Dec 2026): filled into Stock IN and Stock Count, always changeable.
+  // Asked once per visit; an old Stock.gs sends no qty, then nothing is filled.
+  const askBatches = () => S.batchP || (S.batchP = DEMO ? Promise.resolve().then(() => { S.batchQty = { 'D261023018|1100000231': 4610, 'D261101004|1100000245': 12000 }; S.qtyDate = '17-Dec'; }) : api('batches', {}).then(r => {
+    S.batches = r.rows || []; S.batchQty = r.qty || {}; S.qtyDate = r.qtyDate || ''; S.uomOf = {};
+    S.batches.forEach(x => { if (x[2]) S.uomOf[String(x[1]).trim().toUpperCase()] = String(x[2]).toUpperCase(); });
+  }, () => { S.batchP = null; }));
+  const mbQty = (mat, bt) => { const q = S.batchQty && S.batchQty[(String(bt || '').trim() + '|' + String(mat || '').trim().replace(/^0+(?=\d)/, '')).toUpperCase()]; return q == null || !isFinite(q) ? null : Number(q); };
+  const sameLot = (l, mat, bt) => String(l.material).trim().replace(/^0+(?=\d)/, '').toUpperCase() === String(mat).trim().replace(/^0+(?=\d)/, '').toUpperCase() && String(l.batch || '').trim().toUpperCase() === String(bt || '').trim().toUpperCase();
   // SAP 8-digit references starting with 81 are 0081… in MB51 (Kim, 7 Dec): add the 00 by itself.
   const refFix = v => { const t = String(v == null ? '' : v).trim(); return /^81\d{6}$/.test(t) ? '00' + t : t; };
   const FIRST_IN = 'First Time Stock In';   // Kim, 17 Dec: reference for the first stock in of a line (no GR / PO)
@@ -981,6 +989,7 @@
         <div class="kdisp" id="mDisp"><button type="button" class="calcb" id="mCalc" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><span></span></div>
         <div class="kpad" id="mPad" hidden>${padHtml()}</div>
         <div class="tot" id="mTot"></div>
+        <div class="mbhint" id="mMbHint" hidden></div>
         <div class="shortbox" id="mShortBox" hidden><button type="button" class="linkbtn" id="mShortBtn">✂️ ${T('បាច់ខ្វះ?', 'Short bundle?')}</button>
           <div class="shortin" id="mShortIn" hidden><span class="muted" id="mShortStd"></span><div class="row"><input id="mSp" type="number" inputmode="numeric" min="1" placeholder="${T('ចំនួនរាយក្នុងបាច់នេះ', 'pcs in this bundle')}"><button type="button" class="btn ghost shrink" id="mSadd">+ ${T('បន្ថែម', 'add')}</button></div><div class="chips" id="mSl"></div></div></div>
         ${isTr ? `<label for="mTo">${T('ប្តូរទៅទីតាំង៖', 'Move to location:')}</label>
@@ -1069,6 +1078,7 @@
       // Bundle summary from Pcs per bundle in the material master (Kim, 20 Nov).
       $('#mSum').innerHTML = u ? `<span>${T('ស្តុក', 'On hand')}</span><b>${bdTxt(u.book, u) || fmtQty(u.book) + ' ' + esc(u.uom)}</b>${bdTxt(u.book, u) ? `<small>${fmtQty(u.book)} ${esc(u.uom)}</small>` : ''}`
         + (after != null && !bad && bdTxt(after, u) ? `<small class="mh-after">${T('ក្រោយ', 'After')}: ${bdTxt(after, u)}</small>` : '') : '';
+      mbHint();
       m.qty = q.qty; m.unit = u;
     };
     let act = null;
@@ -1096,7 +1106,7 @@
     };
 
     // Batch -> material (Kim, 17 Dec): batches of the newest MB52 / EWM file (asked once), else a stock line anywhere with that batch.
-    if (isIn && !DEMO && !S.batchAsk) { S.batchAsk = 1; api('batches', {}).then(r => { S.batches = r.rows || []; S.uomOf = {}; S.batches.forEach(x => { if (x[2]) S.uomOf[String(x[1]).trim().toUpperCase()] = String(x[2]).toUpperCase(); }); }, () => {}); }
+    if (isIn) askBatches().then(() => { if (document.body.contains($('#mMbHint'))) { mbFill(); refresh(); } });
     // A batch can sit on several materials (MB52: POSCO, 168 ...): one = filled at once, several = shown to pick from.
     const batchMats = v => {
       const k = String(v || '').trim().toUpperCase(); if (!k) return [];
@@ -1129,7 +1139,30 @@
       // Batch = first 10 digits of the material code (Kim, 20 Nov), unless a batch was typed or scanned.
       const auto = String(p.material || '').replace(/\D/g, '').slice(0, 10), bt = $('#mBatch').value.trim();
       if (auto && (!m.batchUser || !bt || bt === m.autoBatch)) { $('#mBatch').value = auto; m.autoBatch = auto; m.batchUser = false; }
-      refresh();
+      mbFill(); refresh();
+    };
+    // Stock IN: qty = MB52 unrestricted of this batch minus what the app already holds in any bin (what is still to be put away). Fills empty boxes only (or the box this filled before and nobody changed).
+    const mbBoxes = ['mBd', 'mKgIn', 'mPc'];
+    function mbFill() {
+      if (!isIn || !m.pick) return;
+      const bt = $('#mBatch').value.trim(), mq = mbQty(m.pick.material, bt);
+      const inApp = mq == null ? 0 : round3((S.stock || []).filter(l => sameLot(l, m.pick.material, bt)).reduce((a, l) => a + (Number(l.book) || 0), 0));
+      m.mb = mq == null ? null : { mq: mq, inApp: inApp, rem: Math.max(0, round3(mq - inApp)) };
+      const empty = mbBoxes.every(id => $('#' + id).value === ''), intact = m.mbBox && $('#' + m.mbBox).value === m.mbVal && mbBoxes.every(id => id === m.mbBox || $('#' + id).value === '');
+      if (!empty && !intact) return;
+      if (intact) { $('#' + m.mbBox).value = ''; m.mbBox = m.mbVal = null; }
+      const u = unit(); if (!u || !m.mb || !(m.mb.rem > 0)) return;
+      const box = isKg(u.uom) ? 'mKgIn' : 'mPc', val = isKg(u.uom) ? String(m.mb.rem) : String(Math.round(m.mb.rem));
+      if ($('#' + box).disabled || Number(val) <= 0) return;
+      $('#' + box).value = val; m.mbBox = box; m.mbVal = val; act = box;
+    }
+    const mbHint = () => {
+      const h = $('#mMbHint'); if (!h) return;
+      if (!isIn || !m.pick || !m.mb) { h.hidden = true; return; }
+      const u = unit(), same = m.mbBox && $('#' + m.mbBox).value === m.mbVal, uom = u ? esc(u.uom) : '';
+      h.hidden = false; h.classList.toggle('changed', !same);
+      h.innerHTML = `<b>MB52${S.qtyDate ? ' ' + esc(S.qtyDate) : ''}</b> · ${T('មានស្តុក', 'unrestricted')} ${fmtQty(m.mb.mq)} ${uom}${m.mb.inApp ? ` − ${T('មានក្នុងកម្មវិធីរួច', 'already in app bins')} ${fmtQty(m.mb.inApp)}` : ''} = <b>${fmtQty(m.mb.rem)} ${uom}</b>`
+        + (same ? ` <span class="mbtag">${T('បំពេញស្វ័យប្រវត្តិ · អាចកែបាន', 'auto-filled · you can change it')}</span>` : m.mbBox ? ` <span class="mbtag">${T('អ្នកបានកែ', 'changed by you')}</span>` : '');
     };
     if (isIn) {
       const sug = $('#mSug');
@@ -1149,7 +1182,7 @@
       document.addEventListener('click', function off(e) { if (!document.body.contains(sug)) return document.removeEventListener('click', off); if (!e.target.closest('#mSug, #mMat')) sug.hidden = true; });
       $('#mBatchScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { $('#mBatch').value = text.trim(); m.batchUser = true; fromBatch(); refresh(); }, 'D261119007');
       $('#mBatch').addEventListener('input', () => { m.batchUser = true; });
-      $('#mBatch').addEventListener('change', () => fromBatch());
+      $('#mBatch').addEventListener('change', () => { fromBatch(); mbFill(); refresh(); });
       let bT = 0; $('#mBatch').addEventListener('input', () => { clearTimeout(bT); bT = setTimeout(() => fromBatch(true), 600); });   // typed: look up without leaving the box
     }
     // Product barcode: matched to a line of this bin (batch or material code), or for IN to a Product Master material.
@@ -1239,6 +1272,17 @@
     finish(pl);
   }
   // ⚠️ pop-up when DN + Material + Qty was already received/issued (Kim, 16 Dec 2026): Cancel or Save anyway.
+  function mbAsk(n, onYes) {
+    const bg = document.createElement('div');
+    bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet dupask pulse" role="alertdialog" aria-modal="true">
+      <div class="dupask-ic">📋</div>
+      <h3>${T(n + ' បន្ទាត់នៅតែជាលេខ MB52', n + ' line' + (n > 1 ? 's are' : ' is') + ' still the MB52 number')}</h3>
+      <p class="muted">${T('តើអ្នកបានរាប់ ហើយចំនួនដូចគ្នាឬទេ? បើមិនទាន់ទេ សូមត្រឡប់ទៅរាប់។', 'Did you count it and is it the same? If not, go back and count.')}</p>
+      <div class="dupask-btns"><button type="button" class="btn ghost" data-no>${T('ត្រឡប់ទៅពិនិត្យ', 'Check again')}</button><button type="button" class="btn ok" data-yes>${T('បាទ ដូចគ្នា', 'Yes, counted the same')}</button></div></div>`;
+    bg.onclick = e => { if (e.target === bg || e.target.closest('[data-no]')) bg.remove(); else if (e.target.closest('[data-yes]')) { bg.remove(); onYes(); } };
+    document.body.appendChild(bg);
+  }
   function dupAsk(type, msg, onYes) {
     const bg = document.createElement('div');
     bg.className = 'sheet-bg';
@@ -1402,7 +1446,7 @@
       $('#submit').disabled = !ok || (needPhoto && !S.photo) || (!isCount && !anyOut()) || (isCount && !nFilled);
     };
     // Form 5 on the count screen (Kim, 19 Nov): tap Bundle / Kg / Pcs of a line, the keypad moves under that line.
-    const cEx = {}, cMode = {}, dType = {}, shortB = {};
+    const cEx = {}, cMode = {}, dType = {}, shortB = {}, mbPre = {};   // mbPre: line -> qty filled from MB52
     let cAct = isCount && (b.lines || []).length ? { i: 0, f: isKg((b.lines[0] || {}).uom) ? 'kg' : 'pieces' } : null;
     const fv = (i, f) => { const el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`); return el ? el.value : ''; };
     const fk = () => (cMode[cAct.i] === 'dmg' ? 'd' : '') + cAct.f;   // the hidden box the keypad writes to
@@ -1446,6 +1490,23 @@
       };
       cMove();
     } else if ($('#cPad')) $('#cPad').hidden = true;
+    // Count: when the batch sits in this bin only, MB52 unrestricted = the bin's stock, so it is filled in (editable). Several bins: nothing is filled, MB52 cannot split it.
+    const mbCount = () => {
+      if (!isCount || !S.batchQty) return;
+      (b.lines || []).forEach((l, i) => {
+        if (mbPre[i] != null) return;
+        const mq = mbQty(l.material, l.batch); if (mq == null || !(mq > 0)) return;
+        if ((S.stock || []).some(x => sameLot(x, l.material, l.batch) && x.bin !== b.bin && Number(x.book) > 0)) return;
+        const f = isKg(l.uom) ? 'kg' : 'pieces', el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`), c = comb(i);
+        if (!el || !(c.bundles === '' && c.kg === '' && c.pieces === '')) return;
+        const v = f === 'kg' ? String(round3(mq)) : String(Math.round(mq)); el.value = v; mbPre[i] = v;
+        const ln = document.querySelector(`.cline[data-line="${i}"]`);
+        if (ln && !ln.querySelector('.mbhint')) ln.insertAdjacentHTML('afterbegin', `<div class="mbhint" data-mbl="${i}"><b>MB52${S.qtyDate ? ' ' + esc(S.qtyDate) : ''}</b> · ${T('បំពេញស្វ័យប្រវត្តិ ' + fmtQty(mq) + ' ' + l.uom + ' · សូមពិនិត្យ ឬកែ', 'auto-filled ' + fmtQty(mq) + ' ' + l.uom + ' · check it or change it')}</div>`);
+      });
+      refresh();
+    };
+    if (isCount) askBatches().then(() => { if (document.body.contains($('#submit'))) mbCount(); });
+    const mbUntouched = () => (b.lines || []).map((l, i) => i).filter(i => mbPre[i] != null && fv(i, isKg(b.lines[i].uom) ? 'kg' : 'pieces') === mbPre[i] && !hasD(i) && !(shortB[i] || []).length);
     const anyOut = () => (b.lines || []).some((l, i) => Number((document.querySelector(`[data-i="${i}"][data-f="outQty"]`) || {}).value) > 0);
     document.querySelectorAll('.lines input, .cgrid input').forEach(el => { el.oninput = refresh; });
     if ($('#photoIn')) $('#photoIn').onchange = async e => {
@@ -1456,7 +1517,12 @@
       refresh();
     };
     $('#back').onclick = () => { S.view = 'bin'; route(); };
-    $('#submit').onclick = () => (isCount ? submitCount() : submitOut());
+    $('#submit').onclick = () => {
+      if (!isCount) return submitOut();
+      const n = mbUntouched().length;
+      if (!n) return submitCount();
+      mbAsk(n, submitCount);   // some counts are still the MB52 number: ask once
+    };
     refresh();
   }
 

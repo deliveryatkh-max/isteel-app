@@ -1380,13 +1380,13 @@ function varQ_() {
 // Batch -> material (Kim, 17 Dec 2026: "the batch list is in the MB52"): Material + Batch of the newest stored MB52 and EWM files.
 // The phone asks once when Stock IN opens; scanning a batch then fills the material.
 function batches_(user) {
-  const see = seeFn_(counter_(user)), out = {}, files = [];
+  const see = seeFn_(counter_(user)), out = {}, files = [], qty = {}; let qtyFile = '';
   // The 8 newest stored MB52 / EWM files, newest first; a file without a Batch column (MB5B) simply adds nothing.
   const all = PropertiesService.getScriptProperties().getProperties();
-  const metas = Object.keys(all).filter(x => /^SAP_F_(mb52|ewm)_\d{4}-\d{2}-\d{2}$/.test(x)).sort((a, b) => b.slice(-10).localeCompare(a.slice(-10))).slice(0, 8).map(x => JSON.parse(all[x]));
+  const metas = Object.keys(all).filter(x => /^SAP_F_(mb52|ewm)_\d{4}-\d{2}-\d{2}$/.test(x)).sort((a, b) => b.slice(-10).localeCompare(a.slice(-10))).slice(0, 8).map(x => Object.assign(JSON.parse(all[x]), { key: x, date: x.slice(-10) }));
   metas.forEach(meta => {
     const k = meta.file || meta.id;
-    const ck = 'BAT2|' + meta.id, hit = CacheService.getScriptCache().get(ck);
+    const ck = 'BAT3|' + meta.id, hit = CacheService.getScriptCache().get(ck);
     let list = hit ? JSON.parse(hit) : null;
     if (!list) {
       list = [];
@@ -1394,21 +1394,23 @@ function batches_(user) {
         const rows = Utilities.parseCsv(Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^\uFEFF/, ''));
         const hr = rows.findIndex((r, i) => i < 15 && r.some(c => /^(material|product)$/i.test(String(c).trim())));
         if (hr >= 0) {
-          const H = rows[hr].map(h => String(h).trim()), cM = H.findIndex(h => /^(material|product)$/i.test(h)), cB = H.findIndex(h => /^batch/i.test(h));
-          if (cB >= 0) rows.slice(hr + 1).forEach(r => { const bt = String(r[cB] || '').trim(), m = String(r[cM] || '').trim(); if (bt && m) list.push([bt, m]); });
+          const H = rows[hr].map(h => String(h).trim()), cM = H.findIndex(h => /^(material|product)$/i.test(h)), cB = H.findIndex(h => /^batch/i.test(h)), cQ = H.findIndex(h => /^unrestricted/i.test(h));
+          // [batch, material, unrestricted qty summed over the kept SLocs of this file] (Kim, 17 Dec 2026: qty auto-fill from MB52)
+          if (cB >= 0) { const sum = {}; rows.slice(hr + 1).forEach(r => { const bt = String(r[cB] || '').trim(), m = String(r[cM] || '').trim(); if (!bt || !m) return; const k = bt + '|' + m, q = cQ >= 0 ? Number(String(r[cQ] || '').replace(/,/g, '')) : NaN; if (!sum[k]) { sum[k] = [bt, m, null]; list.push(sum[k]); } if (isFinite(q)) sum[k][2] = Math.round(((sum[k][2] || 0) + q) * 1000) / 1000; }); }
         }
       } catch (e) { console.warn('batches ' + k + ': ' + e.message); }
       const js = JSON.stringify(list); if (js.length < 95000) { try { CacheService.getScriptCache().put(ck, js, 21600); } catch (e) { /* too big */ } }
     }
     if (list.length) files.push(meta.file || meta.id);
-    list.forEach(x => { const k = (x[0] + '|' + x[1]).toUpperCase(); if (!out[k]) out[k] = x; });   // one batch can be on several materials (e.g. POSCO)
+    list.forEach(x => { const k = (x[0] + '|' + x[1]).toUpperCase(); if (!out[k]) out[k] = [x[0], x[1]]; });
+    if (/^SAP_F_mb52_/.test(meta.key || '')) list.forEach(x => { const k = (x[0] + '|' + String(x[1]).replace(/^0+(?=\d)/, '')).toUpperCase(); if (x[2] != null && qty[k] == null) { qty[k] = x[2]; if (!qtyFile) qtyFile = meta.date || (meta.file || ''); } });   // one batch can be on several materials (e.g. POSCO)
   });
   try {   // + every batch from uploaded MB52 / EWM files, all SLocs
     const c = CacheService.getScriptCache(); let js = c.get('BATJ');
     if (!js) { js = sapBatchFile_().getBlob().getDataAsString() || '{}'; if (js.length < 95000) c.put('BATJ', js, 21600); }
     const map = JSON.parse(js); Object.keys(map).forEach(k => { if (!out[k]) out[k] = map[k]; });
   } catch (e) { console.warn('batch file: ' + e.message); }
-  return { rows: Object.keys(out).map(k => out[k]).filter(x => !see || see(x[1])), files: files };
+  return { rows: Object.keys(out).map(k => out[k]).filter(x => !see || see(x[1])), files: files, qty: qty, qtyDate: qtyFile };
 }
 function varReasons_() {
   const sh = mdTab_('Variance Reasons');
