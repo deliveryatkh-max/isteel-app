@@ -4,11 +4,18 @@
  * 1. Run fixTime15hPreview  -> read the log: counts and a few before/after examples. Nothing changes.
  * 2. Run fixTime15h         -> adds 15 h to every time EARLIER than the cut-off below, once only.
  *    Old values are saved on the tab "Time Fix Backup", and fixTime15hUndo puts them back.
+ * Only rows made by this app are touched (Time Log Key No. with a step number, e.g. 26-12-17-993-04, and all of Trips);
+ * the old AppSheet rows from September on are correct and stay as they are.
  * Times at or after the cut-off were written after the zone was fixed, so they are left alone
  * (there is a clean gap: wrong times end about 07:15 on 17 Dec, right ones start about 22:15).
  */
 const TF_HOURS = 15;
-const TF_TARGETS = [{ tab: 'Time Log', cols: ['Date & Time of Record'] }, { tab: 'Trips', cols: ['Gate In Time', 'Gate Out Time'] }];
+// newKeys: only rows made by this app (Key No. like 26-12-17-993-04). The old AppSheet rows (26-09-01-001) were always right.
+// 'day' columns hold a date saved as midnight, which the wrong zone turned into 09:00 the day before; only those are moved.
+const TF_TARGETS = [
+  { tab: 'Time Log', newKeys: true, cols: [{ name: 'Date & Time of Record', kind: 'time' }, { name: 'Date of Record', kind: 'day' }] },
+  { tab: 'Trips', cols: [{ name: 'Gate In Time', kind: 'time' }, { name: 'Gate Out Time', kind: 'time' }] },
+];
 const TF_BACKUP = 'Time Fix Backup';
 
 function tfCutoff_() { return new Date(2026, 11, 17, 12, 0, 0).getTime(); }   // 17 Dec 2026 12:00, script zone (Phnom Penh = Bangkok)
@@ -21,8 +28,9 @@ function tfScan_() {
     const sh = ss.getSheetByName(t.tab);
     if (!sh) { stat[t.tab] = 'tab not found'; return; }
     const last = sh.getLastRow(), head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim());
-    t.cols.forEach(name => {
-      const c = head.indexOf(name);
+    const keys = t.newKeys && last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0]).split('-').length >= 5) : null;
+    t.cols.forEach(col => {
+      const name = col.name, c = head.indexOf(name);
       if (c < 0 || last < 2) { stat[t.tab + ' / ' + name] = 'column not found'; return; }
       const rng = sh.getRange(2, c + 1, last - 1, 1), vals = rng.getValues(), fm = rng.getFormulas();
       let shift = 0, fresh = 0, text = 0, formula = 0, blank = 0;
@@ -31,11 +39,14 @@ function tfScan_() {
         if (v === '' || v == null) { blank++; return; }
         if (fm[i][0]) { formula++; return; }
         if (!(v instanceof Date)) { text++; return; }
+        if (keys && !keys[i]) { fresh++; return; }   // old AppSheet row: leave alone
         const ms = v.getTime();
-        if (ms >= cut || ms < floor) { fresh++; return; }
+        if (col.kind === 'day') {
+          if (ms < floor || v.getHours() !== 9 || v.getMinutes() !== 0) { fresh++; return; }
+        } else if (ms >= cut || ms < floor) { fresh++; return; }
         shift++; cells.push({ tab: t.tab, row: i + 2, col: c + 1, old: v });
       });
-      stat[t.tab + ' / ' + name] = { 'to shift': shift, 'already right (after cut-off)': fresh, 'text (skipped)': text, 'formula (skipped)': formula, blank: blank };
+      stat[t.tab + ' / ' + name] = { 'to shift': shift, 'already right / old AppSheet row': fresh, 'text (skipped)': text, 'formula (skipped)': formula, blank: blank };
     });
   });
   return { cells: cells, stat: stat };
