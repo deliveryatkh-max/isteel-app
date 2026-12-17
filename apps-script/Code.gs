@@ -145,6 +145,7 @@ const ACTIONS = {
   otMonth: otMonth_,
   otMonthConfirm: otMonthConfirm_,
   otMonthDecide: otmDecide_,
+  otMonthDecideBulk: otmDecideBulk_,
   otPending: otPending_,
   otPlanInit: otPlanInit_,
   otPlanSave: otPlanSave_,
@@ -5555,6 +5556,51 @@ function otmDecide_(p, user) {
     otaLog_(ss, reqId, changing ? 'CHANGED' : next.toUpperCase(), user, who.name + (changing ? ' changed ' + status + ' → ' + next + ': ' + String(p.reason || '').trim().slice(0, 120) : ' (in app)'));
     otmBust_();
     return { reqId, status: next };
+  } finally { lock.releaseLock(); }
+}
+
+/** Approve or reject several PENDING requests at once (Kim, 17 Dec 2026: Approve all / Reject all on ticked rows). Same rights as otmDecide_;
+ *  rows that are not pending, or that this person may not decide, are skipped and reported. One sheet read, one lock. */
+function otmDecideBulk_(p, user) {
+  const ids = (Array.isArray(p.reqIds) ? p.reqIds : []).map(x => String(x || '').trim().toUpperCase()).filter(x => /^OT-\d{6}-[A-Z0-9]{5}$/.test(x));
+  if (!ids.length) throw new Error('INVALID: No requests were ticked.');
+  if (ids.length > 200) throw new Error('INVALID: Too many requests at once (max 200).');
+  const approve = p.decision === 'approve';
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = otSS_();
+    const sh = otaTab_(ss, 'OT Data');
+    const v = sh.getDataRange().getValues();
+    const m = otaMap_(v[0] || [], OTA_FIELDS);
+    if (m.reqId == null || m.status == null || m.reviewed == null || m.decided == null) throw new Error('OT Data is missing a column (Request ID, Status, Reviewed By or Decision Time).');
+    const emps = otmEmployees_();
+    const who = otmWho_({}, user, emps);
+    if (!who.name) throw new Error('NOACCESS: Your name is not in the Employee List.');
+    const rowOf = {}; for (let i = 1; i < v.length; i++) rowOf[String(v[i][m.reqId]).trim().toUpperCase()] = i;
+    const why = String(p.reason || '').trim().slice(0, 200);
+    const done = [], skipped = [], now = new Date();
+    ids.forEach(reqId => {
+      const r = rowOf[reqId];
+      if (r == null) { skipped.push(reqId + ': not found'); return; }
+      const id = otId_(v[r][m.id]);
+      const emp = emps.list.find(e => e.id === id);
+      const direct = !!emp && (otmName_(emp.mgr) === otmName_(who.name) || (!!emp.otAppr && otmName_(emp.otAppr) === otmName_(who.name)));
+      const inChain = !!emp && who.team.some(e => e.id === id);
+      if (!direct && !(user.job === 'supervisor' && inChain)) { skipped.push(reqId + ': not yours to decide'); return; }
+      const status = String(v[r][m.status] || '').trim();
+      if (status !== 'Pending' && status !== 'Requires Follow-up') { skipped.push(reqId + ': already ' + (status || 'decided')); return; }
+      const next = approve ? 'Approved' : 'Rejected';
+      sh.getRange(r + 1, m.status + 1).setValue(next);
+      if (!approve && m.rejectReason != null) sh.getRange(r + 1, m.rejectReason + 1).setValue(why);
+      sh.getRange(r + 1, m.reviewed + 1).setValue(who.name);
+      sh.getRange(r + 1, m.decided + 1).setValue(now).setNumberFormat('d-mmm-yy h:mm am/pm');
+      otaLog_(ss, reqId, next.toUpperCase(), user, who.name + ' (in app, ' + ids.length + ' at once)');
+      done.push(reqId);
+    });
+    SpreadsheetApp.flush();
+    otmBust_();
+    return { done: done.length, skipped };
   } finally { lock.releaseLock(); }
 }
 
