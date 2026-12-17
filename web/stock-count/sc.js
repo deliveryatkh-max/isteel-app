@@ -117,7 +117,7 @@
       const st = rcDb.transaction('r', 'readwrite').objectStore('r');
       st.put(v, k);
       // Keep the store small: only the newest "stock as of" ledger per user (one per date would pile up).
-      if (k.indexOf('|ledger:{"from"') > 0) Object.keys(RC).forEach(o => { if (o !== k && o.split('|')[0] === k.split('|')[0] && o.indexOf('|ledger:{"from"') > 0) { delete RC[o]; st.delete(o); } });
+      if (k.indexOf('|ledger:{"from"') > 0 && k.indexOf('2000-01-01') < 0) Object.keys(RC).forEach(o => { if (o !== k && o.split('|')[0] === k.split('|')[0] && o.indexOf('|ledger:{"from"') > 0 && o.indexOf('2000-01-01') < 0) { delete RC[o]; st.delete(o); } });
     } catch (e) { /* full or blocked: memory only */ }
   }
   const cget = (action, payload) => RC[rcKey(action, payload)] || null;
