@@ -5514,14 +5514,20 @@ function otmDecide_(p, user) {
     const inChain = !!emp && who.team.some(e => e.id === id);
     if (!direct && !(user.job === 'supervisor' && inChain)) throw new Error('NOACCESS: Only the OT approver, the line manager, or the Supervisor above this person can decide it.');
     const status = String(v[r][m.status] || '').trim();
-    if (status !== 'Pending' && status !== 'Requires Follow-up') throw new Error('DONE: This request is already ' + (status || 'decided') + '.');
+    const changing = status === 'Approved' || status === 'Rejected';   // a decision made by mistake can be turned round, with a reason (Kim, 17 Dec 2026)
+    if (!changing && status !== 'Pending' && status !== 'Requires Follow-up') throw new Error('DONE: This request is already ' + (status || 'decided') + '.');
     const next = approve ? 'Approved' : 'Rejected';
+    if (changing) {
+      if (next === status) throw new Error('DONE: This request is already ' + status + '.');
+      if (String(p.reason || '').trim().length < 3) throw new Error('Please type why you are changing it. / សូមសរសេរមូលហេតុនៃការកែ។');
+      if (m.note != null) { const old = String(v[r][m.note] || ''); sh.getRange(r + 1, m.note + 1).setValue((old ? old + ' | ' : '') + 'Changed ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd-MMM-yy') + ' by ' + who.name + ': ' + status + ' → ' + next + ' (' + String(p.reason).trim().slice(0, 120) + ')'); }
+    }
     sh.getRange(r + 1, m.status + 1).setValue(next);
-    if (!approve && m.rejectReason != null) sh.getRange(r + 1, m.rejectReason + 1).setValue(String(p.reason || '').trim().slice(0, 200));
+    if (m.rejectReason != null && (!approve || changing)) sh.getRange(r + 1, m.rejectReason + 1).setValue(approve ? '' : String(p.reason || '').trim().slice(0, 200));
     sh.getRange(r + 1, m.reviewed + 1).setValue(who.name);
     sh.getRange(r + 1, m.decided + 1).setValue(new Date()).setNumberFormat('d-mmm-yy h:mm am/pm');
     SpreadsheetApp.flush();
-    otaLog_(ss, reqId, next.toUpperCase(), user, who.name + ' (in app)');
+    otaLog_(ss, reqId, changing ? 'CHANGED' : next.toUpperCase(), user, who.name + (changing ? ' changed ' + status + ' → ' + next + ': ' + String(p.reason || '').trim().slice(0, 120) : ' (in app)'));
     otmBust_();
     return { reqId, status: next };
   } finally { lock.releaseLock(); }
