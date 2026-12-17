@@ -41,11 +41,14 @@
   }
   const asOfNote = (d, st) => (d ? `<span class="mbchip on asofchip">📅 ${T('ស្តុកនៅថ្ងៃ', 'Stock as of')} ${esc(d)}${st === null ? ' · ' + T('កំពុងផ្ទុក…', 'loading…') : ''}${AS.short && !DEMO ? ' · ⚠️ ' + T('ចលនាចាស់ៗមិនទាន់ផ្ទុក (paste Stock.gs ថ្មី)', 'older movements not loaded (re-paste Stock.gs)') : ''}</span>` : '');
   const asOfField = (id, v) => `<label class="fb-field">📅 ${T('ស្តុកនៅថ្ងៃ (ចុងថ្ងៃ)', 'Stock as of (end of day)')}<input type="date" id="${id}" value="${esc(v || '')}" max="${dAgo(0)}"></label>`;
+  const LED_ALL = { from: '2000-01-01' };
   function loadLedger(again) {
     if (DEMO || D.busy || Date.now() - D.at < 30000) return;
-    if (!D.at && !D.ledger.length) { const c = SC.cget('ledger', {}); if (c) D.ledger = c.rows || []; }   // last copy at once
+    // Kim, 17 Dec: the plain load was the last 1,000 movements (about 12 days), so older days went missing in Movements, MB51,
+    // Bin summary, Dashboard, Doc check and Stock Date. Every movement is loaded now (the "from" ask works on the live Stock.gs).
+    if (!D.at && !D.ledger.length) { const c = SC.cget('ledger', LED_ALL); if (c) D.ledger = c.rows || []; }   // last copy at once
     D.busy = true;
-    SC.api('ledger', {}).then(r => { D.ledger = r.rows || []; D.old = false; }, e => {
+    SC.api('ledger', LED_ALL).then(r => { D.ledger = r.rows || []; D.old = false; D.full = !!r.from; }, e => {
       // Old Code.gs (not re-pasted yet): show the last movements that came with the app start.
       D.old = true; D.ledger = ((S.dash && S.dash.recent) || []).slice().reverse();
     }).then(() => { D.busy = false; D.at = Date.now(); if (S.view === again) route(); });
@@ -1842,7 +1845,7 @@
   // back to early December. The MB51 compare asks the server for every movement from its From date instead.
   const ML = { from: '', rows: null, busy: false, at: 0 };
   function mbLed(from) {
-    if (DEMO || !from) return D.ledger;
+    if (DEMO || !from || D.full) return D.ledger;
     if (D.ledger.length && (D.ledger.length < 1000 || String(D.ledger[0].date) < from)) return D.ledger;
     const fresh = ML.rows && ML.from <= from;
     if ((!fresh || Date.now() - ML.at > 30000) && !ML.busy) {
@@ -2558,7 +2561,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const giLine = x => (corOf(x) ? null : GI.map[String(x.key).toUpperCase()] || null);
     const byP = MB.by === 'mat' || MB.by === 'matbin', L = byP ? mbGroup(LL) : LL;
     // A product row is GI confirmed when all its lines are; ticking it ticks its lines.
-    const giOf = x => (x.agg ? (x.lines.length && x.lines.every(giLine) ? giLine(x.lines[0]) : null) : giLine(x));
+    const giOf = x => (x.agg ? (L0 => (L0.length && L0.every(giLine) ? giLine(L0[0]) : null))(x.lines.filter(l => l.res !== 'cor')) : giLine(x));   // corrections don't count (Kim, 17 Dec)
     const keysOf = x => (x.agg ? x.lines.filter(l => !giLine(l) && l.res !== 'cor').map(l => l.key) : [x.key]);
     const ticked = x => { const k = keysOf(x); return k.length > 0 && k.every(v => MB.tick.has(v)); };
     const split = (v, sel) => !sel.length || String(v || '').split(', ').some(m => sel.indexOf(m) >= 0);
