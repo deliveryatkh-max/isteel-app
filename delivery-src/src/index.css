@@ -123,6 +123,8 @@ body.nav-right .app-body { padding-right: 96px; }
 .stepdot.done { background: var(--ok); border-color: var(--ok); }
 .stepdot.now { border-color: #1f6fc5; animation: stepPulse 1.4s ease-out infinite; }
 .stepdot.now b { width: 8px; height: 8px; border-radius: 50%; background: #1f6fc5; animation: stepBeat 1.4s ease-in-out infinite; }
+@keyframes askGlow { 0%, 100% { background: #fff3d6; box-shadow: 0 0 0 4px #f5a62333; border-color: #f5a623; } 50% { background: #ffe3a3; box-shadow: 0 0 0 8px #e8860c22; border-color: #e8860c; } }
+.ask-pulse { padding: 12px 10px; border-radius: 12px; font-weight: 700; color: #8a4b00; border: 2px solid #f5a623; animation: askGlow 1.5s ease-in-out infinite; }
 @keyframes stepPulse { 0% { box-shadow: 0 0 0 0 rgba(31, 111, 197, .45); } 70% { box-shadow: 0 0 0 7px rgba(31, 111, 197, 0); } 100% { box-shadow: 0 0 0 0 rgba(31, 111, 197, 0); } }
 @keyframes stepBeat { 0%, 100% { transform: scale(1); } 50% { transform: scale(.65); } }
 @media (prefers-reduced-motion: reduce) { .stepdot.now, .stepdot.now b { animation: none; } }

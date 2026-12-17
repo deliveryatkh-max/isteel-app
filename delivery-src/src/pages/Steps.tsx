@@ -381,6 +381,7 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
   const [cancel, setCancel] = useState(false);
   const [back, setBack] = useState(false);
   const [backing, setBacking] = useState(false);
+  const [sureBack, setSureBack] = useState(false);
   // Kim (8 Dec 2026): on an open trip one tap goes straight back to the previous step's form (no reason asked).
   async function goBack() {
     setBacking(true);
@@ -450,7 +451,8 @@ function TruckSteps(p: { id: string; mode: Mode; dn?: string }) {
       {p.mode === 'wh' ? (trip.closed ? null : <WarehouseStep trip={trip} truckType={truckType} />)
         : <DriverSteps trip={trip} truckType={truckType} dn={p.dn} sites={detail ? detail.sites : undefined} />}
       </div>
-      {canBack ? <button type="button" className="btn w-full !text-white font-bold" style={{ background: '#e8860c', borderColor: '#e8860c' }} disabled={backing} onClick={() => (trip.closed ? setBack(true) : goBack())}>{backing ? '…' : '↩ ' + t('កែជំហានមុន', 'Edit previous step')}</button> : null}
+      {canBack ? <button type="button" className="btn w-full !text-white font-bold" style={{ background: '#e8860c', borderColor: '#e8860c' }} disabled={backing} onClick={() => (trip.closed ? setBack(true) : setSureBack(true))}>{backing ? '…' : '↩ ' + t('កែជំហានមុន', 'Edit previous step')}</button> : null}
+      {sureBack ? <Sure title={'↩ ' + t('កែជំហានមុន? ជំហានចុងក្រោយនឹងត្រូវលុប។', 'Edit previous step? The last step will be removed.')} onNo={() => setSureBack(false)} onYes={() => { setSureBack(false); goBack(); }} /> : null}
       <WaitBox trip={trip} />
       {office && detail ? (
         <div className="grid gap-2">
@@ -525,6 +527,17 @@ function CancelTrip(p: { trip: TripSummary; truckType: string; onClose: () => vo
   );
 }
 
+/** Yes/No box before a button that is easy to tap by mistake (Kim, 17 Dec 2026). */
+function Sure(p: { title: string; onYes: () => void; onNo: () => void }) {
+  return (
+    <Modal title={p.title} onClose={p.onNo}>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="btn font-bold" onClick={p.onNo}>{t('ទេ', 'No')}</button>
+        <button type="button" className="btn-primary" onClick={p.onYes}>{t('បាទ/ចាស', 'Yes')}</button>
+      </div>
+    </Modal>
+  );
+}
 /** Edit previous step (Kim, 8 Dec 2026): the newest step goes back to be recorded again; the reason is kept in the audit log. */
 function BackStep(p: { trip: TripSummary; onClose: () => void; onDone: () => void }) {
   const { refreshOps, patchTrip } = useApp();
@@ -679,13 +692,14 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
   const label = (k: number) => stepName(k) + ' · ' + trip.plate;
   // Kim (7 Dec 2026): undo a Finish tapped by mistake, until the truck is weighed out.
   const canUndo = !trip.gateOut && ll === 6 && boot.events.some(e => e.code === 6 && e.can);
+  const [sureUndo, setSureUndo] = useState(false);
   async function undoEnd() {
     setUndoing(true);
     try { await api('undoEnd', { tripId: trip.id }); setDone(false); setAgain(false); toast('↩ ' + t('បានត្រឡប់វិញ', 'Undone') + ': ' + stepName(4)); await refreshOps(); }
     catch (e: any) { toast('⚠️ ' + errText(e.message || String(e))); }
     finally { setUndoing(false); }
   }
-  const undoBtn = canUndo ? <button type="button" className="btn w-full mt-2 !text-bad !border-bad font-bold" disabled={undoing} onClick={undoEnd}>{undoing ? '…' : '↩ ' + t('ត្រឡប់វិញ ឡើងទំនិញរួចរាល់ (ចុចខុស)', 'Undo Finish loading (tapped by mistake)')}</button> : null;
+  const undoBtn = canUndo ? <><button type="button" className="btn w-full mt-2 !text-bad !border-bad font-bold" disabled={undoing} onClick={() => setSureUndo(true)}>{undoing ? '…' : '↩ ' + t('ត្រឡប់វិញ ឡើងទំនិញរួចរាល់ (ចុចខុស)', 'Undo Finish loading (tapped by mistake)')}</button>{sureUndo ? <Sure title={'↩ ' + t('ត្រឡប់វិញ ឡើងទំនិញរួចរាល់?', 'Undo Finish loading?')} onNo={() => setSureUndo(false)} onYes={() => { setSureUndo(false); undoEnd(); }} /> : null}</> : null;
   // Kim (22 Nov 2026): a DN already on another trip is flagged as soon as it is typed or scanned, not at Record.
   // Kim (23 Nov 2026): one DN may have several pickups, so it is only a warning; anyone can still add it.
   const usedMsg = (d: string, ids: string[]) => t('DN ' + d + ' មាននៅលើជើងដឹក ' + ids.join(', ') + ' រួចហើយ។', 'DN ' + d + ' is already on trip ' + ids.join(', ') + '.');
@@ -736,7 +750,7 @@ function WarehouseStep(p: { trip: TripSummary; truckType: string }) {
     );
     return (
       <Section icon="✅" title={t('ឡើងទំនិញរួចនៅ ', 'Loading done at ') + (trip.wh || '')}>
-        <p className="muted mt-0">{t('តើឡានត្រូវទៅឃ្លាំងមួយទៀតទេ?', 'Does the truck go to another warehouse?')}</p>
+        <p className="ask-pulse mt-0">❓ {t('តើឡានត្រូវទៅឃ្លាំងមួយទៀតទេ?', 'Does the truck go to another warehouse?')}</p>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" className="btn !text-white font-bold" style={{ background: '#0b76a0', borderColor: '#0b76a0' }} onClick={() => setAgain(true)}>🏭 {t('ឃ្លាំងបន្ទាប់', 'Next warehouse')}</button>
           <button type="button" className="btn !text-white font-bold" style={{ background: '#1e9e4a', borderColor: '#1e9e4a' }} onClick={() => setDone(true)}>✔ {t('រួចរាល់', 'Picking done')}</button>
