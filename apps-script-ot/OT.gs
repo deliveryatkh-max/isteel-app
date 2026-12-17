@@ -2126,7 +2126,7 @@ function fillScaleCompare() {
   let n = 0;
   for (let i = 0; i < v.length; i++) {
     const m = String(v[i][ds.map.note] || '').match(/Truck ([^\s·(]+)/);
-    const needTk = ds.map.ticket != null && !String(v[i][ds.map.ticket] || '').trim() && !/^(Site work|No scale record)$/i.test(String(v[i][ds.map.cmp] || '').trim());   // older rows: ticket no. was not saved
+    const needTk = ((ds.map.ticket != null && !String(v[i][ds.map.ticket] || '').trim()) || (ds.map.lastTruck != null && !String(v[i][ds.map.lastTruck] || '').trim())) && !/^(Site work|No scale record)$/i.test(String(v[i][ds.map.cmp] || '').trim());   // older rows: ticket no. was not saved
     if (!m || (String(v[i][ds.map.cmp] || '').trim() && !needTk) || /^(Rejected|Cancelled)$/i.test(String(v[i][ds.map.status] || ''))) continue;
     const dt = v[i][ds.map.date]; if (!(dt instanceof Date)) continue;
     const ymd = fmt_(dt, 'yyyy-MM-dd'), endM = minutesOf_(disp[i][ds.map.to]);
