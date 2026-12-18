@@ -153,14 +153,16 @@
   const shiftList = () => ((cfg || {}).shifts || []);
   // A shift typed in the Employee List (matching a Working Shift name) is picked automatically and locked.
   function fixedShift() {
-    const e = state.emp, nm = e && String(e.shift || '').trim().toLowerCase();
+    const e = state.emp;
+    if (e && e.fixedShift) return e.fixedShift;   // a fixed-hours group from "Shift Exceptions" (e.g. Drivers 05:30 – 14:30), set by the server
+    const nm = e && String(e.shift || '').trim().toLowerCase();
     return nm ? shiftList().find(x => x.name.toLowerCase() === nm) || null : null;
   }
   function myShift() {
     const list = shiftList(), emp = state.emp;
-    if (!list.length) return null;
     const fixed = fixedShift();
     if (fixed) return fixed;
+    if (!list.length) return null;
     const saved = emp ? getJ(K.shift, {})[emp.id] : state.shiftPick;
     const name = state.shiftPick || saved || (emp && emp.shift) || '';
     return list.find(x => x.name.toLowerCase() === String(name).toLowerCase()) || suggestShift();
@@ -296,7 +298,7 @@
         ${c.needGps && !noQrMe() ? `<div class="gpsbox">${gpsHtml(c)}</div>` : ''}
         <section class="card">
           ${state.emp ? '' : `<h2><span class="n">1</span>${t('បុគ្គលិក', 'Employee')}</h2>`}
-          ${state.emp ? empHtml(state.emp, d) + (shifts.length && lock && sh ? `<div class="shline" id="shLine">🔁 <b>${esc(sh.name)}</b> · ${esc(kmTimes(sh.time))} 🔒</div><div id="shiftWarn">${shiftWarn(sh)}</div>` : '') : `
+          ${state.emp ? empHtml(state.emp, d) + (lock && sh ? `<div class="shline" id="shLine">🔁 <b>${esc(sh.name)}</b> · ${esc(kmTimes(sh.time))} 🔒</div><div id="shiftWarn">${shiftWarn(sh)}</div>` : '') : `
           <label class="f" for="empId">${t('លេខកាត ឬឈ្មោះបុគ្គលិក', 'Employee ID or name')} <span class="req">*</span></label>
           <div class="idrow">
             <div class="search">
@@ -656,7 +658,7 @@
     const el = $('#empId'); if (el) el.value = id;
     const p = people().find(x => x.id === id);
     if (p && 'manager' in p) {   // instant: no wait for the server (it re-checks on submit)
-      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '', noQr: p.noQr, driver: !!p.driver };
+      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', fixedShift: p.fixedShift || null, shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '', noQr: p.noQr, driver: !!p.driver };
       state.lookupErr = ''; set(K.id, p.id); renderNew(true); return;
     }
     lookup(id);
