@@ -601,3 +601,12 @@ h3.mt { margin: 18px 2px 8px; font-size: 16px; }
 .chip.misschip { margin-top: 8px; border-color: #c0362c; color: #a3271f; font-weight: 700; }
 .chip.misschip.on { background: #fdecea; }
 .alert.missbox { margin-top: 10px; }
+
+/* Scan check (Kim, 18 Dec 2026) */
+.scanbox .kpis { display: flex; gap: 8px; margin: 10px 0; }
+.scanbox .kpi { flex: 1; border-radius: 10px; padding: 8px; text-align: center; font-size: 12px; }
+.scanbox .kpi b { display: block; font-size: 22px; }
+.scanbox .k-b { background: #e6eefb; color: #0b2a55; } .scanbox .k-g { background: #e3f6e8; color: #14702e; }
+.scanbox .k-o { background: #fff0d6; color: #9a5a00; } .scanbox .k-r { background: #fde2e2; color: #b3261e; }
+.scanbox tr.scanm td { background: #fff6e6; } .scanbox tr.scanu td { background: #fdeeee; }
+.tt tr.scanbad td { background: #fff0d6; }
