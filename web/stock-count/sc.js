@@ -1012,8 +1012,8 @@
         <div class="live" id="mAfter"></div>
       </section>
       ${isIn ? basketHtml() : ''}
-      ${isIn ? `<button type="button" class="btn big ghost" id="mAdd" disabled>＋ ${T('បន្ថែម ហើយស្កេនបន្ទាប់', 'Add & scan next')}</button>` : ''}
-      <button type="button" class="btn big vm-keep ${isIn ? 'ok' : isTr ? 'blue' : 'warn'}" id="mSave" disabled>${T('បញ្ជាក់', 'Confirm')} ${typeLabel(m.type)}</button>
+      ${isIn ? `<button type="button" class="btn big ghost vm-keep" id="mAdd" disabled>＋ ${T('បន្ថែម ហើយស្កេនបន្ទាប់', 'Add & scan next')}</button>` : ''}
+      <button type="button" class="btn big ${isIn ? 'ok' : isTr ? 'blue' : 'warn'}" id="mSave" disabled>${T('បញ្ជាក់', 'Confirm')} ${typeLabel(m.type)}</button>
       <button type="button" class="btn ghost big" id="back">${T('ត្រឡប់', 'Back')}</button>`);
 
     // IN: the line of this bin with the same material + batch, else a new line (SLOC taken from this bin or the material).
