@@ -46,7 +46,7 @@ const SC_SETTINGS = [
   ['SCALE_TEMPLATE_A5_LINK', '', 'Drive link to the A5 ticket template (for PCs set to A5 paper). Empty = the A4 template shrunk to A5.'],
   ['SCALE_EDIT24_USERS', 'លាន រដ្ឋា', 'Names or emails (comma separated) that may edit a finished ticket for 24 h after the 2nd weigh: Truck No, company, customer, item, DN, driver, loading place, destination, note. Not the weights.'],
   ['SCALE_APPROVE_TG', '', 'Telegram approvers for a missed 1st weigh, as Name:ChatID (comma separated), e.g. Kim:272158803. The bot token is the Script property SCALE_TG_TOKEN.'],
-  ['SCALE_REPORT_TG', '', 'Telegram chat IDs (comma separated; a group starts with -100…) that get the daily Scan check summary. The bot token is the Script property SCALE_TG_TOKEN.'],
+  ['SCALE_REPORT_TG', '', 'Telegram chat IDs (comma separated; a group starts with -100…) that get the daily Scan check summary. The bot token is the Script property SCALE_REPORT_TG_TOKEN (else SCALE_TG_TOKEN).'],
   ['SCALE_MANUAL_ALL', 'No', 'Yes = every weigher can type a weight by hand (with a reason). No = Admins only.'],
   ['SCALE_DN_VAR_KG', '120', 'DN kg check: allowed difference between the DN total and the scale net (kg)'],
   ['SCALE_REPORT_COLS', '', 'Report columns and their order (set by an Admin on the Report screen). Empty = default.'],
@@ -1139,7 +1139,9 @@ function scSettings_(p, user) {
 function scScanReport_(p, user) {
   const chats = String(setting_('SCALE_REPORT_TG') || '').split(',').map(s => s.trim()).filter(Boolean);
   if (!chats.length) fail_('SETUP', 'An Admin must add the Telegram chat ID in Settings (SCALE_REPORT_TG).', 'Admin ត្រូវបញ្ចូល Chat ID របស់ Telegram ក្នុងការកំណត់ (SCALE_REPORT_TG)។');
-  if (!prop_('SCALE_TG_TOKEN')) fail_('SETUP', 'The Script property SCALE_TG_TOKEN is missing.', 'ខ្វះ Script property SCALE_TG_TOKEN។');
+  // the summary can use its own bot (Kim, 18 Dec 2026: @isifuelrefilling_bot): Script property SCALE_REPORT_TG_TOKEN, else SCALE_TG_TOKEN
+  const tok = prop_('SCALE_REPORT_TG_TOKEN') || prop_('SCALE_TG_TOKEN');
+  if (!tok) fail_('SETUP', 'Add the Script property SCALE_REPORT_TG_TOKEN (the bot token).', 'សូមបន្ថែម Script property SCALE_REPORT_TG_TOKEN (token របស់ bot)។');
   const n = v => Math.max(0, Math.round(Number(v) || 0));
   const lst = (a, max) => { const l = (Array.isArray(a) ? a : []).map(x => esc_(clip_(x, 30))); return l.slice(0, max).join(', ') + (l.length > max ? ' … +' + (l.length - max) : ''); };
   const miss = n((p.missing || []).length), nf = n((p.notfound || []).length), oth = n((p.other || []).length), tw = n((p.twice || []).length);
@@ -1153,7 +1155,7 @@ function scScanReport_(p, user) {
   if (!miss && !nf && !oth && !tw) lines.push('🎉 Everything matches.');
   lines.push('<i>Sent by ' + esc_(user.name) + '</i>');
   let sent = 0;
-  chats.forEach(c => { try { const r = scTg_('sendMessage', { chat_id: c, text: lines.join('\n'), parse_mode: 'HTML' }); if (r && r.ok) sent++; } catch (e) { /* next chat */ } });
+  chats.forEach(c => { try { const r = JSON.parse(UrlFetchApp.fetch('https://api.telegram.org/bot' + tok + '/sendMessage', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ chat_id: c, text: lines.join('\n'), parse_mode: 'HTML' }), muteHttpExceptions: true }).getContentText() || '{}'); if (r && r.ok) sent++; } catch (e) { /* next chat */ } });
   if (!sent) fail_('SEND', 'Telegram did not accept the message. Check the chat ID and that the bot is in the group.', 'Telegram មិនទទួលសារ។ សូមពិនិត្យ Chat ID និងថា bot នៅក្នុងក្រុម។');
   return { sent: sent };
 }
