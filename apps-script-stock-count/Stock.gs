@@ -91,6 +91,7 @@ function route_(action, p, user) {
     case 'giConfirm': return withLock_(() => giConfirm_(user, p));
     case 'giList': return giList_(user);
     case 'batches': return batches_(user);
+    case 'batchLive': return withLock_(() => batchLive_(user, p));
     case 'giUndo': return withLock_(() => giUndo_(user, p));
     case 'docScan': return withLock_(() => docScan_(user, p));
     case 'docList': return docList_(user);
@@ -164,6 +165,43 @@ function sapBatchSave_(grid) {
   if (n) f.setContent(JSON.stringify(map));
   CacheService.getScriptCache().remove('BATJ');
   return n;
+}
+// Real-time MB52 from SAP (Kim, 18 Dec 2026): the daily file comes a day late. Any MB52 export (any template, any name) is read
+// in the browser; only batch, material, UoM, SLoc and unrestricted qty come here. Batches join SAP-batches.json at once and the
+// qty (kept SLocs only) is saved as SAP-batchqty.json, used for Stock IN auto-fill while it is newer than the daily MB52.
+// It is NOT stored as a stock file, so the SAP check and the daily auto-check are not changed.
+function batchLive_(user, p) {
+  counter_(user);
+  const rows = Array.isArray(p.rows) ? p.rows.slice(0, 200000) : [];
+  if (!rows.length) fail_('BAD', 'No batch rows in the file.', 'គ្មានជួរ Batch ក្នុងឯកសារ។');
+  const f = sapBatchFile_(); let map = {};
+  try { map = JSON.parse(f.getBlob().getDataAsString() || '{}'); } catch (e) { map = {}; }
+  const keep = sapKeep_(sapSetupGet_()), set = {}; keep.forEach(k => { set[String(k).toUpperCase()] = 1; });
+  const qty = {}; let added = 0, n = 0;
+  rows.forEach(r => {
+    if (!Array.isArray(r)) return;
+    const b = String(r[0] || '').trim().slice(0, 40), m = String(r[1] || '').trim().replace(/^0+(?=\d)/, '').slice(0, 40), u = String(r[2] || '').trim().toUpperCase().slice(0, 10);
+    if (!b || !m) return; n++;
+    const k = (b + '|' + m).toUpperCase();
+    if (!map[k]) { map[k] = u ? [b, m, u] : [b, m]; added++; } else if (u && map[k][2] !== u) map[k] = [map[k][0], map[k][1], u];
+    const sl = String(r[3] || '').trim().toUpperCase(), q = Number(String(r[4] == null ? '' : r[4]).replace(/,/g, ''));
+    if (r[4] === '' || r[4] == null || !isFinite(q)) return;
+    if (sl && keep.length && !set[sl]) return;
+    qty[k] = Math.round(((qty[k] || 0) + q) * 1000) / 1000;
+  });
+  f.setContent(JSON.stringify(map));
+  const at = fmt_(new Date(), 'yyyy-MM-dd HH:mm');
+  if (Object.keys(qty).length) sapBatchQtyFile_().setContent(JSON.stringify({ at: at, by: String(p.name || '').slice(0, 120), qty: qty }));
+  const c = CacheService.getScriptCache(); c.remove('BATJ'); c.remove('BATQ');
+  return { rows: n, added: added, qty: Object.keys(qty).length, at: at };
+}
+function sapBatchQtyFile_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('SAP_BATCHQTY_ID');
+  if (id) { try { const f = DriveApp.getFileById(id); if (!f.isTrashed()) return f; } catch (e) { /* gone */ } }
+  if (!props.getProperty('SC_FOLDER_ID')) props.setProperty('SC_FOLDER_ID', DriveApp.createFolder('Stock Count Photos').getId());
+  const f = DriveApp.getFolderById(props.getProperty('SC_FOLDER_ID')).createFile('SAP-batchqty.json', '{}', 'application/json');
+  props.setProperty('SAP_BATCHQTY_ID', f.getId());
+  return f;
 }
 function sapFilePush_(body) {
   const key = prop_('PM_SYNC_KEY');
@@ -1410,6 +1448,14 @@ function batches_(user) {
     if (!js) { js = sapBatchFile_().getBlob().getDataAsString() || '{}'; if (js.length < 95000) c.put('BATJ', js, 21600); }
     const map = JSON.parse(js); Object.keys(map).forEach(k => { if (!out[k]) out[k] = map[k]; });
   } catch (e) { console.warn('batch file: ' + e.message); }
+  try {   // real-time MB52 qty (batchLive_) wins while it is from the same day as the newest daily MB52 or later
+    if (PropertiesService.getScriptProperties().getProperty('SAP_BATCHQTY_ID')) {
+      const c = CacheService.getScriptCache(); let js = c.get('BATQ');
+      if (!js) { js = sapBatchQtyFile_().getBlob().getDataAsString() || '{}'; if (js.length < 95000) c.put('BATQ', js, 21600); }
+      const live = JSON.parse(js);
+      if (live && live.qty && live.at && String(live.at).slice(0, 10) >= String(qtyFile).slice(0, 10)) { Object.keys(qty).forEach(k => { delete qty[k]; }); Object.keys(live.qty).forEach(k => { qty[k] = live.qty[k]; }); qtyFile = live.at; }
+    }
+  } catch (e) { console.warn('batch qty: ' + e.message); }
   return { rows: Object.keys(out).map(k => out[k]).filter(x => !see || see(x[1])), files: files, qty: qty, qtyDate: qtyFile };
 }
 function varReasons_() {
