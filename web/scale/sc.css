@@ -610,3 +610,5 @@ h3.mt { margin: 18px 2px 8px; font-size: 16px; }
 .scanbox .k-o { background: #fff0d6; color: #9a5a00; } .scanbox .k-r { background: #fde2e2; color: #b3261e; }
 .scanbox tr.scanm td { background: #fff6e6; } .scanbox tr.scanu td { background: #fdeeee; }
 .tt tr.scanbad td { background: #fff0d6; }
+
+.dnkg tr.dnpart td { font-size: 12px; color: #556; padding-top: 0; border-top: 0; }
