@@ -308,13 +308,15 @@ function scAgainText_(oldCell, list, user) {
 function scBoot_(user) {
   const { rows } = scRows_();
   const since = new Date(Date.now() - 3 * 86400000);
-  // Every open ticket (truck still on site) and the last 3 days, newest first, at most 400.
-  const tickets = [];
-  for (let i = rows.length - 1; i >= 0 && tickets.length < 400; i--) {
+  // Every open ticket (truck still on site, however old) plus the last 3 days, newest first, at most 400 recent ones.
+  // The cap used to count the open ones too, so on a busy week the oldest open trucks fell off the scale PC's waiting list (Kim, 18 Dec 2026).
+  const tickets = []; let recent = 0;
+  for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
     if (!r[0]) continue;
     const created = r[24] instanceof Date ? r[24] : null;
-    if (r[1] === 'Open' || (created && created >= since)) tickets.push(scObj_(r));
+    if (r[1] === 'Open') tickets.push(scObj_(r));
+    else if (created && created >= since && recent < 400) { recent++; tickets.push(scObj_(r)); }
   }
   const last = {};   // last empty weight seen per plate (from finished tickets), for the warning hint
   rows.forEach(r => { if (r[1] === 'Done' && r[2] && r[19] !== '') last[scNorm_(r[2])] = Number(r[19]); });
