@@ -1091,6 +1091,33 @@
     })).then(r => { SUP.busy = ''; SUP.bad = false; SUP.msg = '✓ ' + nm + ' · ' + (r && r.rows != null ? r.rows.toLocaleString() + T(' ជួរ', ' rows') + ' · ' : '') + T('ថ្ងៃ ', 'date ') + ((r && r.date) || ''); OD.info = null; MB_RESET(); supRedraw(); toast(SUP.msg); },
       e => { SUP.busy = ''; SUP.bad = true; SUP.msg = '⚠️ ' + ((e && e.message) || T('ផ្ទុកមិនបាន', 'Upload failed')); supRedraw(); toast(SUP.msg); });
   }
+  // Real-time MB52 (Kim, 18 Dec 2026): any MB52 export straight from SAP, any template or name. Only batch → material, UoM and
+  // unrestricted qty are sent, so Stock IN finds today's batches and stock. The SAP check files are not changed.
+  const BL = { busy: '', msg: '', bad: false };
+  const blBtn = () => (DEMO ? '' : `<label class="fb-btn sapupb sapmv" title="${esc(T('MB52 ពី SAP ឥឡូវនេះ (គំរូណាក៏បាន)។ ធ្វើបច្ចុប្បន្នភាព Batch និងស្តុកសម្រាប់ចូលស្តុក។ មិនប្តូរការពិនិត្យ SAP ទេ។', 'MB52 from SAP now (any template). Updates batches and stock for Stock IN. Does not change the SAP check.'))}">${BL.busy ? '⏳ ' + esc(BL.busy) : '🔄 ' + T('Batch ឥឡូវ (MB52)', 'Batches now (MB52)')}<input type="file" data-batlive accept=".xlsx,.xlsm,.xls,.csv,.txt" hidden${BL.busy ? ' disabled' : ''}></label>`);
+  function batchLive(f) {
+    BL.busy = T('កំពុងអាន…', 'Reading…'); BL.msg = ''; supRedraw();
+    f.arrayBuffer().then(buf => xlsxLib().then(X => {
+      const wb = X.read(new Uint8Array(buf), { type: 'array', cellDates: true });
+      const find = (head, re) => head.findIndex(h => re.test(h));
+      let rows = null, cM = -1, cB = -1, hi = -1;
+      wb.SheetNames.some(n => { const r = X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '', blankrows: false });
+        const i = r.slice(0, 30).findIndex(x => { const h = x.map(c => String(c).trim()); return find(h, /^(material|material number|product|matnr)$/i) >= 0 && find(h, /^(batch|batch number|charg)$/i) >= 0; });
+        if (i < 0) return false; rows = r; hi = i; return true; });
+      if (!rows) throw new Error(T('រកមិនឃើញជួរឈរ Material និង Batch', 'No "Material" and "Batch" columns found'));
+      const head = rows[hi].map(c => String(c).trim());
+      cM = find(head, /^(material|material number|product|matnr)$/i); cB = find(head, /^(batch|batch number|charg)$/i);
+      const cU = find(head, /^(base unit of measure|base unit|bun|uom|unit|meins)$/i), cS = find(head, /^(storage location|sloc|s\.?loc|lgort)$/i), cQ = find(head, /^(unrestricted|unrestricted stock|unrestricted use|unrestr\.? use|labst)$/i);
+      const out = rows.slice(hi + 1).map(r => [String(r[cB]).trim(), String(r[cM]).trim(), cU >= 0 ? String(r[cU]).trim() : '', cS >= 0 ? String(r[cS]).trim() : '', cQ >= 0 ? r[cQ] : '']).filter(r => r[0] && r[1]);
+      if (!out.length) throw new Error(T('គ្មានជួរ Batch', 'No batch rows'));
+      BL.busy = T('កំពុងផ្ញើ ', 'Sending ') + out.length.toLocaleString() + T(' ជួរ…', ' rows…'); supRedraw();
+      return SC.api('batchLive', { name: f.name, rows: out });
+    })).then(r => { BL.busy = ''; BL.bad = false; if (SC.S) SC.S.batchP = null;
+      BL.msg = '✓ ' + T('Batch ', 'Batches ') + Number(r.rows || 0).toLocaleString() + ' · ' + T('ថ្មី ', 'new ') + Number(r.added || 0).toLocaleString() + (r.qty ? ' · ' + T('ស្តុក ', 'stock ') + Number(r.qty).toLocaleString() : '') + ' · ' + (r.at || '');
+      supRedraw(); toast(BL.msg); },
+      e => { BL.busy = ''; BL.bad = true; BL.msg = '⚠️ ' + ((e && e.message) || T('ផ្ទុកមិនបាន', 'Upload failed')); supRedraw(); toast(BL.msg); });
+  }
+  document.addEventListener('change', e => { const t = e.target; if (t && t.matches && t.matches('[data-batlive]') && t.files && t.files[0]) { const f = t.files[0]; t.value = ''; batchLive(f); } });
   const MB_RESET = () => { try { if (typeof MB === 'object' && MB) { MB.R = null; MB.used = []; } } catch (e) { /* MB not ready */ } };
   document.addEventListener('change', e => { const t = e.target; if (t && t.matches && t.matches('[data-sapup]') && t.files && t.files[0]) { const f = t.files[0]; t.value = ''; sapUpload(f); } });
   const odNear = (k, d) => odDays(k).map(x => x.date).sort((a, b) => Math.abs(new Date(a) - new Date(d)) - Math.abs(new Date(b) - new Date(d)))[0] || '';
@@ -1357,7 +1384,7 @@
 ` : `
       <div class="fb-wrap sapf sapA">${FB.head('sapf', `<span class="sapbar">${DEMO ? `<label class="fb-btn fb-pri file">⬆ ${T('ជ្រើសឯកសារ SAP', 'Choose SAP file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>` : ''}
           ${DEMO ? `<button type="button" class="fb-btn" data-sample="mb52">MB52</button><button type="button" class="fb-btn" data-sample="ewm">EWM</button>` : ''}
-          ${sapPick(1)}${upBtn().replace('fb-btn sapupb', 'fb-btn sapupb sapmv')}<button type="button" class="sapaddf" data-fbtog="sapf">＋ ${T('តម្រង', 'Filter')}</button></span>`,
+          ${sapPick(1)}${upBtn().replace('fb-btn sapupb', 'fb-btn sapupb sapmv')}${blBtn()}<button type="button" class="sapaddf" data-fbtog="sapf">＋ ${T('តម្រង', 'Filter')}</button></span>`,
         // Kim, 14 Dec (mockup https://claude.ai/artifact/Mny9Lf6Vw7f5P3JPtQMrN3, A + style 3 soft glass): one row of controls, status switch, numbers in a thin line.
         `<button type="button" class="fb-btn cmbtn" id="cmBtn"${CMT.size ? '' : ' disabled'}>✓ ${T('បញ្ជាក់ថាត្រូវគ្នា', 'Confirm match')} (<span id="cmN">${CMT.size}</span>)</button><button type="button" class="fb-btn" id="varSave">💾 ${T('រក្សាទុកខុសគ្នា', 'Save variance')}</button>`
         + (can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + `<button type="button" class="fb-btn" id="sapPdf">📄 ${T('PDF ប្រចាំថ្ងៃ', 'Daily PDF')}</button><button type="button" class="fb-btn sapico" data-tcopen title="${esc(T('ជួរឈរ', 'Columns'))}" aria-label="${esc(T('ជួរឈរ', 'Columns'))}">⚙️</button>`,
