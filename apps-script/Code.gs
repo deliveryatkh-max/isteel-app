@@ -4256,6 +4256,20 @@ function teamShifts_() {
   for (let r = 1; r < v.length; r++) { const nm = String(v[r][cn] || '').trim(); if (cn >= 0 && nm) out.push({ name: nm, from: cf >= 0 ? v[r][cf] : '', to: ct >= 0 ? v[r][ct] : '' }); }
   return out;
 }
+/** Fixed-hours shifts from the master "Shift Exceptions" tab (Kim, 18 Dec 2026), by name, so month and report calculations know their hours. */
+function teamShiftRules_() {
+  const ws = mdTab_('Shift Exceptions');
+  if (!ws || ws.getLastRow() < 2) return [];
+  const v = ws.getDataRange().getDisplayValues(), h = v[0].map(x => String(x).toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const c = (...n) => h.findIndex(k => n.indexOf(k) >= 0);
+  const cn = c('shiftname', 'shift', 'name'), cf = c('from', 'fromtime', 'start'), ct = c('to', 'totime', 'end'), ca = c('active');
+  const out = [];
+  for (let r = 1; r < v.length; r++) {
+    const nm = String(v[r][cn] || '').trim(), act = ca >= 0 ? String(v[r][ca] || '').trim().toLowerCase() : '';
+    if (cn >= 0 && nm && !/^(n|no|0|false|off)$/.test(act)) out.push({ name: nm, from: cf >= 0 ? v[r][cf] : '', to: ct >= 0 ? v[r][ct] : '' });
+  }
+  return out;
+}
 /** Kim, 11 Dec 2026: everyone updates their profile once; after that nothing is forced. Done = saved My info once (or the old one-time edit). */
 const profileKey_ = user => 'PROFOK_' + String(user.email || '').trim().toLowerCase();
 function profileDone_(user) {
@@ -5241,7 +5255,7 @@ let OTM_SHIFTS_ = null;
 function otmShiftWin_(name) {
   const k = String(name || '').trim().toLowerCase();
   if (!k) return null;
-  if (!OTM_SHIFTS_) { OTM_SHIFTS_ = {}; try { teamShifts_().forEach(x => { const s0 = otmMins_(x.from), e0 = otmMins_(x.to); if (s0 != null && e0 != null) OTM_SHIFTS_[x.name.toLowerCase()] = { s: s0, e: e0 }; }); } catch (x) { /* no shift list: the pieces share the hours by clock time */ } }
+  if (!OTM_SHIFTS_) { OTM_SHIFTS_ = {}; try { teamShifts_().concat(teamShiftRules_()).forEach(x => { const s0 = otmMins_(x.from), e0 = otmMins_(x.to); if (s0 != null && e0 != null) OTM_SHIFTS_[x.name.toLowerCase()] = { s: s0, e: e0 }; }); } catch (x) { /* no shift list: the pieces share the hours by clock time */ } }
   return OTM_SHIFTS_[k] || null;
 }
 function otmHol_(ss) {
