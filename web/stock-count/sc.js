@@ -1268,23 +1268,31 @@
       };
       document.querySelectorAll('[data-bkdel]').forEach(x => { x.onclick = () => { S.basket.rows.splice(Number(x.dataset.bkdel), 1); route(); }; });
       if ($('#mSubmitAll')) $('#mSubmitAll').onclick = async () => {
-        const btn = $('#mSubmitAll'), total = S.basket.rows.length; let done = 0;
-        btn.disabled = true;
-        while (S.basket && S.basket.rows.length) {
-          const r = S.basket.rows[0];
-          btn.textContent = T('កំពុងរក្សាទុក…', 'Saving…') + ' ' + (done + 1) + '/' + total;
-          let out;
-          try { out = DEMO ? demoMove(r.pl, null) : await api('move', r.pl); }
-          catch (e) {
-            if (e.code === 'AUTH') { S.signedOut = true; route(); return; }
-            toast(T('រក្សាទុកបាន ', 'Saved ') + done + ' · ' + (e.message || '') + ' · ' + T('បន្ទាត់នេះនៅក្នុងបញ្ជី', 'this line stays in the basket'));
-            route(); return;
-          }
-          S.basket.rows.shift(); done++;
-        }
-        S.basket = null;
-        S.result = { kind: 'move', status: 'MATCH', offline: false, title: T('ចូលស្តុក ', 'Stock IN ') + done + T(' បន្ទាត់ រួចរាល់', ' lines posted'), detail: '', docId: '' };
-        S.view = 'result'; route(); refreshQuiet();
+        const btn = $('#mSubmitAll'), rows = S.basket.rows.slice(), total = rows.length;
+        // One request for every line (Kim, 18 Dec: saving one by one was too slow). Lines already saved are taken out of the basket.
+        const send = async list => { if (DEMO) return list.map(x => { const o = demoMove(x.pl, null); return o && o.duplicate ? { ok: true, res: o } : (o && o.error ? { ok: false, code: o.error, message: o.message || '' } : { ok: true, res: o }); }); try { return (await api('moveBatch', { lines: list.map(x => x.pl) })).results || []; }
+          catch (e) { if (e.code === 'AUTH') { S.signedOut = true; route(); return null; } return list.map(() => ({ ok: false, code: e.code || 'NET', message: e.message || '' })); } };
+        const apply = (list, res) => { let err = ''; list.forEach((r, i) => { const x = res[i] || {}; if (x.ok) S.basket.rows = S.basket.rows.filter(y => y !== r); else if (!err && x.code !== 'DN_USED') err = x.message || x.code || ''; }); return err; };
+        const finish = err => {
+          const left = S.basket ? S.basket.rows.length : 0;
+          if (!left) { S.basket = null; S.result = { kind: 'move', status: 'MATCH', offline: false, title: T('ចូលស្តុក ', 'Stock IN ') + total + T(' បន្ទាត់ រួចរាល់', ' lines posted'), detail: '', docId: '' }; S.view = 'result'; route(); refreshQuiet(); return; }
+          if (err) toast(T('រក្សាទុកបាន ', 'Saved ') + (total - left) + ' · ' + err + ' · ' + T('បន្ទាត់នៅក្នុងបញ្ជី', 'lines stay in the basket'));
+          route();
+        };
+        btn.disabled = true; btn.textContent = T('កំពុងរក្សាទុក…', 'Saving…') + ' ' + total;
+        const res = await send(rows);
+        if (!res) return;
+        const err = apply(rows, res);
+        // Same DN + material + qty already saved: one alert for those lines, the user decides (Save anyway resends them with confirmDup).
+        const dups = rows.filter((r, i) => !(res[i] || {}).ok && (res[i] || {}).code === 'DN_USED');
+        if (!dups.length) return finish(err);
+        route();
+        dupAsk('IN', T(dups.length + ' បន្ទាត់ ធ្លាប់បានរក្សាទុករួចហើយ (DN + សម្ភារៈ + ចំនួន)', dups.length + ' line(s) already saved (same DN + material + qty).'), async () => {
+          const again = dups.map(r => ({ pl: Object.assign({}, r.pl, { confirmDup: true, remark: [r.pl.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · ') }) }));
+          const res2 = await send(again);
+          if (!res2) return;
+          finish(apply(dups, res2));
+        });
       };
     }
     refresh();

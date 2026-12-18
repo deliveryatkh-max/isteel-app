@@ -74,6 +74,7 @@ function route_(action, p, user) {
     case 'out': return withLock_(() => out_(user, p.out || {}));
     case 'ledger': return ledger_(user, p);
     case 'move': return withLock_(() => move_(user, p));
+    case 'moveBatch': return moveBatch_(user, p);   // Kim, 18 Dec 2026: Stock IN basket, all lines in one request
     case 'transfer': return withLock_(() => transfer_(user, p));
     case 'card': return card_(user, p);
     case 'binCards': return binCards_(user, p);
@@ -1732,6 +1733,16 @@ function lowSince_(s, bin, d) {
 }
 
 // Stock IN or Stock OUT on one line of a bin. Reference document is optional (field hidden, Kim 20 Nov 2026).
+// Stock IN basket (Kim, 18 Dec 2026): every line in one request, one lock. Each line gets its own result, so a
+// DN_USED or a bad line does not stop the others. Same requestId = same post, so a retry never doubles a line.
+function moveBatch_(user, p) {
+  const lines = Array.isArray(p.lines) ? p.lines.slice(0, 80) : [];
+  if (!lines.length) fail_('BAD', 'No lines to save.');
+  return withLock_(() => ({ results: lines.map(line => {
+    try { return { ok: true, res: move_(user, line || {}) }; }
+    catch (e) { const m = /^([A-Z_]+):\s*([\s\S]*)$/.exec(String(e.message || '')); return { ok: false, code: m ? m[1] : 'ERR', message: m ? m[2] : String(e.message || '') }; }
+  }) }));
+}
 function move_(user, p) {
   const who = counter_(user);
   const dup = posted_(p.requestId);
