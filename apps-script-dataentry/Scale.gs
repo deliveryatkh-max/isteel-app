@@ -173,6 +173,22 @@ function scTrucks_() {
       if (d && t.drivers.indexOf(d) < 0) t.drivers.push(d);
     });
   }
+  // Usual Truck column of the master Employee List (Kim, 18 Dec 2026): the driver's own truck(s), plates separated by comma.
+  const el = mdTab_('Employee List');
+  if (el && el.getLastRow() > 1) {
+    const ev = el.getRange(1, 1, el.getLastRow(), el.getLastColumn()).getDisplayValues();
+    const eh = ev[0].map(x => String(x).trim()), eT = eh.indexOf('Usual Truck'), eF = eh.indexOf('Full Name'), eK = eh.indexOf('Khmer Name'), eA = eh.indexOf('Active');
+    if (eT >= 0) ev.slice(1).forEach(r => {
+      if (eA >= 0 && /^(no|false)$/i.test(String(r[eA]).trim())) return;
+      const d = (eK >= 0 ? String(r[eK]).trim() : '') || (eF >= 0 ? String(r[eF]).trim() : '');
+      if (!d) return;
+      String(r[eT]).split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).forEach(plate => {
+        let t = map[scNorm_(plate)];
+        if (!t) { t = map[scNorm_(plate)] = { plate: plate, company: '', drivers: [], type: '', empty: '', insp: '', max: '' }; out.push(t); }
+        if (t.drivers.indexOf(d) < 0) t.drivers.push(d);
+      });
+    });
+  }
   out.sort((a, b) => a.plate.localeCompare(b.plate));
   return out;
 }
