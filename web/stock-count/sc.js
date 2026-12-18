@@ -958,6 +958,14 @@
     if (usePc && Number(pc)) parts.push(`${fmtQty(Number(pc))} ${T('រាយ', 'pcs')}${isKg(u.uom) ? ' × ' + fmtQty(u.kg) : ''}`);
     return { qty: String(qty), text: `${parts.join(' + ')} = <b>${fmtQty(qty)} ${esc(u.uom)}</b>` };
   }
+  // Option B bulk Stock IN (Kim, 18 Dec 2026): one bin, many batches, one Submit. Lines stay on the phone until Submit.
+  function basketHtml() {
+    const rows = S.basket && S.bin && S.basket.bin === S.bin.bin ? S.basket.rows : [];
+    if (!rows.length) return '';
+    return `<section class="card basket"><div class="bk-h"><b>${T('បានបន្ថែម', 'In basket')}: ${rows.length}</b><span class="muted">${esc(S.basket.ref || '')}</span></div>
+      ${rows.map((r, i) => `<div class="bk-r"><span>${esc(r.label)}</span><button type="button" class="linkbtn" data-bkdel="${i}" aria-label="${T('លុប', 'Remove')}">✕</button></div>`).join('')}
+      <button type="button" class="btn big ok" id="mSubmitAll">${T('បញ្ជាក់ទាំងអស់', 'Submit all')} (${rows.length})</button></section>`;
+  }
   function moveScreen() {
     const b = S.bin, m = S.move, isIn = m.type === 'IN', isTr = m.type === 'TRANSFER', lines = b.lines || [];
     const opts = lines.map((l, i) => `<option value="${i}" ${m.line === i ? 'selected' : ''}>${esc(l.material)} · ${esc(l.batch)} · ${fmtQty(l.book)} ${esc(l.uom)}</option>`).join('');
@@ -1003,6 +1011,8 @@
         <input id="mRmk" type="text" maxlength="150" autocomplete="off" placeholder="${T('ឧ. Sale Return, ទំនិញត្រឡប់មកវិញ', 'e.g. Sale Return')}">
         <div class="live" id="mAfter"></div>
       </section>
+      ${isIn ? basketHtml() : ''}
+      ${isIn ? `<button type="button" class="btn big ghost" id="mAdd" disabled>＋ ${T('បន្ថែម ហើយស្កេនបន្ទាប់', 'Add & scan next')}</button>` : ''}
       <button type="button" class="btn big vm-keep ${isIn ? 'ok' : isTr ? 'blue' : 'warn'}" id="mSave" disabled>${T('បញ្ជាក់', 'Confirm')} ${typeLabel(m.type)}</button>
       <button type="button" class="btn ghost big" id="back">${T('ត្រឡប់', 'Back')}</button>`);
 
@@ -1075,6 +1085,7 @@
       const after = u && !empty && isFinite(Number(q.qty)) ? round3(isIn ? u.book + Number(q.qty) : u.book - Number(q.qty)) : null;
       $('#mAfter').innerHTML = bad ? `<span class="need-text">${esc(bad)}</span>` : `${T('សមតុល្យក្រោយ', 'Balance after')}: <b>${fmtQty(after)} ${esc(u.uom)}</b>`;
       $('#mSave').disabled = !!bad;
+      if ($('#mAdd')) $('#mAdd').disabled = !!bad;
       // Bundle summary from Pcs per bundle in the material master (Kim, 20 Nov).
       $('#mSum').innerHTML = u ? `<span>${T('ស្តុក', 'On hand')}</span><b>${bdTxt(u.book, u) || fmtQty(u.book) + ' ' + esc(u.uom)}</b>${bdTxt(u.book, u) ? `<small>${fmtQty(u.book)} ${esc(u.uom)}</small>` : ''}`
         + (after != null && !bad && bdTxt(after, u) ? `<small class="mh-after">${T('ក្រោយ', 'After')}: ${bdTxt(after, u)}</small>` : '') : '';
@@ -1227,6 +1238,47 @@
           dupAsk(m.type, msg, () => { m.dupOk = true; $('#mSave').click(); }); return; } }
       if ($('#mRef')) histAdd(isIn ? 'ref_in' : 'ref_out', $('#mRef').value); if ($('#mBatch')) histAdd('batch', $('#mBatch').value); if ($('#mTo')) histAdd('bin', $('#mTo').value);
       const l = line(); saveMove(l, isIn && !l, l ? null : { material: m.pick.material, batch: $('#mBatch').value.trim(), sloc: guessSloc(m.pick), desc: m.pick.desc, uom: m.unit.uom }); };
+    if (isIn) {
+      if (!S.basket || S.basket.bin !== b.bin) S.basket = { bin: b.bin, rows: [], ref: '' };
+      if ($('#mRef') && !$('#mRef').value && S.basket.ref) $('#mRef').value = S.basket.ref;
+      // Add the current line to the basket, then start the next one (same bin and reference).
+      if ($('#mAdd')) $('#mAdd').onclick = () => {
+        if ($('#mRef')) $('#mRef').value = refFix($('#mRef').value);
+        const l = line(), src = l || { material: m.pick.material, batch: $('#mBatch').value.trim(), sloc: guessSloc(m.pick), desc: m.pick.desc, uom: m.unit.uom };
+        const qty = Number(m.qty), ref = $('#mRef').value.trim();
+        const pl = { requestId: newId(), type: 'IN', bin: b.bin, material: src.material, batch: src.batch, sloc: src.sloc, qty: qty, reference: ref,
+          remark: [$('#mRmk') ? $('#mRmk').value.trim() : '', $('#mBd').value && m.short && m.short.length ? shortTxt(m.short, (m.unit || {}).ppb) : ''].filter(Boolean).join(' · ') };
+        if (!l) { pl.desc = src.desc; pl.uom = src.uom; }
+        if ($('#mBd').value || $('#mPc').value) { pl.bundles = Number($('#mBd').value) || 0; pl.pieces = Number($('#mPc').value) || 0; }
+        if ($('#mPost') && $('#mPost').value && $('#mPost').value !== today()) pl.postDate = $('#mPost').value;
+        S.basket.rows.push({ pl: pl, label: src.material + ' · ' + src.batch + ' · ' + fmtQty(qty) + ' ' + ((m.unit || {}).uom || '') });
+        S.basket.ref = ref;
+        if (ref) histAdd('ref_in', ref);
+        toast(T('បានបន្ថែម', 'Added') + ' · ' + S.basket.rows.length);
+        m.pick = null; m.line = -1; m.short = []; m.qty = '';
+        route();
+      };
+      document.querySelectorAll('[data-bkdel]').forEach(x => { x.onclick = () => { S.basket.rows.splice(Number(x.dataset.bkdel), 1); route(); }; });
+      if ($('#mSubmitAll')) $('#mSubmitAll').onclick = async () => {
+        const btn = $('#mSubmitAll'), total = S.basket.rows.length; let done = 0;
+        btn.disabled = true;
+        while (S.basket && S.basket.rows.length) {
+          const r = S.basket.rows[0];
+          btn.textContent = T('កំពុងរក្សាទុក…', 'Saving…') + ' ' + (done + 1) + '/' + total;
+          let out;
+          try { out = DEMO ? demoMove(r.pl, null) : await api('move', r.pl); }
+          catch (e) {
+            if (e.code === 'AUTH') { S.signedOut = true; route(); return; }
+            toast(T('រក្សាទុកបាន ', 'Saved ') + done + ' · ' + (e.message || '') + ' · ' + T('បន្ទាត់នេះនៅក្នុងបញ្ជី', 'this line stays in the basket'));
+            route(); return;
+          }
+          S.basket.rows.shift(); done++;
+        }
+        S.basket = null;
+        S.result = { kind: 'move', status: 'MATCH', offline: false, title: T('ចូលស្តុក ', 'Stock IN ') + done + T(' បន្ទាត់ រួចរាល់', ' lines posted'), detail: '', docId: '' };
+        S.view = 'result'; route(); refreshQuiet();
+      };
+    }
     refresh();
   }
 
