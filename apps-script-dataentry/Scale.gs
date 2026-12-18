@@ -1203,3 +1203,34 @@ function scScanReset_(p, user) {
   scLog_(user, 'scan ' + date, 'scan reset', '', c, 0, '');
   return { n: c };
 }
+
+// ---- One-time clean-up of driver names on old tickets (Kim, 18 Dec 2026) ----
+// Run fixDriverNamesCheck() first (only writes the tab "Driver Name Fix" with what WOULD change), then fixDriverNames().
+// A name is changed only when, after removing the number, spaces and invisible characters, it equals one Khmer Name of the
+// master Employee List. Everything else (junk, blank, no match) is left alone. Every change is kept in "Driver Name Fix".
+function fixDriverNamesCheck() { return fixDriverNames_(false); }
+function fixDriverNames() { return fixDriverNames_(true); }
+function fixDriverNames_(apply) {
+  const nrm = s => String(s || '').replace(/[\s\u200b\u200c\u200d.\d]/g, '').replace(/\u17bb\u17b8/g, '\u17b8');
+  const el = mdTab_('Employee List');
+  if (!el) throw new Error('Employee List not found');
+  const ev = el.getDataRange().getDisplayValues(), eh = ev[0].map(x => String(x).trim()), eK = eh.indexOf('Khmer Name');
+  if (eK < 0) throw new Error('Khmer Name column not found');
+  const emp = {};
+  ev.slice(1).forEach(r => { const k = String(r[eK]).trim(); if (k && !emp[nrm(k)]) emp[nrm(k)] = k; });
+  const sh = sheet_(SC.TK, SC_TK_COLS), n = sh.getLastRow() - 1;
+  if (n < 1) return 0;
+  const cD = SC_TK_COLS.indexOf('Driver') + 1, rng = sh.getRange(2, cD, n, 1), vals = rng.getValues();
+  const tk = sh.getRange(2, 1, n, 1).getValues();
+  const out = [];
+  vals.forEach((r, i) => {
+    const old = String(r[0] || '').trim(); if (!old) return;
+    const to = emp[nrm(old)];
+    if (to && to !== old) { out.push([new Date(), i + 2, tk[i][0], old, to, apply ? 'changed' : 'would change']); r[0] = to; }
+  });
+  let log = SpreadsheetApp.getActive().getSheetByName('Driver Name Fix');
+  if (!log) { log = SpreadsheetApp.getActive().insertSheet('Driver Name Fix'); log.getRange(1, 1, 1, 6).setValues([['Time', 'Row', 'Ticket', 'Old name', 'New name', 'Result']]).setFontWeight('bold'); log.setFrozenRows(1); }
+  if (out.length) log.getRange(log.getLastRow() + 1, 1, out.length, 6).setValues(out);
+  if (apply && out.length) rng.setValues(vals);
+  return out.length;
+}
