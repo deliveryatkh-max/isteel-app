@@ -1587,8 +1587,25 @@
   // The weigher scans the printed tickets of one day; the scan is compared with the system's tickets of that day.
   // A code is a ticket number (WB-…) or a plate (the barcode on the ticket template); a plate matches one ticket of that day at a time.
   const SCANBAD = () => getJ('sc_scanbad', {});
-  const scanGet = d => getJ('sc_scan_' + d, []);
-  const scanSet = (d, l) => set('sc_scan_' + d, JSON.stringify(l.slice(-600)));
+  // Scans live on the server (tab "Scan Check") so every device sees them; scans not sent yet wait on this PC (sc_scanp_<date>).
+  const SCANSRV = {};
+  const scanPend = d => getJ('sc_scanp_' + d, []);
+  const scanPendSet = (d, l) => set('sc_scanp_' + d, JSON.stringify(l.slice(-300)));
+  const scanGet = d => (SCANSRV[d] || []).concat(scanPend(d));
+  async function scanPull(d) {
+    if (DEMO) return;
+    const r = await api('scScanList', { date: d });
+    SCANSRV[d] = (r.scans || []).map(x => ({ code: x.code, at: x.at, id: x.id }));
+    const ids = {}; SCANSRV[d].forEach(x => { if (x.id) ids[x.id] = 1; });
+    scanPendSet(d, scanPend(d).filter(x => !ids[x.id]));   // already on the server
+  }
+  async function scanPush(d) {
+    for (const x of scanPend(d).slice()) {
+      try { await api('scScanAdd', { date: d, code: x.code, at: x.at, id: x.id }); }
+      catch (e) { return; }   // offline: stays pending, tried again on the next scan
+      (SCANSRV[d] = SCANSRV[d] || []).push(x); scanPendSet(d, scanPend(d).filter(y => y.id !== x.id));
+    }
+  }
   function scanCompare(date, sys, codes) {
     const day = sys.filter(x => String(x.t1 || '').slice(0, 10) === date), used = {}, res = [];
     codes.forEach(c => {
@@ -1653,19 +1670,21 @@
       Object.assign(bad, m); set('sc_scanbad', JSON.stringify(bad));
       $('#scLast').textContent = last;
     }
-    const load = async () => { sys = null; paint(); try { sys = await scanTickets(date); } catch (e) { toast(e.message); sys = []; } paint(); $('#scIn').focus(); };
+    const load = async () => { sys = null; paint(); try { sys = await scanTickets(date); await scanPush(date); await scanPull(date); } catch (e) { toast(e.message); sys = sys || []; } paint(); $('#scIn').focus(); };
+    const tick = setInterval(async () => { if (!document.body.contains(back)) { clearInterval(tick); return; } if (!sys) return; try { await scanPush(date); await scanPull(date); paint(); } catch (e) { /* offline */ } }, 12000);
     const beep = ok => { try { const A = new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(A.destination); o.start(); setTimeout(() => { o.stop(); A.close(); }, ok ? 90 : 300); } catch (e) { /* silent */ } };
     $('#scIn').onkeydown = e => {
       if (e.key !== 'Enter') return;
       const code = e.target.value.trim(); e.target.value = '';
       if (!code || !sys) return;
-      const l = scanGet(date); l.push({ code, at: new Date().toTimeString().slice(0, 5) }); scanSet(date, l);
+      const l0 = scanPend(date); l0.push({ code, at: new Date().toTimeString().slice(0, 5), id: uid() }); scanPendSet(date, l0); const l = scanGet(date);
       const r = scanCompare(date, sys, l).res.pop();
       last = code + ' · ' + (r && r.kind === 'ok' ? '✅ ' + t('ត្រូវគ្នា', 'matched') : r && r.kind === 'twice' ? '❌ ' + t('ស្កេនពីរដង', 'scanned twice') : r && r.kind === 'other' ? '❌ ' + t('ថ្ងៃផ្សេង', 'other day') : '❌ ' + t('រកមិនឃើញ', 'not found'));
       beep(r && r.kind === 'ok'); paint();
+      scanPush(date).then(paint);
     };
     $('#scDate').onchange = e => { date = e.target.value || today(); last = ''; load(); };
-    $('#scReset').onclick = () => { if ($('#scReset').dataset.arm) { scanSet(date, []); delete $('#scReset').dataset.arm; $('#scReset').textContent = '↺ ' + t('ចាប់ផ្តើមស្កេនឡើងវិញ', 'Reset scan'); last = ''; paint(); } else { $('#scReset').dataset.arm = '1'; $('#scReset').textContent = t('ចុចម្តងទៀតដើម្បីលុប', 'Tap again to clear'); setTimeout(() => { const b = $('#scReset'); if (b) { delete b.dataset.arm; b.textContent = '↺ ' + t('ចាប់ផ្តើមស្កេនឡើងវិញ', 'Reset scan'); } }, 4000); } };
+    $('#scReset').onclick = () => { if ($('#scReset').dataset.arm) { scanPendSet(date, []); SCANSRV[date] = []; api('scScanReset', { date }).catch(e => toast(e.message)); delete $('#scReset').dataset.arm; $('#scReset').textContent = '↺ ' + t('ចាប់ផ្តើមស្កេនឡើងវិញ', 'Reset scan'); last = ''; paint(); } else { $('#scReset').dataset.arm = '1'; $('#scReset').textContent = t('ចុចម្តងទៀតដើម្បីលុប', 'Tap again to clear'); setTimeout(() => { const b = $('#scReset'); if (b) { delete b.dataset.arm; b.textContent = '↺ ' + t('ចាប់ផ្តើមស្កេនឡើងវិញ', 'Reset scan'); } }, 4000); } };
     $('#scX').onclick = () => { back.remove(); if ($('#lBody')) paintListBody(); };
     $('#scXls').onclick = () => {
       if (!sys || !window.XLSX) return;

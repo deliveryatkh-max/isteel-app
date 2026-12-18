@@ -72,6 +72,9 @@ function scaleRoute_(action, p, user) {
     case 'scApprove': return withLock_(() => scApprove_(p, user));
     case 'scMissed': return scMissed_(p);
     case 'scScanReport': return scScanReport_(p, user);
+    case 'scScanAdd': return withLock_(() => scScanAdd_(p, user));
+    case 'scScanList': return scScanList_(p);
+    case 'scScanReset': return withLock_(() => scScanReset_(p, user));
     default: fail_('BAD', 'Unknown action');
   }
 }
@@ -1158,4 +1161,29 @@ function scScanReport_(p, user) {
   chats.forEach(c => { try { const r = JSON.parse(UrlFetchApp.fetch('https://api.telegram.org/bot' + tok + '/sendMessage', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ chat_id: c, text: lines.join('\n'), parse_mode: 'HTML' }), muteHttpExceptions: true }).getContentText() || '{}'); if (r && r.ok) sent++; } catch (e) { /* next chat */ } });
   if (!sent) fail_('SEND', 'Telegram did not accept the message. Check the chat ID and that the bot is in the group.', 'Telegram មិនទទួលសារ។ សូមពិនិត្យ Chat ID និងថា bot នៅក្នុងក្រុម។');
   return { sent: sent };
+}
+
+/** Scan check scans are kept on the sheet, so every device sees the same scans of a day (Kim, 18 Dec 2026). */
+const SC_SCAN_COLS = ['Date', 'Code', 'Time', 'By', 'Client ID'];
+function scScanAdd_(p, user) {
+  const date = clip_(p.date, 10), code = clip_(p.code, 60), id = clip_(p.id, 40);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !code) fail_('BAD', 'A date and a code are needed.');
+  const sh = sheet_('Scan Check', SC_SCAN_COLS), n = sh.getLastRow();
+  if (id && n > 1 && sh.getRange(2, 5, n - 1, 1).getDisplayValues().some(r => r[0] === id)) return { dup: true };   // sent twice: keep one
+  sh.getRange(n + 1, 1, 1, 5).setNumberFormat('@').setValues([[date, code, clip_(p.at, 5), user.name, id]]);
+  return { ok: true };
+}
+function scScanList_(p) {
+  const date = clip_(p.date, 10), sh = sheet_('Scan Check', SC_SCAN_COLS), n = sh.getLastRow();
+  if (n < 2) return { scans: [] };
+  return { scans: sh.getRange(2, 1, n - 1, 5).getDisplayValues().filter(r => r[0] === date).map(r => ({ code: r[1], at: r[2], by: r[3], id: r[4] })) };
+}
+function scScanReset_(p, user) {
+  const date = clip_(p.date, 10), sh = sheet_('Scan Check', SC_SCAN_COLS), n = sh.getLastRow();
+  if (n < 2) return { n: 0 };
+  const v = sh.getRange(2, 1, n - 1, 1).getDisplayValues();
+  let c = 0;
+  for (let i = v.length - 1; i >= 0; i--) if (v[i][0] === date) { sh.deleteRow(i + 2); c++; }
+  scLog_(user, 'scan ' + date, 'scan reset', '', c, 0, '');
+  return { n: c };
 }
