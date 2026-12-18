@@ -1639,7 +1639,7 @@
     const old = $('#scanPop'); if (old) old.remove();
     const back = document.createElement('div');
     back.className = 'popwrap'; back.id = 'scanPop';
-    let date = LIST.from === LIST.to && LIST.from !== ALL_FROM ? LIST.from : today(), sys = null, sendArm = 0, last = '';
+    let date = LIST.from === LIST.to && LIST.from !== ALL_FROM ? LIST.from : today(), sys = null, sendArm = 0, last = '', FLT = 'all', scanRows = [];
     back.innerHTML = `<div class="popbox scanbox" role="dialog" aria-modal="true" style="max-width:940px;max-height:92vh;overflow:auto;border-top-color:#0b2a55">
       <div class="fhead"><h2>🔍 ${t('ស្កេនពិនិត្យប័ណ្ណ', 'Scan check')}</h2><div class="facts"><button type="button" class="btn" id="scX">✕ ${t('បិទ', 'Close')}</button></div></div>
       <div class="filters fpanel"><label class="frange">📅 ${t('ថ្ងៃត្រួតពិនិត្យ', 'Date to check')}<span><input type="date" class="in" id="scDate" value="${date}"></span></label>
@@ -1657,14 +1657,24 @@
       $('#scSys').innerHTML = `${t('ក្នុងប្រព័ន្ធ', 'System')}: <b>${c.day.length}</b> (${t('រួចរាល់', 'Done')} ${c.day.filter(x => x.status === 'Done').length} · ${t('នៅលើទីតាំង', 'On site')} ${c.day.filter(x => x.status === 'Open').length})`;
       $('#scK').innerHTML = [['b', scanGet(date).length, t('បានស្កេន', 'Scanned')], ['g', c.matched, '✅ ' + t('ត្រូវគ្នា', 'Matched')], ['o', c.missing.length, '⚠️ ' + t('មានក្នុងប្រព័ន្ធ មិនទាន់ស្កេន', 'In system, paper not scanned')], ['r', nf.length + oth.length + tw.length, '❌ ' + t('ស្កេនហើយ មិនត្រូវ/ថ្ងៃផ្សេង/ពីរដង', 'Not found / other day / twice')]]
         .map(k => `<div class="kpi k-${k[0]}"><b>${k[1]}</b>${k[2]}</div>`).join('');
+      const hm = v => String(v || '').slice(11, 16), tm = x => hm(x.t1) + (x.t2 ? '–' + hm(x.t2) : ''), job = x => x ? (typeOf(x) === 'In' ? '⬇️ ' + typeName('In') : typeOf(x) === 'Out' ? '⬆️ ' + typeName('Out') : '') : '';
+      // row = [class, ticket, result, truck, scanned code, scanned at, company, come to, DN, in–out, gross, tare, net, operator, why]
+      const R = (cl, x, code, at, res, why) => [cl, x ? x.no : code, res, x ? x.plate : '', code || '', at || '', x ? x.company || '' : '', job(x), x ? (x.dns || []).join(', ') : '', x ? tm(x) : '', x ? x.gross : '', x ? x.tare : '', x ? x.net : '', x ? x.op || '' : '', why];
       const rows = [].concat(
-        c.missing.map(x => ['m', x.no, '⚠️ ' + t('បាត់ក្រដាស', 'Missing paper'), x.plate, x.net, t('នៅក្នុងប្រព័ន្ធ មិនទាន់ស្កេន', 'In system, not scanned')]),
-        nf.map(r => ['u', r.code, '❌ ' + t('រកមិនឃើញ', 'Not found'), '', '', t('គ្មានប័ណ្ណនេះថ្ងៃនេះ', 'No such ticket on this day')]),
-        oth.map(r => ['u', r.x.no, '❌ ' + t('ថ្ងៃផ្សេង', 'Other day'), r.x.plate, '', t('ប័ណ្ណថ្ងៃ ', 'Ticket dated ') + dmy(r.x.t1)]),
-        tw.map(r => ['u', r.x.no, '❌ ' + t('ស្កេនពីរដង', 'Scanned twice'), r.x.plate, r.x.net, t('ស្កេនម្តងទៀត ', 'Again at ') + (r.at || '')]),
-        c.onsite.map(x => ['', x.no, '⏳ ' + t('នៅលើទីតាំង', 'On site'), x.plate, '', t('មិនរាប់', 'Not counted')]));
-      $('#scT').innerHTML = rows.length ? `<div class="tbl"><table class="tt"><tr><th>${t('ប័ណ្ណ', 'Ticket')}</th><th>${t('លទ្ធផល', 'Result')}</th><th>${t('ឡាន', 'Truck')}</th><th>Net</th><th>${t('មូលហេតុ', 'Why')}</th></tr>${rows.map(r => `<tr class="${r[0] === 'm' ? 'scanm' : r[0] === 'u' ? 'scanu' : ''}"><td class="mono">${esc(r[1])}</td><td><b>${r[2]}</b></td><td>${esc(r[3])}</td><td class="r mono">${r[4] === '' ? '' : kg(r[4])}</td><td>${esc(r[5])}</td></tr>`).join('')}</table></div>`
+        c.missing.map(x => R('m', x, '', '', '⚠️ ' + t('បាត់ក្រដាស', 'Missing paper'), t('នៅក្នុងប្រព័ន្ធ មិនទាន់ស្កេន', 'In system, not scanned'))),
+        nf.map(r => R('u', null, r.code, r.at, '❌ ' + t('រកមិនឃើញ', 'Not found'), t('គ្មានប័ណ្ណនេះថ្ងៃនេះ', 'No such ticket on this day'))),
+        oth.map(r => R('u', r.x, r.code, r.at, '❌ ' + t('ថ្ងៃផ្សេង', 'Other day'), t('ប័ណ្ណថ្ងៃ ', 'Ticket dated ') + dmy(r.x.t1))),
+        tw.map(r => R('u', r.x, r.code, r.at, '❌ ' + t('ស្កេនពីរដង', 'Scanned twice'), t('ស្កេនម្តងទៀត ', 'Again at ') + (r.at || ''))),
+        c.onsite.map(x => R('', x, '', '', '⏳ ' + t('នៅលើទីតាំង', 'On site'), t('មិនរាប់', 'Not counted'))),
+        c.res.filter(r => r.kind === 'ok').map(r => R('g', r.x, r.code, r.at, '✅ ' + t('ត្រូវគ្នា', 'Matched'), '')));
+      const shown = rows.filter(r => FLT === 'ok' ? r[0] === 'g' : FLT === 'bad' ? r[0] === 'm' || r[0] === 'u' : true);
+      const chip = (k, n, l) => `<button type="button" class="chip${FLT === k ? ' on' : ''}" data-flt="${k}">${l} <b>${n}</b></button>`;
+      const head = `<div class="scflt">${chip('all', rows.length, t('ទាំងអស់', 'All'))}${chip('bad', rows.filter(r => r[0] === 'm' || r[0] === 'u').length, '⚠️ ' + t('មិនត្រូវ', 'Problems'))}${chip('ok', rows.filter(r => r[0] === 'g').length, '✅ ' + t('ត្រូវគ្នា', 'Matched'))}</div>`;
+      const TH = [t('ប័ណ្ណ', 'Ticket'), t('លទ្ធផល', 'Result'), t('ឡាន', 'Truck'), t('កូដស្កេន', 'Scanned code'), t('ម៉ោងស្កេន', 'Scan time'), t('ក្រុមហ៊ុន', 'Company'), t('ឡើង/ទំនិញ', 'Come to'), 'DN', t('ម៉ោង', 'In–out'), 'Gross', 'Tare', 'Net', t('អ្នកថ្លឹង', 'Weigher'), t('មូលហេតុ', 'Why')];
+      $('#scT').innerHTML = rows.length ? head + `<div class="tbl"><table class="tt"><tr>${TH.map(h => `<th>${h}</th>`).join('')}</tr>${shown.map(r => `<tr class="${r[0] === 'm' ? 'scanm' : r[0] === 'u' ? 'scanu' : r[0] === 'g' ? 'scang' : ''}"><td class="mono">${esc(r[1])}</td><td><b>${r[2]}</b></td><td>${esc(r[3])}</td><td class="mono">${esc(r[4])}</td><td class="mono">${esc(r[5])}</td><td>${esc(r[6])}</td><td>${r[7]}</td><td>${esc(r[8])}</td><td class="mono">${esc(r[9])}</td>${[10, 11, 12].map(i => `<td class="r mono">${r[i] === '' || r[i] == null ? '' : kg(r[i])}</td>`).join('')}<td>${esc(r[13])}</td><td>${esc(r[14])}</td></tr>`).join('')}</table></div>`
         : `<div class="empty">${scanGet(date).length ? '✅ ' + t('ត្រូវគ្នាទាំងអស់', 'Everything matches') : t('ចាប់ផ្តើមស្កេន', 'Start scanning')}</div>`;
+      $('#scT').querySelectorAll('[data-flt]').forEach(b => { b.onclick = () => { FLT = b.dataset.flt; paint(); }; });
+      scanRows = rows;
       const bad = SCANBAD(), m = reasons(c);
       Object.keys(bad).forEach(k => { if (c.day.some(x => x.no === k)) delete bad[k]; });
       Object.assign(bad, m); set('sc_scanbad', JSON.stringify(bad));
@@ -1688,11 +1698,8 @@
     $('#scX').onclick = () => { back.remove(); if ($('#lBody')) paintListBody(); };
     $('#scXls').onclick = () => {
       if (!sys || !window.XLSX) return;
-      const c = cmp(), data = [['Date', 'Ticket / code', 'Result', 'Truck', 'Net (kg)', 'Note']]
-        .concat(c.res.filter(r => r.kind === 'ok').map(r => [date, r.x.no, 'Matched', r.x.plate, num(r.x.net), r.code]))
-        .concat(c.missing.map(x => [date, x.no, 'Paper not scanned', x.plate, num(x.net), '']))
-        .concat(c.res.filter(r => r.kind !== 'ok').map(r => [date, r.x ? r.x.no : r.code, r.kind === 'nf' ? 'Not found' : r.kind === 'twice' ? 'Scanned twice' : 'Other day', r.x ? r.x.plate : '', r.x ? num(r.x.net) : '', r.code + ' ' + (r.at || '')]))
-        .concat(c.onsite.map(x => [date, x.no, 'On site (not counted)', x.plate, '', '']));
+      const data = [['Date', 'Ticket', 'Result', 'Truck', 'Scanned code', 'Scan time', 'Company', 'Come to', 'DN', 'In–out', 'Gross (kg)', 'Tare (kg)', 'Net (kg)', 'Weigher', 'Why']]
+        .concat(scanRows.map(r => [date, r[1], String(r[2]).replace(/^\S+\s/, ''), r[3], r[4], r[5], r[6], String(r[7]).replace(/^\S+\s/, ''), r[8], r[9], num(r[10]), num(r[11]), num(r[12]), r[13], r[14]]));
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), 'Scan check'); XLSX.writeFile(wb, 'Scan_check_' + date + '.xlsx');
     };
     $('#scTg').onclick = async () => {

@@ -612,3 +612,9 @@ h3.mt { margin: 18px 2px 8px; font-size: 16px; }
 .tt tr.scanbad td { background: #fff0d6; }
 
 .dnkg tr.dnpart td { font-size: 12px; color: #556; padding-top: 0; border-top: 0; }
+
+.scanbox tr.scang td { background: #f0faf2; }
+.scanbox .scflt { display: flex; gap: 6px; margin: 4px 0 8px; flex-wrap: wrap; }
+.scanbox .chip { border: 1px solid #c5d0e0; background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; }
+.scanbox .chip.on { background: #0b2a55; color: #fff; border-color: #0b2a55; }
+.scanbox .tbl { overflow-x: auto; }
