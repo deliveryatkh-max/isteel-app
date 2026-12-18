@@ -1253,12 +1253,18 @@
         if (!l) { pl.desc = src.desc; pl.uom = src.uom; }
         if ($('#mBd').value || $('#mPc').value) { pl.bundles = Number($('#mBd').value) || 0; pl.pieces = Number($('#mPc').value) || 0; }
         if ($('#mPost') && $('#mPost').value && $('#mPost').value !== today()) pl.postDate = $('#mPost').value;
+        // Kim, 18 Dec: same material + batch + qty already in the basket = alert, the user decides.
+        const dupRow = S.basket.rows.some(r => r.pl.bin === pl.bin && String(r.pl.material).toUpperCase() === String(pl.material).toUpperCase() && String(r.pl.batch).toUpperCase() === String(pl.batch).toUpperCase() && Number(r.pl.qty) === Number(pl.qty));
+        if (dupRow && !m.basketOk) { dupAsk('IN', T('សម្ភារៈ ' + pl.material + ' បាច់ ' + pl.batch + ' ចំនួន ' + fmtQty(qty) + ' មាននៅក្នុងបញ្ជីរួចហើយ', 'Material ' + pl.material + ', batch ' + pl.batch + ', qty ' + fmtQty(qty) + ' is already in the basket.'), () => { m.basketOk = true; $('#mAdd').click(); }); return; }
+        m.basketOk = false;
         S.basket.rows.push({ pl: pl, label: src.material + ' · ' + src.batch + ' · ' + fmtQty(qty) + ' ' + ((m.unit || {}).uom || '') });
         S.basket.ref = ref;
         if (ref) histAdd('ref_in', ref);
         toast(T('បានបន្ថែម', 'Added') + ' · ' + S.basket.rows.length);
         m.pick = null; m.line = -1; m.short = []; m.qty = '';
         route();
+        // Kim, 18 Dec: open the batch scanner for the next line straight away.
+        setTimeout(() => { const bs = $('#mBatchScan'); if (bs) bs.click(); }, 0);
       };
       document.querySelectorAll('[data-bkdel]').forEach(x => { x.onclick = () => { S.basket.rows.splice(Number(x.dataset.bkdel), 1); route(); }; });
       if ($('#mSubmitAll')) $('#mSubmitAll').onclick = async () => {
