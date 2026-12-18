@@ -1241,6 +1241,8 @@
     if (isIn) {
       if (!S.basket || S.basket.bin !== b.bin) S.basket = { bin: b.bin, rows: [], ref: '' };
       if ($('#mRef') && !$('#mRef').value && S.basket.ref) $('#mRef').value = S.basket.ref;
+      // Kim, 18 Dec: an empty bin (no stock in it yet) starts with First Time Stock In in the reference box.
+      if ($('#mRef') && !$('#mRef').value && !lines.some(l => Number(l.book) > 0)) $('#mRef').value = FIRST_IN;
       // Add the current line to the basket, then start the next one (same bin and reference).
       if ($('#mAdd')) $('#mAdd').onclick = () => {
         if ($('#mRef')) $('#mRef').value = refFix($('#mRef').value);
