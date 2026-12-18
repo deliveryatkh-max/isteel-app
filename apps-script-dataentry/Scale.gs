@@ -1228,8 +1228,8 @@ function fixDriverNames_(apply) {
     const to = emp[nrm(old)];
     if (to && to !== old) { out.push([new Date(), i + 2, tk[i][0], old, to, apply ? 'changed' : 'would change']); r[0] = to; }
   });
-  let log = SpreadsheetApp.getActive().getSheetByName('Driver Name Fix');
-  if (!log) { log = SpreadsheetApp.getActive().insertSheet('Driver Name Fix'); log.getRange(1, 1, 1, 6).setValues([['Time', 'Row', 'Ticket', 'Old name', 'New name', 'Result']]).setFontWeight('bold'); log.setFrozenRows(1); }
+  let log = ss_().getSheetByName('Driver Name Fix');
+  if (!log) { log = ss_().insertSheet('Driver Name Fix'); log.getRange(1, 1, 1, 6).setValues([['Time', 'Row', 'Ticket', 'Old name', 'New name', 'Result']]).setFontWeight('bold'); log.setFrozenRows(1); }
   if (out.length) log.getRange(log.getLastRow() + 1, 1, out.length, 6).setValues(out);
   if (apply && out.length) rng.setValues(vals);
   return out.length;
