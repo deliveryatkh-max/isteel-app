@@ -904,9 +904,9 @@ function scaleTrip_(p) {
         if (d && (d.leg === 'canceled' || d.leg === 'moved')) return;
         const part = split[dn] > 0 ? split[dn] : (dnsHere.length === 1 && kg > 0 ? kg : null);
         let o = byDn[dn];
-        if (!o) { o = byDn[dn] = { dn: dn, kg: null, wh: r.wh || (batch[0] && batch[0].wh) || '' }; out.push(o); }
-        // a DN loaded at two warehouses adds up (Kim, 15 Dec 2026: one DN, several warehouses)
-        if (part != null) o.kg = (o.kg || 0) + part;
+        if (!o) { o = byDn[dn] = { dn: dn, kg: null, wh: r.wh || (batch[0] && batch[0].wh) || '', parts: [] }; out.push(o); }
+        // a DN loaded at two warehouses adds up (Kim, 15 Dec 2026: one DN, several warehouses); parts = kg of each warehouse for the scale screen (Kim, 18 Dec 2026)
+        if (part != null) { o.kg = (o.kg || 0) + part; o.parts.push({ wh: r.wh || (batch[0] && batch[0].wh) || '', kg: part }); }
       });
       closed = true;
     }

@@ -899,7 +899,9 @@ test('one DN loaded at two warehouses: the scale prefill adds the kg up (Kim, 15
   step(e); ok(rec(e, WH, { code: 6, tripId: a.tripId, wh: 'PNP1', kg: 400, websling: false }));
   step(e); ok(rec(e, WH, { code: 5, tripId: a.tripId, wh: 'PNP2', dns: [{ dn: '9000000001' }], confirm: CF }));
   step(e); ok(rec(e, WH, { code: 6, tripId: a.tripId, wh: 'PNP2', kg: 600, websling: false }));
-  assert.deepStrictEqual(ok(e.call('scaleTrip', { plate: 'TEST-0001' }, GUARD)).dns.map(d => d.kg), [1000]);
+  const st = ok(e.call('scaleTrip', { plate: 'TEST-0001' }, GUARD));
+  assert.deepStrictEqual(st.dns.map(d => d.kg), [1000]);
+  assert.deepStrictEqual(st.dns[0].parts.map(x => [x.wh, x.kg]), [['PNP1', 400], ['PNP2', 600]], 'kg of each warehouse is listed (Kim, 18 Dec 2026)');
 });
 
 test('no waiting on a truck that left or a canceled trip; Cancel trip ends a running wait (15 Dec 2026)', () => {

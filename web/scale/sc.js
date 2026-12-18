@@ -174,6 +174,7 @@
       F.dns = list.map(z => z.dn);
       F.dnkg = {};
       list.forEach(z => { if (Number(z.kg) > 0) F.dnkg[z.dn] = Number(z.kg); });
+      F.dnparts = {}; list.forEach(z => { if (Array.isArray(z.parts) && z.parts.length > 1) F.dnparts[z.dn] = z.parts; });   // one DN from several warehouses: the kg of each is shown under it (Kim, 18 Dec 2026)
       keepForm(); paintForm();
       toast('📦 ' + t('DN និង kg ពីឃ្លាំង (ដឹកជញ្ជូន)', 'DN and kg from the warehouse (Delivery)'));
     } catch (e) { /* no internet: the weigher types them */ }
@@ -908,7 +909,7 @@
           <div class="dnbox in${dnNeed(sel) && !F.dns.length ? ' need' : ''}" id="dnBox">${F.dns.map((d, i) => `<span class="dn">${esc(d)}<button type="button" data-dn="${i}" aria-label="Remove">×</button></span>`).join('')}
             <input id="fDn" autocomplete="off" inputmode="numeric" placeholder="${t('វាយ ឬស្កេន DN (លេខ ៨ ឬ ១០ ខ្ទង់) ហើយចុច Enter', 'Type or scan a DN (8 or 10 digits), press Enter')}"></div>
           ${F.dns.length ? `<div class="dnkg" id="dnKg"><table><tr><th>🧾 DN</th><th class="r">${t('ទម្ងន់លើ DN (kg)', 'Kg on the DN')} ${req}</th></tr>
-            ${F.dns.map((d, i) => `<tr><td class="mono">${esc(d)}</td><td class="r"><input class="in dkin mono${dnKgOf(F, d) ? '' : ' need'}" data-dk="${i}" inputmode="numeric" autocomplete="off" value="${dnKgOf(F, d) || ''}"></td></tr>`).join('')}
+            ${F.dns.map((d, i) => `<tr><td class="mono">${esc(d)}</td><td class="r"><input class="in dkin mono${dnKgOf(F, d) ? '' : ' need'}" data-dk="${i}" inputmode="numeric" autocomplete="off" value="${dnKgOf(F, d) || ''}"></td></tr>${((F.dnparts || {})[d] || []).map(w => `<tr class="dnpart"><td>🏭 ${esc(w.wh || '')}</td><td class="r mono">${kg(w.kg)}</td></tr>`).join('')}`).join('')}
             <tr class="tot"><td>${t('សរុប DN', 'DN total')}</td><td class="r mono" id="dnTot">—</td></tr></table><div id="dnCmp"></div></div>` : ''}</div>` : ''}
         ${`<div class="field span2"><label class="f lc-grey">📝 ${t('កំណត់ចំណាំ', 'Note')}</label><input class="in" id="fNote" autocomplete="off" value="${esc(F.note)}"></div>`}
       </div>
