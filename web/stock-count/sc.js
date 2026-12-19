@@ -1282,32 +1282,38 @@
         setTimeout(() => { const bs = $('#mBatchScan'); if (bs) bs.click(); }, 0);
       };
       document.querySelectorAll('[data-bkdel]').forEach(x => { x.onclick = () => { S.basket.rows.splice(Number(x.dataset.bkdel), 1); route(); }; });
-      if ($('#mSubmitAll')) $('#mSubmitAll').onclick = async () => {
-        const btn = $('#mSubmitAll'), rows = S.basket.rows.slice(), total = rows.length;
-        // One request for every line (Kim, 18 Dec: saving one by one was too slow). Lines already saved are taken out of the basket.
+      if ($('#mSubmitAll')) $('#mSubmitAll').onclick = () => {
+        // Instant (Kim, 19 Dec 2026): the screen shows "saved" at once and the lines post in the background.
+        // Lines the server refuses come back into the basket with the reason; a DN already saved asks once.
+        const rows = S.basket.rows.slice(), total = rows.length;
+        S.basket = null;
+        S.result = { kind: 'move', status: 'MATCH', offline: false, pending: true, title: T('ចូលស្តុក ', 'Stock IN ') + total + T(' បន្ទាត់ រួចរាល់', ' lines posted'), detail: '', docId: '' };
+        S.view = 'result'; route();
         const send = async list => { if (DEMO) return list.map(x => { const o = demoMove(x.pl, null); return o && o.duplicate ? { ok: true, res: o } : (o && o.error ? { ok: false, code: o.error, message: o.message || '' } : { ok: true, res: o }); }); try { const outR = []; for (let i = 0; i < list.length; i += 6) { const part = list.slice(i, i + 6); outR.push(...((await api('moveBatch', { lines: part.map(x => x.pl) })).results || [])); } return outR; }
           catch (e) { if (e.code === 'AUTH') { S.signedOut = true; route(); return null; } return list.map(() => ({ ok: false, code: e.code || 'NET', message: e.message || '' })); } };
-        const apply = (list, res) => { let err = ''; list.forEach((r, i) => { const x = res[i] || {}; if (x.ok) S.basket.rows = S.basket.rows.filter(y => y !== r); else if (!err && x.code !== 'DN_USED') err = x.message || x.code || ''; }); return err; };
-        const finish = err => {
-          const left = S.basket ? S.basket.rows.length : 0;
-          if (!left) { S.basket = null; S.result = { kind: 'move', status: 'MATCH', offline: false, title: T('ចូលស្តុក ', 'Stock IN ') + total + T(' បន្ទាត់ រួចរាល់', ' lines posted'), detail: '', docId: '' }; S.view = 'result'; route(); refreshQuiet(); return; }
-          if (err) toast(T('រក្សាទុកបាន ', 'Saved ') + (total - left) + ' · ' + err + ' · ' + T('បន្ទាត់នៅក្នុងបញ្ជី', 'lines stay in the basket'));
-          route();
+        const backToBasket = list => { if (!list.length) return; S.basket = S.basket || { bin: list[0].pl.bin, rows: [], ref: '' }; S.basket.rows = S.basket.rows.concat(list); };
+        const finishUp = (savedN, failed) => {
+          if (S.result && S.result.kind === 'move') { S.result.pending = false; if (failed.length) S.result.title = T('រក្សាទុកបាន ', 'Saved ') + savedN + T(' · មិនបាន ', ' · not saved ') + failed.length; if (S.view === 'result') route(); }
+          if (failed.length) { backToBasket(failed.map(f => f.r)); toast(failed[0].msg + ' · ' + T('បន្ទាត់នៅក្នុងបញ្ជី', 'lines are back in the basket')); if (S.view !== 'result') route(); }
+          refreshQuiet();
         };
-        btn.disabled = true; btn.textContent = T('កំពុងរក្សាទុក…', 'Saving…') + ' ' + total;
-        const res = await send(rows);
-        if (!res) return;
-        const err = apply(rows, res);
-        // Same DN + material + qty already saved: one alert for those lines, the user decides (Save anyway resends them with confirmDup).
-        const dups = rows.filter((r, i) => !(res[i] || {}).ok && (res[i] || {}).code === 'DN_USED');
-        if (!dups.length) return finish(err);
-        route();
-        dupAsk('IN', T(dups.length + ' បន្ទាត់ ធ្លាប់បានរក្សាទុករួចហើយ (DN + សម្ភារៈ + ចំនួន)', dups.length + ' line(s) already saved (same DN + material + qty).'), async () => {
-          const again = dups.map(r => ({ pl: Object.assign({}, r.pl, { confirmDup: true, remark: [r.pl.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · ') }) }));
-          const res2 = await send(again);
-          if (!res2) return;
-          finish(apply(dups, res2));
-        });
+        (async () => {
+          const res = await send(rows);
+          if (!res) return;
+          const failed = [], dups = [];
+          rows.forEach((r, i) => { const x = res[i] || {}; if (x.ok) return; if (x.code === 'DN_USED') dups.push(r); else failed.push({ r: r, msg: x.message || x.code || '' }); });
+          const savedN = rows.length - failed.length - dups.length;
+          if (!dups.length) return finishUp(savedN, failed);
+          // Same DN + material + qty already saved: one alert for those lines, the user decides (Save anyway resends them with confirmDup).
+          dupAsk('IN', T(dups.length + ' បន្ទាត់ ធ្លាប់បានរក្សាទុករួចហើយ (DN + សម្ភារៈ + ចំនួន)', dups.length + ' line(s) already saved (same DN + material + qty).'), async () => {
+            const again = dups.map(r => ({ pl: Object.assign({}, r.pl, { confirmDup: true, remark: [r.pl.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · ') }) }));
+            const res2 = await send(again);
+            if (!res2) return;
+            const f2 = [];
+            again.forEach((r, i) => { const x = res2[i] || {}; if (!x.ok) f2.push({ r: { pl: Object.assign({}, r.pl, { confirmDup: false }) }, msg: x.message || x.code || '' }); });
+            finishUp(savedN + dups.length - f2.length, failed.concat(f2));
+          }, () => { backToBasket(dups); finishUp(savedN, failed); });
+        })();
       };
     }
     refresh();
@@ -1392,7 +1398,7 @@
     bg.onclick = e => { if (e.target === bg || e.target.closest('[data-no]')) bg.remove(); else if (e.target.closest('[data-yes]')) { bg.remove(); onYes(); } };
     document.body.appendChild(bg);
   }
-  function dupAsk(type, msg, onYes) {
+  function dupAsk(type, msg, onYes, onNo) {
     const bg = document.createElement('div');
     bg.className = 'sheet-bg';
     const isIn = type === 'IN';
@@ -1403,7 +1409,7 @@
       <p class="muted">${T('ពិនិត្យមុនពេលរក្សាទុក។ បើជាការដឹកជញ្ជូនថ្មីពិតប្រាកដ ចុច «នៅតែរក្សាទុកដដែរ»។', 'Please check before saving. If this really is a new delivery, tap Save anyway.')}</p>
       <div class="dupask-btns"><button type="button" class="btn ghost" data-no>${T('បោះបង់', 'Cancel')}</button><button type="button" class="btn warn" data-yes>${T('នៅតែរក្សាទុកដដែរ', 'Save anyway')}</button></div></div>`;
     const close = () => bg.remove();
-    bg.onclick = e => { if (e.target === bg || e.target.closest('[data-no]')) close(); else if (e.target.closest('[data-yes]')) { close(); onYes(); } };
+    bg.onclick = e => { if (e.target === bg || e.target.closest('[data-no]')) { close(); if (onNo) onNo(); } else if (e.target.closest('[data-yes]')) { close(); onYes(); } };
     document.body.appendChild(bg);
   }
   // Fresh data from the server without leaving the current screen.
