@@ -1431,9 +1431,11 @@ function batches_(user) {
       list = [];
       try {
         const rows = Utilities.parseCsv(Utilities.ungzip(DriveApp.getFileById(meta.id).getBlob().setContentType('application/x-gzip')).getDataAsString('UTF-8').replace(/^\uFEFF/, ''));
-        const hr = rows.findIndex((r, i) => i < 15 && r.some(c => /^(material|product)$/i.test(String(c).trim())));
+        // Header may read "Material", "Material Number", "Material No." or "Product" (Kim's MB52, 19 Dec 2026): match all, never "Material Description/Group".
+        const matHdr = c => /^(material|product)( ?(number|no\.?|code|num))?$/i.test(String(c).trim());
+        const hr = rows.findIndex((r, i) => i < 15 && r.some(matHdr));
         if (hr >= 0) {
-          const H = rows[hr].map(h => String(h).trim()), cM = H.findIndex(h => /^(material|product)$/i.test(h)), cB = H.findIndex(h => /^batch/i.test(h)), cQ = H.findIndex(h => /^unrestricted/i.test(h));
+          const H = rows[hr].map(h => String(h).trim()), cM = H.findIndex(matHdr), cB = H.findIndex(h => /^batch/i.test(h)), cQ = H.findIndex(h => /^unrestricted/i.test(h));
           // [batch, material, unrestricted qty summed over the kept SLocs of this file] (Kim, 17 Dec 2026: qty auto-fill from MB52)
           if (cB >= 0) { const sum = {}; rows.slice(hr + 1).forEach(r => { const bt = String(r[cB] || '').trim(), m = String(r[cM] || '').trim(); if (!bt || !m) return; const k = bt + '|' + m, q = cQ >= 0 ? Number(String(r[cQ] || '').replace(/,/g, '')) : NaN; if (!sum[k]) { sum[k] = [bt, m, null]; list.push(sum[k]); } if (isFinite(q)) sum[k][2] = Math.round(((sum[k][2] || 0) + q) * 1000) / 1000; }); }
         }
