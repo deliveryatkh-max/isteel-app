@@ -1490,8 +1490,10 @@
   function lineScreen(mode) {
     const b = S.bin;
     const isCount = mode === 'count';
+    // Kim, 19 Dec: each count line gets its own colour box, so lines are easy to tell apart.
+    const LINE_CLR = ['#2563eb', '#16a34a', '#f97316', '#9333ea', '#dc2626', '#0891b2'];
     const rows = (b.lines || []).map((l, i) => isCount
-      ? `<div class="cline" data-line="${i}">
+      ? `<div class="cline" data-line="${i}" style="--lc:${LINE_CLR[i % LINE_CLR.length]}">
         <button type="button" class="chead" data-fold><span class="cdesc">${esc(l.desc)}</span><span class="ccode">${esc(l.material)} <span class="muted">Batch: ${esc(l.batch)}</span></span><i aria-hidden="true">▾</i></button>
         <div class="seg cmode"><button type="button" data-i="${i}" data-mode="good" class="on">✅ ${T('ល្អ', 'Good')}</button><button type="button" data-i="${i}" data-mode="dmg">⚠️ ${T('ខូច', 'Damaged')} <b></b></button></div>
         <div class="seg cbox">
