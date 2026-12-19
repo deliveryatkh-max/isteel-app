@@ -971,6 +971,7 @@
     return { qty: String(qty), text: `${parts.join(' + ')} = <b>${fmtQty(qty)} ${esc(u.uom)}</b>` };
   }
   // Option B bulk Stock IN (Kim, 18 Dec 2026): one bin, many batches, one Submit. Lines stay on the phone until Submit.
+  const BK_MAX = 20;
   function basketHtml() {
     const rows = S.basket && S.bin && S.basket.bin === S.bin.bin ? S.basket.rows : [];
     if (!rows.length) return '';
@@ -1268,6 +1269,8 @@
         if (!l) { pl.desc = src.desc; pl.uom = src.uom; }
         if ($('#mBd').value || $('#mPc').value) { pl.bundles = Number($('#mBd').value) || 0; pl.pieces = Number($('#mPc').value) || 0; }
         if ($('#mPost') && $('#mPost').value && $('#mPost').value !== today()) pl.postDate = $('#mPost').value;
+        // Kim, 19 Dec: at most 20 lines per Submit all, so each submit stays quick and no line is lost to a timeout.
+        if (S.basket.rows.length >= BK_MAX) { toast(T('ច្រើនបំផុត ' + BK_MAX + ' បន្ទាត់ក្នុងមួយដង · សូមបញ្ជាក់ទាំងអស់ជាមុន', 'Max ' + BK_MAX + ' lines per submit. Submit all first.')); return; }
         // Kim, 18 Dec: same material + batch + qty already in the basket = alert, the user decides.
         const dupRow = S.basket.rows.some(r => r.pl.bin === pl.bin && String(r.pl.material).toUpperCase() === String(pl.material).toUpperCase() && String(r.pl.batch).toUpperCase() === String(pl.batch).toUpperCase() && Number(r.pl.qty) === Number(pl.qty));
         if (dupRow && !m.basketOk) { dupAsk('IN', T('សម្ភារៈ ' + pl.material + ' បាច់ ' + pl.batch + ' ចំនួន ' + fmtQty(qty) + ' មាននៅក្នុងបញ្ជីរួចហើយ', 'Material ' + pl.material + ', batch ' + pl.batch + ', qty ' + fmtQty(qty) + ' is already in the basket.'), () => { m.basketOk = true; $('#mAdd').click(); }); return; }
