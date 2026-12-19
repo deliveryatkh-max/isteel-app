@@ -97,6 +97,8 @@ function route_(action, p, user) {
     case 'undoStep': return undoStep_(p, user);
     case 'waitStart': return waitStart_(p, user);
     case 'waitReport': return waitReport_(p, user);
+    case 'qrTruck': return qrTruck_(p, user);
+    case 'qrGate': return qrGate_(p, user);
     case 'kpcInfo': return kpcInfo_(p, user);
     case 'kpcSave': return kpcSave_(p, user);
     case 'kpcDelete': return kpcDelete_(p, user);

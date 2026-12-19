@@ -1345,3 +1345,52 @@ function kpcReport_(p, user) {
   const pass = rows.filter(r => r.pf === 'Pass').length;
   return { month: month, n: rows.length, kg: rows.reduce((a, r) => a + r.kg, 0), pass: pass, byDistrict: grp(r => r.dist), byTruck: grp(r => r.truck), late: rows.filter(r => r.pf === 'Fail').sort((a, b) => b.days - a.days).slice(0, 30), rows: rows };
 }
+
+// ===== No-scale branches (Kim, 19 Dec 2026, admin test) =====
+// The weigher scans the truck QR: the truck's fixed empty weight counts as the 1st weight and opens the trip (Gate In).
+// At Gate Out the 2nd weight is calculated: empty + the End Loading kg. Both are marked "QR fixed" / "QR calc" in the Time Log remark.
+/** Fixed empty weight of a plate from the Truck master: last weighed on the scale, else the inspection certificate. */
+function qrTruckMaster_(plate) {
+  let sh = mdTab_('Truck');
+  if (!sh) { const id = prop_('USERS_SHEET_ID'); sh = id ? SpreadsheetApp.openById(id).getSheetByName('Truck') : null; }
+  const out = { plate: plate, known: false, empty: 0, src: '', insp: 0, max: 0, company: '' };
+  if (!sh) return out;
+  const t = tableOf_(sh), j = n => t.head.findIndex(h => h.toLowerCase().indexOf(n) === 0);
+  const jP = t.head.indexOf('CODE'), jA = j('actual vehicle weight'), jI = j('inspected vehicle weight'), jM = j('max. gross weight'), jC = t.head.indexOf('ក្រុមហ៊ុន');
+  if (jP < 0) return out;
+  const r = t.rows.find(x => normPlate(x[jP]) === plate);
+  if (!r) return out;
+  out.known = true;
+  out.insp = jI < 0 ? 0 : Number(r[jI]) || 0;
+  out.max = jM < 0 ? 0 : Number(r[jM]) || 0;
+  out.company = jC < 0 ? '' : text_(r[jC]);
+  const act = jA < 0 ? 0 : Number(r[jA]) || 0;
+  out.empty = act || out.insp;
+  out.src = act ? 'scale' : out.insp ? 'certificate' : '';
+  return out;
+}
+/** Screen data after a QR scan (the plate is the QR text or typed): the truck, its fixed weight and the open trip. */
+function qrTruck_(p, user) {
+  need_(user, 'admin');
+  const plate = normPlate(String(p.plate || '').replace(/^.*[?&#\/]plate=|^.*\//, ''));
+  if (!plate) fail_('BAD', 'Scan or type the plate.', 'សូមស្កេន ឬវាយស្លាកលេខ។');
+  const m = qrTruckMaster_(plate);
+  const trip = scaleTrip_({ plate: plate });
+  const goods = trip.ready ? (trip.dns || []).reduce((a, d) => a + (Number(d.kg) || 0), 0) : 0;
+  const over = m.max && m.insp && goods ? goods > m.max - m.insp : false;
+  return { plate: plate, master: m, trip: trip.found ? { id: trip.tripId, ready: !!trip.ready, dns: trip.dns || [] } : null, goods: goods, gross: m.empty && goods ? m.empty + goods : 0, over: over };
+}
+function qrGate_(p, user) {
+  need_(user, 'admin');
+  const d = qrTruck_(p, user), kind = p.kind === 'out' ? 'out' : 'in';
+  const stamp = 'QR-' + d.plate + '-' + fmt_(now_(), 'yyMMddHHmm');
+  if (kind === 'in') {
+    if (!d.master.empty) fail_('NO_WEIGHT', 'This truck has no fixed empty weight in the Truck master.', 'ឡានមិនមានទម្ងន់ទទេកំណត់ក្នុង Truck master។');
+    const r = scaleGate_({ kind: 'in', plate: d.plate, kg: d.master.empty, ticket: stamp, driver: p.driver, company: d.master.company }, user);
+    return Object.assign({ empty: d.master.empty, src: d.master.src }, r);
+  }
+  if (!d.trip) fail_('NO_TRIP', 'No open trip for this truck. Do Gate In first.', 'គ្មានជើងបើកសម្រាប់ឡាននេះ។ ធ្វើ Gate In ជាមុន។');
+  if (!d.trip.ready) fail_('NOT_READY', 'The warehouse has not finished End Loading.', 'ឃ្លាំងមិនទាន់បញ្ចប់ End Loading។');
+  const r = scaleGate_({ kind: 'out', plate: d.plate, ticket: stamp, net: d.goods, dns: d.trip.dns.map(x => x.dn) }, user);
+  return Object.assign({ empty: d.master.empty, goods: d.goods, gross: d.gross, over: d.over }, r);
+}
