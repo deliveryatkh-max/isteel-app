@@ -1191,20 +1191,23 @@
       $('#mMat').oninput = () => { m.pick = null; show(); refresh(); };
       $('#mMat').onfocus = show;
       document.addEventListener('click', function off(e) { if (!document.body.contains(sug)) return document.removeEventListener('click', off); if (!e.target.closest('#mSug, #mMat')) sug.hidden = true; });
-      $('#mBatchScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { $('#mBatch').value = text.trim(); m.batchUser = true; fromBatch(); refresh(); }, 'D261119007');
+      // Kim, 19 Dec: wait for the batch list before looking up, so the first scan fills the material (and qty) without a second scan.
+      $('#mBatchScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { $('#mBatch').value = text.trim(); m.batchUser = true; askBatches().then(() => { fromBatch(); mbFill(); refresh(); }); }, 'D261119007');
       $('#mBatch').addEventListener('input', () => { m.batchUser = true; });
-      $('#mBatch').addEventListener('change', () => { fromBatch(); mbFill(); refresh(); });
-      let bT = 0; $('#mBatch').addEventListener('input', () => { clearTimeout(bT); bT = setTimeout(() => fromBatch(true), 600); });   // typed: look up without leaving the box
+      $('#mBatch').addEventListener('change', () => { askBatches().then(() => { fromBatch(); mbFill(); refresh(); }); });
+      let bT = 0; $('#mBatch').addEventListener('input', () => { clearTimeout(bT); bT = setTimeout(() => askBatches().then(() => fromBatch(true)), 600); });   // typed: look up without leaving the box
     }
     // Product barcode: matched to a line of this bin (batch or material code), or for IN to a Product Master material.
     $('#mScan').onclick = () => scanSheet(T('ស្កេនបាកូដទំនិញ', 'Scan the product barcode'), text => {
       const up = text.toUpperCase();
       const i = lines.findIndex(l => (l.batch && up.indexOf(String(l.batch).toUpperCase()) >= 0) || (l.material && up.indexOf(String(l.material).toUpperCase()) >= 0));
       if (isIn) {
-        const l = lines[i], p = products().find(x => up.indexOf(String(x.material).toUpperCase()) >= 0 || (l && String(x.material).toUpperCase() === String(l.material).toUpperCase()));
-        if (p) { if (l && l.batch && up.indexOf(String(l.batch).toUpperCase()) >= 0) { $('#mBatch').value = l.batch; m.batchUser = true; } choose(p); }
-        else if (batchMats(text).length) { $('#mBatch').value = text.trim(); fromBatch(); refresh(); }
-        else { $('#mMat').value = text; m.pick = null; $('#mMat').focus(); toast(T('រកមិនឃើញក្នុង Product Master', 'Not found in the Product Master')); refresh(); }
+        askBatches().then(() => {   // Kim, 19 Dec: wait for the batch list so the first scan resolves the material
+          const l = lines[i], p = products().find(x => up.indexOf(String(x.material).toUpperCase()) >= 0 || (l && String(x.material).toUpperCase() === String(l.material).toUpperCase()));
+          if (p) { if (l && l.batch && up.indexOf(String(l.batch).toUpperCase()) >= 0) { $('#mBatch').value = l.batch; m.batchUser = true; } choose(p); }
+          else if (batchMats(text).length) { $('#mBatch').value = text.trim(); fromBatch(); refresh(); }
+          else { $('#mMat').value = text; m.pick = null; $('#mMat').focus(); toast(T('រកមិនឃើញក្នុង Product Master', 'Not found in the Product Master')); refresh(); }
+        });
         return;
       }
       if (i >= 0) $('#mLine').value = String(i);
