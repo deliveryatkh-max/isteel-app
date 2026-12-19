@@ -152,6 +152,18 @@
     el.textContent = msg; el.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
   }
+  // Scan beep (Kim, 19 Dec 2026): a short beep when any scanner field reads a code, so the person knows it worked.
+  function scanBeep() {
+    try {
+      keyAudio = keyAudio || new (window.AudioContext || window.webkitAudioContext)();
+      if (keyAudio.state === 'suspended') keyAudio.resume();
+      const o = keyAudio.createOscillator(), g = keyAudio.createGain(), t = keyAudio.currentTime;
+      o.type = 'sine'; o.frequency.value = 1500;
+      g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g); g.connect(keyAudio.destination); o.start(t); o.stop(t + 0.13);
+    } catch (e) { /* no sound on this phone */ }
+    try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+  }
   // Key click on every keypad and the calculator (Kim, 20 Nov): short beep + a tiny vibration where the phone allows it.
   let keyAudio = null;
   function keyClick() {
@@ -483,7 +495,7 @@
     view.hidden = false; msg.hidden = false; msg.textContent = T('ដាក់ QR ក្នុងប្រអប់', 'Hold the QR code inside the square');
     $('#scanBtn').textContent = '✖ ' + T('បិទកាមេរ៉ា', 'Close camera');
     scanner.on = true;
-    if (DEMO) { scanner.timer = setTimeout(() => { stopScan(); openBin(DEMO_BINS[5].bin); }, 1200); return; }
+    if (DEMO) { scanner.timer = setTimeout(() => { scanBeep(); stopScan(); openBin(DEMO_BINS[5].bin); }, 1200); return; }
     try {
       scanner.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
       if (!scanner.on) { stopScan(); return; }
@@ -492,7 +504,7 @@
       const tick = async () => {
         if (!scanner.on) return;
         const text = ok2(await decodeQr(video).catch(() => ''));
-        if (text) { stopScan(); openBin(text.trim()); } else scanner.timer = setTimeout(tick, 180);
+        if (text) { scanBeep(); stopScan(); openBin(text.trim()); } else scanner.timer = setTimeout(tick, 180);
       };
       tick();
     } catch (e) {
@@ -509,7 +521,7 @@
     img.onload = async () => {
       const text = await decodeQr(img).catch(() => '');
       URL.revokeObjectURL(img.src);
-      if (text) openBin(text.trim());
+      if (text) { scanBeep(); openBin(text.trim()); }
       else { msg.hidden = false; msg.textContent = T('រកមិនឃើញ QR Code ក្នុងរូបទេ។ សូមថតម្តងទៀត។', 'No QR code found in the photo. Please try again.'); }
     };
     img.src = URL.createObjectURL(file);
@@ -675,7 +687,7 @@
     const close = () => { on = false; clearTimeout(timer); if (stream) stream.getTracks().forEach(x => x.stop()); bg.remove(); };
     bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]')) close(); };
     document.body.appendChild(bg);
-    if (DEMO) { timer = setTimeout(() => { close(); onText(demoText || ''); }, 1000); return; }
+    if (DEMO) { timer = setTimeout(() => { scanBeep(); close(); onText(demoText || ''); }, 1000); return; }
     (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -686,7 +698,7 @@
         const tick = async () => {
           if (!on) return;
           const text = ok2(await decodeQr(video).catch(() => ''));
-          if (text) { close(); onText(text.trim()); } else timer = setTimeout(tick, 180);
+          if (text) { scanBeep(); close(); onText(text.trim()); } else timer = setTimeout(tick, 180);
         };
         tick();
       } catch (e) { bg.querySelector('.qr-view').hidden = true; bg.querySelector('[data-msg]').textContent = T('មិនអាចបើកកាមេរ៉ាបានទេ។ សូមវាយកូដ។', 'Cannot open the camera. Please type the code.'); }
