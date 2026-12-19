@@ -1298,6 +1298,16 @@
     refresh();
   }
 
+  // Local copy of the server's moveOk guard, so an instant save never shows "posted" for a move the server will reject outright.
+  function moveOkLocal(type, qty, book, uom) {
+    if (!isFinite(qty) || !(qty > 0)) return T('ចំនួនត្រូវលើសពី 0', 'Quantity must be above 0.');
+    if (!/^(kg|kgs|ton|t)$/i.test(String(uom || '').trim()) && Math.floor(qty) !== qty) return T('ចំនួនត្រូវជាលេខគត់', 'Quantity must be a whole number.');
+    if (type !== 'IN' && qty > Number(book || 0)) return T('ចំនួនលើសពីស្តុកក្នុងទីតាំងនេះ', 'Quantity is more than the stock in this bin.');
+    return '';
+  }
+  const balAfter = (type, qty, book) => Math.round((type === 'IN' ? Number(book || 0) + Number(qty) : Number(book || 0) - Number(qty)) * 1000) / 1000;
+  // Instant save (Kim, 19 Dec 2026): show the new balance at once from the phone's own numbers, post in the background,
+  // then reconcile with the server's answer or roll back if it is rejected. No waiting on the round trip.
   async function saveMove(l, isNew, fresh) {
     const b = S.bin, m = S.move, isTr = m.type === 'TRANSFER', qty = Number(m.qty);
     const src = l || fresh;
@@ -1310,34 +1320,50 @@
     if (m.dupOk && pl.reference && !isTr) { pl.confirmDup = true; pl.remark = [pl.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · '); }   // already said Save anyway to the phone's own warning: don't ask twice
     if (!isTr && $('#mPost') && $('#mPost').value && $('#mPost').value !== today()) pl.postDate = $('#mPost').value;   // late entry (Kim, 7 Dec 2026)
     const action = isTr ? 'transfer' : 'move';
-    const btn = $('#mSave'); btn.disabled = true; btn.textContent = T('កំពុងរក្សាទុក…', 'Saving…');
-    let out, offline = false;
-    const resend = () => { const b2 = $('#mSave'); if (b2) { b2.disabled = true; b2.textContent = T('កំពុងរក្សាទុក…', 'Saving…'); } finish(pl); };
-    const finish = async pl => { try { out = DEMO ? demoMove(pl, l) : await api(action, pl); }
-    catch (e) {
-      if (e.code === 'NET') { saveQueue(queue().concat([{ action: action, payload: pl }])); offline = true; out = {}; }
-      else { if (e.code === 'AUTH') { S.signedOut = true; route(); return; }
-        btn.disabled = false; btn.textContent = T('បញ្ជាក់', 'Confirm') + ' ' + typeLabel(m.type);
+    const uom = (m.unit || {}).uom || (l ? l.uom : src.uom) || '';
+    // Hard blocks checked up front, so "posted" is never shown for a move the server would refuse.
+    const guard = moveOkLocal(m.type, qty, l ? Number(l.book) : 0, uom);
+    if (guard) { toast(guard); return; }
+    if (isTr && pl.toBin.toUpperCase() === b.bin.toUpperCase()) { toast(T('ទីតាំងទៅ ត្រូវខុសពីទីតាំងដើម', 'The destination bin must be different.')); return; }
+    recentAdd({ sig: sigOf({ bin: b.bin, material: src.material, batch: src.batch, type: m.type, qty: m.qty, reference: pl.reference || pl.toBin || '' }) });
+
+    const showResult = (detail, pending, offline, docId) => { S.result = { kind: 'move', status: 'MATCH', offline: !!offline, pending: !!pending, title: typeLabel(m.type) + ' ' + T('រួចរាល់', 'posted'), detail: detail, docId: docId || '' }; S.view = 'result'; route(); };
+    const detailOf = (bal, toBal, u) => { u = u || uom; return `${fmtQty(qty)} ${u} · ${T('សមតុល្យថ្មី', 'New balance')}: ${fmtQty(bal)} ${u}` + (isTr && toBal != null ? ` · ${pl.toBin}: ${fmtQty(toBal)} ${u}` : ''); };
+
+    if (DEMO) { const out = demoMove(pl, l) || {}; if (l) l.book = out.balance; showResult(detailOf(out.balance, out.toBalance), false, false, out.id); return; }
+
+    const sLine = S.stock.find(x => String(x.bin).toUpperCase() === b.bin.toUpperCase() && sameLine(x, src));
+    const oldBook = l ? l.book : null, oldS = sLine ? sLine.book : null;
+    const expBal = balAfter(m.type, qty, l ? Number(l.book) : 0);
+    const dst = isTr ? S.stock.find(x => String(x.bin).toUpperCase() === pl.toBin.toUpperCase() && sameLine(x, src)) : null;
+    const expTo = isTr ? (dst ? Number(dst.book) : 0) + qty : null;
+    const applyExp = () => { if (l) l.book = expBal; if (sLine) sLine.book = expBal; };
+    const revert = () => { if (l && oldBook != null) l.book = oldBook; if (sLine && oldS != null) sLine.book = oldS; };
+    const toForm = () => { S.result = null; S.view = m.from === 'card' ? 'card' : 'bin'; route(); };
+    applyExp();
+    S.lastMove = { id: '', at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${uom}` };
+    showResult(detailOf(expBal, expTo), true, false, '');
+
+    const post = async pl2 => {
+      let out;
+      try { out = await api(action, pl2); }
+      catch (e) {
+        if (e.code === 'NET') { saveQueue(queue().concat([{ action: action, payload: pl2 }])); if (S.result && S.result.kind === 'move') { S.result.pending = false; S.result.offline = true; S.result.detail = ''; if (S.view === 'result') route(); } return; }
+        revert();
+        if (e.code === 'AUTH') { S.signedOut = true; route(); return; }
         // Kim, 16 Dec: DN + Material + Qty seen before = warning pop-up, the user decides (no hard block).
         if (e.code === 'DN_USED' || /DN_USED/.test(e.message || '')) { const msg = String(e.message || '').replace(/^DN_USED:\s*/, '');
-          dupAsk(m.type, msg, () => { pl.confirmDup = true; pl.remark = [pl.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · '); resend(); }); return; }
-        toast(e.message); return; }
-    }
-    recentAdd({ sig: sigOf({ bin: b.bin, material: src.material, batch: src.batch, type: m.type, qty: m.qty, reference: pl.reference || pl.toBin || '' }) });
-    // Keep the phone's copy in step, then refresh quietly from the server.
-    if (!offline) {
-      if (out.id && !out.duplicate) S.lastMove = { id: out.id, at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${out.uom || (l ? l.uom : src.uom) || ''}` };
-      if (l) l.book = out.balance;
-      const s = S.stock.find(x => String(x.bin).toUpperCase() === b.bin.toUpperCase() && sameLine(x, src));
-      if (s) s.book = out.balance;
+          toForm();
+          dupAsk(m.type, msg, () => { pl2.confirmDup = true; pl2.remark = [pl2.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · '); applyExp(); S.lastMove = { id: '', at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${uom}` }; showResult(detailOf(expBal, expTo), true, false, ''); post(pl2); });
+          return; }
+        toast(e.message); toForm(); return;
+      }
+      if (out.id && !out.duplicate) S.lastMove = { id: out.id, at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${out.uom || uom}` };
+      if (out.balance != null) { if (l) l.book = out.balance; if (sLine) sLine.book = out.balance; }
+      if (S.result && S.result.kind === 'move') { S.result.pending = false; if (out.id) S.result.docId = out.id; S.result.detail = detailOf(out.balance, isTr ? out.toBalance : null, out.uom || uom); if (S.view === 'result') route(); }
       refreshQuiet();
-    }
-    const uom = out.uom || (l ? l.uom : src.uom) || '';
-    S.result = { kind: 'move', status: 'MATCH', offline: offline, title: typeLabel(m.type) + ' ' + T('រួចរាល់', 'posted'),
-      detail: offline ? '' : `${fmtQty(qty)} ${uom} · ${T('សមតុល្យថ្មី', 'New balance')}: ${fmtQty(out.balance)} ${uom}` + (isTr ? ` · ${out.toBin || pl.toBin}: ${fmtQty(out.toBalance)} ${uom}` : ''),
-      docId: out.id || '' };
-    S.view = 'result'; route(); };
-    finish(pl);
+    };
+    post(pl);
   }
   // ⚠️ pop-up when DN + Material + Qty was already received/issued (Kim, 16 Dec 2026): Cancel or Save anyway.
   function mbAsk(n, onYes) {
@@ -1616,22 +1642,16 @@
     const lines = readLines(true);
     const note = '';
     const pl = { bin: b.bin, lines: lines, photo: S.photo, note: note };
-    const res = demoCount(b, lines) || null;
-    const btn = $('#submit'); btn.disabled = true;
-    let out;
-    if (DEMO) out = res;
-    else {
-      try { out = await api('submit', { count: pl }); }
-      catch (e) {
-        btn.disabled = false;
-        if (e.code === 'NET') { saveQueue(queue().concat([{ action: 'submit', payload: { count: pl } }])); out = Object.assign(res || {}, { offline: true }); }
-        else if (e.code === 'AUTH') { S.signedOut = true; route(); return; }
-        else { toast(e.message); return; }
-      }
-    }
-    // No Diff / status on screen for now (Kim): the totals and Difference are in the Stock On Hand tab.
-    S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: !!out.offline, kind: 'saved' };
+    if (DEMO) { demoCount(b, lines); S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: false, kind: 'saved' }; S.view = 'result'; S.photo = ''; route(); return; }
+    // Instant save (Kim, 19 Dec 2026): show Saved at once, post in the background. A count never changes Book Qty, so nothing to roll back.
+    S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: false, kind: 'saved' };
     S.view = 'result'; S.photo = ''; route();
+    try { await api('submit', { count: pl }); refreshQuiet(); }
+    catch (e) {
+      if (e.code === 'NET') { saveQueue(queue().concat([{ action: 'submit', payload: { count: pl } }])); if (S.result && S.result.kind === 'saved') { S.result.offline = true; if (S.view === 'result') route(); } }
+      else if (e.code === 'AUTH') { S.signedOut = true; route(); }
+      else { toast(e.message); S.result = null; S.view = S.bin ? 'bin' : 'home'; route(); }
+    }
   }
 
   function demoCount(b, lines) {
@@ -1652,22 +1672,29 @@
     const b = S.bin;
     const lines = readLines(false).filter(l => l.outQty > 0);
     const pl = { bin: b.bin, lines: lines, note: '' };
-    const btn = $('#submit'); btn.disabled = true;
-    let out;
     if (DEMO) {
-      out = { lines: lines.map(l => { const s = b.lines.find(x => x.material === l.material); const after = s.book - l.outQty; s.book = after; return { material: l.material, desc: s.desc, out: l.outQty, after: after }; }) };
-    } else {
-      try { out = await api('out', { out: pl }); }
-      catch (e) {
-        btn.disabled = false;
-        if (e.code === 'NET') { saveQueue(queue().concat([{ action: 'out', payload: { out: pl } }])); out = { lines: lines.map(l => ({ material: l.material, out: l.outQty })), offline: true }; }
-        else if (e.code === 'AUTH') { S.signedOut = true; route(); return; }
-        else { toast(e.message); return; }
-      }
+      const out = { lines: lines.map(l => { const s = b.lines.find(x => x.material === l.material); const after = s.book - l.outQty; s.book = after; return { material: l.material, desc: s.desc, out: l.outQty, after: after }; }) };
+      S.result = { title: T('ចេញស្តុករួច', 'Out saved'), status: 'OUT', lines: out.lines, offline: false, kind: 'out' };
+      S.view = 'result'; route(); return;
     }
-    (out.lines || []).forEach(l => { const s = S.stock.find(x => String(x.bin).toUpperCase() === b.bin.toUpperCase() && x.material === l.material); if (s && l.after != null) s.book = l.after; });
-    S.result = { title: T('ចេញស្តុករួច', 'Out saved'), status: 'OUT', lines: out.lines, offline: !!out.offline, kind: 'out' };
+    // Instant save (Kim, 19 Dec 2026): compute each new balance from the phone, show at once, post in the background, roll back on error.
+    const chg = lines.map(l => { const s = S.stock.find(x => String(x.bin).toUpperCase() === b.bin.toUpperCase() && x.material === l.material); return { l: l, s: s, old: s ? s.book : null, after: s ? round3(Number(s.book) - Number(l.outQty)) : null }; });
+    const bad = chg.find(c => c.after != null && c.after < 0);
+    if (bad) { toast(T('ចំនួនលើសពីស្តុកក្នុងទីតាំងនេះ', 'Quantity is more than the stock in this bin.')); return; }
+    chg.forEach(c => { if (c.s && c.after != null) c.s.book = c.after; });
+    S.result = { title: T('ចេញស្តុករួច', 'Out saved'), status: 'OUT', lines: lines.map(l => ({ material: l.material, out: l.outQty, after: (chg.find(c => c.l === l) || {}).after })), offline: false, pending: true, kind: 'out' };
     S.view = 'result'; route();
+    try {
+      const out = await api('out', { out: pl });
+      (out.lines || []).forEach(l => { const s = S.stock.find(x => String(x.bin).toUpperCase() === b.bin.toUpperCase() && x.material === l.material); if (s && l.after != null) s.book = l.after; });
+      if (S.result && S.result.kind === 'out') { S.result.lines = out.lines; S.result.pending = false; if (S.view === 'result') route(); }
+      refreshQuiet();
+    } catch (e) {
+      chg.forEach(c => { if (c.s && c.old != null) c.s.book = c.old; });
+      if (e.code === 'NET') { saveQueue(queue().concat([{ action: 'out', payload: { out: pl } }])); if (S.result && S.result.kind === 'out') { S.result.offline = true; S.result.pending = false; if (S.view === 'result') route(); } }
+      else if (e.code === 'AUTH') { S.signedOut = true; route(); }
+      else { toast(e.message); S.result = null; S.view = 'bin'; route(); }
+    }
   }
 
   function resultScreen() {
