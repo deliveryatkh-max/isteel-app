@@ -1293,7 +1293,7 @@
           catch (e) { if (e.code === 'AUTH') { S.signedOut = true; route(); return null; } return list.map(() => ({ ok: false, code: e.code || 'NET', message: e.message || '' })); } };
         const backToBasket = list => { if (!list.length) return; S.basket = S.basket || { bin: list[0].pl.bin, rows: [], ref: '' }; S.basket.rows = S.basket.rows.concat(list); };
         const finishUp = (savedN, failed) => {
-          if (S.result && S.result.kind === 'move') { S.result.pending = false; if (failed.length) S.result.title = T('រក្សាទុកបាន ', 'Saved ') + savedN + T(' · មិនបាន ', ' · not saved ') + failed.length; if (S.view === 'result') route(); }
+          if (S.result && S.result.kind === 'move') { S.result.pending = false; if (failed.length) { S.result.title = T('រក្សាទុកបាន ', 'Saved ') + savedN + T(' · មិនបាន ', ' · not saved ') + failed.length; S.result.failedMsgs = failed.map(f => f.msg); } if (S.view === 'result') route(); }
           if (failed.length) { backToBasket(failed.map(f => f.r)); toast(failed[0].msg + ' · ' + T('បន្ទាត់នៅក្នុងបញ្ជី', 'lines are back in the basket')); if (S.view !== 'result') route(); }
           refreshQuiet();
         };
@@ -1734,10 +1734,12 @@
       </section>
       <table class="lines" ${(r.lines || []).length ? '' : 'hidden'}>${r.kind === 'out' ? `<tr><th>Material</th><th>Out</th><th>After</th></tr>` : `<tr><th>Material</th><th>Book</th><th>Counted</th><th>Diff</th></tr>`}${rows}</table>
       <div style="height:12px"></div>
+      ${r.failedMsgs && r.failedMsgs.length ? `<div class="card" style="margin-top:10px"><b>${T('មិនបានរក្សាទុក', 'Not saved')}: ${r.failedMsgs.length}</b>${[...new Set(r.failedMsgs)].map(m => `<p class="muted" style="margin:4px 0 0">${esc(m || '—')}</p>`).join('')}<button type="button" class="btn big" id="toBasket" style="margin-top:10px">${T('ត្រឡប់ទៅកន្ត្រក', 'Back to the basket')}</button></div>` : ''}
       ${r.kind === 'move' ? undoBar() : ''}
       ${r.kind === 'move' && S.bin ? `<button type="button" class="btn big" id="toBin">${T('ត្រឡប់ទៅទីតាំង', 'Back to the bin')} ${esc(S.bin.bin)}</button>` : ''}
       <button type="button" class="btn big ${r.kind === 'move' ? 'ghost' : 'ok'}" id="next">${T('ត្រឡប់ទៅបញ្ជី', 'Back to list')}</button>`);
     if ($('#toBin')) $('#toBin').onclick = () => { S.view = 'bin'; S.result = null; route(); };
+    if ($('#toBasket')) $('#toBasket').onclick = () => { S.result = null; S.view = 'move'; S.move = { type: 'IN', line: -1, requestId: newId(), short: [], qty: '', pick: null }; route(); };
     undoWire();
     $('#next').onclick = () => { S.view = 'home'; S.bin = null; S.result = null; route(); };
   }
