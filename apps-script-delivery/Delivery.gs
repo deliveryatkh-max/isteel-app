@@ -97,6 +97,10 @@ function route_(action, p, user) {
     case 'undoStep': return undoStep_(p, user);
     case 'waitStart': return waitStart_(p, user);
     case 'waitReport': return waitReport_(p, user);
+    case 'kpcInfo': return kpcInfo_(p, user);
+    case 'kpcSave': return kpcSave_(p, user);
+    case 'kpcDelete': return kpcDelete_(p, user);
+    case 'kpcReport': return kpcReport_(p, user);
     case 'waitEnd': return waitEnd_(p, user);
     case 'waitQr': need_(user, 'supervisor'); return waitQr_();
     case 'staleList': need_(user, 'admin'); return staleTrips_();
