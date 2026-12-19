@@ -2137,6 +2137,57 @@ function cfg_() { return settings_(); }
 /** Kim, 17 Dec 2026: every OT inside the 11:00-12:00 break loses that hour (all shifts). This lists, then fixes, Approved and Pending requests
  *  saved before the rule whose hours still include the break. Run fixBreakOverlapPreview first (only lists), then fixBreakOverlap.
  *  Safe to run twice: a fixed row gets "break −" in its Note and is skipped. Rejected rows are never touched. */
+/**
+ * Kim, 19 Dec 2026: driver requests from 1 Nov were worked out against a normal shift. This recalculates them against the fixed
+ * driver shift (Shift Exceptions). Run fixDriverShiftPreview first (changes nothing), then fixDriverShift.
+ * Only Approved / Pending rows of people the rule matches; holiday / day off rows are not shift-dependent and are left alone;
+ * old Auto-mode rows (no "Worked ..." note) cannot be recalculated and are listed. A row that would drop to 0 h is listed, not changed.
+ */
+const DRIVER_FIX_FROM = '2026-11-01';
+function fixDriverShiftPreview() { return fixDriverShift_(false); }
+function fixDriverShift() { return fixDriverShift_(true); }
+function fixDriverShift_(apply) {
+  const ds = dataSheet_(), last = ds.sh.getLastRow(), cfg = cfg_();
+  if (last < 2 || ds.map.note == null || ds.map.from == null || ds.map.to == null || ds.map.id == null || ds.map.date == null) return 'Nothing to fix.';
+  const emps = employeesCached_();
+  const rng = ds.sh.getRange(2, 1, last - 1, ds.width), v = rng.getValues(), d = rng.getDisplayValues();
+  const changed = [], zero = [], old = [], same = [];
+  for (let i = 0; i < v.length; i++) {
+    const st = String(v[i][ds.map.status] || '');
+    if (!/^(Approved|Pending)$/i.test(st)) continue;
+    const dt = v[i][ds.map.date], ymd = dt instanceof Date ? fmt_(dt, 'yyyy-MM-dd') : String(dt || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd) || ymd < DRIVER_FIX_FROM) continue;
+    const one = emps[idText_(v[i][ds.map.id])];
+    const fx = one && one.length === 1 ? fixedShiftFor_(one[0]) : null;
+    if (!fx) continue;
+    const note = String(v[i][ds.map.note] || '');
+    if (/driver shift/i.test(note) || /holiday \/ day off, all time is OT/.test(note)) continue;
+    const label = 'Row ' + (i + 2) + ' ' + v[i][ds.map.name] + ' ' + d[i][ds.map.date] + ' ' + d[i][ds.map.from] + '–' + d[i][ds.map.to];
+    if (!/Worked .* before shift/.test(note)) { old.push(label + ' (' + (+v[i][ds.map.hours] || 0) + ' h, ' + st + ')'); continue; }
+    const a = minutesOf_(d[i][ds.map.from]); let b = minutesOf_(d[i][ds.map.to]);
+    if (a == null || b == null) continue;
+    if (b <= a) b += 1440;
+    let sp; try { sp = splitOt_(a, b, fx, cfg.breakMin, cfg.breakStart); } catch (x) { continue; }
+    const h0 = +v[i][ds.map.hours] || 0, nh = sp.minutes > 0 ? sp.hours : 0;
+    const oldShift = ds.map.shift != null ? String(v[i][ds.map.shift] || '') : '';
+    if (nh === 0) { zero.push(label + ': ' + h0 + ' h -> 0 h (inside the driver shift) (' + st + ')'); continue; }
+    if (Math.abs(nh - h0) < 0.005 && oldShift === fx.name) { same.push(label); continue; }
+    changed.push(label + ': ' + h0 + ' h -> ' + nh + ' h (' + st + ', shift ' + (oldShift || '—') + ' -> ' + fx.name + ')');
+    if (apply) {
+      ds.sh.getRange(i + 2, ds.map.hours + 1).setValue(nh);
+      if (ds.map.shift != null) ds.sh.getRange(i + 2, ds.map.shift + 1).setValue(fx.name);
+      ds.sh.getRange(i + 2, ds.map.note + 1).setValue(note + ' · driver shift ' + fx.time + ' (was ' + (oldShift || '—') + ', ' + h0 + ' h; fixed ' + fmt_(new Date(), 'd MMM') + ')');
+      log_(String(v[i][ds.map.reqId] || ''), 'DRIVER_SHIFT_FIX', 'admin', h0 + ' -> ' + nh + ' (' + oldShift + ' -> ' + fx.name + ')');
+    }
+  }
+  const msg = (apply ? 'Fixed ' : 'Would fix ') + changed.length + ' row(s):\n' + changed.join('\n')
+    + '\n\nWould drop to 0 h (NOT changed, your decision): ' + zero.length + '\n' + zero.join('\n')
+    + '\n\nOld rows without a "Worked ..." note, cannot be recalculated (NOT changed): ' + old.length + '\n' + old.join('\n')
+    + '\n\nAlready right: ' + same.length;
+  console.log(msg);
+  return msg;
+}
+
 function fixBreakOverlapPreview() { return fixBreakOverlap_(false); }
 function fixBreakOverlap() { return fixBreakOverlap_(true); }
 function fixBreakOverlap_(apply) {
