@@ -1289,8 +1289,11 @@
         S.basket = null;
         S.result = { kind: 'move', status: 'MATCH', offline: false, pending: true, title: T('ចូលស្តុក ', 'Stock IN ') + total + T(' បន្ទាត់ រួចរាល់', ' lines posted'), detail: '', docId: '' };
         S.view = 'result'; route();
-        const send = async list => { if (DEMO) return list.map(x => { const o = demoMove(x.pl, null); return o && o.duplicate ? { ok: true, res: o } : (o && o.error ? { ok: false, code: o.error, message: o.message || '' } : { ok: true, res: o }); }); try { const outR = []; for (let i = 0; i < list.length; i += 6) { const part = list.slice(i, i + 6); outR.push(...((await api('moveBatch', { lines: part.map(x => x.pl) })).results || [])); } return outR; }
-          catch (e) { if (e.code === 'AUTH') { S.signedOut = true; route(); return null; } return list.map(() => ({ ok: false, code: e.code || 'NET', message: e.message || '' })); } };
+        const send = async list => { if (DEMO) return list.map(x => { const o = demoMove(x.pl, null); return o && o.duplicate ? { ok: true, res: o } : (o && o.error ? { ok: false, code: o.error, message: o.message || '' } : { ok: true, res: o }); }); const outR = []; for (let i = 0; i < list.length; i += 3) { const part = list.slice(i, i + 3);
+          // Kim, 19 Dec: a failed group marks only its own lines; earlier groups keep their result. Re-sent lines keep their requestId, so the server never posts them twice.
+          try { outR.push(...((await api('moveBatch', { lines: part.map(x => x.pl) })).results || [])); }
+          catch (e) { if (e.code === 'AUTH') { S.signedOut = true; route(); return null; } part.forEach(() => outR.push({ ok: false, code: e.code || 'NET', message: e.message || '' })); } }
+        return outR; };
         const backToBasket = list => { if (!list.length) return; S.basket = S.basket || { bin: list[0].pl.bin, rows: [], ref: '' }; S.basket.rows = S.basket.rows.concat(list); };
         const finishUp = (savedN, failed) => {
           if (S.result && S.result.kind === 'move') { S.result.pending = false; if (failed.length) { S.result.title = T('រក្សាទុកបាន ', 'Saved ') + savedN + T(' · មិនបាន ', ' · not saved ') + failed.length; S.result.failedMsgs = failed.map(f => f.msg); } if (S.view === 'result') route(); }
