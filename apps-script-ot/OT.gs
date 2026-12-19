@@ -473,13 +473,12 @@ function employeeList_() {
   const cfg0 = settings_();
   const employees = employeesCached_();
   const approvers = readApprovers_();
-  const kh = khmerFromHistory_();
   const list = [];
   Object.keys(employees).forEach(id => {
     if (employees[id].length > 1) return;   // duplicated IDs are refused at lookup and submit
     const e = employees[id][0];
     const r = resolveApprover_(id, employees, approvers);
-    list.push({ id, en: e.en, kh: e.kh || kh[id] || '', manager: e.manager || '', ready: r.ok, shift: e.shift || '', shiftTime: e.shiftTime || '', fixedShift: fixedShiftOut_(fixedShiftFor_(e)), otStart: shiftEndHHMM_(e.shiftTime), group: e.group || '', noQr: noQrOf_(e, cfg0), driver: /^driver$/i.test(e.role || '') });
+    list.push({ id, en: e.en, kh: e.kh || '', manager: e.manager || '', ready: r.ok, shift: e.shift || '', shiftTime: e.shiftTime || '', fixedShift: fixedShiftOut_(fixedShiftFor_(e)), otStart: shiftEndHHMM_(e.shiftTime), group: e.group || '', noQr: noQrOf_(e, cfg0), driver: /^driver$/i.test(e.role || '') });
   });
   list.sort((a, b) => a.en.localeCompare(b.en));
   return { list };
@@ -493,7 +492,7 @@ function lookupPublic_(id) {
   if (!r.ok && (r.code === 'NOTFOUND' || r.code === 'DUPLICATE')) fail_(r.code, r.msg);
   const emp = r.emp;
   return {
-    id: emp.id, en: emp.en, kh: emp.kh || khmerFromHistory_()[emp.id] || '',
+    id: emp.id, en: emp.en, kh: emp.kh || '',
     manager: emp.manager || '', ready: r.ok, problem: r.ok ? '' : r.code,
     shift: emp.shift || '', shiftTime: emp.shiftTime || '', fixedShift: fixedShiftOut_(fixedShiftFor_(emp)), otStart: shiftEndHHMM_(emp.shiftTime), group: emp.group || '', noQr: noQrOf_(emp, settings_()), driver: /^driver$/i.test(emp.role || ''),
   };
@@ -1068,7 +1067,7 @@ function submit_(p) {
     if (pl.block) fail_('NOPLAN', 'Your supervisor has not planned OT for you on this date. Ask the supervisor to add you to the plan.');
     const reqId = newRequestId_(ds);
     const now = new Date();
-    let kh = emp.kh || khmerFromHistory_()[emp.id] || '';
+    let kh = emp.kh || '';
     // No Khmer name on file yet: the employee typed it on the form (Khmer letters only). Kept for next time.
     const typedKh = String(p.kh || '').trim().replace(/\s+/g, ' ');
     if (!kh && typedKh) {
@@ -2051,12 +2050,11 @@ function connectTelegram() {
 function checkData() {
   const employees = readEmployees_();
   const approvers = readApprovers_();
-  const kh = khmerFromHistory_();
   const ids = Object.keys(employees);
   const dup = ids.filter(k => employees[k].length > 1);
   const one = ids.filter(k => employees[k].length === 1).map(k => employees[k][0]);
   const noEn = one.filter(e => !e.en).map(e => e.id);
-  const noKh = one.filter(e => !e.kh && !kh[e.id]).map(e => e.id);
+  const noKh = one.filter(e => !e.kh).map(e => e.id);
   const noMgr = one.filter(e => !e.manager).map(e => e.id);
   const noTg = one.filter(e => e.manager && !normUser_(e.telegram)).map(e => e.id);
   CacheService.getScriptCache().remove('shifts'); CacheService.getScriptCache().remove('shiftrules');
