@@ -177,7 +177,6 @@ function batchLive_(user, p) {
   if (!rows.length) fail_('BAD', 'No batch rows in the file.', 'គ្មានជួរ Batch ក្នុងឯកសារ។');
   const f = sapBatchFile_(); let map = {};
   try { map = JSON.parse(f.getBlob().getDataAsString() || '{}'); } catch (e) { map = {}; }
-  const keep = sapKeep_(sapSetupGet_()), set = {}; keep.forEach(k => { set[String(k).toUpperCase()] = 1; });
   const qty = {}; let added = 0, n = 0;
   rows.forEach(r => {
     if (!Array.isArray(r)) return;
@@ -185,9 +184,9 @@ function batchLive_(user, p) {
     if (!b || !m) return; n++;
     const k = (b + '|' + m).toUpperCase();
     if (!map[k]) { map[k] = u ? [b, m, u] : [b, m]; added++; } else if (u && map[k][2] !== u) map[k] = [map[k][0], map[k][1], u];
-    const sl = String(r[3] || '').trim().toUpperCase(), q = Number(String(r[4] == null ? '' : r[4]).replace(/,/g, ''));
+    const q = Number(String(r[4] == null ? '' : r[4]).replace(/,/g, ''));
     if (r[4] === '' || r[4] == null || !isFinite(q)) return;
-    if (sl && keep.length && !set[sl]) return;
+    // Every SLoc counts (Kim, 19 Dec 2026): all SLocs in the file are summed, as the daily MB52 path does.
     qty[k] = Math.round(((qty[k] || 0) + q) * 1000) / 1000;
   });
   f.setContent(JSON.stringify(map));
