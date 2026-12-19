@@ -77,6 +77,11 @@
   const demoBinList = () => DEMO_BINS.map(b => Object.assign({}, b, { lines: DEMO_STOCK.filter(l => l.bin === b.bin).length }));
 
   const S = { list: [], bins: [], stock: [], dash: null, card: null, move: null, lineIdx: -1, user: null, view: 'home', bin: null, mode: '', result: null, photo: '', signedOut: false, blocked: '' };
+  // Kim, 19 Dec: lines the server refused stay listed on the phone until they are saved, on every screen.
+  const UNS_KEY = 'sc_unsaved_v1';
+  const unsGet = () => { try { return JSON.parse(get(UNS_KEY) || '[]'); } catch (e) { return []; } };
+  const unsPut = list => { try { put(UNS_KEY, JSON.stringify(list)); } catch (e) { /* private mode */ } };
+  S.unsaved = unsGet();
 
   // ------------------------------------------------------------------ Apps Script (same sign-in as every iSteel app)
   function claims() {
@@ -365,8 +370,21 @@
     if (S.bin && !DEMO) { const nb = localBin(S.bin.bin.toUpperCase()); if (nb) S.bin = nb; }
     route(); window.scrollTo(0, 0);
   });
+  // Kim, 19 Dec: a red bar on every screen while lines are not saved. Tap it to open them on the Stock IN screen.
+  function unsavedBar() {
+    let bar = document.getElementById('unsBar');
+    if (!S.unsaved.length) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('button'); bar.type = 'button'; bar.id = 'unsBar'; bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:60;background:#dc2626;color:#fff;font:700 16px system-ui,sans-serif;padding:14px 16px;border:0;cursor:pointer'; document.body.appendChild(bar); bar.onclick = reviewUnsaved; }
+    bar.textContent = T('⚠️ ' + S.unsaved.length + ' បន្ទាត់មិនបានរក្សាទុក · ចុចពិនិត្យ', '⚠️ ' + S.unsaved.length + ' line(s) NOT saved. Tap to review');
+  }
+  function reviewUnsaved() {
+    const first = S.unsaved[0]; if (!first) return;
+    S.bin = { bin: first.pl.bin, lines: [] }; S.result = null;
+    S.basket = { bin: first.pl.bin, rows: S.unsaved.filter(u => u.pl.bin === first.pl.bin).map(u => ({ pl: u.pl, label: u.label })), ref: '' };
+    S.move = { type: 'IN', line: -1, requestId: newId(), short: [], qty: '', pick: null }; S.view = 'move'; route();
+  }
   function route() {
-    try { route_(); histSave(); }
+    try { route_(); histSave(); unsavedBar(); }
     catch (e) {   // a drawing error must never leave the loading bars on screen
       view(`<div class="card blocked"><div class="emoji">⚠️</div><h2>${T('មានបញ្ហាបង្ហាញទំព័រ', 'Could not show the page')}</h2><p class="muted">${esc(e && e.message || e)}</p>
         <button type="button" class="btn" onclick="location.reload()">${T('ផ្ទុកឡើងវិញ', 'Reload')}</button></div>`);
@@ -1289,6 +1307,7 @@
         // Instant (Kim, 19 Dec 2026): the screen shows "saved" at once and the lines post in the background.
         // Lines the server refuses come back into the basket with the reason; a DN already saved asks once.
         const rows = S.basket.rows.slice(), total = rows.length;
+        S.unsaved = S.unsaved.filter(u => !rows.some(r => r.pl.requestId === u.pl.requestId)); unsPut(S.unsaved); unsavedBar();
         S.basket = null;
         S.result = { kind: 'move', status: 'MATCH', offline: false, pending: true, title: T('ចូលស្តុក ', 'Stock IN ') + total + T(' បន្ទាត់ រួចរាល់', ' lines posted'), detail: '', docId: '' };
         S.view = 'result'; route();
@@ -1297,10 +1316,10 @@
           try { outR.push(...((await api('moveBatch', { lines: part.map(x => x.pl) })).results || [])); }
           catch (e) { if (e.code === 'AUTH') { S.signedOut = true; route(); return null; } part.forEach(() => outR.push({ ok: false, code: e.code || 'NET', message: e.message || '' })); } }
         return outR; };
-        const backToBasket = list => { if (!list.length) return; S.basket = S.basket || { bin: list[0].pl.bin, rows: [], ref: '' }; S.basket.rows = S.basket.rows.concat(list); };
+        const backToBasket = list => { if (!list.length) return; const ids = new Set(list.map(r => r.pl.requestId)); S.unsaved = S.unsaved.filter(u => !ids.has(u.pl.requestId)).concat(list.map(r => ({ pl: r.pl, label: r.label, msg: r.msg || '' }))); unsPut(S.unsaved); unsavedBar(); };
         const finishUp = (savedN, failed) => {
           if (S.result && S.result.kind === 'move') { S.result.pending = false; if (failed.length) { S.result.title = T('រក្សាទុកបាន ', 'Saved ') + savedN + T(' · មិនបាន ', ' · not saved ') + failed.length; S.result.failedMsgs = failed.map(f => f.msg); } if (S.view === 'result') route(); }
-          if (failed.length) { backToBasket(failed.map(f => f.r)); toast(failed[0].msg + ' · ' + T('បន្ទាត់នៅក្នុងបញ្ជី', 'lines are back in the basket')); if (S.view !== 'result') route(); }
+          if (failed.length) { backToBasket(failed.map(f => ({ pl: f.r.pl, label: f.r.label, msg: f.msg }))); toast(failed[0].msg + ' · ' + T('បន្ទាត់នៅក្នុងបញ្ជី', 'lines are back in the basket')); if (S.view !== 'result') route(); }
           refreshQuiet();
         };
         (async () => {
@@ -1318,7 +1337,7 @@
             const f2 = [];
             again.forEach((r, i) => { const x = res2[i] || {}; if (!x.ok) f2.push({ r: { pl: Object.assign({}, r.pl, { confirmDup: false }) }, msg: x.message || x.code || '' }); });
             finishUp(savedN + dups.length - f2.length, failed.concat(f2));
-          }, () => { backToBasket(dups); finishUp(savedN, failed); });
+          }, () => { backToBasket(dups.map(r => ({ pl: r.pl, label: r.label, msg: T('DN + សម្ភារៈ + ចំនួន រក្សាទុករួចហើយ', 'DN + material + qty already saved') }))); finishUp(savedN, failed); });
         })();
       };
     }
