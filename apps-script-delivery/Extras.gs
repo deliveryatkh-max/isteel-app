@@ -1249,3 +1249,99 @@ function tgDelivered_(tripId, rows, plate, receiver) {
   });
   return sent;
 }
+
+// ---------------------------------------------------------------- KPC branch delivery report (Kim, 19 Dec 2026; Admin test first)
+// KPC delivers by customer, not through the scale. The Warehouse Executive records one line per customer delivery:
+// truck, customer, DN, kg, plan date, delivered date, AM/PM. Count Day = delivered - plan date; Pass = 3 days or less.
+const KPC_LOG = 'KPC Delivery', KPC_CUST = 'KPC Customer', KPC_TRUCK = 'KPC Truck', KPC_PASS_DAYS = 3;
+const KPC_COLS = ['Record ID', 'Recorded At', 'Recorded By', 'Plan Date', 'Actual Date', 'Count Day', 'Pass/Fail', 'Customer ID', 'Customer Name EN', 'Customer Name KH',
+  'District', 'Province', 'Sales Executive', 'DN', 'Weight Kg', 'Truck', 'Driver', 'Phone', 'Transport By', '3PL Company', 'Delivery Time'];
+function kpcSheet_(name, head, textCols) {
+  let sh = ss_().getSheetByName(name);
+  if (!sh) {
+    sh = ss_().insertSheet(name);
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    (textCols || []).forEach(c => sh.getRange(2, c, 3000, 1).setNumberFormat('@'));
+  }
+  return sh;
+}
+const kpcDate_ = v => (v instanceof Date ? ymd_(v) : text_(v).slice(0, 10));
+const kpcDays_ = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+function kpcCustomers_() {
+  const sh = kpcSheet_(KPC_CUST, ['Customer ID', 'Customer Name (EN)', 'Customer Name (KH)', 'Customer Latlong', 'District', 'Province', 'Branch', 'Sales Executive', 'Sales Manager', 'Sales Head'], [1]);
+  const v = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues() : [];
+  return v.filter(r => text_(r[0])).map(r => ({ id: text_(r[0]), en: text_(r[1]), kh: text_(r[2]), dist: text_(r[4]), prov: text_(r[5]), se: text_(r[7]) }));
+}
+function kpcTrucks_() {
+  const sh = kpcSheet_(KPC_TRUCK, ['Employee ID', 'Driver Name', 'Phone', 'Truck No.', 'Company'], [1, 3, 4]);
+  const v = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues() : [];
+  return v.filter(r => text_(r[3])).map(r => ({ emp: text_(r[0]), driver: text_(r[1]), phone: text_(r[2]), truck: normPlate(r[3]), co: text_(r[4]) }));
+}
+function kpcRows_() {
+  const sh = kpcSheet_(KPC_LOG, KPC_COLS, [4, 5, 8, 14, 16, 18]);
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, KPC_COLS.length).getValues().map((r, i) => ({
+    row: i + 2, id: text_(r[0]), at: text_(r[1]), by: text_(r[2]), plan: kpcDate_(r[3]), actual: kpcDate_(r[4]), days: Number(r[5]) || 0, pf: text_(r[6]),
+    cid: text_(r[7]), en: text_(r[8]), kh: text_(r[9]), dist: text_(r[10]), prov: text_(r[11]), se: text_(r[12]), dn: text_(r[13]), kg: Number(r[14]) || 0,
+    truck: text_(r[15]), driver: text_(r[16]), phone: text_(r[17]), by3: text_(r[18]), co: text_(r[19]), time: text_(r[20]) })).filter(x => x.id);
+}
+function kpcInfo_(p, user) {
+  need_(user, 'admin');
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? String(p.date) : ymd_(now_());
+  const rows = kpcRows_().filter(r => r.actual === day).reverse();
+  return { today: day, customers: kpcCustomers_(), trucks: kpcTrucks_(), rows: rows, passDays: KPC_PASS_DAYS };
+}
+function kpcSave_(p, user) {
+  need_(user, 'admin');
+  const refKey = p.ref ? 'kpc_ref_' + p.ref : '';
+  const cache = CacheService.getScriptCache();
+  if (refKey && cache.get(refKey)) return { id: cache.get(refKey), existed: true };
+  const cust = kpcCustomers_().find(c => c.id === text_(p.cid));
+  if (!cust) fail_('BAD', 'Choose the customer from the list.', 'សូមជ្រើសអតិថិជនពីបញ្ជី។');
+  const dn = normDn(p.dn);
+  if (!/^[0-9A-Z-]{4,20}$/.test(dn)) fail_('REQUIRED', 'Type the DN number.', 'សូមវាយលេខ DN។');
+  const kg = Number(p.kg);
+  if (!(kg > 0)) fail_('REQUIRED', 'Type the weight (kg).', 'សូមវាយទំងន់ (kg)។');
+  const plan = String(p.plan || ''), actual = String(p.actual || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(plan) || !/^\d{4}-\d{2}-\d{2}$/.test(actual)) fail_('REQUIRED', 'Choose the plan date and the delivered date.', 'សូមជ្រើសថ្ងៃកំណត់ និងថ្ងៃដឹកជញ្ជូន។');
+  const days = kpcDays_(plan, actual);
+  if (days < 0) fail_('BAD', 'The delivered date is before the plan date.', 'ថ្ងៃដឹកមុនថ្ងៃកំណត់។');
+  const time = p.time === 'PM' ? 'PM' : 'AM';
+  const by3 = p.transport === '3PL' ? '3PL' : 'ISI';
+  const truck = normPlate(p.truck);
+  if (!truck) fail_('REQUIRED', 'Choose the truck.', 'សូមជ្រើសឡាន។');
+  return withLock_(() => {
+    if (kpcRows_().some(r => r.dn === dn)) fail_('DUPLICATE', 'DN ' + dn + ' is already recorded for KPC.', 'DN ' + dn + ' បានកត់ត្រារួចហើយ។');
+    const sh = kpcSheet_(KPC_LOG, KPC_COLS, [4, 5, 8, 14, 16, 18]);
+    const day = fmt_(now_(), 'yyMMdd');
+    const n = kpcRows_().filter(r => r.id.indexOf('KPC-' + day) === 0).length + 1;
+    const id = 'KPC-' + day + '-' + ('00' + n).slice(-3);
+    const pf = days <= KPC_PASS_DAYS ? 'Pass' : 'Fail';
+    const tk = kpcTrucks_().find(x => x.truck === truck);
+    const driver = text_(p.driver) || (tk ? tk.driver : ''), phone = text_(p.phone) || (tk ? tk.phone : '');
+    const row = [id, now_(), user.email, plan, actual, days, pf, cust.id, cust.en, cust.kh, cust.dist, cust.prov, cust.se, dn, kg, truck, driver, phone, by3, by3 === '3PL' ? text_(p.co) : '', time];
+    sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+    if (refKey) cache.put(refKey, id, 21600);
+    return { id: id, days: days, pf: pf };
+  });
+}
+function kpcDelete_(p, user) {
+  need_(user, 'admin');
+  const id = text_(p.id);
+  return withLock_(() => {
+    const r = kpcRows_().find(x => x.id === id);
+    if (!r) fail_('NOTFOUND', 'That record was not found.', 'រកមិនឃើញការកត់ត្រានោះទេ។');
+    kpcSheet_(KPC_LOG, KPC_COLS).deleteRow(r.row);
+    audit_(user.email, 'KPC delete', id, '', 'KPC Delivery', r.en + ' · DN ' + r.dn + ' · ' + r.kg + ' kg', '', text_(p.reason) || 'Deleted');
+    return { ok: true };
+  });
+}
+function kpcReport_(p, user) {
+  need_(user, 'admin');
+  const month = /^\d{4}-\d{2}$/.test(String(p.month || '')) ? String(p.month) : ymd_(now_()).slice(0, 7);
+  const rows = kpcRows_().filter(r => r.actual.slice(0, 7) === month);
+  const grp = f => { const o = {}; rows.forEach(r => { const k = f(r) || '-'; const a = o[k] = o[k] || { k: k, n: 0, kg: 0, pass: 0 }; a.n++; a.kg += r.kg; if (r.pf === 'Pass') a.pass++; }); return Object.keys(o).map(k => o[k]).sort((a, b) => b.kg - a.kg); };
+  const pass = rows.filter(r => r.pf === 'Pass').length;
+  return { month: month, n: rows.length, kg: rows.reduce((a, r) => a + r.kg, 0), pass: pass, byDistrict: grp(r => r.dist), byTruck: grp(r => r.truck), late: rows.filter(r => r.pf === 'Fail').sort((a, b) => b.days - a.days).slice(0, 30), rows: rows };
+}

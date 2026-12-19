@@ -925,3 +925,27 @@ test('2-character plates like 16 are accepted; an open Load ticket with no Gate 
   assert.ok((o.trips || []).some(x => x.plate === '16'), 'trip for plate 16');
   assert.strictEqual((o.trips || []).filter(x => x.plate === '16').length, 1);
 });
+
+test('KPC delivery report: admin only; Count Day and Pass/Fail; DN once; month report (Kim, 19 Dec 2026)', () => {
+  const e = env(); e.run('setup()');
+  ok(e.call('kpcInfo', {}, ADMIN));
+  assert.ok(!e.call('kpcInfo', {}, SUP).ok, 'supervisor refused for now');
+  e.ss.getSheetByName('KPC Customer').rows.push(['6100002125', 'TBK-DEPOT UNG SOTHEOUN', 'ដេប៉ូ អ៊ឹង សុធឿន', '11.9,105.6', 'Krong Suong', 'Tboung Khmum', 'KPC', 'YAN SOPHANIT', 'M', 'H']);
+  e.ss.getSheetByName('KPC Truck').rows.push(['100418', 'ហយ ស៊ាងហ៊ត', '976054900', '3A-5526', 'ISI']);
+  const info = ok(e.call('kpcInfo', {}, ADMIN));
+  assert.strictEqual(info.customers.length, 1); assert.strictEqual(info.trucks[0].truck, '3A-5526');
+  const base = { cid: '6100002125', kg: 1275, plan: '2026-11-30', actual: '2026-12-01', time: 'AM', transport: 'ISI', truck: '3A-5526', dn: '5011997222' };
+  assert.ok(!e.call('kpcSave', Object.assign({}, base, { dn: '' }), ADMIN).ok, 'DN required');
+  assert.ok(!e.call('kpcSave', Object.assign({}, base, { cid: '999' }), ADMIN).ok, 'customer from the list');
+  const a = ok(e.call('kpcSave', Object.assign({ ref: 'k1' }, base), ADMIN));
+  assert.deepStrictEqual([a.days, a.pf], [1, 'Pass']);
+  assert.strictEqual(ok(e.call('kpcSave', Object.assign({ ref: 'k1' }, base), ADMIN)).existed, true, 'same tap twice');
+  assert.ok(!e.call('kpcSave', Object.assign({}, base), ADMIN).ok, 'DN only once');
+  const b = ok(e.call('kpcSave', Object.assign({}, base, { dn: '5011997223', actual: '2026-12-04', transport: '3PL', truck: '3C-0001', co: 'ACME' }), ADMIN));
+  assert.deepStrictEqual([b.days, b.pf], [4, 'Fail']);
+  const rep = ok(e.call('kpcReport', { month: '2026-12' }, ADMIN));
+  assert.deepStrictEqual([rep.n, rep.kg, rep.pass], [2, 2550, 1]);
+  assert.strictEqual(rep.late.length, 1);
+  ok(e.call('kpcDelete', { id: b.id, reason: 'test' }, ADMIN));
+  assert.strictEqual(ok(e.call('kpcReport', { month: '2026-12' }, ADMIN)).n, 1);
+});

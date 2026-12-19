@@ -52,6 +52,7 @@ export function MorePage() {
         <div className="muted text-[13.5px]">{boot.user.email} · {t('តួនាទី', 'Role')}: {boot.user.role || '–'}</div>
       </section>
       {boot.user.test ? <BottleneckCard /> : null}
+      {boot.isAdmin ? <Link href="#/kpc" icon="🚛" km="KPC ដឹកជញ្ជូន (សាកល្បង)" en="KPC delivery (admin test)" sub={t('កត់ត្រាការដឹកជញ្ជូនសាខា KPC', 'Record KPC branch deliveries')} /> : null}
       <section className="card" id="outbox">
         <h2 className="text-[15px] font-bold mt-0 mb-1">⏳ {t('រង់ចាំផ្ញើ', 'Waiting to send')} ({list.length})</h2>
         {!list.length ? <p className="muted text-sm m-0">{t('គ្មាន។ អ្វីៗទាំងអស់បានផ្ញើរួចហើយ។', 'Nothing. Everything has been sent.')}</p> : (
