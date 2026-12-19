@@ -17,6 +17,7 @@ import { DnPage, DnSearchPage } from './pages/Dn';
 import { MorePage, QualityPage, UsersPage } from './pages/Admin';
 import { JoinLinksPage } from './pages/JoinLinks';
 import { KpcPage } from './pages/Kpc';
+import { QrGatePage } from './pages/QrGate';
 import { WaitQrPage } from './pages/Waiting';
 import { ComplaintsPage } from './components/Complaints';
 import { HOME, ordered, PhoneFrame, SideNav, useLayout } from './components/Nav';
@@ -192,6 +193,7 @@ function App({ lay }: { lay: ReturnType<typeof useLayout> }) {
   else if (page === 'waitqr' && OFFICE.indexOf(roleKey) >= 0) body = <WaitQrPage />;
   else if (page === 'joinlinks' && OFFICE.indexOf(roleKey) >= 0) body = <JoinLinksPage />;
   else if (page === 'report' && canReport) body = <ReportPage />;
+  else if (page === 'qrgate' && boot.isAdmin) body = <QrGatePage />;
   else if (page === 'kpc' && boot.isAdmin) body = <KpcPage />;
   else if (page === 'gps' && boot.isAdmin) body = <GpsPage />;
   else if (page === 'dashboard' && boot.canKpi) body = <DashboardPage />;
@@ -199,7 +201,7 @@ function App({ lay }: { lay: ReturnType<typeof useLayout> }) {
   const titles: Record<string, [string, string]> = {
     ops: ['ជើងដឹក', 'Trips'], scan: ['ស្កេន DN', 'Scan DN'], report: ['របាយការណ៍', 'Report'], record: ['ឃ្លាំង', 'Warehouse'], more: ['ផ្សេងៗ', 'More'],
   };
-  const sub = page === 'trip' ? route.path[1] : page === 'dn' && route.path[1] ? 'DN ' + route.path[1] : page === 'quality' ? t('គុណភាពទិន្នន័យ', 'Data quality') : page === 'users' ? t('អ្នកប្រើប្រាស់', 'Users') : page === 'complaints' ? t('បណ្តឹង', 'Complaints') : page === 'dashboard' ? 'Dashboard' : page === 'gps' ? t('ចលនាឡាន (GPS ទូរស័ព្ទ)', 'Truck movement (phone GPS)') : page === 'joinlinks' ? t('តំណភ្ជាប់ Telegram អតិថិជន', 'Customer join links') : page === 'kpc' ? 'KPC' : t('ដំណើរដឹកជញ្ជូន', 'Delivery journey');
+  const sub = page === 'trip' ? route.path[1] : page === 'dn' && route.path[1] ? 'DN ' + route.path[1] : page === 'quality' ? t('គុណភាពទិន្នន័យ', 'Data quality') : page === 'users' ? t('អ្នកប្រើប្រាស់', 'Users') : page === 'complaints' ? t('បណ្តឹង', 'Complaints') : page === 'dashboard' ? 'Dashboard' : page === 'gps' ? t('ចលនាឡាន (GPS ទូរស័ព្ទ)', 'Truck movement (phone GPS)') : page === 'joinlinks' ? t('តំណភ្ជាប់ Telegram អតិថិជន', 'Customer join links') : page === 'kpc' ? 'KPC' : page === 'qrgate' ? 'QR gate' : t('ដំណើរដឹកជញ្ជូន', 'Delivery journey');
 
   return (
     <AppCtx.Provider value={{ boot, ops, tick, live, refreshOps, patchTrip, setBusy }}>

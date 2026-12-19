@@ -949,3 +949,21 @@ test('KPC delivery report: admin only; Count Day and Pass/Fail; DN once; month r
   ok(e.call('kpcDelete', { id: b.id, reason: 'test' }, ADMIN));
   assert.strictEqual(ok(e.call('kpcReport', { month: '2026-12' }, ADMIN)).n, 1);
 });
+
+test('no-scale branch: QR Gate In uses the fixed empty weight, Gate Out calculates gross; admin only (Kim, 19 Dec 2026)', () => {
+  const TH = ['CODE', 'ក្រុមហ៊ុន', 'Inspected Vehicle Weight (kg)', 'Actual Vehicle Weight (kg)', 'Max. Gross Weight (kg)'];
+  const e = makeEnv(fixture(), { props: { MASTER_SHEET_ID: 'master' }, books: { master: { Truck: [TH, ['TEST-0001', 'ISI Steel', 7600, 7850, 16000], ['3A-1111', 'ISI Steel', 7000, '', 16000], ['3A-2222', 'ISI Steel', '', '', '']] } } });
+  e.run('setup()');
+  assert.ok(!e.call('qrGate', { kind: 'in', plate: 'TEST-0001' }, SUP).ok, 'admin only');
+  assert.ok(!e.call('qrGate', { kind: 'in', plate: '3A-2222' }, ADMIN).ok, 'a truck without a fixed weight is refused');
+  const info = ok(e.call('qrTruck', { plate: 'https://x/q?plate=3A-1111' }, ADMIN));
+  assert.deepStrictEqual([info.plate, info.master.empty, info.master.src], ['3A-1111', 7000, 'certificate'], 'certificate weight when never weighed');
+  const a = ok(e.call('qrGate', { kind: 'in', plate: 'TEST-0001' }, ADMIN));
+  assert.strictEqual(a.empty, 7850); assert.ok(a.tripId);
+  assert.ok(!e.call('qrGate', { kind: 'out', plate: 'TEST-0001' }, ADMIN).ok, 'not ready before End Loading');
+  v2Load(e, a.tripId, 'G3', ['9000000001'], 4650);
+  const o = ok(e.call('qrGate', { kind: 'out', plate: 'TEST-0001' }, ADMIN));
+  assert.deepStrictEqual([o.goods, o.gross, o.over], [4650, 12500, false]);
+  const tr = (ok(e.call('ops', {}, ADMIN)).trips || []).find(x => x.id === a.tripId);
+  assert.ok(tr && tr.gateOut, 'Gate Out written');
+});
