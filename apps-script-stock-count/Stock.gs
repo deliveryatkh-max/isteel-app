@@ -1425,7 +1425,7 @@ function batches_(user) {
   const metas = Object.keys(all).filter(x => /^SAP_F_(mb52|ewm)_\d{4}-\d{2}-\d{2}$/.test(x)).sort((a, b) => b.slice(-10).localeCompare(a.slice(-10))).slice(0, 8).map(x => Object.assign(JSON.parse(all[x]), { key: x, date: x.slice(-10) }));
   metas.forEach(meta => {
     const k = meta.file || meta.id;
-    const ck = 'BAT3|' + meta.id, hit = CacheService.getScriptCache().get(ck);
+    const ck = 'BAT4|' + meta.id, hit = CacheService.getScriptCache().get(ck);
     let list = hit ? JSON.parse(hit) : null;
     if (!list) {
       list = [];
