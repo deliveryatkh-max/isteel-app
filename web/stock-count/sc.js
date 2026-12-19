@@ -1514,7 +1514,7 @@
       ${isCount ? `<section class="card hero mhero vm-keep"><div class="mh-l"><div class="bin">${esc(b.bin)} <button type="button" class="cbadge" id="cBadge" title="${T('ទៅបន្ទាត់មិនទាន់រាប់', 'Go to the next line not counted')}"></button></div><div class="mh-item" id="cHeroItem"></div></div>
         <div class="mh-r"><span class="tbadge cnt">${T('រាប់ស្តុក', 'Count')}</span><div class="mh-sum" id="cSum"></div></div></section>`
         : `<section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${T('ចេញស្តុកពីទីតាំង', 'Stock out from this bin')}</div></section>`}
-      ${isCount ? `<section class="card${foldGet() ? ' cfold' : ''}" id="cLines">${rows}
+      ${isCount ? `<section class="card${foldGet() ? ' cfold' : ''}${oneGet() ? ' cone' : ''}" id="cLines"><div class="cnav"><button type="button" id="cPrev">← ${T('មុន', 'Previous')}</button><span id="cPos" class="muted"></span><button type="button" id="cNext">${T('បន្ទាប់', 'Next')} →</button><button type="button" id="cOne">${oneGet() ? T('ទាំងអស់', 'All lines') : T('មួយម្តង', 'One at a time')}</button></div>${rows}
         <div id="cPad"><div class="kdisp" id="cDisp"><button type="button" class="calcb" id="cCalc" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><span></span></div>
         <div class="kpad" hidden>${padHtml()}</div></div></section>`
         : `<section class="card" style="overflow-x:auto"><table class="lines"><tr><th>${T('កូដ', 'Material')}</th><th>${T('ក្នុងស្តុក', 'On hand')}</th><th>${T('ចំនួនចេញ', 'Out Qty')}</th><th>${T('នៅសល់', 'After')}</th></tr>${rows}</table></section>`}
@@ -1588,6 +1588,20 @@
     // Form 5 on the count screen (Kim, 19 Nov): tap Bundle / Kg / Pcs of a line, the keypad moves under that line.
     const cEx = {}, cMode = {}, dType = {}, shortB = {}, mbPre = {};   // mbPre: line -> qty filled from MB52
     let cAct = isCount && (b.lines || []).length ? { i: 0, f: isKg((b.lines[0] || {}).uom) ? 'kg' : 'pieces' } : null;
+    // Kim, 19 Dec: 'One at a time' shows one line with Previous / Next; 'All lines' brings the whole list back.
+    function applyOne() {
+      const n = (b.lines || []).length, on = oneGet() && !!cAct && n > 1;
+      const L = $('#cLines'); if (L) L.classList.toggle('cone', on);
+      document.querySelectorAll('.cline').forEach(ln => { ln.hidden = on && Number(ln.dataset.line) !== cAct.i; });
+      const cn = document.querySelector('#cLines .cnav'); if (cn) cn.hidden = n <= 1;
+      if ($('#cPos') && cAct) $('#cPos').textContent = (cAct.i + 1) + ' / ' + n;
+      if ($('#cPrev')) $('#cPrev').disabled = !cAct || cAct.i <= 0;
+      if ($('#cNext')) $('#cNext').disabled = !cAct || cAct.i >= n - 1;
+      if ($('#cOne')) $('#cOne').textContent = on ? T('ទាំងអស់', 'All lines') : T('មួយម្តង', 'One at a time');
+    }
+    const goLine = j => { if (!cAct || j < 0 || j >= (b.lines || []).length) return; cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); refresh(); };
+    if ($('#cPrev')) { $('#cPrev').onclick = () => goLine(cAct.i - 1); $('#cNext').onclick = () => goLine(cAct.i + 1); $('#cOne').onclick = () => { oneSet(!oneGet()); applyOne(); }; }
+    applyOne();
     const fv = (i, f) => { const el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`); return el ? el.value : ''; };
     const fk = () => (cMode[cAct.i] === 'dmg' ? 'd' : '') + cAct.f;   // the hidden box the keypad writes to
     const hasD = i => ['dbundles', 'dkg', 'dpieces'].some(f => fv(i, f) !== '');
@@ -1599,7 +1613,7 @@
       return { bundles: add(gb, fv(i, 'dbundles')), kg: add(fv(i, 'kg'), fv(i, 'dkg')), pieces: add(gp, fv(i, 'dpieces')) };
     };
     countInfo = i => ({ c: comb(i), dmg: hasD(i) ? { bundles: fv(i, 'dbundles'), kg: fv(i, 'dkg'), pieces: fv(i, 'dpieces'), type: dType[i] || '' } : null, short: shortB[i] || [] });
-    const cMove = () => { const ln = document.querySelector(`.cline[data-line="${cAct.i}"]`); if (ln && $('#cPad').parentNode !== ln) ln.insertBefore($('#cPad'), ln.querySelector('.cextra')); };
+    const cMove = () => { const ln = document.querySelector(`.cline[data-line="${cAct.i}"]`); if (ln && $('#cPad').parentNode !== ln) ln.insertBefore($('#cPad'), ln.querySelector('.cextra')); applyOne(); };
     if (isCount && cAct) {
       document.querySelectorAll('.cline .cbox [data-box]').forEach(bn => { bn.onclick = () => { cAct = { i: Number(bn.dataset.i), f: bn.dataset.box }; cMove(); refresh(); }; });
       // Good | Damaged (point 7): the same Bundle / Kg / Pcs boxes, kept apart; damaged is part of the total counted.
@@ -1670,6 +1684,8 @@
   const DMG = [['Bent', 'កោង'], ['Rust', 'ច្រេះ'], ['Broken / cut', 'បាក់ / កាត់'], ['Wet', 'សើម'], ['Other', 'ផ្សេងៗ']];
   const foldGet = () => { try { return localStorage.getItem('sc_cfold') === '1'; } catch (e) { return false; } };
   const foldSet = v => { try { localStorage.setItem('sc_cfold', v ? '1' : '0'); } catch (e) { /* private mode */ } };
+  const oneGet = () => { try { return localStorage.getItem('sc_cone') === '1'; } catch (e) { return false; } };
+  const oneSet = v => { try { localStorage.setItem('sc_cone', v ? '1' : '0'); } catch (e) { /* private mode */ } };
   let countInfo = null;   // set by the count screen: total (good + damaged), damaged part and short bundles of a line
   function readLines(isCount) {
     return (S.bin.lines || []).map((l, i) => {
