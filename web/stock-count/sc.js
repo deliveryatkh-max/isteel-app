@@ -1601,8 +1601,8 @@
       if ($('#cNext')) $('#cNext').disabled = !cAct || cAct.i >= n - 1;
       if ($('#cOne')) $('#cOne').textContent = on ? T('ទាំងអស់', 'All lines') : T('មួយម្តង', 'One at a time');
     }
-    const goLine = j => { if (!cAct || j < 0 || j >= (b.lines || []).length) return; cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); refresh(); };
-    if ($('#cPrev')) { $('#cPrev').onclick = () => goLine(cAct.i - 1); $('#cNext').onclick = () => goLine(cAct.i + 1); $('#cOne').onclick = () => { oneSet(!oneGet()); applyOne(); }; }
+    const goLine = j => { if (!cAct || j < 0 || j >= (b.lines || []).length) return; cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); mbCount(); };
+    if ($('#cPrev')) { $('#cPrev').onclick = () => goLine(cAct.i - 1); $('#cNext').onclick = () => goLine(cAct.i + 1); $('#cOne').onclick = () => { oneSet(!oneGet()); applyOne(); mbCount(); }; }
     applyOne();
     const fv = (i, f) => { const el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`); return el ? el.value : ''; };
     const fk = () => (cMode[cAct.i] === 'dmg' ? 'd' : '') + cAct.f;   // the hidden box the keypad writes to
@@ -1650,7 +1650,6 @@
     const mbCount = () => {
       if (!isCount || !S.batchQty) return;
       (b.lines || []).forEach((l, i) => {
-        if (mbPre[i] != null) return;
         const mq = mbQty(l.material, l.batch); if (mq == null || !(mq > 0)) return;
         if ((S.stock || []).some(x => sameLot(x, l.material, l.batch) && x.bin !== b.bin && Number(x.book) > 0)) return;
         const f = isKg(l.uom) ? 'kg' : 'pieces', el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`), c = comb(i);
