@@ -1739,10 +1739,12 @@ function lowSince_(s, bin, d) {
 function moveBatch_(user, p) {
   const lines = Array.isArray(p.lines) ? p.lines.slice(0, 80) : [];
   if (!lines.length) fail_('BAD', 'No lines to save.');
-  return withLock_(() => ({ results: lines.map(line => {
-    try { return { ok: true, res: move_(user, line || {}) }; }
+  // Kim, 19 Dec 2026: the lock is taken PER LINE, not for the whole batch, so a 21-line save no longer blocks everyone else
+  // (other phones got "Too many people saving"). Each line is idempotent by its request id.
+  return { results: lines.map(line => {
+    try { return { ok: true, res: withLock_(() => move_(user, line || {})) }; }
     catch (e) { const m = /^([A-Z_]+):\s*([\s\S]*)$/.exec(String(e.message || '')); return { ok: false, code: m ? m[1] : 'ERR', message: m ? m[2] : String(e.message || '') }; }
-  }) }));
+  }) };
 }
 function move_(user, p) {
   const who = counter_(user);

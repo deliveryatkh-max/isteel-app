@@ -1285,7 +1285,7 @@
       if ($('#mSubmitAll')) $('#mSubmitAll').onclick = async () => {
         const btn = $('#mSubmitAll'), rows = S.basket.rows.slice(), total = rows.length;
         // One request for every line (Kim, 18 Dec: saving one by one was too slow). Lines already saved are taken out of the basket.
-        const send = async list => { if (DEMO) return list.map(x => { const o = demoMove(x.pl, null); return o && o.duplicate ? { ok: true, res: o } : (o && o.error ? { ok: false, code: o.error, message: o.message || '' } : { ok: true, res: o }); }); try { return (await api('moveBatch', { lines: list.map(x => x.pl) })).results || []; }
+        const send = async list => { if (DEMO) return list.map(x => { const o = demoMove(x.pl, null); return o && o.duplicate ? { ok: true, res: o } : (o && o.error ? { ok: false, code: o.error, message: o.message || '' } : { ok: true, res: o }); }); try { const outR = []; for (let i = 0; i < list.length; i += 6) { const part = list.slice(i, i + 6); outR.push(...((await api('moveBatch', { lines: part.map(x => x.pl) })).results || [])); } return outR; }
           catch (e) { if (e.code === 'AUTH') { S.signedOut = true; route(); return null; } return list.map(() => ({ ok: false, code: e.code || 'NET', message: e.message || '' })); } };
         const apply = (list, res) => { let err = ''; list.forEach((r, i) => { const x = res[i] || {}; if (x.ok) S.basket.rows = S.basket.rows.filter(y => y !== r); else if (!err && x.code !== 'DN_USED') err = x.message || x.code || ''; }); return err; };
         const finish = err => {
