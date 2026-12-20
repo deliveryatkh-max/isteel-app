@@ -143,6 +143,7 @@ const ACTIONS = {
   otAdmin: otAdmin_,
   otMonthInit: otMonthInit_,
   otMonth: otMonth_,
+  otMine: otMine_,
   otMonthConfirm: otMonthConfirm_,
   otMonthDecide: otmDecide_,
   otMonthDecideBulk: otmDecideBulk_,
@@ -5561,6 +5562,33 @@ function otMonth_(p, user) {
   });
   return { cycle: pick.cur, cycles, manager: w.name, staff: w.team.length, confirmer: user.job === 'supervisor', canDecide: true, people, days, totals: tot, pending, checks: rows.filter(r => r.check && r.counts).length, requests: rows.length,
     confirm: otmConfirmOf_(otmConfirms_(ss), pick.cur.key, w.name, tot.total) };
+}
+
+/** Kim, 20 Dec 2026: "My OT" opens straight on the signed-in person's own summary for one cycle (21st to 20th), no search.
+ *  The person comes from the sign-in (Employee ID or email in the Employee List), never from a typed ID. */
+function otMine_(p, user) {
+  const m = master_(TEAM_COLS);
+  const i = myRow_(m, user);
+  if (i < 0) throw new Error('NOACCESS: Your sign-in is not linked to an Employee ID. / គណនីរបស់អ្នកមិនទាន់ភ្ជាប់លេខកាតបុគ្គលិកទេ។');
+  const e = mRow_(m, m.values[i], i), id = otId_(e.id);
+  const ss = otSS_();
+  const cycles = otmCycles_(ss);
+  const today = otaYmd_(new Date());
+  let cur = p.cycle ? cycles.find(c => c.key === String(p.cycle)) : cycles.find(c => c.start <= today && today <= c.end);
+  if (!cur) cur = otmPick_(cycles, '').cur;
+  const hol = otmHol_(ss);
+  const rows = otmRows_(ss, cur.start, cur.end, hol).filter(r => r.id === id && r.status !== 'Cancelled');
+  const t = { approved: 0, pending: 0, rejected: 0, recorded: 0, total: 0, count: 0 };
+  rows.forEach(r => {
+    const k = r.status === 'Approved' ? 'approved' : r.status === 'Rejected' ? 'rejected' : (r.status === '' || r.status === 'Recorded') ? 'recorded' : 'pending';
+    t[k] += r.hours;
+    if (k !== 'rejected') { t.total += r.hours; t.count++; }
+  });
+  Object.keys(t).forEach(k => { t[k] = otmR_(t[k]); });
+  const sum = otmSum_(rows);
+  const items = rows.slice().sort((a, b) => b.date.localeCompare(a.date) || String(b.from).localeCompare(String(a.from))).map(r => ({
+    reqId: r.reqId, status: r.status || 'Recorded', date: r.date, from: r.from, to: r.to, hours: r.hours, reason: r.reason, rejectReason: r.rej }));
+  return { id, name: e.full, kh: e.kh, cycle: cur, cycles: cycles.map(c => ({ key: c.key, name: c.name, start: c.start, end: c.end })), totals: t, split: { h1: sum.h1, h15: sum.h15, h2: sum.h2 }, items };
 }
 
 function otMonthConfirm_(p, user) {
