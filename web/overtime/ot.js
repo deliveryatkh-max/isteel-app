@@ -1005,7 +1005,7 @@
         ${err ? `<div class="alert bad" style="margin:0 0 12px">${esc(err)}</div>` : ''}
         <div class="list">${d && d.items.length ? d.items.map(itemHtml).join('') : `<div class="empty">${loading && !d ? '<div class="spinner" style="margin:20px auto"></div>' : t('គ្មានថែមម៉ោងក្នុងវដ្តនេះទេ។', 'No OT in this cycle.')}</div>`}</div>`;
       state.sumF = { id: d ? d.id : '' };
-      if ($('#refresh')) $('#refresh').onclick = () => renderMineMain();
+      if ($('#refresh')) $('#refresh').onclick = () => { state.mineFresh = true; renderMineMain(); };
       const go = n => { if (d && cs[ix + n]) { state.mineCyc = cs[ix + n].key; renderMineMain(); } };
       if ($('#cPrev')) $('#cPrev').onclick = () => go(-1);
       if ($('#cNext')) $('#cNext').onclick = () => go(1);
@@ -1014,7 +1014,8 @@
     const cached = getJ(mineKey(want), null);
     if (!quiet) draw(cached, true);
     try {
-      const d = await mainApi('otMine', { cycle: want });
+      const d = await mainApi('otMine', { cycle: want, fresh: !quiet && !!state.mineFresh });
+      state.mineFresh = false;
       set(mineKey(want), JSON.stringify(d));
       if (!want) set(mineKey(d.cycle.key), JSON.stringify(d));
       if (quiet && JSON.stringify(d) === JSON.stringify(cached)) return;
@@ -1375,6 +1376,7 @@
   loadConfig();
   loadPeople();
   if (urlDept && get(K.id) && !state.emp) pick(get(K.id));
-  setTimeout(preloadSummary, 1500);   // My requests then opens with fresh numbers
+  setTimeout(preloadSummary, 1500);
+  setTimeout(() => { if (mainOk()) mainApi('otMine', { cycle: '' }).then(d => { set(mineKey(''), JSON.stringify(d)); set(mineKey(d.cycle.key), JSON.stringify(d)); }).catch(() => { /* shown when the tab opens */ }); }, 800);   // My OT opens with fresh numbers   // My requests then opens with fresh numbers
   // My requests refreshes in the background every minute, so approvals show without pressing Refresh
 })();

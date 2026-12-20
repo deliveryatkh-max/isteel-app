@@ -5567,6 +5567,15 @@ function otMonth_(p, user) {
 /** Kim, 20 Dec 2026: "My OT" opens straight on the signed-in person's own summary for one cycle (21st to 20th), no search.
  *  The person comes from the sign-in (Employee ID or email in the Employee List), never from a typed ID. */
 function otMine_(p, user) {
+  // Saved copy for 30 s per person and cycle (Kim, 20 Dec 2026: "slow"); the Refresh button sends fresh:true.
+  const cache = CacheService.getScriptCache();
+  const ckey = 'otmine:' + otmVer_() + ':' + String(user.employeeId || user.email || '') + ':' + String(p.cycle || '');
+  if (!p.fresh) { try { const hit = cache.get(ckey); if (hit) return JSON.parse(hit); } catch (e) { /* read fresh */ } }
+  const out = otMineRead_(p, user);
+  try { cache.put(ckey, JSON.stringify(out), 30); } catch (e) { /* too big or busy: fine */ }
+  return out;
+}
+function otMineRead_(p, user) {
   const m = master_(TEAM_COLS);
   const i = myRow_(m, user);
   if (i < 0) throw new Error('NOACCESS: Your sign-in is not linked to an Employee ID. / គណនីរបស់អ្នកមិនទាន់ភ្ជាប់លេខកាតបុគ្គលិកទេ។');
