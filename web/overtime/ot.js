@@ -958,11 +958,79 @@
     const f = state.sumF || { from: monthStart(today), to: today };
     fetchSummary(me, f.from, f.to).catch(() => { /* shown when the tab opens */ });
   }
+  // ---------- My OT summary by sign-in (Kim, 20 Dec 2026, mockup A) ----------
+  // Signed in: "My requests" opens straight on this person's own cycle (21st to 20th), no search and no saved Request ID.
+  // Main API action otMine (Code.gs). If it is not available (old Code.gs, no linked ID, signed out) the old screen below is used.
+  const MAIN_API = ((window.APP_CONFIG || {}).API_URL || '').trim();
+  const mainClaims = () => { try { return JSON.parse(decodeURIComponent(escape(atob((get('fr_id_token') || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } };
+  const mainOk = () => { const c = mainClaims(); return !!(MAIN_API && c && c.exp * 1000 > Date.now() + 60000 && !state.mainOff); };
+  async function mainApi(action, payload) {
+    const res = await fetch(MAIN_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: get('fr_id_token'), payload: payload || {} }) });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'Error');
+    if (data.session) set('fr_id_token', data.session);
+    return data.data;
+  }
+  const mineKey = c => 'ot_minem_' + (c || 'cur');
+  async function renderMineMain(quiet) {
+    state.tab = 'mine'; paintTabs();
+    const want = state.mineCyc || '';
+    const draw = (d, loading, err) => {
+      const tt = d && d.totals, sp = d && d.split;
+      const cs = (d && d.cycles) || [], ix = d ? cs.findIndex(c => c.key === d.cycle.key) : -1;
+      const pct = tt && tt.total ? Math.round(100 * (tt.approved + tt.recorded) / tt.total) : 0;
+      $('#view').innerHTML = `
+        <div class="head2"><h2>${t('សំណើរបស់ខ្ញុំ', 'My requests')}</h2>
+          <button type="button" class="btn" id="refresh" ${loading ? 'disabled' : ''}>${loading ? '<span class="sp"></span>' : '🔄'} ${t('ផ្ទុកឡើងវិញ', 'Refresh')}</button></div>
+        <section class="card sumcard">
+          <div class="who">${d ? `<b>${esc(d.id)}</b> ${esc(d.name)}${d.kh ? ' · ' + esc(d.kh) : ''}` : '&nbsp;'}</div>
+          ${d ? `<div class="mcyc" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px">
+            <button type="button" class="btn" id="cPrev" ${ix > 0 ? '' : 'disabled'}>◀</button>
+            <b>${esc(d.cycle.name)}</b><small>${esc(d.cycle.start.slice(8))}/${esc(d.cycle.start.slice(5, 7))} – ${esc(d.cycle.end.slice(8))}/${esc(d.cycle.end.slice(5, 7))}</small>
+            <button type="button" class="btn" id="cNext" ${ix >= 0 && ix < cs.length - 1 ? '' : 'disabled'}>▶</button></div>` : ''}
+          <div class="sumtotal">
+            <span>${t('ម៉ោងថែមសរុប', 'Total OT')}</span>
+            <b>${tt ? esc(hoursText(tt.total)) + ` <small>${t('ម៉ោង', 'h')}</small>` : (loading ? '<span class="sp"></span>' : '—')}</b>
+            <em>${tt ? esc(tt.count) + ' ' + t('ដង', tt.count === 1 ? 'request' : 'requests') : ''}</em>
+          </div>
+          ${tt ? `<div class="sumparts">
+            <span class="badge approved">✅ ${hoursText(tt.approved)} ${t('ម៉ោង', 'h')}</span>
+            <span class="badge pending">⏳ ${hoursText(tt.pending)} ${t('ម៉ោង', 'h')}</span>
+            ${tt.recorded ? `<span class="badge recorded">📄 ${hoursText(tt.recorded)} ${t('ម៉ោង', 'h')}</span>` : ''}
+            ${tt.rejected ? `<span class="badge rejected">❌ ${hoursText(tt.rejected)} ${t('ម៉ោង', 'h')}</span>` : ''}
+          </div>
+          <div style="height:10px;border-radius:5px;background:#e3e8f2;margin:8px 0"><i style="display:block;height:10px;border-radius:5px;background:#2a7de1;width:${pct}%"></i></div>
+          <div class="hint">${t('បានអនុម័ត', 'Approved')} ${pct}% · 1X ${hoursText(sp.h1)} · 1.5X ${hoursText(sp.h15)} · 2X ${hoursText(sp.h2)} ${t('ម៉ោង', 'h')}</div>` : ''}
+        </section>
+        ${err ? `<div class="alert bad" style="margin:0 0 12px">${esc(err)}</div>` : ''}
+        <div class="list">${d && d.items.length ? d.items.map(itemHtml).join('') : `<div class="empty">${loading && !d ? '<div class="spinner" style="margin:20px auto"></div>' : t('គ្មានថែមម៉ោងក្នុងវដ្តនេះទេ។', 'No OT in this cycle.')}</div>`}</div>`;
+      state.sumF = { id: d ? d.id : '' };
+      if ($('#refresh')) $('#refresh').onclick = () => renderMineMain();
+      const go = n => { if (d && cs[ix + n]) { state.mineCyc = cs[ix + n].key; renderMineMain(); } };
+      if ($('#cPrev')) $('#cPrev').onclick = () => go(-1);
+      if ($('#cNext')) $('#cNext').onclick = () => go(1);
+    };
+    redraw = () => draw(getJ(mineKey(want), null), false);
+    const cached = getJ(mineKey(want), null);
+    if (!quiet) draw(cached, true);
+    try {
+      const d = await mainApi('otMine', { cycle: want });
+      set(mineKey(want), JSON.stringify(d));
+      if (!want) set(mineKey(d.cycle.key), JSON.stringify(d));
+      if (quiet && JSON.stringify(d) === JSON.stringify(cached)) return;
+      if (state.tab === 'mine' && (state.mineCyc || '') === want) { if (quiet) LIVE.keep(() => draw(d, false)); else draw(d, false); }
+    } catch (e) {
+      if (/NOACCESS|Unknown action/i.test(String(e.message))) { state.mainOff = true; return renderMine(quiet); }   // old Code.gs or no linked ID: the old screen
+      if (quiet) throw e;
+      if (state.tab === 'mine') draw(cached, false, niceError(e));
+    }
+  }
   // quiet = background refresh: draws again only when the numbers changed, and keeps the scroll position
   async function renderMine(quiet) {
     quiet = quiet === true;
     scanner.stop();
     state.tab = 'mine'; paintTabs();
+    if (mainOk()) return renderMineMain(quiet);
     // Only the person using the phone now (the last Employee ID found on the form, or checked below) is shown,
     // never other people who used the same phone before.
     const mine = getJ(K.mine, []);
@@ -1040,7 +1108,7 @@
       <div class="top"><span class="id">${esc(i.reqId || '—')}</span>${badge(i.status)}</div>
       <div class="meta">📅 <b>${esc(i.dateText || fmtDate(i.date))}</b> · 🕒 ${esc(kmTimes(i.from))} – ${esc(kmTimes(i.to))} · <b>${esc(i.hours)} ${t('ម៉ោង', 'h')}</b></div>
       ${i.reason ? `<div class="meta">${esc(i.reason)}</div>` : ''}
-      ${i.status === 'Recorded' ? '' : i.status === 'Approved' || i.status === 'Rejected' ? `<div class="meta">${t('ដោយ', 'By')} <b>${esc(i.reviewed)}</b> · ${esc(i.decided)}</div>` : `<div class="meta">${t('អ្នកអនុម័ត', 'Approver')}: <b>${esc(i.manager)}</b></div>`}
+      ${i.status === 'Recorded' ? '' : i.status === 'Approved' || i.status === 'Rejected' ? (i.reviewed ? `<div class="meta">${t('ដោយ', 'By')} <b>${esc(i.reviewed)}</b> · ${esc(i.decided)}</div>` : '') : (i.manager ? `<div class="meta">${t('អ្នកអនុម័ត', 'Approver')}: <b>${esc(i.manager)}</b></div>` : '')}
       ${i.rejectReason ? `<div class="why">${t('មូលហេតុបដិសេធ', 'Rejection reason')}: ${esc(i.rejectReason)}</div>` : ''}
       ${i.status === 'Pending' || i.status === 'Requires Follow-up' ? `<button type="button" class="btn tm-bad" style="margin-top:8px;min-height:40px;font-size:14px" data-cancel="${esc(i.reqId)}">🚫 ${t('លុបចោលសំណើ', 'Cancel OT')}</button>` : ''}
     </div>`;
