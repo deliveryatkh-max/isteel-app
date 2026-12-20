@@ -668,6 +668,7 @@ function photos_(ids, full) {
 // ---------------------------------------------------------------- arrival
 // One truck can bring several POs (Kim, 11 Nov 2026): p.pos lists them, each item says its PO; rec.po = "PO1, PO2" for display.
 function start_(p, user) {
+  if (p.noPo === true || p.noPo === 'true') return startNoPo_(p, user);
   const asked = [];
   (Array.isArray(p.pos) && p.pos.length ? p.pos : String(p.po || '').split(',')).map(poOf_).forEach(x => { if (x && asked.indexOf(x) < 0) asked.push(x); });
   const plan = plan_().filter(x => asked.indexOf(x.po) >= 0);
@@ -730,6 +731,43 @@ function start_(p, user) {
   });
 }
 
+/** A truck that arrives with no PO (Kim, 20 Dec 2026): unloading starts and finishes as normal, the PO and items are added afterwards
+ *  by a supervisor, reviewer, admin or executive (Edit on the Done receipt). Until then the receipt is flagged noPo and has no GR PDF. */
+function startNoPo_(p, user) {
+  const truck = clip_(p.truck, 20).toUpperCase().replace(/\s+/g, '');
+  if (!truck) fail_('BAD', 'Truck number is missing.', 'សូមបញ្ចូលផ្លាកលេខឡាន។');
+  const dn = clip_(p.dn3pl, 40) === '-' ? '' : clip_(p.dn3pl, 40);
+  const us = userSites_(user);
+  const site = site_(p.site, user) || (us.list.length === 1 && !us.all ? us.list[0] : '');
+  const wh = warehouse_(p.warehouse, true, site);
+  if (!siteOk_(user, site)) fail_('DENIED', 'You are not set up for ' + site + '.', 'អ្នកមិនមានសិទ្ធិលើ ' + site + ' ទេ។');
+  const ph = p.ph || {};
+  if (PHOTOS.some(k => !/^data:image\//.test(String(ph[k] || '')))) fail_('BAD', 'Take the 3 photos first.', 'សូមថតរូប ៣ ជាមុនសិន។');
+  return withLock_(() => {
+    const same = recRows_().filter(r => r[1] === STATUS.live && r[4] === truck && !r[3])
+      .map(r => { try { return JSON.parse(r[5]); } catch (e) { return null; } }).find(x => x && x.noPo && x.dn3pl === dn);
+    if (same) return same;
+    const res = reserved_(), want = String(p.id || '');
+    const id = res[want] && !recRows_().some(r => String(r[0]) === want) ? want : nextId_(res);
+    if (res[want]) { delete res[want]; saveReserved_(res); }
+    const folder = folder_(id);
+    const now = new Date();
+    const rec = {
+      id: id, status: STATUS.live, noPo: true, po: '', pos: [], inbound: '', ref: '', supplier: '', eta: '', dn3pl: dn, truck: truck,
+      site: site, warehouse: wh, items: [], uom: 'Kg', date: fmt_(now, 'yyyy-MM-dd'), start: fmt_(now, 'HH:mm'), end: '', manpower: '', owner: '', carrier: '', remark: '',
+      ph: { front: saveImage_(folder, ph.front, 'front.jpg'), load: saveImage_(folder, ph.load, 'load.jpg'), doc: saveImage_(folder, ph.doc, 'document.jpg') },
+      by: user.name, byEmail: user.email, finishedBy: '', folder: folder.getUrl(), updated: now_(),
+    };
+    const sNo = clip_(p.scaleNo, 30), ves = clip_(p.vessel, 60);
+    if (sNo) { rec.scaleNo = sNo; rec.company = clip_(p.company, 60); arrivalDone_(sNo, id); }
+    if (ves) rec.vessel = ves;
+    const tg = telegramArrived_(rec);
+    if (tg && tg.ok && tg.result) rec.tg = tg.result.message_id;
+    store_(rec);
+    return rec;
+  });
+}
+
 // ---------------------------------------------------------------- finish / save
 function update_(p, user, finish) {
   return withLock_(() => {
@@ -765,6 +803,7 @@ function update_(p, user, finish) {
       const heads = pos.map(x => plan.find(l => l.po === x)).filter(Boolean);
       const join = k => heads.map(l => l[k]).filter((v, n, a2) => v && a2.indexOf(v) === n).join(', ');
       rec.items = items; rec.pos = pos; rec.po = pos.join(', ');
+      if (rec.noPo && items.length) { rec.noPo = false; rec.poAddedAt = stamp; rec.poAddedBy = user.name || user.email; }   // the PO is known now (Kim, 20 Dec 2026)
       if (heads.length) { rec.inbound = join('inbound'); rec.ref = join('ref'); rec.supplier = join('supplier'); }
     }
     rec.items.forEach(i => {
@@ -885,7 +924,8 @@ function planProgress_() {
 function writeLog_(rec) {
   const sh = sheet_(SH.LOG, LOG_COLS);
   if (sh.getLastColumn() < LOG_COLS.length) sh.getRange(1, 1, 1, LOG_COLS.length).setValues([LOG_COLS]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');   // new columns (Entrance, Voice Note, Damage UoM, Warehouse, 3PL DN Qty)
-  const rows = rec.items.map(i => [rec.id, rec.status, itemPo_(i, rec), i.inbound || rec.inbound, rec.ref, rec.supplier, showDate_(rec.eta), rec.dn3pl, i.material, i.desc,
+  const logItems = rec.items.length ? rec.items : [{ desc: 'PO pending', po: '' }];   // no PO yet (Kim, 20 Dec 2026)
+  const rows = logItems.map(i => [rec.id, rec.status, itemPo_(i, rec), i.inbound || rec.inbound, rec.ref, rec.supplier, showDate_(rec.eta), rec.dn3pl, i.material, i.desc,
     rec.truck, i.poQty, i.arrQty, i.grQty, i.dmgQty, i.dmgType ? DMG[i.dmgType] || i.dmgType : '', isLess_(i) ? 'Yes' : '', rec.uom, showDate_(rec.date),
     rec.start, rec.end, spent_(rec), prod_(rec), rec.manpower, rec.owner === 'ISI' ? 'ISI Truck' : rec.owner === '3PL' ? '3PL Truck' : '', rec.carrier, rec.remark,
     rec.by, rec.finishedBy, rec.folder, rec.updated, rec.warehouse || '', rec.voice ? 'https://drive.google.com/file/d/' + rec.voice : '', Number(i.dmgQty) > 0 ? dmgUom_(i, rec) : '', rec.site || '', rec.dnQty || '', rec.dnPaper ? rec.dnPaper.total || '' : '',
@@ -997,7 +1037,7 @@ function telegramArrived_(r) {
   const ent = r.warehouse ? (warehouses_().find(w => w.code === r.warehouse && (!w.site || !r.site || w.site === r.site)) || {}) : {};
   const where = r.warehouse ? '🏭 Entrance ' + esc_(r.warehouse) + (ent.desc ? ' ' + esc_(ent.desc) : '') : r.site ? '🏭 ' + esc_(r.site) : '';
   return telegram_(Object.assign({ text: ['🚛 <b>ចាប់ផ្តើមទំលាក់ ' + esc_(r.truck) + '</b> · ' + esc_(r.start)].concat(where ? [where] : [], [
-    '📄 ' + esc_(r.po) + ' · ' + esc_(r.supplier) + (r.dn3pl ? ' · DN ' + esc_(r.dn3pl) : ''),
+    '📄 ' + (r.noPo ? '⏳ មិនទាន់មាន PO · No PO yet' : esc_(r.po) + ' · ' + esc_(r.supplier)) + (r.dn3pl ? ' · DN ' + esc_(r.dn3pl) : ''),
     '📦 ចំនួន ' + r.items.length + ' មុខ · ' + kg_(tot_(r, 'arrQty')) + ' ' + esc_(r.uom || 'Kg'), '✍️ ' + esc_(r.by)]).join('\n') }, button_(r)));
 }
 /** Posted for every finished truck (Kim, 3 Nov 2026), as a reply to its arrival post; damage and short lines are added. */
@@ -1005,8 +1045,8 @@ function telegramDone_(r) {
   const dmg = r.items.filter(i => Number(i.dmgQty) > 0), less = r.items.filter(isLess_), bad = dmg.length || less.length;
   const lines = [(bad ? '⚠️' : '✅') + ' <b>បញ្ចប់ ' + esc_(r.truck) + '</b>' + (r.site ? ' · 🏭 ' + esc_(r.site) : ''),
     '⏱️ ចំណាយពេល ' + spent_(r) + ' min · ' + esc_(r.start) + '–' + esc_(r.end),
-    '📄 ' + esc_(r.po) + ' · ' + esc_(r.id) + (r.dn3pl ? ' · DN ' + esc_(r.dn3pl) : ''),
-    '📦 បានទទួល ' + kg_(tot_(r, 'grQty')) + ' ' + esc_(r.uom) + (r.dnQty ? ' · DN ' + kg_(r.dnQty) + (r.dnUom ? ' ' + r.dnUom : '') : '') + ' · 👷 ' + esc_(r.manpower)];
+    '📄 ' + (r.noPo ? '⏳ No PO yet' : esc_(r.po)) + ' · ' + esc_(r.id) + (r.dn3pl ? ' · DN ' + esc_(r.dn3pl) : ''),
+    '📦 ' + (r.noPo ? '' : 'បានទទួល ' + kg_(tot_(r, 'grQty')) + ' ' + esc_(r.uom) + ' · ') + (r.dnQty ? 'DN ' + kg_(r.dnQty) + (r.dnUom ? ' ' + r.dnUom : '') + ' · ' : '') + '👷 ' + esc_(r.manpower)];
   if (posOf_(r).length > 1) posOf_(r).forEach(x => { const its = r.items.filter(i => itemPo_(i, r) === x); lines.push('   • ' + esc_(x) + ': ' + kg_(its.reduce((s, i) => s + (Number(i.grQty) || 0), 0)) + ' ' + esc_(r.uom)); });
   less.forEach(i => lines.push('⬇ ទទួលខ្វះ៖ ' + esc_(i.desc) + ' ' + kg_(i.grQty) + ' / ' + kg_(i.arrQty) + ' ' + esc_(r.uom || 'Kg')));
   dmg.forEach(i => lines.push('💥 ខូចខាត៖ ' + esc_(i.desc) + ' ' + kg_(i.dmgQty) + ' ' + esc_(dmgUom_(i, r)) + ' (' + esc_(DMG[i.dmgType] || i.dmgType) + ')'));
@@ -1660,7 +1700,7 @@ function grExport() {
     rows.forEach((r, i) => { at[r[0]] = i; });
     let done = 0, left = 0, lastMs = 0;
     const stamp = () => new Date(lastMs = Math.max(lastMs + 1, Date.now())).toISOString();   // never two files with the same time (the PC asks 'newer than')
-    receipts_().filter(r => r.status === STATUS.done).forEach(rec => {
+    receipts_().filter(r => r.status === STATUS.done && !r.noPo).forEach(rec => {
       const i = at[rec.id], old = i == null ? null : rows[i];
       if (old && grSame_(old[4], rec.updated)) return;
       if (Date.now() - t0 > GR_RUN_MS) { left++; return; }

@@ -317,6 +317,7 @@
     const b = [];
     if (isLive(r)) b.push(`<span class="badge live">⏱ ${t('កំពុងទម្លាក់', 'Unloading')}</span>`);
     else b.push(`<span class="badge ok">✅ ${t('រួចរាល់', 'Done')}</span>`);
+    if (r.noPo) b.push(`<span class="badge nopo">⏳ ${t('មិនទាន់មាន PO', 'PO pending')}</span>`);
     if (isDamaged(r)) b.push(`<span class="badge dmg">⚠️ ${t('ខូចខាត', 'Damaged')} ${fmt(tot(r, 'dmgQty'))}</span>`);
     if (isLess(r)) b.push(lessBadge());
     return b.join(' ');
@@ -326,7 +327,7 @@
     const m = spentMin(r), its = r.items || [];
     return `<a class="item${isLive(r) ? ' live' : ''}" href="#/r/${r.id}">
       <div class="top"><span class="id">🚛 ${esc(r.truck)}</span>${isLive(r) ? `<span class="timer${m > 60 ? ' slow' : ''}" data-timer="${r.id}">${clock(m)}</span>` : `<span>${badges(r)}</span>`}</div>
-      <div class="ttl">${esc(its[0] ? its[0].desc : '')}${its.length > 1 ? ` <small class="il">+${its.length - 1} ${t('មុខទៀត', 'more')}</small>` : ''}</div>
+      <div class="ttl">${r.noPo && !its.length ? '⏳ ' + t('មិនទាន់មាន PO · ត្រូវបន្ថែមក្រោយ', 'No PO yet · to be added later') : esc(its[0] ? its[0].desc : '')}${its.length > 1 ? ` <small class="il">+${its.length - 1} ${t('មុខទៀត', 'more')}</small>` : ''}</div>
       <div class="meta">${esc(posOf(r).join(", "))} · ${esc(r.supplier)}</div>
       <div class="meta">${esc(ownerTxt(r))} · <b>${esc(fmt(r.end ? tot(r, 'grQty') : tot(r, 'arrQty')))} ${esc(r.uom)}</b> · ${esc(r.start)}${r.end ? '–' + esc(r.end) : ''} · 👷 ${esc(r.manpower)}</div>
       ${isLive(r) ? `<div class="meta">${badges(r)}</div>` : ''}
@@ -690,13 +691,16 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
     if (DEMO) return;
     scaleTickets(r.date || today()).then(put);
   }
+  // A truck with no PO (Kim, 20 Dec 2026): unload first, add the PO and items afterwards
+  const noPoBox = r => `<div class="nopobox">⏳ <b>${t('គ្មាន PO ឥឡូវ', 'No PO yet')}</b><small>${t('ទម្លាក់ និងបញ្ចប់ជាមុន។ អ្នកមើលខុសត្រូវនឹងបន្ថែម PO និងទំនិញក្រោយ។', 'Unload and finish first. A supervisor adds the PO and items afterwards.')}</small>${r.id ? '' : `<a class="link small" href="#" id="noPoOff">${t('ត្រឡប់ទៅជ្រើស PO', 'Back to choosing a PO')}</a>`}</div>`;
+  const noPoLink = () => `<a class="link small" href="#" id="noPoOn">⏳ ${t('ឡានគ្មាន PO — ចាប់ផ្តើមទម្លាក់ជាមុន', 'Truck has no PO — start unloading first')}</a>`;
   function batchCard(r, mode) {
     return `<section class="card"><h2>📦 ${t('ស្កេនលេខ Batch', 'Scan batch numbers')}</h2>
       <div class="scanrow"><input class="in" id="bscan" placeholder="${esc(t('ស្កេន ឬវាយលេខ Batch…', 'Scan or type the batch no.…'))}" autocapitalize="characters" autocomplete="off" enterkeyhint="done"><button type="button" class="scanb" id="bCam" aria-label="${esc(t('ស្កេន', 'Scan'))}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M16 8v8"/></svg></button></div>
       <p class="hint">${t('ស្កេនម្តងមួយ — Batch ដែលត្រូវនឹងផែនការ នឹងបង្ហាញខាងក្រោម', 'One at a time: batches found in the Incoming Plan appear below')}</p>
       ${(r.badB || []).map((b, n) => `<div class="bbad"><b>⚠️ ${esc(b)}</b><small>${badWhy(b)}</small><button type="button" data-bbad="${n}" aria-label="remove">✕</button></div>`).join('')}
       ${r.items.length ? `<div class="row2">${grey(t('លេខ PO', 'PO Number'), r.po)}${grey(t('លេខកប៉ាល់', 'Vessel No.'), vesOf(r))}</div>${itemsTable(r, mode)}` : ''}
-      <a class="link small" href="#" id="manPo">${t('ឬជ្រើស PO ដោយដៃ', 'or choose the PO by hand')}</a></section>`;
+      <a class="link small" href="#" id="manPo">${t('ឬជ្រើស PO ដោយដៃ', 'or choose the PO by hand')}</a> ${noPoLink()}</section>`;
   }
   // Why a scanned batch was not taken (Kim, 26 Nov 2026: "why the app say there is no batch?")
   function badWhy(b) {
@@ -786,10 +790,10 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
 
       ${r.scaleNo && !started ? `<div class="fromsc">⚖️ ${t('ពីជញ្ជីង', 'From the scale')}: <b>${esc(r.truck)}</b>${r.company ? ' · ' + esc(r.company) : ''}${r.vessel ? ' · 🚢 ' + esc(r.vessel) : ' · 🚫 ' + t('គ្មានលេខកប៉ាល់', 'No Vessel Number')}</div>` : ''}
       ${editing && r.editOn ? editBar(r) : ''}
-      ${started ? `<section class="card"><h2>📦 ${t('បរិមាណទំនិញ', 'Items')} <small class="il">${esc(posOf(r).join(", "))}</small></h2>${canEditItems(r, mode) ? `<div class="additrow"><button type="button" class="btn sm ok" id="addIt">＋ ${t('បន្ថែម PO / ទំនិញ', 'Add PO / item')}</button></div>` : ''}${itemsTable(r, mode)}<div id="scBox" data-for="${esc(r.id || 'new')}"></div></section>` : `
-      ${bmode ? batchCard(r, mode) : `<section class="card"><h2>📄 ${t('ផែនការទំនិញចូល', 'Incoming plan')}</h2>
+      ${started && r.noPo && !r.items.length ? `<section class="card"><h2>📦 ${t('បរិមាណទំនិញ', 'Items')}</h2>${noPoBox(r)}${canEditItems(r, mode) ? `<div class="additrow"><button type="button" class="btn sm ok" id="addIt">＋ ${t('បន្ថែម PO / ទំនិញ', 'Add PO / item')}</button></div>` : ''}</section>` : started ? `<section class="card"><h2>📦 ${t('បរិមាណទំនិញ', 'Items')} <small class="il">${esc(posOf(r).join(", "))}</small></h2>${canEditItems(r, mode) ? `<div class="additrow"><button type="button" class="btn sm ok" id="addIt">＋ ${t('បន្ថែម PO / ទំនិញ', 'Add PO / item')}</button></div>` : ''}${itemsTable(r, mode)}<div id="scBox" data-for="${esc(r.id || 'new')}"></div></section>` : `
+      ${r.noPo && !started ? `<section class="card"><h2>📄 ${t('ផែនការទំនិញចូល', 'Incoming plan')}</h2>${noPoBox(r)}</section>` : bmode ? batchCard(r, mode) : `<section class="card"><h2>📄 ${t('ផែនការទំនិញចូល', 'Incoming plan')}</h2>
         <div class="field"><label class="f">${t('លេខ PO', 'PO Number')} <span class="req">*</span> <small class="il">${t('ជ្រើសបានច្រើន PO សម្រាប់ឡានមួយ', 'one or more POs on this truck')}</small></label>
-          ${pickBtn('po', r.po, lock)}</div>
+          ${pickBtn('po', r.po, lock)}${r.po || editing ? '' : noPoLink()}</div>
         ${r.po ? `
         <div class="row2">${grey(t('លេខ Inbound', 'Inbound Number'), r.inbound)}${grey(t('លេខកប៉ាល់', 'Vessel No.'), vesOf(r))}</div>
         <div class="field"><label class="f">${t('ទំនិញលើឡាននេះ', 'Items on this truck')} <span class="req">*</span> <small class="il">${pend.length} ${t('មុខមិនទាន់ទទួល', 'pending')}</small></label>
@@ -927,8 +931,8 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
   function markNeed() {
     const r = F, fin = !!r.start;
     const mark = (el, on) => { if (el) el.classList.toggle('need', !!on); };
-    mark($('#po'), !r.po);
-    mark($('#bscan'), !r.items.length);
+    mark($('#po'), !r.po && !r.noPo);
+    mark($('#bscan'), !r.items.length && !r.noPo);
     mark($('#items'), r.po && !r.items.length);
     mark($('#truck'), !r.truck);
     mark($('#dn3pl'), fin && !r.dn3pl);
@@ -978,6 +982,8 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
     if (bs) { bs.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addBatch(bs.value); } }; bs.onchange = () => { if (bs.value.trim()) addBatch(bs.value); }; }
     const bc = $('#bCam'); if (bc) bc.onclick = () => { collect(); scanCode(addBatch); };
     $$('[data-bbad]').forEach(b => { b.onclick = () => { collect(); F.badB.splice(+b.dataset.bbad, 1); re(); }; });
+    const npOn = $('#noPoOn'); if (npOn) npOn.onclick = e => { e.preventDefault(); collect(); F.noPo = true; F.po = ''; F.pos = []; F.items = []; F.inbound = F.ref = F.supplier = F.eta = ''; re(); };
+    const npOff = $('#noPoOff'); if (npOff) npOff.onclick = e => { e.preventDefault(); collect(); F.noPo = false; re(); };
     const mpo = $('#manPo'); if (mpo) mpo.onclick = e => { e.preventDefault(); collect(); F.manualPo = true; re(); };
     const ds = $('#dnScan'); if (ds) ds.onclick = () => { collect(); scanCode(code => { F.dn3pl = code; const el = $('#dn3pl'); if (el) el.value = code; markNeed(); toast('✓ ' + code); }); };
     $$('[data-calc]').forEach(b => { b.onclick = e => { e.preventDefault(); collect(); const [n, k] = b.dataset.calc.split(':'), i = F.items[+n];
@@ -1020,8 +1026,9 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
     $$('[data-ph]').forEach(inp => { inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; collect(); shrink(f, url => { F.ph = Object.assign({}, F.ph, { [inp.dataset.ph]: url }); re(); }); }; });
     const need = () => {
       const miss = [];
-      if (!F.po) miss.push(t('លេខ PO', 'PO number'));
-      if (!F.items.length) miss.push(t('ទំនិញ', 'Items'));
+      const noPo = F.noPo && !F.items.length;   // PO and items come later
+      if (!F.po && !noPo) miss.push(t('លេខ PO', 'PO number'));
+      if (!F.items.length) { if (!noPo) miss.push(t('ទំនិញ', 'Items')); }
       else if (F.items.some(i => !(+i.arrQty > 0))) miss.push(t('ចំនួន (ដល់)', 'Arrival Qty'));
       if (!F.truck) miss.push(t('ផ្លាកលេខ', 'Truck number'));
       F.items.forEach(i => { if (i.dmgQty === '' || i.dmgQty == null) i.dmgQty = 0; });
@@ -1268,7 +1275,7 @@ ${dmgItems.map(x => `<tr><td>${esc(x.r.id)}</td><td>${showDate(x.r.date)}</td><t
         ${kv(t('ផ្លាកលេខឡាន / រ៉ឺម៉ក', 'Truck / trailer'), esc(r.truck))}${kv(t('ម្ចាស់ឡាន', 'Truck owner'), r.owner ? esc(ownerTxt(r)) : '–')}
         ${r.site ? kv(t('ឃ្លាំង', 'Warehouse'), '🏭 ' + esc(r.site)) : ''}${r.warehouse ? kv(t('ច្រកចូល', 'Entrance'), esc(whName(r.warehouse))) : ''}
       </div></section>
-      <section class="card"><h2>📦 ${t('បរិមាណទំនិញ', 'Items')}</h2>${canEditItems(r, 'view') ? `<div class="additrow"><button type="button" class="btn sm ok" id="addIt">＋ ${t('បន្ថែម PO / ទំនិញ', 'Add PO / item')}</button></div>` : ''}${itemsTable(r, 'view')}<div id="scBox" data-for="${esc(r.id)}"></div></section>
+      <section class="card"><h2>📦 ${t('បរិមាណទំនិញ', 'Items')}</h2>${r.noPo && !r.items.length ? noPoBox(Object.assign({}, r, { id: r.id })).replace(/<a class="link small"[^>]*id="noPoOff">.*?<\/a>/, '') : ''}${canEditItems(r, 'view') ? `<div class="additrow"><button type="button" class="btn sm ok" id="addIt">＋ ${t('បន្ថែម PO / ទំនិញ', 'Add PO / item')}</button></div>` : ''}${r.noPo && !r.items.length ? '' : itemsTable(r, 'view')}<div id="scBox" data-for="${esc(r.id)}"></div></section>
       <section class="card"><div class="kvs">
         ${kv(t('ថ្ងៃទទួល', 'Receipt date'), showDate(r.date))}${kv(t('ចំនួនបុគ្គលិកឃ្លាំង', 'Manpower'), '👷 ' + esc(r.manpower))}
         ${kv(t('ម៉ោងចាប់ផ្តើម', 'Start time'), esc(r.start))}${kv(t('ម៉ោងបញ្ចប់', 'End time'), esc(r.end || '–'))}

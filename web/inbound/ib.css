@@ -449,3 +449,9 @@ img[data-zoom] { cursor: zoom-in; }
 .dnrow { display: flex; gap: 8px; }
 .dnrow #dnQty { flex: 1; min-width: 0; }
 .dnrow .dnu { width: 92px; flex: none; }
+
+.badge.nopo { background: #fdf0dc; color: #b45309; }
+.nopobox { background: #fdf0dc; border: 1.5px dashed #b45309; border-radius: 12px; padding: 10px 12px; margin: 6px 0; font-size: 14px; color: #7a3b06; display: flex; flex-direction: column; gap: 4px; }
+.nopobox small { color: #92400e; }
+:root[data-theme="dark"] .nopobox { background: #3a2a10; color: #f6c27a; }
+:root[data-theme="dark"] .nopobox small { color: #e0a85a; }
