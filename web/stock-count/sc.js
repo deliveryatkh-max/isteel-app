@@ -1015,11 +1015,13 @@
   }
   // Option B bulk Stock IN (Kim, 18 Dec 2026): one bin, many batches, one Submit. Lines stay on the phone until Submit.
   const BK_MAX = 20;
+  const rowLabel = r => String(r.label || '').trim() || [(r.pl || {}).material, (r.pl || {}).batch, (r.pl || {}).qty != null ? fmtQty(r.pl.qty) : ''].filter(x => x !== '' && x != null).join(' · ') || T('(គ្មានព័ត៌មាន)', '(no details)');
   function basketHtml() {
     const rows = S.basket && S.bin && S.basket.bin === S.bin.bin ? S.basket.rows : [];
     if (!rows.length) return '';
     return `<section class="card basket"><div class="bk-h"><b>${T('បានបន្ថែម', 'In basket')}: ${rows.length}</b><span class="muted">${esc(S.basket.ref || '')}</span></div>
-      ${rows.map((r, i) => `<div class="bk-r"><span>${esc(r.label)}</span><button type="button" class="linkbtn" data-bkdel="${i}" aria-label="${T('លុប', 'Remove')}">✕</button></div>`).join('')}
+      ${rows.map((r, i) => `<div class="bk-r"><span>${esc(rowLabel(r))}</span><button type="button" class="linkbtn" data-bkdel="${i}" aria-label="${T('លុប', 'Remove')}">✕</button></div>`).join('')}
+      <button type="button" class="linkbtn" id="mClearAll" style="margin:6px 0;color:#b91c1c">${T('សម្អាតបញ្ជីទាំងអស់', 'Clear all')}</button>
       <button type="button" class="btn big ok" id="mSubmitAll">${T('បញ្ជាក់ទាំងអស់', 'Submit all')} (${rows.length})</button></section>`;
   }
   function moveScreen() {
@@ -1331,7 +1333,9 @@
         // Kim, 18 Dec: open the batch scanner for the next line straight away.
         setTimeout(() => { const bs = $('#mBatchScan'); if (bs) bs.click(); }, 0);
       };
-      document.querySelectorAll('[data-bkdel]').forEach(x => { x.onclick = () => { S.basket.rows.splice(Number(x.dataset.bkdel), 1); route(); }; });
+      const dropUns = rs => { const ids = new Set(rs.map(r => r.pl && r.pl.requestId)); S.unsaved = S.unsaved.filter(u => u.pl && !ids.has(u.pl.requestId)); unsPut(S.unsaved); unsavedBar(); };   // Kim, 22 Dec: removing a line also clears it from the red "NOT saved" list
+      document.querySelectorAll('[data-bkdel]').forEach(x => { x.onclick = () => { const gone = S.basket.rows.splice(Number(x.dataset.bkdel), 1); dropUns(gone); route(); }; });
+      if ($('#mClearAll')) $('#mClearAll').onclick = () => { const gone = S.basket.rows.splice(0); dropUns(gone); route(); };
       if ($('#mSubmitAll')) $('#mSubmitAll').onclick = () => {
         // Instant (Kim, 19 Dec 2026): the screen shows "saved" at once and the lines post in the background.
         // Lines the server refuses come back into the basket with the reason; a DN already saved asks once.
