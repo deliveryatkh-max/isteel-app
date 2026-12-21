@@ -1103,6 +1103,8 @@
           else { $('#mLine').value = '-1'; refresh(); }
         };
       }
+      // Kim, 21 Dec 2026: until the user taps a box (or MB52 fills one), the box follows the unit, which can arrive after the screen opens (batch scan).
+      if (!m.actUser && !m.mbBox) act = !u ? 'mPc' : isKg(u.uom) ? 'mKgIn' : 'mPc';
       if (!act || $('#' + act).disabled) act = !u ? 'mPc' : isKg(u.uom) ? 'mKgIn' : 'mPc';
       if ($('#' + act).disabled) act = ['mPc', 'mKgIn', 'mBd'].find(id => !$('#' + id).disabled);
       const q = u ? moveQty(u) : { qty: '', text: '' };
@@ -1147,7 +1149,7 @@
     const ex = {};
     document.querySelectorAll('.form input, .form select').forEach(el => { if (el.id !== 'mMat') { el.oninput = refresh; el.onchange = refresh; } });
     document.querySelectorAll('#mSeg [data-box]').forEach(bn => { bn.onclick = () => {
-      act = bn.dataset.box;
+      act = bn.dataset.box; m.actUser = true;
       // New line in this bin and no Kg/PC in the master: Kg = a KG line, Bundle / Pcs = a PC line; the other boxes are emptied.
       const u0 = unit(); if (isIn && !line() && m.pick && u0 && !u0.kg) {
         const want = act === 'mKgIn' ? 'KG' : 'PC';
