@@ -641,7 +641,7 @@
   const askBatches = () => S.batchP || (S.batchP = DEMO ? Promise.resolve().then(() => { S.batchQty = { 'D261023018|1100000231': 4610, 'D261101004|1100000245': 12000 }; S.qtyDate = '17-Dec'; }) : api('batches', {}).then(r => {
     S.batches = r.rows || []; S.batchQty = r.qty || {}; S.batchBin = r.qtyBin || {}; S.qtyDate = r.qtyDate || ''; S.descOf = r.descs || {}; S.uomOf = {};
     S.batches.forEach(x => { if (x[2]) S.uomOf[String(x[1]).trim().toUpperCase()] = String(x[2]).toUpperCase(); });
-  }, () => { S.batchP = null; }));
+  }, e => { S.batchP = null; S.batchErr = (e && e.message) || 'error'; toast(T('មិនអាចទាញបញ្ជីបាច់បាន៖ ', 'Batch list not loaded: ') + S.batchErr); }));
   const binQty = (mat, bt) => { const q = S.batchBin && S.bin && S.batchBin[(String(bt || '').trim() + '|' + String(mat || '').trim().replace(/^0+(?=\d)/, '') + '|' + String(S.bin.bin || '')).toUpperCase()]; return q == null || !isFinite(q) ? null : Number(q); };
   const mbQty = (mat, bt) => { const q = S.batchQty && S.batchQty[(String(bt || '').trim() + '|' + String(mat || '').trim().replace(/^0+(?=\d)/, '')).toUpperCase()]; return q == null || !isFinite(q) ? null : Number(q); };
   const sameLot = (l, mat, bt) => String(l.material).trim().replace(/^0+(?=\d)/, '').toUpperCase() === String(mat).trim().replace(/^0+(?=\d)/, '').toUpperCase() && String(l.batch || '').trim().toUpperCase() === String(bt || '').trim().toUpperCase();
@@ -1175,7 +1175,7 @@
     };
 
     // Batch -> material (Kim, 17 Dec): batches of the newest MB52 / EWM file (asked once), else a stock line anywhere with that batch.
-    if (isIn) askBatches().then(() => { if (document.body.contains($('#mMbHint'))) { mbFill(); refresh(); } });
+    if (isIn) { askBatches().then(() => { if (document.body.contains($('#mMbHint'))) { mbFill(); refresh(); } }); setTimeout(() => { if (document.body.contains($('#mMbHint'))) mbHint(); }, 0); }
     // A batch can sit on several materials (MB52: POSCO, 168 ...): one = filled at once, several = shown to pick from.
     const batchMats = v => {
       const k = String(v || '').trim().toUpperCase(); if (!k) return [];
@@ -1228,6 +1228,7 @@
     }
     const mbHint = () => {
       const h = $('#mMbHint'); if (!h) return;
+      if (isIn && !S.batchQty) { h.hidden = false; h.textContent = S.batchErr ? '⚠ Batch list not loaded: ' + S.batchErr + ' (reopen the app to retry)' : '⏳ Loading the SAP batch list… (first time after an update takes about a minute)'; return; }
       if (!isIn || !m.pick || !m.mb) { h.hidden = true; return; }
       const u = unit(), same = m.mbBox && $('#' + m.mbBox).value === m.mbVal, uom = u ? esc(u.uom) : '';
       h.hidden = false; h.classList.toggle('changed', !same);
