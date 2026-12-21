@@ -1153,6 +1153,13 @@ function binRows_() {
   const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues();
   return { sh: sh, head: v[0].map(h => String(h).trim()), rows: v.slice(1) };
 }
+// Diagnostic (Kim, 21 Dec 2026): which Bin file the app reads and how many rows it holds, shown under the Bins number.
+function binSrc_() {
+  try {
+    const sh = sheet_(SH.BIN, BIN_COLS), ss = sh.getParent();
+    return { file: ss.getName(), id: ss.getId(), tab: sh.getName(), rows: Math.max(0, sh.getLastRow() - 1), wh: Object.keys(whMap_().bin).length };
+  } catch (e) { return { error: String(e) }; }
+}
 function bins_() {
   const d = binRows_(), c = binHead_(d.head);
   if (c.code < 0) return [];
@@ -1516,7 +1523,7 @@ function boot_(user) {
   const list = bins_().filter(b => !see || see.bin(b.bin)).map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 }));
   return { user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who), cats: who.cats || [], l2: who.l2 || [], l3: who.l3 || [], wh: who.wh || [],
       slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol },
-    today: todayList(list, st.listSize), bins: list, stock: stock, products: pmList_().filter(x => !see || see(x.material)), binCount: list.length, dash: dash_(stock.length, list.length, see) };
+    today: todayList(list, st.listSize), bins: list, stock: stock, products: pmList_().filter(x => !see || see(x.material)), binCount: list.length, binSrc: binSrc_(), dash: dash_(stock.length, list.length, see) };
 }
 
 // Home numbers: bins, stock lines, movements posted today, and the last 10 movements.
