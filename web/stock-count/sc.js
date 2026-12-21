@@ -271,7 +271,22 @@
   }
 
   // ------------------------------------------------------------------ boot and queue
+  // Kim, 21 Dec 2026: every open checks for a newer version first. If the site's page names a newer sc.js tag, reload once
+  // before any data is shown. The sessionStorage guard stops a loop if the server still serves the old page.
+  async function versionGate() {
+    if (DEMO) return false;
+    try {
+      const tag = document.querySelector('script[src^="sc.js"]'); const mine = tag && tag.getAttribute('src');
+      if (!mine) return false;
+      const r = await fetch(location.pathname + '?nosw=1', { cache: 'no-store' }); if (!r.ok) return false;
+      const m = (await r.text()).match(/src="sc\.js\?v=[^"]*"/);
+      if (m && m[0] !== 'src="' + mine + '"' && sessionStorage.getItem('sc_vr') !== m[0]) { sessionStorage.setItem('sc_vr', m[0]); location.reload(); return true; }
+    } catch (e) { /* offline or slow: open the app as it is */ }
+    return false;
+  }
+
   async function boot() {
+    if (await versionGate()) return;
     if (DEMO) { S.bins = demoBinList(); S.stock = DEMO_STOCK; S.products = DEMO_PRODUCTS; S.list = S.bins.slice(0, 5); S.user = { name: 'Demo' }; S.dash = demoDash(); return route(); }
     if (!signedIn()) { S.signedOut = true; return route(); }
     const cached = jget(CACHE_KEY, null);
