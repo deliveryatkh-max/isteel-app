@@ -635,7 +635,7 @@
   // MB52 unrestricted stock per batch + material (Kim, 17 Dec 2026): filled into Stock IN and Stock Count, always changeable.
   // Asked once per visit; an old Stock.gs sends no qty, then nothing is filled.
   const askBatches = () => S.batchP || (S.batchP = DEMO ? Promise.resolve().then(() => { S.batchQty = { 'D261023018|1100000231': 4610, 'D261101004|1100000245': 12000 }; S.qtyDate = '17-Dec'; }) : api('batches', {}).then(r => {
-    S.batches = r.rows || []; S.batchQty = r.qty || {}; S.qtyDate = r.qtyDate || ''; S.uomOf = {};
+    S.batches = r.rows || []; S.batchQty = r.qty || {}; S.qtyDate = r.qtyDate || ''; S.descOf = r.descs || {}; S.uomOf = {};
     S.batches.forEach(x => { if (x[2]) S.uomOf[String(x[1]).trim().toUpperCase()] = String(x[2]).toUpperCase(); });
   }, () => { S.batchP = null; }));
   const mbQty = (mat, bt) => { const q = S.batchQty && S.batchQty[(String(bt || '').trim() + '|' + String(mat || '').trim().replace(/^0+(?=\d)/, '')).toUpperCase()]; return q == null || !isFinite(q) ? null : Number(q); };
@@ -972,6 +972,11 @@
       if (!p) { out[k] = { material: l.material, desc: l.desc, uom: l.uom, ppb: l.pcsPerBundle, kg: l.kgPerPc || 0 }; list.push(out[k]); }
       else if (!p.uom) p.uom = l.uom;
     });
+    // Kim, 21 Dec 2026: a batch must always find its material, with or without the Product Master. Missing description: from MB52 / EWM; missing material: added from the batch list.
+    const nz = v => String(v == null ? '' : v).trim().replace(/^0+(?=\d)/, '').toUpperCase();
+    if (S.descOf) { list.forEach(p => { if (!p.desc) p.desc = S.descOf[nz(p.material)] || ''; });
+      const have = {}; list.forEach(p => { have[nz(p.material)] = 1; });
+      (S.batches || []).forEach(x => { const k = nz(x[1]); if (k && !have[k]) { have[k] = 1; list.push({ material: String(x[1]).trim().replace(/^0+(?=\d)/, ''), desc: S.descOf[k] || '', uom: '', ppb: 0, kg: 0 }); } }); }
     if (S.uomOf) list.forEach(p => { if (!p.uom) p.uom = S.uomOf[String(p.material).toUpperCase()] || ''; });   // no UoM in the master: MB52 base unit (Kim, 17 Dec)
     return list;
   }
@@ -1168,10 +1173,11 @@
     const batchMats = v => {
       const k = String(v || '').trim().toUpperCase(); if (!k) return [];
       const mats = {};
-      (S.batches || []).forEach(x => { if (String(x[0]).trim().toUpperCase() === k) mats[String(x[1]).trim().toUpperCase()] = 1; });
-      (S.stock || []).forEach(l => { if (l.batch && String(l.batch).trim().toUpperCase() === k && String(l.batch).toUpperCase() !== String(l.material).toUpperCase()) mats[String(l.material).toUpperCase()] = 1; });
-      const uomOf = {}; (S.batches || []).forEach(x => { if (x[2]) uomOf[String(x[1]).trim().toUpperCase()] = String(x[2]).toUpperCase(); });
-      return products().filter(x => mats[String(x.material).toUpperCase()]).map(x => (!x.uom && uomOf[String(x.material).toUpperCase()] ? Object.assign(x, { uom: uomOf[String(x.material).toUpperCase()] }) : x));
+      (S.batches || []).forEach(x => { if (String(x[0]).trim().toUpperCase() === k) mats[String(x[1]).trim().replace(/^0+(?=\d)/, '').toUpperCase()] = 1; });
+      (S.stock || []).forEach(l => { if (l.batch && String(l.batch).trim().toUpperCase() === k && String(l.batch).toUpperCase() !== String(l.material).toUpperCase()) mats[String(l.material).trim().replace(/^0+(?=\d)/, '').toUpperCase()] = 1; });
+      const uomOf = {}; (S.batches || []).forEach(x => { if (x[2]) uomOf[String(x[1]).trim().replace(/^0+(?=\d)/, '').toUpperCase()] = String(x[2]).toUpperCase(); });
+      const nk = v => String(v).trim().replace(/^0+(?=\d)/, '').toUpperCase();
+      return products().filter(x => mats[nk(x.material)]).map(x => (!x.uom && uomOf[nk(x.material)] ? Object.assign(x, { uom: uomOf[nk(x.material)] }) : x));
     };
     // Kim, 17 Dec: a batch that matches no material (or another material) clears the material picked before.
     // While typing it only fills on a match; the clearing waits for the scan / leaving the box.
