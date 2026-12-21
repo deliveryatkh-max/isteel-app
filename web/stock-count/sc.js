@@ -299,7 +299,7 @@
     } catch (e) {
       if (e.code === 'AUTH') S.signedOut = true;
       else if (e.code === 'NOACCESS') S.blocked = e.message;
-      else S.loadError = e.message;
+      else { S.loadError = e.message; if (S.user) toast(T('មិនអាចទាញទិន្នន័យថ្មីបាន៖ ', 'Could not load fresh data: ') + e.message); }   // Kim, 21 Dec 2026: no silent fallback to the saved copy
     }
     route();
   }
