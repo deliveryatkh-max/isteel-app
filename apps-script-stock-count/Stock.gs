@@ -164,7 +164,7 @@ function sapBatchSave_(grid) {
   let n = 0;
   grid.slice(hr + 1).forEach(r => { const b = String(r[cB] || '').trim(), m = String(r[cM] || '').trim().replace(/^0+(?=\d)/, ''); if (!b || !m) return; const k = (b + '|' + m).toUpperCase(), u = cU >= 0 ? String(r[cU] || '').trim().toUpperCase() : ''; if (!map[k] || (u && !map[k][2])) { map[k] = u ? [b, m, u] : [b, m]; n++; } });   // + UoM (Kim, 17 Dec)
   if (n) f.setContent(JSON.stringify(map));
-  CacheService.getScriptCache().remove('BATJ');
+  cacheDelBig_('BATJ');
   return n;
 }
 // Real-time MB52 from SAP (Kim, 18 Dec 2026): the daily file comes a day late. Any MB52 export (any template, any name) is read
@@ -192,7 +192,7 @@ function batchLive_(user, p) {
   f.setContent(JSON.stringify(map));
   const at = fmt_(new Date(), 'yyyy-MM-dd HH:mm');
   if (Object.keys(qty).length) sapBatchQtyFile_().setContent(JSON.stringify({ at: at, by: String(p.name || '').slice(0, 120), qty: qty }));
-  const c = CacheService.getScriptCache(); c.remove('BATJ'); c.remove('BATQ');
+  const c = CacheService.getScriptCache(); cacheDelBig_('BATJ'); c.remove('BATQ');
   return { rows: n, added: added, qty: Object.keys(qty).length, at: at };
 }
 function sapBatchQtyFile_() {
@@ -1434,6 +1434,29 @@ function varQ_() {
   return { q: Object.keys(qs).sort().join(', '), m: m };
 }
 // Variance reasons (Kim, 16 Dec 2026): master file tab "Variance Reasons" = Reason (English) | Reason (Khmer) | Active. Blank = app's own list.
+// Cache values are limited to 100 KB, so a big text is cut in 90 KB pieces (Kim, 21 Dec 2026: the batch list was parsed from every MB52 / EWM
+// file on each call because the EWM list is larger than one value; this is what made batch scanning slow or empty).
+function cachePutBig_(key, str, ttl) {
+  try {
+    const c = CacheService.getScriptCache(), n = Math.ceil(str.length / 90000), o = {};
+    for (let i = 0; i < n; i++) o[key + '#' + i] = str.slice(i * 90000, (i + 1) * 90000);
+    o[key + '#n'] = String(n);
+    c.putAll(o, ttl);
+  } catch (e) { /* too big for the cache: next call parses again */ }
+}
+function cacheGetBig_(key) {
+  try {
+    const c = CacheService.getScriptCache(), n = Number(c.get(key + '#n'));
+    if (!n) return null;
+    const keys = []; for (let i = 0; i < n; i++) keys.push(key + '#' + i);
+    const got = c.getAll(keys); let out = '';
+    for (let i = 0; i < n; i++) { const v = got[key + '#' + i]; if (v == null) return null; out += v; }
+    return out;
+  } catch (e) { return null; }
+}
+function cacheDelBig_(key) {
+  try { const c = CacheService.getScriptCache(), n = Number(c.get(key + '#n')) || 0, keys = [key + '#n']; for (let i = 0; i < n; i++) keys.push(key + '#' + i); c.removeAll(keys); } catch (e) { /* ignore */ }
+}
 // Batch -> material (Kim, 17 Dec 2026: "the batch list is in the MB52"): Material + Batch of the newest stored MB52 and EWM files.
 // The phone asks once when Stock IN opens; scanning a batch then fills the material.
 function batches_(user) {
@@ -1443,7 +1466,7 @@ function batches_(user) {
   const metas = Object.keys(all).filter(x => /^SAP_F_(mb52|ewm)_\d{4}-\d{2}-\d{2}$/.test(x)).sort((a, b) => b.slice(-10).localeCompare(a.slice(-10))).slice(0, 8).map(x => Object.assign(JSON.parse(all[x]), { key: x, date: x.slice(-10) }));
   metas.forEach(meta => {
     const k = meta.file || meta.id;
-    const ck = 'BAT6|' + meta.id, hit = CacheService.getScriptCache().get(ck);
+    const ck = 'BAT6|' + meta.id, hit = cacheGetBig_(ck);
     let list = hit ? JSON.parse(hit) : null;
     if (!list) {
       list = [];
@@ -1458,7 +1481,7 @@ function batches_(user) {
           if (cB >= 0) { const sum = {}; rows.slice(hr + 1).forEach(r => { const bt = String(r[cB] || '').trim(), m = String(r[cM] || '').trim(); if (!bt || !m) return; const k = bt + '|' + m, q = cQ >= 0 ? Number(String(r[cQ] || '').replace(/,/g, '')) : cE >= 0 ? Number(String(r[cE] || '').replace(/,/g, '')) : NaN; if (!sum[k]) { sum[k] = [bt, m, null, cD >= 0 ? String(r[cD] || '').trim() : '']; list.push(sum[k]); } if (isFinite(q)) sum[k][2] = Math.round(((sum[k][2] || 0) + q) * 1000) / 1000; }); }
         }
       } catch (e) { console.warn('batches ' + k + ': ' + e.message); }
-      const js = JSON.stringify(list); if (js.length < 95000) { try { CacheService.getScriptCache().put(ck, js, 21600); } catch (e) { /* too big */ } }
+      cachePutBig_(ck, JSON.stringify(list), 21600);
     }
     if (list.length) files.push(meta.file || meta.id);
     list.forEach(x => { const k = (x[0] + '|' + x[1]).toUpperCase(); if (!out[k]) out[k] = [x[0], x[1]]; const dk = String(x[1]).replace(/^0+(?=\d)/, '').toUpperCase(); if (x[3] && !descs[dk]) descs[dk] = x[3]; });   // description from MB52 / EWM for materials the master lacks (Kim, 21 Dec 2026)
@@ -1467,8 +1490,8 @@ function batches_(user) {
   });
   Object.keys(qtyE).forEach(k => { if (qty[k] == null) qty[k] = qtyE[k]; });
   try {   // + every batch from uploaded MB52 / EWM files, all SLocs
-    const c = CacheService.getScriptCache(); let js = c.get('BATJ');
-    if (!js) { js = sapBatchFile_().getBlob().getDataAsString() || '{}'; if (js.length < 95000) c.put('BATJ', js, 21600); }
+    let js = cacheGetBig_('BATJ');
+    if (!js) { js = sapBatchFile_().getBlob().getDataAsString() || '{}'; cachePutBig_('BATJ', js, 21600); }
     const map = JSON.parse(js); Object.keys(map).forEach(k => { if (!out[k]) out[k] = map[k]; });
   } catch (e) { console.warn('batch file: ' + e.message); }
   try {   // real-time MB52 qty (batchLive_) wins while it is from the same day as the newest daily MB52 or later
