@@ -292,6 +292,10 @@
     const cached = jget(CACHE_KEY, null);
     await rcReady;
     if (cached && !S.user) { useBoot(cached); route(); }   // fast: last data at once, fresh data follows
+    const bar = document.createElement('div'), t0 = Date.now();   // Kim, 21 Dec 2026: show that fresh data is loading (first load can take a minute)
+    bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#0b1f44;color:#fff;font:600 14px/1.3 system-ui,sans-serif;padding:10px 14px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.3)';
+    const tick = () => { bar.textContent = '⏳ ' + T('កំពុងទាញទិន្នន័យថ្មី… ', 'Loading fresh data… ') + Math.round((Date.now() - t0) / 1000) + 's'; };
+    tick(); document.body.appendChild(bar); const iv = setInterval(tick, 1000);
     try {
       const b = await api('boot');
       useBoot(b); put(CACHE_KEY, JSON.stringify(b)); S.freshAt = new Date();
@@ -300,7 +304,7 @@
       if (e.code === 'AUTH') S.signedOut = true;
       else if (e.code === 'NOACCESS') S.blocked = e.message;
       else { S.loadError = e.message; if (S.user) toast(T('មិនអាចទាញទិន្នន័យថ្មីបាន៖ ', 'Could not load fresh data: ') + e.message); }   // Kim, 21 Dec 2026: no silent fallback to the saved copy
-    }
+    } finally { clearInterval(iv); bar.remove(); }
     route();
   }
 
