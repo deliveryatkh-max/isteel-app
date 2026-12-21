@@ -1464,7 +1464,7 @@ function batches_(user) {
   // The 8 newest stored MB52 / EWM files, newest first; a file without a Batch column (MB5B) simply adds nothing.
   const all = PropertiesService.getScriptProperties().getProperties();
   const metas = Object.keys(all).filter(x => /^SAP_F_(mb52|ewm)_\d{4}-\d{2}-\d{2}$/.test(x)).sort((a, b) => b.slice(-10).localeCompare(a.slice(-10))).map(x => Object.assign(JSON.parse(all[x]), { key: x, date: x.slice(-10) }))
-    .filter((m, i, a) => a.findIndex(y => y.key.slice(0, 10) === m.key.slice(0, 10)) === i || /^SAP_F_mb52_/.test(m.key) && a.filter(y => /^SAP_F_mb52_/.test(y.key)).indexOf(m) < 2);   // Kim, 21 Dec 2026: faster batch load: only the newest EWM + the 2 newest MB52 are read (was 8 files)
+    .filter((m, i, a) => a.findIndex(y => y.key.slice(0, 10) === m.key.slice(0, 10)) === i);   // Kim, 21 Dec 2026: batch load always uses the LATEST MB52 and the LATEST EWM only (one file of each kind)
   metas.forEach(meta => {
     const k = meta.file || meta.id;
     const ck = 'BAT7|' + meta.id, hit = cacheGetBig_(ck);
