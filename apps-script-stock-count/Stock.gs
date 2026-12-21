@@ -1463,7 +1463,8 @@ function batches_(user) {
   const see = seeFn_(counter_(user)), out = {}, files = [], qty = {}, qtyE = {}, qtyBin = {}, descs = {}; let qtyFile = '', qtyBinDone = false;
   // The 8 newest stored MB52 / EWM files, newest first; a file without a Batch column (MB5B) simply adds nothing.
   const all = PropertiesService.getScriptProperties().getProperties();
-  const metas = Object.keys(all).filter(x => /^SAP_F_(mb52|ewm)_\d{4}-\d{2}-\d{2}$/.test(x)).sort((a, b) => b.slice(-10).localeCompare(a.slice(-10))).slice(0, 8).map(x => Object.assign(JSON.parse(all[x]), { key: x, date: x.slice(-10) }));
+  const metas = Object.keys(all).filter(x => /^SAP_F_(mb52|ewm)_\d{4}-\d{2}-\d{2}$/.test(x)).sort((a, b) => b.slice(-10).localeCompare(a.slice(-10))).map(x => Object.assign(JSON.parse(all[x]), { key: x, date: x.slice(-10) }))
+    .filter((m, i, a) => a.findIndex(y => y.key.slice(0, 10) === m.key.slice(0, 10)) === i || /^SAP_F_mb52_/.test(m.key) && a.filter(y => /^SAP_F_mb52_/.test(y.key)).indexOf(m) < 2);   // Kim, 21 Dec 2026: faster batch load: only the newest EWM + the 2 newest MB52 are read (was 8 files)
   metas.forEach(meta => {
     const k = meta.file || meta.id;
     const ck = 'BAT7|' + meta.id, hit = cacheGetBig_(ck);
@@ -1550,16 +1551,19 @@ function history_() {
 }
 
 function boot_(user) {
-  const who = counter_(user);
-  const st = settings_();
-  const hist = history_();
-  const see = seeFn_(who);
-  const stock = stock_('').filter(l => !see || see(l.material, l.bin, l.sloc)), per = {};
+  const T0 = Date.now(), tm = {}, lap = k => { tm[k] = Date.now() - T0; };
+  const who = counter_(user); lap('user');
+  const st = settings_(); lap('set');
+  const hist = history_(); lap('hist');
+  const see = seeFn_(who); lap('see');
+  const stock = stock_('').filter(l => !see || see(l.material, l.bin, l.sloc)), per = {}; lap('stock');
   stock.forEach(l => { per[l.bin.toUpperCase()] = (per[l.bin.toUpperCase()] || 0) + 1; });
-  const list = bins_().filter(b => !see || see.bin(b.bin)).map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 }));
-  return { user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who), cats: who.cats || [], l2: who.l2 || [], l3: who.l3 || [], wh: who.wh || [],
+  const list = bins_().filter(b => !see || see.bin(b.bin)).map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 })); lap('bins');
+  const products = pmList_().filter(x => !see || see(x.material)); lap('prod');
+  const dash = dash_(stock.length, list.length, see); lap('dash');
+  return { user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who),
       slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol },
-    today: todayList(list, st.listSize), bins: list, stock: stock, products: pmList_().filter(x => !see || see(x.material)), binCount: list.length, binSrc: binSrc_(), dash: dash_(stock.length, list.length, see) };
+    today: todayList(list, st.listSize), bins: list, stock: stock, products: products, binCount: list.length, binSrc: binSrc_(), dash: dash, ms: tm };
 }
 
 // Home numbers: bins, stock lines, movements posted today, and the last 10 movements.
