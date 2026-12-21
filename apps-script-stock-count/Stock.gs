@@ -1086,8 +1086,8 @@ function seeFn_(who) {
   const keep = (t, mat) => { if (!t || !t.length || ungrouped(mat)) return true; const m = pm[String(mat || '').trim().toUpperCase()] || {};
     return t.some(rule => Object.keys(rule).every(n => String(m['group' + n] || '').trim().toLowerCase() === rule[n])); };
   const mine = byWh ? Object.keys(wh).map(tk) : [];
-  // Kim, 21 Dec 2026 (option A): a product with no Material Group in the master (or not in it) is not limited by the group rule.
-  const ungrouped = mat => { const m = pm[String(mat || '').trim().toUpperCase()]; return !m || !(String(m.group1 || '').trim() || String(m.group2 || '').trim() || String(m.group3 || '').trim()); };
+  // Kim, 21 Dec 2026 (option A, widened): a product with no L1 or no L3 in the master (or not in it) is not limited by the group rule.
+  const ungrouped = mat => { const m = pm[String(mat || '').trim().toUpperCase()]; return !m || !String(m.group1 || '').trim() || !String(m.group3 || '').trim(); };   // Kim, 21 Dec 2026: a product without L1 or without L3 is not hidden
   const prodOk = mat => {
     if (!anyP || ungrouped(mat)) return true;
     const m = pm[String(mat || '').trim().toUpperCase()] || {}, g1 = String(m.group1 || '').trim(), g2 = String(m.group2 || '').trim().toLowerCase(), g3 = String(m.group3 || '').trim().toLowerCase();
