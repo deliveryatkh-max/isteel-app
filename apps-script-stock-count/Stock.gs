@@ -1083,11 +1083,13 @@ function seeFn_(who) {
   // Each ticked box is a rule like { '2': 'structural', '3': 'fg-pipe' } (banner row above the headers = its L2). A product
   // passes when it matches every level of at least one ticked rule of that WH Group.
   const tk = g => (map && map.tk[String(g || '').toLowerCase()]) || null;
-  const keep = (t, mat) => { if (!t || !t.length) return true; const m = pm[String(mat || '').trim().toUpperCase()] || {};
+  const keep = (t, mat) => { if (!t || !t.length || ungrouped(mat)) return true; const m = pm[String(mat || '').trim().toUpperCase()] || {};
     return t.some(rule => Object.keys(rule).every(n => String(m['group' + n] || '').trim().toLowerCase() === rule[n])); };
   const mine = byWh ? Object.keys(wh).map(tk) : [];
+  // Kim, 21 Dec 2026 (option A): a product with no Material Group in the master (or not in it) is not limited by the group rule.
+  const ungrouped = mat => { const m = pm[String(mat || '').trim().toUpperCase()]; return !m || !(String(m.group1 || '').trim() || String(m.group2 || '').trim() || String(m.group3 || '').trim()); };
   const prodOk = mat => {
-    if (!anyP) return true;
+    if (!anyP || ungrouped(mat)) return true;
     const m = pm[String(mat || '').trim().toUpperCase()] || {}, g1 = String(m.group1 || '').trim(), g2 = String(m.group2 || '').trim().toLowerCase(), g3 = String(m.group3 || '').trim().toLowerCase();
     return !!((g2 && l2[g2]) || (g3 && l3[g3]) || (g2 && cats[(g1 ? g1.toLowerCase() + ' > ' : '') + g2]) || (g2 && cats[g2]) || cats[String(m.group || '').trim().toLowerCase()]);
   };
