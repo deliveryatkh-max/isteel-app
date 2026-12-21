@@ -1460,13 +1460,13 @@ function cacheDelBig_(key) {
 // Batch -> material (Kim, 17 Dec 2026: "the batch list is in the MB52"): Material + Batch of the newest stored MB52 and EWM files.
 // The phone asks once when Stock IN opens; scanning a batch then fills the material.
 function batches_(user) {
-  const see = seeFn_(counter_(user)), out = {}, files = [], qty = {}, qtyE = {}, descs = {}; let qtyFile = '';
+  const see = seeFn_(counter_(user)), out = {}, files = [], qty = {}, qtyE = {}, qtyBin = {}, descs = {}; let qtyFile = '', qtyBinDone = false;
   // The 8 newest stored MB52 / EWM files, newest first; a file without a Batch column (MB5B) simply adds nothing.
   const all = PropertiesService.getScriptProperties().getProperties();
   const metas = Object.keys(all).filter(x => /^SAP_F_(mb52|ewm)_\d{4}-\d{2}-\d{2}$/.test(x)).sort((a, b) => b.slice(-10).localeCompare(a.slice(-10))).slice(0, 8).map(x => Object.assign(JSON.parse(all[x]), { key: x, date: x.slice(-10) }));
   metas.forEach(meta => {
     const k = meta.file || meta.id;
-    const ck = 'BAT6|' + meta.id, hit = cacheGetBig_(ck);
+    const ck = 'BAT7|' + meta.id, hit = cacheGetBig_(ck);
     let list = hit ? JSON.parse(hit) : null;
     if (!list) {
       list = [];
@@ -1476,16 +1476,17 @@ function batches_(user) {
         const matHdr = c => /^(material|product)( ?(number|no\.?|code|num))?$/i.test(String(c).trim());
         const hr = rows.findIndex((r, i) => i < 15 && r.some(matHdr));
         if (hr >= 0) {
-          const H = rows[hr].map(h => String(h).trim()), cM = H.findIndex(matHdr), cB = H.findIndex(h => /^batch/i.test(h)), cQ = H.findIndex(h => /^unrestricted/i.test(h)); const cE = cQ < 0 && /^SAP_F_ewm_/.test(meta.key || '') ? H.findIndex(h => /^total$/i.test(h)) : -1, cD = H.findIndex(h => /^(material description|product short description|product description|description)$/i.test(h));   // EWM stock by bin: "Total" (Kim, 21 Dec 2026: fallback qty when MB52 does not list a new batch yet)
+          const H = rows[hr].map(h => String(h).trim()), cM = H.findIndex(matHdr), cB = H.findIndex(h => /^batch/i.test(h)), cQ = H.findIndex(h => /^unrestricted/i.test(h)); const cE = cQ < 0 && /^SAP_F_ewm_/.test(meta.key || '') ? H.findIndex(h => /^total$/i.test(h)) : -1, cBin = H.findIndex(h => /^(storage bin|bin)$/i.test(h)), cD = H.findIndex(h => /^(material description|product short description|product description|description)$/i.test(h));   // EWM stock by bin: "Total" (Kim, 21 Dec 2026: fallback qty when MB52 does not list a new batch yet)
           // [batch, material, unrestricted qty summed over the kept SLocs of this file] (Kim, 17 Dec 2026: qty auto-fill from MB52)
-          if (cB >= 0) { const sum = {}; rows.slice(hr + 1).forEach(r => { const bt = String(r[cB] || '').trim(), m = String(r[cM] || '').trim(); if (!bt || !m) return; const k = bt + '|' + m, q = cQ >= 0 ? Number(String(r[cQ] || '').replace(/,/g, '')) : cE >= 0 ? Number(String(r[cE] || '').replace(/,/g, '')) : NaN; if (!sum[k]) { sum[k] = [bt, m, null, cD >= 0 ? String(r[cD] || '').trim() : '']; list.push(sum[k]); } if (isFinite(q)) sum[k][2] = Math.round(((sum[k][2] || 0) + q) * 1000) / 1000; }); }
+          if (cB >= 0) { const sum = {}; rows.slice(hr + 1).forEach(r => { const bt = String(r[cB] || '').trim(), m = String(r[cM] || '').trim(); if (!bt || !m) return; const k = bt + '|' + m, q = cQ >= 0 ? Number(String(r[cQ] || '').replace(/,/g, '')) : cE >= 0 ? Number(String(r[cE] || '').replace(/,/g, '')) : NaN; if (!sum[k]) { sum[k] = [bt, m, null, cD >= 0 ? String(r[cD] || '').trim() : '', {}]; list.push(sum[k]); } if (isFinite(q)) { sum[k][2] = Math.round(((sum[k][2] || 0) + q) * 1000) / 1000; if (cE >= 0 && cBin >= 0) { const bn = String(r[cBin] || '').trim(); if (bn) sum[k][4][bn] = Math.round(((sum[k][4][bn] || 0) + q) * 1000) / 1000; } } }); }
         }
       } catch (e) { console.warn('batches ' + k + ': ' + e.message); }
       cachePutBig_(ck, JSON.stringify(list), 21600);
     }
     if (list.length) files.push(meta.file || meta.id);
     list.forEach(x => { const k = (x[0] + '|' + x[1]).toUpperCase(); if (!out[k]) out[k] = [x[0], x[1]]; const dk = String(x[1]).replace(/^0+(?=\d)/, '').toUpperCase(); if (x[3] && !descs[dk]) descs[dk] = x[3]; });   // description from MB52 / EWM for materials the master lacks (Kim, 21 Dec 2026)
-    if (/^SAP_F_ewm_/.test(meta.key || '')) list.forEach(x => { const k = (x[0] + '|' + String(x[1]).replace(/^0+(?=\d)/, '')).toUpperCase(); if (x[2] != null && qtyE[k] == null) qtyE[k] = x[2]; });   // newest EWM first; used only where MB52 has no qty
+    if (/^SAP_F_ewm_/.test(meta.key || '')) list.forEach(x => { const k = (x[0] + '|' + String(x[1]).replace(/^0+(?=\d)/, '')).toUpperCase(); if (x[2] != null && qtyE[k] == null) { qtyE[k] = x[2]; if (!qtyBinDone) Object.keys(x[4] || {}).forEach(bn => { qtyBin[k + '|' + bn.toUpperCase()] = x[4][bn]; }); } });   // per-bin qty from the newest EWM only
+    if (/^SAP_F_ewm_/.test(meta.key || '')) qtyBinDone = true;   // newest EWM first; used only where MB52 has no qty
     if (/^SAP_F_mb52_/.test(meta.key || '')) list.forEach(x => { const k = (x[0] + '|' + String(x[1]).replace(/^0+(?=\d)/, '')).toUpperCase(); if (x[2] != null && qty[k] == null) { qty[k] = x[2]; if (!qtyFile) qtyFile = meta.date || (meta.file || ''); } });   // one batch can be on several materials (e.g. POSCO)
   });
   Object.keys(qtyE).forEach(k => { if (qty[k] == null) qty[k] = qtyE[k]; });
@@ -1502,7 +1503,7 @@ function batches_(user) {
       if (live && live.qty && live.at && String(live.at).slice(0, 10) >= String(qtyFile).slice(0, 10)) { Object.keys(qty).forEach(k => { delete qty[k]; }); Object.keys(live.qty).forEach(k => { qty[k] = live.qty[k]; }); qtyFile = live.at; }
     }
   } catch (e) { console.warn('batch qty: ' + e.message); }
-  return { rows: Object.keys(out).map(k => out[k]).filter(x => !see || see(x[1])), files: files, qty: qty, qtyDate: qtyFile, descs: descs };
+  return { rows: Object.keys(out).map(k => out[k]).filter(x => !see || see(x[1])), files: files, qty: qty, qtyBin: qtyBin, qtyDate: qtyFile, descs: descs };
 }
 function varReasons_() {
   const sh = mdTab_('Variance Reasons');

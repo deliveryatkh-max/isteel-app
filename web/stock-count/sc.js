@@ -635,9 +635,10 @@
   // MB52 unrestricted stock per batch + material (Kim, 17 Dec 2026): filled into Stock IN and Stock Count, always changeable.
   // Asked once per visit; an old Stock.gs sends no qty, then nothing is filled.
   const askBatches = () => S.batchP || (S.batchP = DEMO ? Promise.resolve().then(() => { S.batchQty = { 'D261023018|1100000231': 4610, 'D261101004|1100000245': 12000 }; S.qtyDate = '17-Dec'; }) : api('batches', {}).then(r => {
-    S.batches = r.rows || []; S.batchQty = r.qty || {}; S.qtyDate = r.qtyDate || ''; S.descOf = r.descs || {}; S.uomOf = {};
+    S.batches = r.rows || []; S.batchQty = r.qty || {}; S.batchBin = r.qtyBin || {}; S.qtyDate = r.qtyDate || ''; S.descOf = r.descs || {}; S.uomOf = {};
     S.batches.forEach(x => { if (x[2]) S.uomOf[String(x[1]).trim().toUpperCase()] = String(x[2]).toUpperCase(); });
   }, () => { S.batchP = null; }));
+  const binQty = (mat, bt) => { const q = S.batchBin && S.bin && S.batchBin[(String(bt || '').trim() + '|' + String(mat || '').trim().replace(/^0+(?=\d)/, '') + '|' + String(S.bin.bin || '')).toUpperCase()]; return q == null || !isFinite(q) ? null : Number(q); };
   const mbQty = (mat, bt) => { const q = S.batchQty && S.batchQty[(String(bt || '').trim() + '|' + String(mat || '').trim().replace(/^0+(?=\d)/, '')).toUpperCase()]; return q == null || !isFinite(q) ? null : Number(q); };
   const sameLot = (l, mat, bt) => String(l.material).trim().replace(/^0+(?=\d)/, '').toUpperCase() === String(mat).trim().replace(/^0+(?=\d)/, '').toUpperCase() && String(l.batch || '').trim().toUpperCase() === String(bt || '').trim().toUpperCase();
   // SAP 8-digit references starting with 81 are 0081… in MB51 (Kim, 7 Dec): add the 00 by itself.
@@ -1210,8 +1211,8 @@
     const mbBoxes = ['mBd', 'mKgIn', 'mPc'];
     function mbFill() {
       if (!isIn || !m.pick) return;
-      const bt = $('#mBatch').value.trim(), mq = mbQty(m.pick.material, bt);
-      const inApp = mq == null ? 0 : round3((S.stock || []).filter(l => sameLot(l, m.pick.material, bt)).reduce((a, l) => a + (Number(l.book) || 0), 0));
+      const bt = $('#mBatch').value.trim(), bq = binQty(m.pick.material, bt), mq = bq != null ? bq : mbQty(m.pick.material, bt);   // EWM qty of THIS bin first (Kim, 21 Dec 2026: 985 was the SAP total, bin holds 630)
+      const inApp = mq == null ? 0 : round3((S.stock || []).filter(l => sameLot(l, m.pick.material, bt) && (bq == null || l.bin === S.bin.bin)).reduce((a, l) => a + (Number(l.book) || 0), 0));
       m.mb = mq == null ? null : { mq: mq, inApp: inApp, rem: Math.max(0, round3(mq - inApp)) };
       const empty = mbBoxes.every(id => $('#' + id).value === ''), intact = m.mbBox && $('#' + m.mbBox).value === m.mbVal && mbBoxes.every(id => id === m.mbBox || $('#' + id).value === '');
       if (!empty && !intact) return;
