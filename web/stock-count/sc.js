@@ -305,7 +305,7 @@
   }
 
   function useBoot(b) {
-    S.user = b.user; S.list = b.today || []; S.bins = b.bins || []; S.stock = b.stock || []; S.products = b.products || []; S.dash = b.dash || null;
+    S.user = b.user; S.binSrc = b.binSrc || null; S.list = b.today || []; S.bins = b.bins || []; S.stock = b.stock || []; S.products = b.products || []; S.dash = b.dash || null;
     S.signedOut = false; S.blocked = ''; S.loadError = '';
   }
   // Bin from the booted data (no request). null when the bin is not in Bin Master.
@@ -453,7 +453,7 @@
       ${(() => { const u = S.user || {}, c = [].concat(u.cats || [], u.l2 || [], u.l3 || []), w = u.wh || []; return c.length || w.length ? `<p class="catnote">🔒 ${T('អ្នកឃើញតែ', 'You see only')}: ${esc([w.length ? '🏭 ' + w.join(', ') : '', c.length ? '📦 ' + c.join(', ') : ''].filter(Boolean).join(' · '))}</p>` : ''; })()}
       ${S.dash ? `<div class="kpis"><div><b>${S.dash.bins}</b><span>${T('ទីតាំង', 'Bins')}</span></div><div><b>${S.dash.lines}</b><span>${T('ប្រភេទស្តុក', 'Stock lines')}</span></div>
         <div class="in"><b>${S.dash.inToday}</b><span>${T('ចូលថ្ងៃនេះ', 'IN today')}</span></div><div class="out"><b>${S.dash.outToday}</b><span>${T('ចេញថ្ងៃនេះ', 'OUT today')}</span></div>
-        <div><b>${S.dash.transferToday}</b><span>${T('ផ្ទេរថ្ងៃនេះ', 'Transfers today')}</span></div></div>` : ''}
+        <div><b>${S.dash.transferToday}</b><span>${T('ផ្ទេរថ្ងៃនេះ', 'Transfers today')}</span></div></div>${S.binSrc ? `<p class="muted" style="font-size:12px">Bin source: ${esc(S.binSrc.file || S.binSrc.error || '')} · ${esc(S.binSrc.tab || '')} · ${S.binSrc.rows || 0} rows · WH groups ${S.binSrc.wh || 0}</p>` : ''}` : ''}
       <section class="card doc-home"><button type="button" class="btn big" id="docBtn">📑 ${T('ពិនិត្យឯកសារ (DN / GR)', 'Document check (DN / GR)')}</button>
         <p class="muted center">${T('ស្កេនក្រដាស DN / GR រួចប្រៀបធៀបជាមួយឯកសារយោងក្នុងកម្មវិធី', 'Scan the DN / GR papers and compare them with the references in the app')}</p></section>
       ${S.loadError ? `<div class="card err"><b>⚠️ ${T('ផ្ទុកទិន្នន័យមិនបាន', 'Could not load the data')}</b><p class="muted">${esc(S.loadError)}</p><button type="button" class="btn ghost" id="retry">${T('ព្យាយាមម្តងទៀត', 'Try again')}</button></div>` : ''}
