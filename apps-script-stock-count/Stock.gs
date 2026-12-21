@@ -1196,10 +1196,12 @@ function stock_(bin) {
 // Product Master list, kept 10 minutes. An empty tab is filled from PM_SEED (ProductMaster.gs) first.
 // Columns are found by name, so Kim's own headers work: "PC/Bundle" or "Pcs per Bundle", "Kg/PC" or "Kg per Pc",
 // and an optional "UoM" / "SAP UoM" / "Base UoM" (the unit SAP books the material in).
+let PML_ = null;
 function pmList_() {
+  if (PML_) return PML_;   // Kim, 21 Dec 2026: once per run (the first screen asked 4 times, ~4 s each)
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('pml');
-  if (hit) { try { return JSON.parse(hit); } catch (e) { /* read again */ } }
+  const hit = cacheGetBig_('pml');   // the list is over 100 KB: stored in pieces, otherwise it was re-read from the sheet every time
+  if (hit) { try { return (PML_ = JSON.parse(hit)); } catch (e) { /* read again */ } }
   const sh = sheet_(SH.PM, PM_COLS);
   if (sh.getLastRow() < 2 && typeof PM_SEED !== 'undefined' && PM_SEED.length) {
     sh.getRange(1, 1, 1, PM_COLS.length).setValues([PM_COLS]);
@@ -1212,7 +1214,7 @@ function pmList_() {
     group: get(r, ['materialgroupl4', 'group']), group2: get(r, ['materialgroupl2']), group3: get(r, ['materialgroupl3']), group1: get(r, ['materialgroupl1']), mtype: get(r, ['materialtype']), mdetail: get(r, ['materialdetail']), size: get(r, ['size', 'pipesize']),
     ppb: num_(get(r, ['pcbundle', 'pcsbundle', 'pcsperbundle', 'pcperbundle'])), kg: num_(get(r, ['kgpc', 'kgperpc', 'kgpcs', 'kgperpcs'])),
     uom: String(get(r, ['uom', 'sapuom', 'baseuom', 'unit'])).toUpperCase() }));
-  try { cache.put('pml', JSON.stringify(out), 600); } catch (e) { /* too big for the cache: read each time */ }
+  cachePutBig_('pml', JSON.stringify(out), 1800); PML_ = out;
   return out;
 }
 // Nightly OneDrive copy (Kim, 28 Nov 2026): the Google Sheet "Master Data - All - For Apps" stays the one place to edit;
@@ -1271,7 +1273,7 @@ function pmSync_(body) {
   const lastRow = sh.getLastRow(), lastCol = Math.max(sh.getLastColumn(), head.length);
   if (lastRow > 0) sh.getRange(1, 1, lastRow, lastCol).clearContent();
   sh.getRange(1, 1, out.length + 1, head.length).setNumberFormat('@').setValues([head].concat(out));
-  try { CacheService.getScriptCache().remove('pml'); } catch (e) { /* cache gone already */ }
+  try { PML_ = null; PMM_ = null; cacheDelBig_('pml'); } catch (e) { /* cache gone already */ }
   const now = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
   return { rows: out.length, at: now };
 }
@@ -1534,10 +1536,12 @@ function varUpdate_(user, p) {
   return { case: c };
 }
 // Product Master as { MATERIAL: { ppb, kg, desc, uom } }.
+let PMM_ = null;
 function pm_() {
+  if (PMM_) return PMM_;
   const out = {};
   pmList_().forEach(p => { out[p.material.toUpperCase()] = p; });
-  return out;
+  return (PMM_ = out);
 }
 // Sheet text to number: '4,620.00' -> 4620, blank -> 0.
 const num_ = v => Number(String(v == null ? '' : v).replace(/,/g, '')) || 0;
