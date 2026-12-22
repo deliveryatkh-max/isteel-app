@@ -150,7 +150,7 @@
 
   // ---------- Working shift (picked by the employee; it can change every month) ----------
   // The list comes from the "Working Shift" tab. The last pick is remembered per Employee ID on this phone.
-  const shiftList = () => ((cfg || {}).shifts || []);
+  const shiftList = () => ((state.emp && state.emp.shiftChoices) || (cfg || {}).shifts || []);   // drivers: only the driver shifts
   // A shift typed in the Employee List (matching a Working Shift name) is picked automatically and locked.
   function fixedShift() {
     const e = state.emp;
@@ -658,7 +658,7 @@
     const el = $('#empId'); if (el) el.value = id;
     const p = people().find(x => x.id === id);
     if (p && 'manager' in p) {   // instant: no wait for the server (it re-checks on submit)
-      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', fixedShift: p.fixedShift || null, shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '', noQr: p.noQr, driver: !!p.driver };
+      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', fixedShift: p.fixedShift || null, shiftChoices: p.shiftChoices || null, shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '', noQr: p.noQr, driver: !!p.driver };
       state.lookupErr = ''; set(K.id, p.id); renderNew(true); return;
     }
     lookup(id);

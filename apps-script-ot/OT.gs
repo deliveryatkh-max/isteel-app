@@ -478,7 +478,7 @@ function employeeList_() {
     if (employees[id].length > 1) return;   // duplicated IDs are refused at lookup and submit
     const e = employees[id][0];
     const r = resolveApprover_(id, employees, approvers);
-    list.push({ id, en: e.en, kh: e.kh || '', manager: e.manager || '', ready: r.ok, shift: e.shift || '', shiftTime: e.shiftTime || '', fixedShift: fixedShiftOut_(fixedShiftFor_(e)), otStart: shiftEndHHMM_(e.shiftTime), group: e.group || '', noQr: noQrOf_(e, cfg0), driver: /^driver$/i.test(e.role || '') });
+    list.push({ id, en: e.en, kh: e.kh || '', manager: e.manager || '', ready: r.ok, shift: e.shift || '', shiftTime: e.shiftTime || '', fixedShift: fixedShiftOut_(fixedShiftFor_(e)), shiftChoices: shiftChoicesOut_(e), otStart: shiftEndHHMM_(e.shiftTime), group: e.group || '', noQr: noQrOf_(e, cfg0), driver: /^driver$/i.test(e.role || '') });
   });
   list.sort((a, b) => a.en.localeCompare(b.en));
   return { list };
@@ -494,7 +494,7 @@ function lookupPublic_(id) {
   return {
     id: emp.id, en: emp.en, kh: emp.kh || '',
     manager: emp.manager || '', ready: r.ok, problem: r.ok ? '' : r.code,
-    shift: emp.shift || '', shiftTime: emp.shiftTime || '', fixedShift: fixedShiftOut_(fixedShiftFor_(emp)), otStart: shiftEndHHMM_(emp.shiftTime), group: emp.group || '', noQr: noQrOf_(emp, settings_()), driver: /^driver$/i.test(emp.role || ''),
+    shift: emp.shift || '', shiftTime: emp.shiftTime || '', fixedShift: fixedShiftOut_(fixedShiftFor_(emp)), shiftChoices: shiftChoicesOut_(emp), otStart: shiftEndHHMM_(emp.shiftTime), group: emp.group || '', noQr: noQrOf_(emp, settings_()), driver: /^driver$/i.test(emp.role || ''),
   };
 }
 
@@ -577,7 +577,7 @@ function breakMin_(v, disp) {
   return n <= 8 ? Math.round(n * 60) : Math.round(n);
 }
 // "Shift Exceptions" (master file, Kim 18 Dec 2026): a group of staff with their own fixed working hours, found by Function, Section
-// and Position (blank = any), e.g. Warehouse & Logistics / LOG_FLEET / "Driver" = 05:30 - 14:30. Columns: Function, Section, Position contains,
+// and Position (starts with; blank = any), e.g. Warehouse & Logistics / LOG_FLEET / "Driver" = 05:30 - 14:30. Columns: Function, Section, Position contains,
 // Shift name, From, To, Break (optional), Active (blank or Y/Yes/1/✔ = on; N/No/0 = off).
 function shiftRules_() {
   const cache = CacheService.getScriptCache();
@@ -607,12 +607,18 @@ function shiftRules_() {
   try { cache.put('shiftrules', JSON.stringify(out), 120); } catch (e) { /* small list */ }
   return out;
 }
-/** The exception shift that applies to this employee, or null. */
-function fixedShiftFor_(emp) {
-  if (!emp) return null;
+/** Every exception shift that applies to this employee (Kim, 22 Dec 2026: drivers start at different times, so a group can have several). */
+function fixedChoicesFor_(emp) {
+  if (!emp) return [];
   const fn = String(emp.fn || '').trim().toLowerCase(), sec = String(emp.section || '').trim().toLowerCase(), pos = String(emp.position || '').trim().toLowerCase();
-  return shiftRules_().filter(x => (!x.rule.fn || x.rule.fn === fn) && (!x.rule.section || x.rule.section === sec) && (!x.rule.pos || pos.indexOf(x.rule.pos) >= 0))[0] || null;
+  return shiftRules_().filter(x => (!x.rule.fn || x.rule.fn === fn) && (!x.rule.section || x.rule.section === sec) && (!x.rule.pos || pos.indexOf(x.rule.pos) === 0));   // starts with: "Driver" = drivers only, not "Assistant Driver" (Kim, 22 Dec 2026)
 }
+/** The one locked exception shift, or null when there is none or the group has several to choose from. */
+function fixedShiftFor_(emp) {
+  const c = fixedChoicesFor_(emp);
+  return c.length === 1 ? c[0] : null;
+}
+const shiftChoicesOut_ = emp => { const c = fixedChoicesFor_(emp); return c.length > 1 ? c.map(fixedShiftOut_) : null; };
 const fixedShiftOut_ = x => x ? { name: x.name, time: x.time, otStart: hhmm24_(x.end), otFrom: hhmm24_(x.start), breakMin: x.breakMin || 0, workDays: x.workDays } : null;
 /** Working Shift rows plus the exception shifts (for lookups by name; the form never lists the exception ones). */
 function allShifts_() { return shifts_().concat(shiftRules_()); }
@@ -625,14 +631,21 @@ function setupShiftExceptions() {
   const sh = book.insertSheet('Shift Exceptions');
   sh.getRange(1, 1, 1, 8).setValues([['Function', 'Section', 'Position contains', 'Shift name', 'From', 'To', 'Break', 'Active']]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');
   sh.setFrozenRows(1);
-  sh.getRange(2, 1, 1, 8).setValues([['Warehouse & Logistics', 'LOG_FLEET', 'Driver', 'Driver 05:30', '05:30', '14:30', '1:00', 'Yes']]);
-  sh.getRange(2, 5, 1, 2).setNumberFormat('@');
+  sh.getRange(2, 1, 2, 8).setValues([['Warehouse & Logistics', 'LOG_FLEET', 'Driver', 'Driver 05:30', '05:30', '14:30', '1:00', 'Yes'], ['Warehouse & Logistics', 'LOG_FLEET', 'Driver', 'Driver 07:00', '07:00', '16:00', '1:00', 'Yes']]);
+  sh.getRange(2, 5, 2, 2).setNumberFormat('@');
   return 'Created the Shift Exceptions tab with one row: Warehouse & Logistics / LOG_FLEET / Driver = 05:30 - 14:30 (Drivers and Assistant Drivers of Transport & Fleet; forklift drivers are in other sections and are not included).';
 }
 // The shift the employee picked on the form, checked against "Working Shift". Required once that tab has rows.
 function pickedShift_(name, emp) {
   const fixed = fixedShiftFor_(emp);   // a fixed-hours group never picks: their shift is set by the Shift Exceptions rule
   if (fixed) return fixed;
+  const choices = fixedChoicesFor_(emp);   // several exception shifts (e.g. drivers): pick one of those only
+  if (choices.length) {
+    const w = String(name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const c = choices.filter(x => x.name.toLowerCase() === w)[0];
+    if (!c) fail_('NOSHIFT', w ? 'That shift is no longer in the list. Please reload the page and pick your shift again.' : 'Please choose your shift.');
+    return c;
+  }
   const list = shifts_();
   if (!list.length) return null;
   const want = String(name || '').replace(/\s+/g, ' ').trim().toLowerCase();
