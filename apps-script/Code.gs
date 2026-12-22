@@ -1210,7 +1210,9 @@ function requestAccess_(token, p) {
         if (m.c.fn >= 0) mPut_(m, at, m.c.fn, k.fn);
         e = mRow_(m, m.values[at], at);
       }
-      const apps = deptApps_(e.dept, e.fn);
+      // Access (Kim, 22 Dec 2026): what Kim already ticked on the row wins; else copy the people with the same Role (same Department · Function first); else the Department sheet.
+      const peerAcc = peerAccess_(m, e);
+      const apps = peerAcc.apps;
       const others = e.emails.filter(x => x !== email);
       if (others.length) {
         // The ID already has a Gmail: a separate row waits for an admin ("add as 2nd Gmail" or reject).
@@ -1240,7 +1242,9 @@ function requestAccess_(token, p) {
         mEmails_(m, at, [email]);
         if (!e.role) mPut_(m, at, 'Role', 'user');
         mPut_(m, at, 'Active', 'Yes');
-        mSetApps_(m, at, apps);
+        if (!peerAcc.kept) mSetApps_(m, at, apps);   // ticks Kim set on the row are never overwritten
+        if (peerAcc.menus !== null) mPut_(m, at, 'Hidden Menus', peerAcc.menus);
+        if (peerAcc.wh !== null) mPut_(m, at, m.col('WH Group') >= 0 ? 'WH Group' : 'Inbound Warehouse', peerAcc.wh);
         mPut_(m, at, 'Off Note', '');
         mPut_(m, at, 'Requested At', now);
         out = { status: 'active', kind: 'auto', apps: HOME_APPS.filter(a => apps[a.key]).map(a => a.key) };
@@ -1255,6 +1259,34 @@ function requestAccess_(token, p) {
   try { umLog_('Request', email, note.name, [{ auto: 'Joined with Employee ID ' + note.id, claim: 'Request: ID ' + (note.id || '–') + ' already has a Gmail', card: 'Request with card photo', off: 'Request (was switched off)' }[note.kind]]); } catch (e) { /* log only */ }
   requestNote_(email, note, blob);
   return out;
+}
+
+/**
+ * Access for a person who joins by Employee ID. Returns { apps, kept, menus, wh }.
+ * kept = the row already has apps ticked in the master: leave them (and menus / WH Group) alone.
+ * Otherwise the apps are the majority of active people with the same Role (same Department · Function first),
+ * menus / WH Group the most common of those people (null = leave the cell as it is). No peers: the Department sheet.
+ */
+function peerAccess_(m, e) {
+  if (HOME_APPS.some(a => e.apps[a.key])) return { apps: e.apps, kept: true, menus: null, wh: null };
+  const role = String(e.role || '').toLowerCase();
+  let peers = [];
+  if (role && role !== 'admin') {
+    const all = rowsOf_(m).filter(p => p.i !== e.i && p.active && !p.offAt && String(p.role || '').toLowerCase() === role && HOME_APPS.some(a => p.apps[a.key]));
+    const same = all.filter(p => p.dept === e.dept && p.fn === e.fn);
+    peers = same.length >= 2 ? same : all;
+  }
+  if (!peers.length) return { apps: deptApps_(e.dept, e.fn), kept: false, menus: null, wh: null };
+  const apps = {};
+  HOME_APPS.forEach(a => { apps[a.key] = peers.filter(p => p.apps[a.key]).length * 2 > peers.length; });
+  const mode = f => {
+    const n = {}; let best = '', bn = 0;
+    peers.forEach(p => { const k = f(p); n[k] = (n[k] || 0) + 1; if (n[k] > bn) { bn = n[k]; best = k; } });
+    return best;
+  };
+  const menus = e.menusOff.length ? null : mode(p => p.menusOff.slice().sort().join(', '));
+  const wh = e.ibWh.length ? null : mode(p => p.ibWh.slice().sort().join(', '));
+  return { apps: apps, kept: false, menus: menus, wh: wh };
 }
 
 /** One Telegram note per request to the alerts group (with the card photo when there is one). */
