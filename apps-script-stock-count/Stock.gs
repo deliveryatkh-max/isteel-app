@@ -1509,7 +1509,7 @@ function batches_(user) {
       if (live && live.qty && live.at && String(live.at).slice(0, 10) >= String(qtyFile).slice(0, 10)) { Object.keys(qty).forEach(k => { delete qty[k]; }); Object.keys(live.qty).forEach(k => { qty[k] = live.qty[k]; }); qtyFile = live.at; }
     }
   } catch (e) { console.warn('batch qty: ' + e.message); }
-  return { rows: Object.keys(out).map(k => out[k]).filter(x => !see || see(x[1])), files: files, qty: qty, qtyBin: qtyBin, qtyDate: qtyFile, descs: descs };
+  return { rows: Object.keys(out).map(k => out[k]), files: files, qty: qty, qtyBin: qtyBin, qtyDate: qtyFile, descs: descs };
 }
 function varReasons_() {
   const sh = mdTab_('Variance Reasons');
