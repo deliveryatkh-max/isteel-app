@@ -133,6 +133,7 @@
     if (!nav) return;
     const isPage = PAGES.some(p => p[0] === S.view && p[0] !== 'home');
     if (isPage && r.pages.indexOf(S.view) < 0) S.view = 'home';
+    if (isPage && window.MENUS && MENUS.isOff('stockcount', S.view)) S.view = 'home';   // menu hidden for this person (👥 Users › Menus)
     const on = isPage && r.pages.indexOf(S.view) >= 0 ? S.view : 'home';
     nav.hidden = false;
     nav.innerHTML = `<a href="../" class="tab home-tab"><span>🏠</span><b>${T('ទំព័រដើម', 'Home')}</b></a>` + PAGES.filter(p => r.pages.indexOf(p[0]) >= 0).map(p => `<button type="button" class="tab${p[0] === on ? ' on' : ''}" data-tab="${p[0]}"><span>${p[1]}</span><b>${T(p[2], p[3])}</b>${
