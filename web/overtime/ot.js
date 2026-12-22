@@ -988,7 +988,7 @@
       const pct = tt && tt.total ? Math.round(100 * (tt.approved + tt.recorded) / tt.total) : 0;
       $('#view').innerHTML = `
         <div class="head2"><h2>${t('សំណើរបស់ខ្ញុំ', 'My requests')}</h2>
-          <button type="button" class="btn" id="refresh" ${loading ? 'disabled' : ''}>${loading ? '<span class="sp"></span>' : '🔄'} ${t('ផ្ទុកឡើងវិញ', 'Refresh')}</button></div>
+          <button type="button" class="btn" id="refresh" ${loading ? 'disabled' : ''}>${loading && d ? '<span class="sp"></span>' : '🔄'} ${t('ផ្ទុកឡើងវិញ', 'Refresh')}</button></div>
         <section class="card sumcard">
           <div class="who">${d ? `<b>${esc(d.id)}</b> ${esc(d.name)}${d.kh ? ' · ' + esc(d.kh) : ''}` : '&nbsp;'}</div>
           ${d ? `<div class="mcyc" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px">
@@ -997,7 +997,7 @@
             <button type="button" class="btn" id="cNext" ${ix >= 0 && ix < cs.length - 1 ? '' : 'disabled'}>▶</button></div>` : ''}
           <div class="sumtotal">
             <span>${t('ម៉ោងថែមសរុប', 'Total OT')}</span>
-            <b>${tt ? esc(hoursText(tt.total)) + ` <small>${t('ម៉ោង', 'h')}</small>` : (loading ? '<span class="sp"></span>' : '—')}</b>
+            <b>${tt ? esc(hoursText(tt.total)) + ` <small>${t('ម៉ោង', 'h')}</small>` : (loading ? '…' : '—')}</b>
             <em>${tt ? esc(tt.count) + ' ' + t('ដង', tt.count === 1 ? 'request' : 'requests') : ''}</em>
           </div>
           ${tt ? `<div class="sumparts">
@@ -1052,7 +1052,7 @@
       const tt = res && res.totals;
       $('#view').innerHTML = `
         <div class="head2"><h2>${t('សំណើរបស់ខ្ញុំ', 'My requests')}</h2>
-          ${ids.length ? `<button type="button" class="btn" id="refresh" ${loading ? 'disabled' : ''}>${loading ? '<span class="sp"></span>' : '🔄'} ${t('ផ្ទុកឡើងវិញ', 'Refresh')}</button>` : ''}</div>
+          ${ids.length ? `<button type="button" class="btn" id="refresh" ${loading ? 'disabled' : ''}>${loading && res ? '<span class="sp"></span>' : '🔄'} ${t('ផ្ទុកឡើងវិញ', 'Refresh')}</button>` : ''}</div>
         ${ids.length ? `
         <section class="card sumcard">
           <div class="who"><b>${esc(f.id)}</b> ${esc(nameOf(f.id))}</div>
@@ -1062,7 +1062,7 @@
           </div>
           <div class="sumtotal">
             <span>${t('ម៉ោងថែមសរុប', 'Total OT')}</span>
-            <b id="sumTotal">${tt ? esc(hoursText(tt.total)) + ` <small>${t('ម៉ោង', 'h')}</small>` : (loading ? `<span class="sp"></span>` : '—')}</b>
+            <b id="sumTotal">${tt ? esc(hoursText(tt.total)) + ` <small>${t('ម៉ោង', 'h')}</small>` : (loading ? '…' : '—')}</b>
             <em>${tt ? esc(tt.count) + ' ' + t('ដង', tt.count === 1 ? 'request' : 'requests') : ''}</em>
           </div>
           ${tt ? `<div class="sumparts">
