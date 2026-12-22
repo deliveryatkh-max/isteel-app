@@ -875,6 +875,8 @@
       if (state.emp.driver) payload.plate = String(d.plate || '').trim().toUpperCase();
       if (!state.emp.kh && khTyped) payload.kh = khTyped;
       if (c.needGps && !noQrMe()) Object.assign(payload, await getGps());
+      // No site rule for this person: still record where they sent from, but never block or hold up the request.
+      else if (c.needGps) Object.assign(payload, await Promise.race([getGps(60000).catch(() => ({})), new Promise(r => setTimeout(() => r({}), 6000))]));
       const r = await api('submit', payload);
       remember(state.emp.id, r.reqId);
       if (payload.kh) {   // shown greyed next time, before the list refreshes

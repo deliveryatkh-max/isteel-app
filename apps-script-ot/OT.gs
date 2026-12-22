@@ -1044,6 +1044,13 @@ function submit_(p) {
   if (noQr) { vcfg.site = null; vcfg.sites = []; }
   if (actual) vcfg.maxHours = null;
   const v = validate_(p, vcfg);
+  // No site check for this person (NO_QR_ROLES): the location is still recorded when the phone sends it (Kim, 22 Dec 2026).
+  const lat = +p.lat, lng = +p.lng;
+  if (noQr && isFinite(lat) && isFinite(lng) && (lat || lng)) {
+    v.latlong = lat.toFixed(6) + ', ' + lng.toFixed(6);
+    const far = (cfg.sites || []).map(x => distanceM_(lat, lng, x.lat, x.lng));
+    if (far.length) { const d = Math.min.apply(null, far); v.distM = Math.round(d); v.siteNo = 'Site ' + (far.indexOf(d) + 1); }
+  }
   let splitNote = '';
   if (actual) {
     const own = shift || parseShift_(employeesCached_()[id][0].shiftTime);
