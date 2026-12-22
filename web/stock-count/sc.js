@@ -624,7 +624,7 @@
     if (DEMO || S.bins.length) b = localBin(key);
     else {
       try { b = await api('bin', { bin: code }); }
-      catch (e) { if (e.code === 'AUTH') S.signedOut = true; toast(e.message); return; }
+      catch (e) { if (e.code === 'AUTH') S.signedOut = true; if (e.code === 'NOBIN') b = null; else { toast(e.message); return; } }
     }
     if (!b) {
       // Kim, 22 Dec 2026: offer to add the scanned bin (setting ADD_BIN_ENABLED on the server)

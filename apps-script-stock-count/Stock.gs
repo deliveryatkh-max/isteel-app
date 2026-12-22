@@ -1598,16 +1598,26 @@ function boot_(user) {
   const who = counter_(user); lap('user');
   const st = settings_(); lap('set');
   if (!st.hasAddBin) { try { sheet_(SH.SET, SET_COLS).appendRow(['ADD_BIN_ENABLED', 'Yes', 'Yes = anyone can add a bin that is not found when scanning. No = switched off.']); } catch (e) { /* tab not writable */ } }
-  const hist = history_(); lap('hist');
   const see = seeFn_(who); lap('see');
-  const stock = stock_('').filter(l => !see || see(l.material, l.bin, l.sloc)), per = {}; lap('stock');
-  stock.forEach(l => { per[l.bin.toUpperCase()] = (per[l.bin.toUpperCase()] || 0) + 1; });
-  const list = bins_().map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 })); lap('bins');
-  const products = pmList_().filter(x => !see || see(x.material)); lap('prod');
-  const dash = dash_(stock.length, list.length, see); lap('dash');
+  // Kim, 22 Dec 2026: at busy times opens queued for up to 45 s. When nobody is limited (ACCESS_OPEN_) the heavy part of the first screen
+  // (stock, bins, products, dashboard) is the same for everyone, so it is kept for 60 s and shared. A bin added clears it.
+  let sh = null;
+  if (!see) { try { const t = cacheGetBig_('BOOTSH2'); if (t) sh = JSON.parse(t); } catch (e) { sh = null; } }
+  tm.shared = sh ? 1 : 0;
+  if (!sh) {
+    const hist = history_(); lap('hist');
+    const stock = stock_('').filter(l => !see || see(l.material, l.bin, l.sloc)), per = {}; lap('stock');
+    stock.forEach(l => { per[l.bin.toUpperCase()] = (per[l.bin.toUpperCase()] || 0) + 1; });
+    const list = bins_().map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 })); lap('bins');
+    const products = pmList_().filter(x => !see || see(x.material)); lap('prod');
+    const dash = dash_(stock.length, list.length, see); lap('dash');
+    sh = { stock: stock, list: list, products: products, dash: dash, binSrc: binSrc_(), today: todayList(list, st.listSize) };
+    if (!see) cachePutBig_('BOOTSH2', JSON.stringify(sh), 60);
+  }
+  const stock = sh.stock, list = sh.list, products = sh.products, dash = sh.dash;
   return { user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who),
       slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin },
-    today: todayList(list, st.listSize), bins: list, stock: stock, products: products, binCount: list.length, binSrc: binSrc_(), dash: dash, ms: tm };
+    today: sh.today, bins: list, stock: stock, products: products, binCount: list.length, binSrc: sh.binSrc, dash: dash, ms: tm };
 }
 
 // Home numbers: bins, stock lines, movements posted today, and the last 10 movements.
@@ -1646,6 +1656,7 @@ function binAdd_(user, p) {
   set(['STORAGE BIN', 'Bin'], code); set(['WH Group'], grp); set(['Active'], 'Yes');
   set(['Added By'], who.Name || user.email); set(['Added On'], fmt_(new Date(), 'yyyy-MM-dd HH:mm'));
   sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+  cacheDelBig_('BOOTSH2');
   return { bin: { bin: code, warehouse: '', lastCount: '', lastStatus: '', active: true, accuracy: null, lines: 0 }, added: true };
 }
 function binInfo_(user, code) {
