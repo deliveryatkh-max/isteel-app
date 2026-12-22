@@ -577,7 +577,7 @@ function breakMin_(v, disp) {
   return n <= 8 ? Math.round(n * 60) : Math.round(n);
 }
 // "Shift Exceptions" (master file, Kim 18 Dec 2026): a group of staff with their own fixed working hours, found by Function, Section
-// and Position (starts with; blank = any), e.g. Warehouse & Logistics / LOG_FLEET / "Driver" = 05:30 - 14:30. Columns: Function, Section, Position contains,
+// Position (contains) and Role (equals), blank = any, e.g. Warehouse & Logistics / LOG_FLEET / "Driver" = 05:30 - 14:30. Columns: Function, Section, Position contains,
 // Shift name, From, To, Break (optional), Active (blank or Y/Yes/1/✔ = on; N/No/0 = off).
 function shiftRules_() {
   const cache = CacheService.getScriptCache();
@@ -590,7 +590,7 @@ function shiftRules_() {
       const w = sh.getLastColumn();
       const head = sh.getRange(1, 1, 1, w).getValues()[0].map(norm_);
       const col = (...names) => head.findIndex(k => names.indexOf(k) >= 0);
-      const cfn = col('function'), csec = col('section'), cpos = col('positioncontains', 'position'), cn = col('shiftname', 'shift', 'name'), cf = col('from', 'fromtime', 'start'), ct = col('to', 'totime', 'end'), cb = col('break', 'breakmin'), ca = col('active');
+      const cfn = col('function'), csec = col('section'), cpos = col('positioncontains', 'position'), cn = col('shiftname', 'shift', 'name'), cf = col('from', 'fromtime', 'start'), ct = col('to', 'totime', 'end'), cb = col('break', 'breakmin'), ca = col('active'), crole = col('role');
       if (cn >= 0 && cf >= 0 && ct >= 0) {
         const rng = sh.getRange(2, 1, sh.getLastRow() - 1, w), v = rng.getValues(), d = rng.getDisplayValues();
         for (let r = 0; r < v.length; r++) {
@@ -599,7 +599,7 @@ function shiftRules_() {
           const act = ca >= 0 ? String(d[r][ca] || '').trim().toLowerCase() : '';
           if (!name || start == null || end == null || /^(n|no|0|false|off)$/.test(act)) continue;
           out.push({ name, start, end, time: hhmm12_(start) + ' – ' + hhmm12_(end), breakMin: cb >= 0 ? breakMin_(v[r][cb], d[r][cb]) : 0, workDays: null,
-            rule: { fn: cfn >= 0 ? String(d[r][cfn] || '').trim().toLowerCase() : '', section: csec >= 0 ? String(d[r][csec] || '').trim().toLowerCase() : '', pos: cpos >= 0 ? String(d[r][cpos] || '').trim().toLowerCase() : '' } });
+            rule: { fn: cfn >= 0 ? String(d[r][cfn] || '').trim().toLowerCase() : '', section: csec >= 0 ? String(d[r][csec] || '').trim().toLowerCase() : '', pos: cpos >= 0 ? String(d[r][cpos] || '').trim().toLowerCase() : '', role: crole >= 0 ? String(d[r][crole] || '').trim().toLowerCase() : '' } });
         }
       }
     }
@@ -610,8 +610,8 @@ function shiftRules_() {
 /** Every exception shift that applies to this employee (Kim, 22 Dec 2026: drivers start at different times, so a group can have several). */
 function fixedChoicesFor_(emp) {
   if (!emp) return [];
-  const fn = String(emp.fn || '').trim().toLowerCase(), sec = String(emp.section || '').trim().toLowerCase(), pos = String(emp.position || '').trim().toLowerCase();
-  return shiftRules_().filter(x => (!x.rule.fn || x.rule.fn === fn) && (!x.rule.section || x.rule.section === sec) && (!x.rule.pos || pos.indexOf(x.rule.pos) === 0));   // starts with: "Driver" = drivers only, not "Assistant Driver" (Kim, 22 Dec 2026)
+  const fn = String(emp.fn || '').trim().toLowerCase(), sec = String(emp.section || '').trim().toLowerCase(), pos = String(emp.position || '').trim().toLowerCase(), role = String(emp.role || '').trim().toLowerCase();
+  return shiftRules_().filter(x => (!x.rule.fn || x.rule.fn === fn) && (!x.rule.section || x.rule.section === sec) && (!x.rule.pos || pos.indexOf(x.rule.pos) >= 0) && (!x.rule.role || x.rule.role === role));   // Role column = Driver (Kim, 22 Dec 2026: Assistant Drivers have Role Driver too)
 }
 /** The one locked exception shift, or null when there is none or the group has several to choose from. */
 function fixedShiftFor_(emp) {
