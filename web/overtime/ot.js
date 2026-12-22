@@ -155,6 +155,7 @@
   function fixedShift() {
     const e = state.emp;
     if (e && e.fixedShift) return e.fixedShift;   // a fixed-hours group from "Shift Exceptions" (e.g. Drivers 05:30 – 14:30), set by the server
+    if (e && e.shiftChoices) return null;   // a group with several shifts (drivers) always picks, never locked to the Employee List shift
     const nm = e && String(e.shift || '').trim().toLowerCase();
     return nm ? shiftList().find(x => x.name.toLowerCase() === nm) || null : null;
   }
