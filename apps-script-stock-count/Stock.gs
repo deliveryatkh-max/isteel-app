@@ -1565,7 +1565,7 @@ function boot_(user) {
   const see = seeFn_(who); lap('see');
   const stock = stock_('').filter(l => !see || see(l.material, l.bin, l.sloc)), per = {}; lap('stock');
   stock.forEach(l => { per[l.bin.toUpperCase()] = (per[l.bin.toUpperCase()] || 0) + 1; });
-  const list = bins_().filter(b => !see || see.bin(b.bin)).map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 })); lap('bins');
+  const list = bins_().map(b => Object.assign({}, b, { accuracy: accuracyPct(hist[b.bin] || [], st.win), lines: per[b.bin.toUpperCase()] || 0 })); lap('bins');
   const products = pmList_().filter(x => !see || see(x.material)); lap('prod');
   const dash = dash_(stock.length, list.length, see); lap('dash');
   return { user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who),
