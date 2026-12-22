@@ -1094,6 +1094,8 @@ function seeFn_(who) {
   // passes when it matches every level of at least one ticked rule of that WH Group.
   const tk = g => (map && map.tk[String(g || '').toLowerCase()]) || null;
   const keep = (t, mat) => { if (!t || !t.length || ungrouped(mat)) return true; const m = pm[String(mat || '').trim().toUpperCase()] || {};
+    // Kim, 22 Dec 2026: a product whose groups have NO tick column anywhere (e.g. beams) is not limited by the ticks, so its stock is not hidden
+    if (map && map.known && !['1', '2', '3'].some(n => map.known[n + ':' + String(m['group' + n] || '').trim().toLowerCase()])) return true;
     return t.some(rule => Object.keys(rule).every(n => String(m['group' + n] || '').trim().toLowerCase() === rule[n])); };
   const mine = byWh ? Object.keys(wh).map(tk) : [];
   // Kim, 21 Dec 2026 (option A, widened): a product with no L1 or no L3 in the master (or not in it) is not limited by the group rule.
@@ -1120,7 +1122,7 @@ function seeFn_(who) {
 let WH_MAP_ = null;
 function whMap_() {
   if (WH_MAP_) return WH_MAP_;
-  const out = { bin: {}, sloc: {}, tk: {} };   // tk: WH Group (lower case) → [ { '1'|'2'|'3': group name (lower case) } ] ticked in the Warehouse tab
+  const out = { bin: {}, sloc: {}, tk: {}, known: {} };   // known: every group name that has a tick column in the Warehouse tab ('1:name' / '2:name' / '3:name')   // tk: WH Group (lower case) → [ { '1'|'2'|'3': group name (lower case) } ] ticked in the Warehouse tab
   const d = binRows_(), cb = binHead_(d.head).code, cg = d.head.indexOf('WH Group');
   if (cb >= 0 && cg >= 0) d.rows.forEach(r => { const b = String(r[cb]).trim().toUpperCase(), g = String(r[cg]).trim(); if (b && g) out.bin[b] = g; });
   const sh = mdTab_('Warehouse');
@@ -1140,6 +1142,7 @@ function whMap_() {
     const ruleOf = k => { const r = {}; if (h[k] && !lvl[h[k]]) return r;   // a header no product uses = no rule
       if (ban[k] && lvl[ban[k]]) r[lvl[ban[k]]] = ban[k]; if (h[k] && lvl[h[k]]) r[lvl[h[k]]] = h[k]; return r; };
     const ticks = h.map((x, k) => (k !== cw && k !== cs && Object.keys(ruleOf(k)).length && v.slice(1).some(r => /^(true|false)$/i.test(String(r[k]).trim())) ? k : -1)).filter(k => k >= 0);
+    ticks.forEach(k => { const rl = ruleOf(k); Object.keys(rl).forEach(n => { out.known[n + ':' + rl[n]] = 1; }); });
     if (cw >= 0) v.slice(1).forEach(r => { const g = String(r[cw]).trim().toLowerCase(); if (!g) return;
       ticks.forEach(k => { if (!/^true$/i.test(String(r[k]).trim())) return; const t = out.tk[g] = out.tk[g] || [], rule = ruleOf(k), key = JSON.stringify(rule);
         if (!t.some(x => JSON.stringify(x) === key)) t.push(rule); }); });
