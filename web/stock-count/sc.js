@@ -82,6 +82,7 @@
   const unsGet = () => { try { return JSON.parse(get(UNS_KEY) || '[]'); } catch (e) { return []; } };
   const unsPut = list => { try { put(UNS_KEY, JSON.stringify(list)); } catch (e) { /* private mode */ } };
   S.unsaved = unsGet();
+  S.unsaved.forEach(u => { if (u.auto === undefined) u.auto = !u.msg || /saving at once|No connection|too slow|Many people|ច្រើនពេក|មិនអាចភ្ជាប់|យឺតពេក/i.test(u.msg); });   // lines saved before 22 Dec: busy/network ones now resend by themselves
 
   // ------------------------------------------------------------------ Apps Script (same sign-in as every iSteel app)
   function claims() {
@@ -403,8 +404,35 @@
     let bar = document.getElementById('unsBar');
     if (!S.unsaved.length) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement('button'); bar.type = 'button'; bar.id = 'unsBar'; bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:60;background:#dc2626;color:#fff;font:700 16px system-ui,sans-serif;padding:14px 16px;border:0;cursor:pointer'; document.body.appendChild(bar); bar.onclick = reviewUnsaved; }
+    if (S.unsaved.every(u => u.auto)) { bar.textContent = T('⏳ ' + S.unsaved.length + ' បន្ទាត់កំពុងផ្ញើ (ព្យាយាមម្តងទៀតដោយខ្លួនឯង)', '⏳ ' + S.unsaved.length + ' line(s) waiting for the server · sending again automatically'); bar.style.background = '#d97706'; return; }
+    bar.style.background = '#dc2626';
     bar.textContent = T('⚠️ ' + S.unsaved.length + ' បន្ទាត់មិនបានរក្សាទុក · ចុចពិនិត្យ', '⚠️ ' + S.unsaved.length + ' line(s) NOT saved. Tap to review');
   }
+  // Kim, 22 Dec 2026: lines that failed only because the network or the server was busy are sent again by themselves
+  // (every 20 s, and when the phone is back online). The same requestId means the server never posts a line twice.
+  let flushing = false;
+  async function flushUnsaved() {
+    if (flushing || DEMO || !navigator.onLine || !S.user) return;
+    const todo = S.unsaved.filter(u => u.auto && u.pl);
+    if (!todo.length) return;
+    flushing = true;
+    try {
+      for (let i = 0; i < todo.length; i += 3) {
+        const part = todo.slice(i, i + 3);
+        let res;
+        try { res = (await api('moveBatch', { lines: part.map(x => x.pl) })).results || []; }
+        catch (e) { if (e.code === 'AUTH') return; break; }
+        part.forEach((u, k) => {
+          const x = res[k] || {};
+          if (x.ok) S.unsaved = S.unsaved.filter(v => !(v.pl && v.pl.requestId === u.pl.requestId));
+          else if (x.code !== 'NET' && x.code !== 'BUSY') { u.auto = false; u.msg = x.message || x.code || ''; }
+        });
+        unsPut(S.unsaved); unsavedBar();
+      }
+    } finally { flushing = false; }
+  }
+  setInterval(flushUnsaved, 20000);
+  window.addEventListener('online', () => setTimeout(flushUnsaved, 1500));
   function reviewUnsaved() {
     const first = S.unsaved[0]; if (!first) return;
     S.bin = { bin: first.pl.bin, lines: [] }; S.result = null;
@@ -1382,17 +1410,17 @@
         return outR; };
         // Lines the server skipped because it was busy are sent again (up to 3 times, a few seconds apart); nothing was saved for them.
         const sendRetry = async list => { let res = await send(list); for (let t = 0; res && t < 3; t++) { const idx = []; res.forEach((x, i) => { if (x && !x.ok && x.code === 'BUSY') idx.push(i); }); if (!idx.length) break; await sleep(2000 + Math.random() * 3000); const r2 = await send(idx.map(i => list[i])); if (!r2) return null; idx.forEach((i, k) => { res[i] = r2[k]; }); } return res; };
-        const backToBasket = list => { if (!list.length) return; const ids = new Set(list.map(r => r.pl.requestId)); S.unsaved = S.unsaved.filter(u => !ids.has(u.pl.requestId)).concat(list.map(r => ({ pl: r.pl, label: r.label, msg: r.msg || '' }))); unsPut(S.unsaved); unsavedBar(); };
+        const backToBasket = list => { if (!list.length) return; const ids = new Set(list.map(r => r.pl.requestId)); S.unsaved = S.unsaved.filter(u => !ids.has(u.pl.requestId)).concat(list.map(r => ({ pl: r.pl, label: r.label, msg: r.msg || '', auto: !!r.auto }))); unsPut(S.unsaved); unsavedBar(); };
         const finishUp = (savedN, failed) => {
           if (S.result && S.result.kind === 'move') { S.result.pending = false; if (failed.length) { S.result.title = T('រក្សាទុកបាន ', 'Saved ') + savedN + T(' · មិនបាន ', ' · not saved ') + failed.length; S.result.failedMsgs = failed.map(f => f.msg); } if (S.view === 'result') route(); }
-          if (failed.length) { backToBasket(failed.map(f => ({ pl: f.r.pl, label: f.r.label, msg: f.msg }))); toast(failed[0].msg + ' · ' + T('បន្ទាត់នៅក្នុងបញ្ជី', 'lines are back in the basket')); if (S.view !== 'result') route(); }
+          if (failed.length) { backToBasket(failed.map(f => ({ pl: f.r.pl, label: f.r.label, msg: f.msg, auto: f.auto }))); toast(failed[0].msg + ' · ' + T('បន្ទាត់នៅក្នុងបញ្ជី', 'lines are back in the basket')); if (S.view !== 'result') route(); }
           refreshQuiet();
         };
         (async () => {
           const res = await sendRetry(rows);
           if (!res) return;
           const failed = [], dups = [];
-          rows.forEach((r, i) => { const x = res[i] || {}; if (x.ok) return; if (x.code === 'DN_USED') dups.push(r); else failed.push({ r: r, msg: x.message || x.code || '' }); });
+          rows.forEach((r, i) => { const x = res[i] || {}; if (x.ok) return; if (x.code === 'DN_USED') dups.push(r); else failed.push({ r: r, msg: x.message || x.code || '', auto: x.code === 'NET' || x.code === 'BUSY' }); });
           const savedN = rows.length - failed.length - dups.length;
           if (!dups.length) return finishUp(savedN, failed);
           // Same DN + material + qty already saved: one alert for those lines, the user decides (Save anyway resends them with confirmDup).
@@ -1401,7 +1429,7 @@
             const res2 = await sendRetry(again);
             if (!res2) return;
             const f2 = [];
-            again.forEach((r, i) => { const x = res2[i] || {}; if (!x.ok) f2.push({ r: { pl: Object.assign({}, r.pl, { confirmDup: false }) }, msg: x.message || x.code || '' }); });
+            again.forEach((r, i) => { const x = res2[i] || {}; if (!x.ok) f2.push({ r: { pl: Object.assign({}, r.pl, { confirmDup: false }) }, msg: x.message || x.code || '', auto: x.code === 'NET' || x.code === 'BUSY' }); });
             finishUp(savedN + dups.length - f2.length, failed.concat(f2));
           }, () => { backToBasket(dups.map(r => ({ pl: r.pl, label: r.label, msg: T('DN + សម្ភារៈ + ចំនួន រក្សាទុករួចហើយ', 'DN + material + qty already saved') }))); finishUp(savedN, failed); });
         })();
