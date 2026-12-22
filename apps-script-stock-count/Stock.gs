@@ -240,7 +240,40 @@ function sapFileStore_(kind, date, bytes, name, modified) {
   // Keep the last 62 stock dates of each kind.
   const mine = Object.keys(all).filter(k => k.indexOf('SAP_F_' + kind + '_') === 0).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { const m = JSON.parse(all[k] || '{}'); if (m.id !== meta.id) trash(m.id); props.deleteProperty(k); });
+  try { if (newest === pk || !newest) mbSheetSave_(kind, date, bytes, meta.file); } catch (e) { console.warn('MB52-EWM sheet: ' + e.message); }   // the newest file of its kind also goes to the MB52-EWM tab
   return { kind: kind, date: date, file: meta.file, size: meta.size };
+}
+// Kim, 22 Dec 2026: tab "MB52-EWM" of the Stock Count sheet holds ONLY the latest MB52 and the latest EWM stock. A new file of one kind
+// replaces that kind's rows; the other kind stays. Columns: Source, Stock Date, File, Storage Bin, SLoc, Plant, Material, Description, Batch, UoM, Qty.
+const MBE_COLS = ['Source', 'Stock Date', 'File', 'Storage Bin', 'SLoc', 'Plant', 'Material', 'Description', 'Batch', 'UoM', 'Qty'];
+function mbSheetSave_(kind, date, bytes, fileName) {
+  if (kind !== 'mb52' && kind !== 'ewm') return;
+  const rows = Utilities.parseCsv(Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip', 'x.gz')).getDataAsString('UTF-8').replace(/^\uFEFF/, ''));
+  const matHdr = c => /^(material|product)( ?(number|no\.?|code|num))?$/i.test(String(c).trim());
+  const hr = rows.findIndex((r, i) => i < 15 && r.some(matHdr));
+  if (hr < 0) return;
+  const H = rows[hr].map(h => String(h).trim()), ix = re => H.findIndex(h => re.test(h));
+  const cM = H.findIndex(matHdr), cB = ix(/^batch/i), cBin = ix(/^(storage bin|bin)$/i), cS = ix(/^(storage location|sloc|s\.?loc)$/i), cP = ix(/^plant$/i),
+    cD = ix(/^(material description|product short description|product description|description)$/i), cU = ix(/^(base unit of measure|uom)$/i),
+    cQ = ix(/^unrestricted/i) >= 0 ? ix(/^unrestricted/i) : ix(/^total$/i) >= 0 ? ix(/^total$/i) : ix(/^closing stock$/i);
+  const src = kind.toUpperCase(), g = (r, c) => (c >= 0 ? String(r[c] == null ? '' : r[c]).trim() : '');
+  const fresh = rows.slice(hr + 1).filter(r => g(r, cM)).map(r => [src, date, fileName || '', g(r, cBin), g(r, cS), g(r, cP), g(r, cM), g(r, cD), g(r, cB), g(r, cU), g(r, cQ).replace(/,/g, '')]);
+  const ss = ss_();
+  let sh = ss.getSheetByName('MB52-EWM');
+  if (!sh) sh = ss.insertSheet('MB52-EWM');
+  const last = sh.getLastRow();
+  const keep = last > 1 && sh.getLastColumn() >= MBE_COLS.length && String(sh.getRange(1, 1).getValue()) === 'Source'
+    ? sh.getRange(2, 1, last - 1, MBE_COLS.length).getValues().filter(r => String(r[0]) !== src).map(r => r.map(String)) : [];
+  const all = keep.concat(fresh);
+  sh.clearContents();
+  sh.getRange(1, 1, 1, MBE_COLS.length).setValues([MBE_COLS]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');
+  sh.setFrozenRows(1);
+  if (all.length) {
+    if (sh.getMaxRows() < all.length + 1) sh.insertRowsAfter(sh.getMaxRows(), all.length + 1 - sh.getMaxRows());
+    const rg = sh.getRange(2, 1, all.length, MBE_COLS.length);
+    rg.setNumberFormat('@');
+    rg.setValues(all);
+  }
 }
 // ---------------------------------------------------------------- SAP Inbox in Google Drive (Kim, 4 Dec 2026)
 // Anyone can drop the SAP exports (MB51 / MB52 / EWM, .xlsx .xls or .csv) in the Drive folder "SAP Inbox" (inside Stock Count
