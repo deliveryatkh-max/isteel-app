@@ -131,7 +131,16 @@
     if (RC_ACT.test(action) && out && typeof out === 'object' && !(payload && (payload.gz || (action === 'sapFiles' && payload.kind)))) rcPut(rcKey(action, payload), out);
     return out;
   }
+  // Kim, 22 Dec 2026: "too many users submit at the same time". The server saves one request at a time, so when it is busy the phone
+  // now waits a few seconds and tries again by itself (up to 4 times) instead of showing the error. BUSY means nothing was saved, so a retry is safe.
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
   async function apiNet(action, payload) {
+    for (let i = 0; ; i++) {
+      try { return await apiNet1(action, payload); }
+      catch (e) { if (e.code !== 'BUSY' || i >= 3) throw e; await sleep(1500 + Math.random() * 3000); }
+    }
+  }
+  async function apiNet1(action, payload) {
     let data;
     // 45 s limit, so a lost request never leaves the screen on the loading bars.
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -1370,7 +1379,8 @@
           // Kim, 19 Dec: a failed group marks only its own lines; earlier groups keep their result. Re-sent lines keep their requestId, so the server never posts them twice.
           try { outR.push(...((await api('moveBatch', { lines: part.map(x => x.pl) })).results || [])); }
           catch (e) { if (e.code === 'AUTH') { S.signedOut = true; route(); return null; } part.forEach(() => outR.push({ ok: false, code: e.code || 'NET', message: e.message || '' })); } }
-        return outR; };
+        // Lines the server skipped because it was busy are sent again (up to 3 times, a few seconds apart); nothing was saved for them.
+        const sendRetry = async list => { let res = await send(list); for (let t = 0; res && t < 3; t++) { const idx = []; res.forEach((x, i) => { if (x && !x.ok && x.code === 'BUSY') idx.push(i); }); if (!idx.length) break; await sleep(2000 + Math.random() * 3000); const r2 = await send(idx.map(i => list[i])); if (!r2) return null; idx.forEach((i, k) => { res[i] = r2[k]; }); } return res; };
         const backToBasket = list => { if (!list.length) return; const ids = new Set(list.map(r => r.pl.requestId)); S.unsaved = S.unsaved.filter(u => !ids.has(u.pl.requestId)).concat(list.map(r => ({ pl: r.pl, label: r.label, msg: r.msg || '' }))); unsPut(S.unsaved); unsavedBar(); };
         const finishUp = (savedN, failed) => {
           if (S.result && S.result.kind === 'move') { S.result.pending = false; if (failed.length) { S.result.title = T('រក្សាទុកបាន ', 'Saved ') + savedN + T(' · មិនបាន ', ' · not saved ') + failed.length; S.result.failedMsgs = failed.map(f => f.msg); } if (S.view === 'result') route(); }
@@ -1378,7 +1388,7 @@
           refreshQuiet();
         };
         (async () => {
-          const res = await send(rows);
+          const res = await sendRetry(rows);
           if (!res) return;
           const failed = [], dups = [];
           rows.forEach((r, i) => { const x = res[i] || {}; if (x.ok) return; if (x.code === 'DN_USED') dups.push(r); else failed.push({ r: r, msg: x.message || x.code || '' }); });
@@ -1387,7 +1397,7 @@
           // Same DN + material + qty already saved: one alert for those lines, the user decides (Save anyway resends them with confirmDup).
           dupAsk('IN', T(dups.length + ' បន្ទាត់ ធ្លាប់បានរក្សាទុករួចហើយ (DN + សម្ភារៈ + ចំនួន)', dups.length + ' line(s) already saved (same DN + material + qty).'), async () => {
             const again = dups.map(r => ({ pl: Object.assign({}, r.pl, { confirmDup: true, remark: [r.pl.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · ') }) }));
-            const res2 = await send(again);
+            const res2 = await sendRetry(again);
             if (!res2) return;
             const f2 = [];
             again.forEach((r, i) => { const x = res2[i] || {}; if (!x.ok) f2.push({ r: { pl: Object.assign({}, r.pl, { confirmDup: false }) }, msg: x.message || x.code || '' }); });
