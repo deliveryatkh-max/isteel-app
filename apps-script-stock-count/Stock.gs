@@ -1553,7 +1553,7 @@ const lineKey_ = l => [l.bin || '', l.material, l.batch, l.sloc].join('|').toUpp
 // Status history per bin, in the order it was saved (counts only).
 function history_() {
   const h = {};
-  objsTail_(SH.CNT, CNT_COLS, 4000).filter(r => r.Type === 'Count' && r.Status).forEach(r => { (h[r.Bin] = h[r.Bin] || []).push(r.Status); });
+  objs_(SH.CNT, CNT_COLS).filter(r => r.Type === 'Count' && r.Status).forEach(r => { (h[r.Bin] = h[r.Bin] || []).push(r.Status); });
   return h;
 }
 
@@ -1576,7 +1576,7 @@ function boot_(user) {
 // Home numbers: bins, stock lines, movements posted today, and the last 10 movements.
 function dash_(lines, bins, see) {
   const today = fmt_(new Date(), 'yyyy-MM-dd');
-  const led = objsTail_(SH.LED, LED_COLS, 800).filter(r => !see || see(r.Material, r.Bin, r.SLOC));   // newest 800 rows are enough for today's numbers and the last 10 movements
+  const led = objs_(SH.LED, LED_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC));   // newest 800 rows are enough for today's numbers and the last 10 movements
   const t = led.filter(r => r.Date === today);
   return { bins: bins, lines: lines, inToday: t.filter(r => r.Type === 'IN').length, outToday: t.filter(r => r.Type === 'OUT').length,
     transferToday: t.filter(r => r.Type === 'TRANSFER OUT').length, recent: led.slice(-10).reverse().map(ledRow_) };
