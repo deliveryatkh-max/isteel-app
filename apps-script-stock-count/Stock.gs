@@ -1078,8 +1078,10 @@ function counterLookup_(user) {
 // warehouse: the bin's WH Group (Bin tab), else the SLoc's WH Group (Warehouse tab), is one of theirs; none = all.
 // A line whose bin and SLoc belong to no WH Group is hidden from someone limited to warehouses. Without bin and SLoc
 // (the product list) only the product rule counts. see.bin(code) says whether a bin is theirs.
+// Kim, 22 Dec 2026: for now every person sees every bin, batch and stock line. Set to false to bring back the WH Group + product-group limits.
+const ACCESS_OPEN_ = true;
 function seeFn_(who) {
-  if (!who) return null;
+  if (!who || ACCESS_OPEN_) return null;
   const lo = a => { const o = {}; (a || []).forEach(x => { o[String(x).trim().toLowerCase()] = 1; }); return o; };
   const cats = lo(who.cats), l2 = lo(who.l2), l3 = lo(who.l3), wh = lo(who.wh);
   const anyP = Object.keys(cats).length + Object.keys(l2).length + Object.keys(l3).length > 0, anyW = Object.keys(wh).length > 0;
