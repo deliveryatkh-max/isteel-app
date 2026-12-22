@@ -303,7 +303,7 @@
     await rcReady;
     if (cached && !S.user) { useBoot(cached); route(); }   // fast: last data at once, fresh data follows
     const bar = document.createElement('div'), t0 = Date.now();   // Kim, 21 Dec 2026: show that fresh data is loading (first load can take a minute)
-    bar.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:99999;background:#dc2626;color:#fff;font:700 18px/1.4 system-ui,sans-serif;padding:20px 28px;border-radius:16px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.45);max-width:86vw';
+    bar.style.cssText = 'position:fixed;left:10px;bottom:72px;z-index:99999;background:rgba(30,41,59,.92);color:#fff;font:600 13px/1.3 system-ui,sans-serif;padding:7px 12px;border-radius:999px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)';   // Kim, 22 Dec: small chip that never blocks buttons (was a big red box in the middle)
     const tick = () => { bar.textContent = '⏳ ' + T('កំពុងទាញទិន្នន័យថ្មី… ', 'Loading fresh data… ') + Math.round((Date.now() - t0) / 1000) + 's'; };
     tick(); document.body.appendChild(bar); const iv = setInterval(tick, 1000);
     try {
