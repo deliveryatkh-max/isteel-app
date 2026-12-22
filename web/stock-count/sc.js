@@ -1379,6 +1379,7 @@
           // Kim, 19 Dec: a failed group marks only its own lines; earlier groups keep their result. Re-sent lines keep their requestId, so the server never posts them twice.
           try { outR.push(...((await api('moveBatch', { lines: part.map(x => x.pl) })).results || [])); }
           catch (e) { if (e.code === 'AUTH') { S.signedOut = true; route(); return null; } part.forEach(() => outR.push({ ok: false, code: e.code || 'NET', message: e.message || '' })); } }
+        return outR; };
         // Lines the server skipped because it was busy are sent again (up to 3 times, a few seconds apart); nothing was saved for them.
         const sendRetry = async list => { let res = await send(list); for (let t = 0; res && t < 3; t++) { const idx = []; res.forEach((x, i) => { if (x && !x.ok && x.code === 'BUSY') idx.push(i); }); if (!idx.length) break; await sleep(2000 + Math.random() * 3000); const r2 = await send(idx.map(i => list[i])); if (!r2) return null; idx.forEach((i, k) => { res[i] = r2[k]; }); } return res; };
         const backToBasket = list => { if (!list.length) return; const ids = new Set(list.map(r => r.pl.requestId)); S.unsaved = S.unsaved.filter(u => !ids.has(u.pl.requestId)).concat(list.map(r => ({ pl: r.pl, label: r.label, msg: r.msg || '' }))); unsPut(S.unsaved); unsavedBar(); };
