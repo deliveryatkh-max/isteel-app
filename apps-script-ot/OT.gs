@@ -1125,7 +1125,9 @@ function submit_(p) {
     put('delay', recordDelay_(v.serial, v.s, v.e, now));
 
     ensureRows_(ds.sh, row);
-    if (last >= 2) ds.sh.getRange(last, 1, 1, ds.width).copyTo(ds.sh.getRange(row, 1, 1, ds.width), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    // Copying the look of the row above is cosmetic, and Sheets refuses it while someone has a filter on the tab: never block the request for it.
+    try { if (last >= 2) ds.sh.getRange(last, 1, 1, ds.width).copyTo(ds.sh.getRange(row, 1, 1, ds.width), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false); }
+    catch (e) { console.warn('OT row format not copied: ' + e); }
     ds.sh.getRange(row, 1, 1, ds.width).setValues([vals]);
     if (ds.map.date != null) ds.sh.getRange(row, ds.map.date + 1).setNumberFormat('d-mmm-yy');
     if (ds.map.from != null) ds.sh.getRange(row, ds.map.from + 1).setNumberFormat('h:mm am/pm');
