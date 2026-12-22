@@ -307,7 +307,7 @@
         <span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${d ? `<button type="button" class="btn ok sm" id="cPrint">🖨 ${t('តារាងបោះពុម្ព', 'Print-out')}</button><button type="button" class="btn sm" id="cXl">⬇ Excel</button><button type="button" class="btn sm" id="cSheet">📄 ${t('បង្កើត OT Report', 'Create OT Report')}</button>` : ''}</span>
         <button type="button" class="btn sm" id="cRef">${C.loading ? '<span class="sp"></span>' : '↻'}</button></div>
       ${C.err ? `<div class="alert bad">${esc(C.err)}</div>` : ''}
-      ${d && d.ms ? `<p class="hint">⏱ ${Math.round(d.ms.total || 0)} ms (server: open ${Math.round(d.ms.open || 0)}, people ${Math.round((d.ms.people || 0) - (d.ms.open || 0))}, setting ${Math.round((d.ms.setting || 0) - (d.ms.people || 0))}, rows ${Math.round((d.ms.total || 0) - (d.ms.rowsStart || 0))}) · ${t('បើកពីទិន្នន័យចុងក្រោយភ្លាម', 'opens from the last saved result')}</p>` : ''}
+      ${d && d.ms ? `<p class="hint">⏱ ${Math.round(d.ms.total || 0)} ms (server: people ${Math.round(d.ms.people || 0)}, setting ${Math.round((d.ms.setting || 0) - (d.ms.people || 0))}, rows ${Math.round((d.ms.total || 0) - (d.ms.rowsStart || 0))}) · ${t('បើកពីទិន្នន័យចុងក្រោយភ្លាម', 'opens from the last saved result')}</p>` : ''}
       <div class="field">${d ? cycleSel('cCycle', d.cycles, d.cycle.key) : ''}</div>
       <div class="row2">
         <div class="field"><select class="in" id="cDept"><option value="">${t('ដេប៉ាតឺម៉ង់', 'Department')}: ${t('ទាំងអស់', 'All')}</option>${(d ? d.depts : []).map(x => `<option${x === C.dept ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
@@ -332,7 +332,7 @@
         </section>
       </div>
       <p class="hint" id="cSheetMsg"></p>
-      ${d && d.ms ? `<p class="hint" style="opacity:.6">⏱ ${(d.ms.total / 1000).toFixed(1)}s (open ${(d.ms.open / 1000).toFixed(1)} · people ${((d.ms.people - d.ms.open) / 1000).toFixed(1)} · settings ${((d.ms.setting - d.ms.people) / 1000).toFixed(1)} · OT ${((d.ms.total - d.ms.rowsStart) / 1000).toFixed(1)})</p>` : ''}
+      ${d && d.ms ? `<p class="hint" style="opacity:.6">⏱ ${(d.ms.total / 1000).toFixed(1)}s (people ${(d.ms.people / 1000).toFixed(1)} · settings ${((d.ms.setting - d.ms.people) / 1000).toFixed(1)} · OT ${((d.ms.total - d.ms.rowsStart) / 1000).toFixed(1)})</p>` : ''}
       <p class="hint">${t('កែម៉ោង ឬស្ថានភាពនៅ របាយការណ៍ › ចុចលើជួរ។ អ្នកគ្រប់គ្រងត្រូវបញ្ជាក់ម្តងទៀតបន្ទាប់ពីការកែ។', 'Fix hours or status in Report: tap the row. The manager then confirms again.')}</p>`}`, renderCheck, 'check');
     $('#mBack').onclick = () => H.back();
     document.querySelectorAll('[data-fi]').forEach(el => el.onclick = () => { C.fk = ''; C.fi = C.data.issues.indexOf(issues[+el.dataset.fi]); renderFlag(); });
