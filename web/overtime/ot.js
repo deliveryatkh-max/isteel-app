@@ -242,6 +242,9 @@
       if (c.list) {
         state.people = c.list; delete c.list;
         set(K.people, JSON.stringify({ at: Date.now(), list: state.people }));
+        // The person already on screen came from the list saved on the phone: take the fresh shift rules for them too.
+        const fresh = state.emp && state.people.find(x => x.id === state.emp.id);
+        if (fresh && 'manager' in fresh) state.emp = empOf(fresh);
       }
       if (c.serverNow) state.skew = c.serverNow - Date.now();
       cfg = c; set(K.cfg, JSON.stringify(c));
@@ -654,12 +657,13 @@
     return hits;
   }
   function hideSugg() { const box = $('#sugg'); if (box) { box.hidden = true; box.innerHTML = ''; } const el = $('#empId'); if (el) el.setAttribute('aria-expanded', 'false'); }
+  const empOf = p => ({ id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', fixedShift: p.fixedShift || null, shiftChoices: p.shiftChoices || null, shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '', noQr: p.noQr, driver: !!p.driver });
   function pick(id) {
     hideSugg();
     const el = $('#empId'); if (el) el.value = id;
     const p = people().find(x => x.id === id);
     if (p && 'manager' in p) {   // instant: no wait for the server (it re-checks on submit)
-      state.emp = { id: p.id, en: p.en, kh: p.kh, manager: p.manager, ready: p.ready !== false, shift: p.shift || '', fixedShift: p.fixedShift || null, shiftChoices: p.shiftChoices || null, shiftTime: p.shiftTime || '', otStart: p.otStart || '', group: p.group || '', noQr: p.noQr, driver: !!p.driver };
+      state.emp = empOf(p);
       state.lookupErr = ''; set(K.id, p.id); renderNew(true); return;
     }
     lookup(id);
