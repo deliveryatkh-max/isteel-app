@@ -278,7 +278,7 @@
   }
 
   // ---------- 🧮 HR check and print-out ----------
-  const ckKey = () => 'otchk:' + C.cycle + '|' + C.dept + '|' + C.fn + '|' + C.sub;
+  const ckKey = () => 'otchk2:' + C.cycle + '|' + C.dept + '|' + C.fn + '|' + C.sub;
   let tickT = 0;
   function startTick() {   // seconds counter while the server answers (Kim, 9 Dec 2026: "still slow")
     clearInterval(tickT); const t0 = Date.now();
@@ -286,10 +286,11 @@
   }
   function loadCheck(fresh) {
     C.fresh = !!fresh; C.loading = true; startTick();
+    const q = { cycle: C.cycle, dept: C.dept, fn: C.fn, sub: C.sub }, seq = C.seq = (C.seq || 0) + 1;   // only the answer for the latest choice is used (Kim, 22 Dec 2026)
     try { const c = !C.data && localStorage.getItem(ckKey()); if (c) { C.data = JSON.parse(c); C.cycle = C.data.cycle.key; if (scr === 'check') setTimeout(renderCheck, 0); } } catch (e) { /* no cache */ }   // show the last result at once, refresh behind it
-    return api('otMonthCheck', { cycle: C.cycle, dept: C.dept, fn: C.fn, sub: C.sub, fresh: C.fresh ? 1 : 0 }).then(d => { C.data = d; C.at = Date.now(); C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk:' + d.cycle.key + '|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); localStorage.setItem('otchk:|' + C.dept + '|' + C.fn + '|' + C.sub, JSON.stringify(d)); } catch (e) { /* too big */ } })
-      .catch(e => { C.err = e.message; })
-      .finally(() => { C.loading = false; if (scr === 'check') renderCheck(); else if (scr === 'print') renderPrint(); else if (scr === 'flag') renderFlag(); });
+    return api('otMonthCheck', Object.assign({ fresh: C.fresh ? 1 : 0 }, q)).then(d => { if (seq !== C.seq) return; C.data = d; C.at = Date.now(); C.cycle = d.cycle.key; C.err = ''; try { localStorage.setItem('otchk2:' + d.cycle.key + '|' + q.dept + '|' + q.fn + '|' + q.sub, JSON.stringify(d)); localStorage.setItem('otchk2:|' + q.dept + '|' + q.fn + '|' + q.sub, JSON.stringify(d)); } catch (e) { /* too big */ } })
+      .catch(e => { if (seq === C.seq) C.err = e.message; })
+      .finally(() => { if (seq !== C.seq) return; C.loading = false; if (scr === 'check') renderCheck(); else if (scr === 'print') renderPrint(); else if (scr === 'flag') renderFlag(); });
   }
   const KIND = { check: ['bad', 'ឆ្លងម៉ោង', 'Crosses 10 PM/5 AM'], overlap: ['bad', 'ជាន់គ្នា', 'Overlap'], long: ['warn', 'ថ្ងៃវែង', 'Long day'], pending: ['warn', 'រង់ចាំ', 'Pending'] };
   function renderCheck() {
@@ -337,10 +338,10 @@
     document.querySelectorAll('[data-fi]').forEach(el => el.onclick = () => { C.fk = ''; C.fi = C.data.issues.indexOf(issues[+el.dataset.fi]); renderFlag(); });
     document.querySelectorAll('[data-mg]').forEach(el => el.onclick = () => { C.mg = el.dataset.mg; renderMgr(); });
     $('#cRef').onclick = () => { C.err = ''; loadCheck(true); renderCheck(); };
-    if ($('#cCycle')) $('#cCycle').onchange = e => { C.cycle = e.target.value; C.data = null; renderCheck(); };
-    if ($('#cDept')) $('#cDept').onchange = e => { C.dept = e.target.value; C.fn = ''; C.sub = ''; C.data = null; renderCheck(); };
-    if ($('#cFn')) $('#cFn').onchange = e => { C.fn = e.target.value; C.sub = ''; C.data = null; renderCheck(); };
-    if ($('#cSub')) $('#cSub').onchange = e => { C.sub = e.target.value; C.data = null; renderCheck(); };
+    if ($('#cCycle')) $('#cCycle').onchange = e => { C.cycle = e.target.value; C.data = null; C.err = ''; loadCheck(); renderCheck(); };
+    if ($('#cDept')) $('#cDept').onchange = e => { C.dept = e.target.value; C.fn = ''; C.sub = ''; C.data = null; C.err = ''; loadCheck(); renderCheck(); };
+    if ($('#cFn')) $('#cFn').onchange = e => { C.fn = e.target.value; C.sub = ''; C.data = null; C.err = ''; loadCheck(); renderCheck(); };
+    if ($('#cSub')) $('#cSub').onchange = e => { C.sub = e.target.value; C.data = null; C.err = ''; loadCheck(); renderCheck(); };
     if ($('#cCopy')) $('#cCopy').onclick = copyMessage;
     if ($('#cPrint')) $('#cPrint').onclick = () => renderPrint();
     if ($('#cXl')) $('#cXl').onclick = excel;
