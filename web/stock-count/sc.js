@@ -309,7 +309,7 @@
   }
 
   function useBoot(b) {
-    S.user = b.user; S.ms = b.ms || null; S.binSrc = b.binSrc || null; S.list = b.today || []; S.bins = b.bins || []; S.stock = b.stock || []; S.products = b.products || []; S.dash = b.dash || null;
+    S.user = b.user; S.settings = b.settings || {}; S.ms = b.ms || null; S.binSrc = b.binSrc || null; S.list = b.today || []; S.bins = b.bins || []; S.stock = b.stock || []; S.products = b.products || []; S.dash = b.dash || null;
     S.signedOut = false; S.blocked = ''; S.loadError = '';
   }
   // Bin from the booted data (no request). null when the bin is not in Bin Master.
@@ -564,6 +564,23 @@
     img.src = URL.createObjectURL(file);
   }
 
+  function addBinAsk(code) {
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px';
+    ov.innerHTML = `<div style="background:#fff;color:#111;border-radius:16px;padding:20px;max-width:380px;width:100%;font:16px system-ui,sans-serif"><b style="font-size:18px">${T('រកមិនឃើញទីតាំង', 'Bin not found')}</b><p style="margin:10px 0 4px;font-size:22px;font-weight:800;word-break:break-all">${esc(code)}</p><p class="muted" style="margin:0 0 14px">${T('បន្ថែមទីតាំងនេះទៅក្នុងបញ្ជី?', 'Add this bin to the list?')}</p><button type="button" id="abYes" class="btn big ok" style="width:100%;margin-bottom:8px">${T('បន្ថែមទីតាំងនេះ', 'Add this bin')}</button><button type="button" id="abNo" class="btn ghost" style="width:100%">${T('បោះបង់', 'Cancel')}</button></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#abNo').onclick = () => ov.remove();
+    ov.querySelector('#abYes').onclick = async () => {
+      const yes = ov.querySelector('#abYes'); yes.disabled = true; yes.textContent = '…';
+      try {
+        const r = DEMO ? { bin: { bin: code, warehouse: '', lastCount: '', lastStatus: '', active: true, accuracy: null, lines: 0 } } : await api('binAdd', { bin: code });
+        if (!S.bins.some(x => String(x.bin).toUpperCase() === code)) S.bins.push(r.bin);
+        ov.remove(); toast(T('បានបន្ថែមទីតាំង ' + code, 'Bin added: ' + code));
+        openBin(code);
+      } catch (e) { yes.disabled = false; yes.textContent = T('បន្ថែមទីតាំងនេះ', 'Add this bin'); toast(e.message); }
+    };
+  }
+
   async function openBin(code) {
     const key = code.toUpperCase();
     let b = null;
@@ -572,7 +589,12 @@
       try { b = await api('bin', { bin: code }); }
       catch (e) { if (e.code === 'AUTH') S.signedOut = true; toast(e.message); return; }
     }
-    if (!b) { toast(T('រកមិនឃើញទីតាំងនេះ', 'Bin not found')); return; }
+    if (!b) {
+      // Kim, 22 Dec 2026: offer to add the scanned bin (setting ADD_BIN_ENABLED on the server)
+      if (S.settings && S.settings.addBin === false || !/^[A-Za-z0-9][A-Za-z0-9._()\/-]{2,39}$/.test(code.trim())) { toast(T('រកមិនឃើញទីតាំងនេះ', 'Bin not found')); return; }
+      addBinAsk(code.trim().toUpperCase());
+      return;
+    }
     stopScan();
     S.bin = b; S.view = 'bin'; S.photo = '';
     route();

@@ -70,6 +70,7 @@ function route_(action, p, user) {
     case 'ver': return { v: scVer_() };
     case 'boot': return boot_(user);
     case 'bin': return binInfo_(user, p.bin);
+    case 'binAdd': return withLock_(() => binAdd_(user, p));
     case 'submit': return withLock_(() => submit_(user, p.count || {}));
     case 'out': return withLock_(() => out_(user, p.out || {}));
     case 'ledger': return ledger_(user, p);
@@ -1189,7 +1190,7 @@ function whMap_() {
 function settings_() {
   const m = {};
   objs_(SH.SET, SET_COLS).forEach(r => { m[r.Setting] = r.Value; });
-  return { tol: Number(m.TOLERANCE_PCS) || 0, listSize: Number(m.DAILY_LIST_SIZE) || 20, win: Number(m.ACCURACY_WINDOW) || 10 };
+  return { tol: Number(m.TOLERANCE_PCS) || 0, listSize: Number(m.DAILY_LIST_SIZE) || 20, win: Number(m.ACCURACY_WINDOW) || 10, addBin: !/^(no|n|false|0|off)$/i.test(String(m.ADD_BIN_ENABLED == null ? 'Yes' : m.ADD_BIN_ENABLED).trim()), hasAddBin: m.ADD_BIN_ENABLED != null };
 }
 
 // Bin Master is the storage-bin master list: the bin code is the "STORAGE BIN" column (or "Bin"), Warehouse and Active.
@@ -1596,6 +1597,7 @@ function boot_(user) {
   const T0 = Date.now(), tm = {}, lap = k => { tm[k] = Date.now() - T0; };
   const who = counter_(user); lap('user');
   const st = settings_(); lap('set');
+  if (!st.hasAddBin) { try { sheet_(SH.SET, SET_COLS).appendRow(['ADD_BIN_ENABLED', 'Yes', 'Yes = anyone can add a bin that is not found when scanning. No = switched off.']); } catch (e) { /* tab not writable */ } }
   const hist = history_(); lap('hist');
   const see = seeFn_(who); lap('see');
   const stock = stock_('').filter(l => !see || see(l.material, l.bin, l.sloc)), per = {}; lap('stock');
@@ -1604,7 +1606,7 @@ function boot_(user) {
   const products = pmList_().filter(x => !see || see(x.material)); lap('prod');
   const dash = dash_(stock.length, list.length, see); lap('dash');
   return { user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who),
-      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol },
+      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin },
     today: todayList(list, st.listSize), bins: list, stock: stock, products: products, binCount: list.length, binSrc: binSrc_(), dash: dash, ms: tm };
 }
 
@@ -1628,6 +1630,24 @@ function ledger_(user, p) {
   return { rows: (from ? rows.filter(r => String(r.Date) >= from) : rows.slice(-1000)).map(ledRow_), from: from };
 }
 
+// Kim, 22 Dec 2026: a scanned bin that is not in the Bin tab can be added by the user (Settings › ADD_BIN_ENABLED = Yes / No).
+function binAdd_(user, p) {
+  const who = counter_(user);
+  if (!settings_().addBin) fail_('OFF', 'Adding bins is switched off.', 'មុខងារបន្ថែមទីតាំងត្រូវបានបិទ។');
+  const code = String(p.bin || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (code.length < 3 || code.length > 40 || !/^[A-Z0-9][A-Z0-9._()\/-]*$/.test(code)) fail_('BAD', 'The bin code looks wrong: ' + code, 'កូដទីតាំងមិនត្រឹមត្រូវ។');
+  const have = bins_().find(x => x.bin.toUpperCase() === code);
+  if (have) return { bin: have, added: false };
+  const sh = sheet_(SH.BIN, BIN_COLS);
+  let head = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getDisplayValues()[0].map(h => String(h).trim());
+  ['Added By', 'Added On'].forEach(h => { if (head.indexOf(h) < 0) { sh.getRange(1, head.length + 1).setValue(h).setFontWeight('bold'); head.push(h); } });
+  const grp = (who.wh || [])[0] || '', row = head.map(() => '');
+  const set = (names, v) => { const i = head.findIndex(h => names.indexOf(h) >= 0); if (i >= 0) row[i] = v; };
+  set(['STORAGE BIN', 'Bin'], code); set(['WH Group'], grp); set(['Active'], 'Yes');
+  set(['Added By'], who.Name || user.email); set(['Added On'], fmt_(new Date(), 'yyyy-MM-dd HH:mm'));
+  sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+  return { bin: { bin: code, warehouse: '', lastCount: '', lastStatus: '', active: true, accuracy: null, lines: 0 }, added: true };
+}
 function binInfo_(user, code) {
   const see = seeFn_(counter_(user));
   const st = settings_();
