@@ -5791,48 +5791,51 @@ function otmCached_(key, fn) {
   try { cache.put(key, JSON.stringify(v), 120); } catch (e) { /* too big to keep: fine */ }
   return v;
 }
-/** OT check answers from a 60 s cache (Kim, 12 Dec 2026, "still running slow"): the sheet read takes 3 to 8 s, so the same
- *  cycle / filters are served from the cache. Saved in pieces (a cache entry holds 100 KB). Any decision, fix or confirm
- *  changes the version number, and the Refresh button (p.fresh) skips the cache. */
+/** Version of the cached OT check rows: changing it drops them. */
 function otmVer_() { try { return CacheService.getScriptCache().get('otm_ver') || '0'; } catch (e) { return '0'; } }
 function otmBust_() { try { CacheService.getScriptCache().put('otm_ver', String(Date.now()), 21600); } catch (e) { /* ignore */ } }
-function otMonthCheck_(p, user) {
-  needAdmin_(user);
+/** A value too big for one cache entry, kept in pieces (30,000 characters stays under 100 KB even in Khmer). */
+function otmBig_(key, ttl, fresh, fn) {
   const cache = CacheService.getScriptCache();
-  const key = 'otmchk:' + otmVer_() + ':' + [p.cycle, p.dept, p.fn, p.sub].map(x => String(x || '')).join('|');
-  if (!p.fresh) {
+  if (!fresh) {
     try {
       const n = +cache.get(key + '#n');
       if (n > 0) {
         const keys = []; for (let i = 0; i < n; i++) keys.push(key + '#' + i);
         const got = cache.getAll(keys); let txt = '', ok = true;
         for (let i = 0; i < n; i++) { const c = got[key + '#' + i]; if (c == null) { ok = false; break; } txt += c; }
-        if (ok) { const hit = JSON.parse(txt); hit.ms = { total: 0, cached: true }; return hit; }
+        if (ok) return JSON.parse(txt);
       }
     } catch (e) { /* read again */ }
   }
-  const out = otMonthCheckRaw_(p, user);
+  const v = fn();
   try {
-    const txt = JSON.stringify(out), SZ = 90000, put = {}; let n = 0;
+    const txt = JSON.stringify(v), SZ = 30000, put = {}; let n = 0;
     for (let i = 0; i < txt.length; i += SZ) put[key + '#' + (n++)] = txt.slice(i, i + SZ);
-    if (n <= 20) { put[key + '#n'] = String(n); cache.putAll(put, 60); }
+    if (n <= 90) { put[key + '#n'] = String(n); cache.putAll(put, ttl); }
   } catch (e) { /* too big to keep: fine */ }
-  return out;
+  return v;
 }
-function otMonthCheckRaw_(p, user) {
+/** OT check (Kim, 22 Dec 2026, "very slow"): the slow part is reading OT Data, so the cycle's rows are kept for 5 minutes and
+ *  every Department / Function / Sub-function choice is worked out from that one copy. Any decision, fix or confirm in this
+ *  script changes the version number, and the Refresh button (p.fresh) reads the sheet again. */
+function otMonthCheck_(p, user) {
   needAdmin_(user);
   const t0 = Date.now(), ms = {};
-  const ss = otSS_();
-  ms.open = Date.now() - t0;
+  let book = null;
+  const ss = () => book || (book = otSS_());   // the sheet is only opened when something is not in the cache
   const emps = { list: otmCached_('otm_emps', () => otmEmployees_().list) };
   ms.people = Date.now() - t0;
-  const cycles = otmCached_('otm_cycles', () => otmCycles_(ss));
-  const hol = otmCached_('otm_hol', () => otmHol_(ss));
+  const cycles = otmCached_('otm_cycles', () => otmCycles_(ss()));
+  const hol = otmCached_('otm_hol', () => otmHol_(ss()));
   ms.setting = Date.now() - t0;
   const pick = otmPick_(cycles, p.cycle);
   const byId = {}; emps.list.forEach(e => { byId[e.id] = e; });
   ms.rowsStart = Date.now() - t0;
-  const span = otmRows_(ss, pick.prev ? pick.prev.start : pick.cur.start, pick.cur.end, hol);   // OT Data is read once for both cycles
+  const data = otmBig_('otmrows:' + otmVer_() + ':' + pick.cur.key, 300, p.fresh, () => ({
+    span: otmRows_(ss(), pick.prev ? pick.prev.start : pick.cur.start, pick.cur.end, hol),   // OT Data is read once for both cycles
+    confirms: otmConfirms_(ss()) }));
+  const span = data.span;
   const curRows = span.filter(r => r.date >= pick.cur.start), prevRows = pick.prev ? span.filter(r => r.date <= pick.prev.end) : [];
   const group = rows => { const o = {}; rows.forEach(r => { (o[r.id] = o[r.id] || []).push(r); }); return o; };
   const cur = group(curRows), prev = group(prevRows);
@@ -5840,7 +5843,7 @@ function otMonthCheckRaw_(p, user) {
   const info = id => byId[id] || { id, full: '', kh: '', mgr: '', dept: '', fn: '', position: '', company: '', hired: '', rank: '', section: '' };
   const inDept = id => (!dept || info(id).dept === dept) && (!fnF || info(id).fn === fnF) && (!subF || info(id).section === subF);
   // Managers
-  const confirms = otmConfirms_(ss);
+  const confirms = data.confirms;
   const mg = {};
   Object.keys(cur).filter(inDept).forEach(id => {
     const e = info(id), key = otmName_(e.mgr) || '(none)';
