@@ -71,6 +71,9 @@ function route_(action, p, user) {
     case 'boot': return boot_(user);
     case 'bin': return binInfo_(user, p.bin);
     case 'binAdd': return withLock_(() => binAdd_(user, p));
+    case 'labelList': return labelList_(user);
+    case 'labelGet': return labelGet_(user, p);
+    case 'labelSave': return withLock_(() => labelSave_(user, p));
     case 'submit': return withLock_(() => submit_(user, p.count || {}));
     case 'out': return withLock_(() => out_(user, p.out || {}));
     case 'ledger': return ledger_(user, p);
@@ -1105,7 +1108,7 @@ function counterLookup_(user) {
   const wh = list(cw);
   const fn = ['Full Name', 'English Name', 'Name (English)'].map(c).find(i => i >= 0);   // Kim, 7 Dec: report "Prepared by" = full name in English
   return { Name: n >= 0 ? String(row[n]).trim() : user.email, FullName: fn != null ? String(row[fn] || '').trim() : '', admin: admin, role: role, supervisor: /supervisor/i.test(role), cats: list(cat),
-    l2: list(c2), l3: list(c3), wh: wh.indexOf('All') >= 0 ? [] : wh };
+    l2: list(c2), l3: list(c3), wh: wh.indexOf('All') >= 0 ? [] : wh, menusOff: list(c('Hidden Menus')) };
 }
 // null = sees everything; else (material, bin, sloc) → true when the person may see that line (Kim, 6 Dec 2026):
 // product: its Material Group L2 or L3 is ticked (or an older Stock Categories name: "L1 > L2", L2 or L4); none ticked = all;
@@ -1618,6 +1621,59 @@ function boot_(user) {
   return { user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who),
       slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin },
     today: sh.today, bins: list, stock: stock, products: products, binCount: list.length, binSrc: sh.binSrc, dash: dash, ms: tm };
+}
+
+// ---------------------------------------------------------------- Bin & Batch label templates (Kim, 23 Dec 2026)
+// Shared label designs live as JSON files in Drive (Stock Count Photos > Label Templates). Admins publish; everyone with Stock Count
+// can load them, unless 👥 Users › 🔐 Menus hides "stockcount.labels" for that person.
+function labelFolder_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('LABEL_FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* made again below */ } }
+  const root = DriveApp.getFolderById(prop_('SC_FOLDER_ID')), it = root.getFoldersByName('Label Templates');
+  const f = it.hasNext() ? it.next() : root.createFolder('Label Templates');
+  props.setProperty('LABEL_FOLDER', f.getId());
+  return f;
+}
+function labelAccess_(who) {
+  if (who.admin) return;
+  if ((who.menusOff || []).indexOf('stockcount.labels') >= 0) fail_('NOACCESS', 'Label templates are not switched on for your account.', 'គណនីរបស់អ្នកមិនទាន់មានសិទ្ធិប្រើគំរូស្ទីគ័រទេ។');
+}
+const labelMeta_ = f => { try { return JSON.parse(f.getDescription() || '{}'); } catch (e) { return {}; } };
+const labelName_ = v => clip_(v, 100).replace(/[\\\/:*?"<>|]/g, '-');
+function labelFind_(name) {
+  const it = labelFolder_().getFilesByName(name + '.json');
+  while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) return f; }
+  return null;
+}
+function labelList_(user) {
+  const who = counter_(user); labelAccess_(who);
+  const rows = [], it = labelFolder_().getFiles();
+  while (it.hasNext()) {
+    const f = it.next(); if (f.isTrashed() || !/\.json$/.test(f.getName())) continue;
+    const m = labelMeta_(f);
+    rows.push({ name: f.getName().replace(/\.json$/, ''), version: m.version || 1, by: m.by || '', at: m.at || fmt_(f.getLastUpdated(), 'yyyy-MM-dd HH:mm') });
+  }
+  rows.sort((a, b) => (a.at < b.at ? 1 : -1));
+  return { rows: rows, canPublish: !!who.admin };
+}
+function labelGet_(user, p) {
+  const who = counter_(user); labelAccess_(who);
+  const f = labelFind_(labelName_(p.name));
+  if (!f) fail_('NOTFOUND', 'Template not found.', 'រកមិនឃើញគំរូទេ។');
+  const m = labelMeta_(f);
+  return { name: f.getName().replace(/\.json$/, ''), version: m.version || 1, by: m.by || '', at: m.at || '', design: f.getBlob().getDataAsString() };
+}
+function labelSave_(user, p) {
+  const who = counter_(user);
+  if (!who.admin) fail_('NOACCESS', 'Only an administrator can publish label templates.', 'មានតែអ្នកគ្រប់គ្រងទេដែលអាចផ្សាយគំរូបាន។');
+  const name = labelName_(p.name), design = String(p.design || '');
+  if (!name) fail_('BAD', 'Enter a template name.');
+  if (design.length < 20 || design.length > 8000000) fail_('BAD', 'The design is empty or too big.');
+  try { JSON.parse(design); } catch (e) { fail_('BAD', 'The design is not valid.'); }
+  let f = labelFind_(name), ver = 1;
+  if (f) { ver = (labelMeta_(f).version || 1) + 1; f.setContent(design); } else f = labelFolder_().createFile(name + '.json', design, 'application/json');
+  f.setDescription(JSON.stringify({ version: ver, by: who.Name || user.email, at: fmt_(new Date(), 'yyyy-MM-dd HH:mm') }));
+  return { name: name, version: ver };
 }
 
 // Home numbers: bins, stock lines, movements posted today, and the last 10 movements.
