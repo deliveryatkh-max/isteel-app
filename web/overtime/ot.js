@@ -998,6 +998,13 @@
     return data.data;
   }
   const mineKey = c => 'ot_minem_' + (c || 'cur');
+  // One request at a time per cycle: opening My requests while the start-up preload is still running waits for that one, not a second (Kim, 23 Dec 2026: "slow").
+  const mineRun = {};
+  function mineGet(cycle, fresh) {
+    if (!fresh && mineRun[cycle]) return mineRun[cycle];
+    const p = mainApi('otMine', { cycle, fresh: !!fresh }).finally(() => { if (mineRun[cycle] === p) delete mineRun[cycle]; });
+    return (mineRun[cycle] = p);
+  }
   async function renderMineMain(quiet) {
     state.tab = 'mine'; paintTabs();
     const want = state.mineCyc || '';
@@ -1040,7 +1047,7 @@
     const cached = getJ(mineKey(want), null);
     if (!quiet) draw(cached, true);
     try {
-      const d = await mainApi('otMine', { cycle: want, fresh: !quiet && !!state.mineFresh });
+      const d = await mineGet(want, !quiet && !!state.mineFresh);
       state.mineFresh = false;
       set(mineKey(want), JSON.stringify(d));
       if (!want) set(mineKey(d.cycle.key), JSON.stringify(d));
@@ -1403,6 +1410,6 @@
   loadPeople();
   if (urlDept && get(K.id) && !state.emp) pick(get(K.id));
   setTimeout(preloadSummary, 1500);
-  setTimeout(() => { if (mainOk()) mainApi('otMine', { cycle: '' }).then(d => { set(mineKey(''), JSON.stringify(d)); set(mineKey(d.cycle.key), JSON.stringify(d)); }).catch(() => { /* shown when the tab opens */ }); }, 800);   // My OT opens with fresh numbers   // My requests then opens with fresh numbers
+  setTimeout(() => { if (mainOk()) mineGet('', false).then(d => { set(mineKey(''), JSON.stringify(d)); set(mineKey(d.cycle.key), JSON.stringify(d)); }).catch(() => { /* shown when the tab opens */ }); }, 800);   // My OT opens with fresh numbers   // My requests then opens with fresh numbers
   // My requests refreshes in the background every minute, so approvals show without pressing Refresh
 })();
