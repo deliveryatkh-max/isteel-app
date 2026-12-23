@@ -131,7 +131,10 @@
     if (a0 == null || b0 == null) return null;
     if (a0 === b0) return { err: t('ម៉ោងចាប់ផ្តើម និងម៉ោងបញ្ចប់មិនអាចដូចគ្នាទេ។', 'Start and end time cannot be the same.') };
     const a = a0, b = b0 <= a0 ? b0 + 1440 : b0;
-    if (all) { let tot = b - a; const br0 = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 60; if (br0 > 0) { const bs = (cfg && cfg.breakStart != null) ? +cfg.breakStart : 660; tot -= Math.max(0, Math.min(b, bs + br0) - Math.max(a, bs)); } /* only the part inside the break window (11:00 + break) comes off */ return { hours: Math.round(tot / 60 * 100) / 100, overnight: b > 1440, dayOff: true }; }
+    // Kim, 23 Dec 2026: when the OT covers lunch the staff member says how long they stopped (none, 30 min, 1 hour).
+    const pick = (cfg || {}).lunchChoice ? (state.draft || {}).lunch : null, choose = lap => !!(cfg || {}).lunchChoice && lap > 0 && pick == null;
+    const off = lap => (pick == null ? lap : Math.min(pick, lap));
+    if (all) { const br0 = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 60, bs = (cfg && cfg.breakStart != null) ? +cfg.breakStart : 660; const lap = Math.max(0, Math.min(b, bs + br0) - Math.max(a, bs)), br = off(lap); /* only the part inside the break window (11:00 + break) comes off */ return { hours: Math.round((b - a - br) / 60 * 100) / 100, overnight: b > 1440, dayOff: true, br, lap, ask: choose(lap) }; }
     if (!sh || !sh.otFrom || !sh.otStart) return { err: t(ERR_KM.NOSHIFT, 'Please choose your shift.') };
     let S = toMin(sh.otFrom), E = toMin(sh.otStart); if (E <= S) E += 1440;
     let best = null;
@@ -141,10 +144,10 @@
     // The lunch break (11:00 for the shift's Break, else 1 h) always comes off the OT that falls inside it (Kim, 17 Dec 2026).
     const brk = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 60, bs = (cfg && cfg.breakStart != null) ? +cfg.breakStart : 660;
     const inBrk = (x, y) => [0, 1440].reduce((n, k) => n + Math.max(0, Math.min(y, bs + k + brk) - Math.max(x, bs + k)), 0);
-    const br = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b);
+    const lap = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b), br = off(lap), ask = choose(lap);
     let total = before + after - br;
-    if (total <= 0) return { err: t('ម៉ោងរបស់អ្នកស្ថិតក្នុងវេន ដូច្នេះគ្មានម៉ោងថែមទេ។', 'Your times are inside your shift, so there is no OT.') };
-    return { hours: Math.round(total / 60 * 100) / 100, overnight: b > 1440, before, after, br };
+    if (total <= 0 && !(ask && before + after > 0)) return { err: t('ម៉ោងរបស់អ្នកស្ថិតក្នុងវេន ដូច្នេះគ្មានម៉ោងថែមទេ។', 'Your times are inside your shift, so there is no OT.'), lap };
+    return { hours: Math.round(total / 60 * 100) / 100, overnight: b > 1440, before, after, br, lap, ask };
   }
   const durTxt = m => Math.floor(m / 60) + ':' + pad(m % 60);
 
@@ -271,6 +274,7 @@
     const rp = $('#otReasonPick'), rt = $('#otReason');
     flag(rp, rp && !rp.value);
     flag(rt, rt && !rt.hidden && !rt.value.trim());
+    flag($('.lunchbtns'), (state.draft || {}).lunch == null);
     const pl = $('#otPlateSearch'); if (pl) flag(pl, !pl.value.trim());
     const kh = $('#khName'); if (kh) flag(kh, !kh.value.trim());
   }
@@ -353,7 +357,8 @@
               <div id="otEndBox">${slotSelect('otEnd', d.end || '', d.pE)}</div>
             </div>
           </div>
-`}          <div class="field">
+`}          <div id="lunchBox">${auto ? '' : lunchHtml(calcd)}</div>
+          <div class="field">
             <div class="total" id="total">${totalHtml(auto ? ac : calcd)}</div>
           </div>
           ${state.emp && state.emp.driver ? plateHtml(d) : ''}
@@ -413,8 +418,12 @@
       const od = d.date;
       d.date = $('#otDate').value; if (od !== d.date && state.emp && state.emp.driver) { d.plate = ''; renderNew(true); } d.start = $('#otStart').value; d.end = $('#otEnd').value; saveDraft();
       $('#dayInfo').innerHTML = dayHtml(d.date, true);
-      $('#total').innerHTML = totalHtml(actualMode() ? actualCalc(d.start, d.end, allOt(d)) : calc(d.start, d.end, (cfg || {}).overnight !== false));
+      const c = actualMode() ? actualCalc(d.start, d.end, allOt(d)) : calc(d.start, d.end, (cfg || {}).overnight !== false);
+      $('#lunchBox').innerHTML = lunchHtml(c);
+      $('#total').innerHTML = totalHtml(c);
+      markNeed();
     };
+    $('#lunchBox').addEventListener('click', e => { const b = e.target.closest('.lunchbtn'); if (!b) return; d.lunch = +b.dataset.lunch; state.sendErr = ''; onTime(); });
     ['#otDate', '#otStartBox', '#otEndBox'].forEach(s => { const el = $(s); if (!el) return; el.addEventListener('input', onTime); el.addEventListener('change', onTime); });
     [['#otStartBox', 'otStart', 'pS', 'start'], ['#otEndBox', 'otEnd', 'pE', 'end']].forEach(([box, id, pk, vk]) => {
       const el = $(box); if (!el) return;
@@ -769,11 +778,18 @@
       saveDraft(); markNeed();
     }, 150));
   }
+  function lunchHtml(c) {
+    if (!(cfg || {}).lunchChoice || !c || !c.lap) return '';
+    const pick = (state.draft || {}).lunch;
+    return `<div class="field"><label class="f">🍚 ${t('សម្រាកបាយ', 'Lunch break')} <span class="req">*</span></label>
+      <div class="lunchbtns" role="radiogroup">${[[0, t('គ្មាន', 'No break')], [30, t('30 នាទី', '30 min')], [60, t('1 ម៉ោង', '1 hour')]].map(o => `<button type="button" class="lunchbtn${pick === o[0] ? ' on' : ''}" role="radio" aria-checked="${pick === o[0]}" data-lunch="${o[0]}">${o[1]}</button>`).join('')}</div></div>`;
+  }
   function totalHtml(c) {
+    if (c && c.ask) return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>—</b>`;
     if (!c) return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>—</b>`;
     if (c.err) return `<span class="msg-err" style="margin:0">${esc(c.err)}</span>`;
     if (c.before != null) return `<div style="width:100%"><div class="brk"><span>${t('មុនវេន', 'Before shift')}</span><b>${durTxt(c.before)}</b></div><div class="brk"><span>${t('ក្រោយវេន', 'After shift')}</span><b>${durTxt(c.after)}</b></div>${c.br ? `<div class="brk"><span>${t('ដកម៉ោងសម្រាក', 'Break')}</span><b>−${durTxt(c.br)}</b></div>` : ''}<div style="display:flex;justify-content:space-between;margin-top:4px"><span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b></div></div>`;
-    if (c.dayOff) return `<span>${t('ថ្ងៃបុណ្យ / ថ្ងៃឈប់: គ្រប់ម៉ោងជា OT', 'Holiday / day off: all time is OT')}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b>`;
+    if (c.dayOff) return `<span>${t('ថ្ងៃបុណ្យ / ថ្ងៃឈប់: គ្រប់ម៉ោងជា OT', 'Holiday / day off: all time is OT')}${c.br ? ` · ${t('ដកម៉ោងសម្រាក', 'Break')} −${durTxt(c.br)}` : ''}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b>`;
     return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')} ${c.overnight ? `<span class="tag">🌙 ${t('ឆ្លងថ្ងៃ', 'Overnight')}</span>` : ''}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b>`;
   }
 
@@ -857,8 +873,9 @@
     if (!d.start || !d.end) problems.push(t('សូមបញ្ចូលម៉ោងចាប់ផ្តើម និងម៉ោងបញ្ចប់។', 'Please enter the start and end time.'));
     }
     const cc = auto ? (ac && !ac.err ? ac : null) : actualMode() ? actualCalc(d.start, d.end, allOt(d)) : calc(d.start, d.end, c.overnight !== false);
+    if (cc && cc.ask) problems.push(t('សូមជ្រើសរើសម៉ោងសម្រាកបាយ។', 'Please choose your lunch break.'));
     if (cc && cc.err) problems.push(cc.err);
-    if (cc && !cc.err && c.maxHours != null && cc.hours > c.maxHours) problems.push(t('ម៉ោងថែមលើសកំណត់', 'OT is more than the limit of') + ' ' + c.maxHours + ' ' + t('ម៉ោង។', 'hours.'));
+    if (cc && !cc.err && !cc.ask && c.maxHours != null && cc.hours > c.maxHours) problems.push(t('ម៉ោងថែមលើសកំណត់', 'OT is more than the limit of') + ' ' + c.maxHours + ' ' + t('ម៉ោង។', 'hours.'));
     if (state.emp && state.emp.driver) {
       const pcx = plateCache[d.date] || {}, list = (pcx.trucks || state.trucks || []), pl = String(d.plate || '').trim().toUpperCase();
       if (!pl) problems.push(t('សូមជ្រើសរើសស្លាកលេខឡាន។', 'Please choose the truck plate.'));
@@ -872,6 +889,7 @@
     try {
       const tm = auto ? ac : d;   // in Auto the server sets the date and times itself
       const payload = { key: d.key, id: state.emp.id, date: tm.date, start: tm.start, end: tm.end, reason: String(d.reason).trim(), dept: state.dept && !noQrMe() ? state.dept.code : '', shift: shNow ? shNow.name : '' };
+      if (cc && cc.lap && c.lunchChoice && d.lunch != null) payload.lunch = d.lunch;
       if (state.emp.driver) payload.plate = String(d.plate || '').trim().toUpperCase();
       if (!state.emp.kh && khTyped) payload.kh = khTyped;
       if (c.needGps && !noQrMe()) Object.assign(payload, await getGps());

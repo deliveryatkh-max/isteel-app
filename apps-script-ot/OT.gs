@@ -274,7 +274,7 @@ function publicConfig_() {
     reasons, reasonsEn, reasonsFor, maxHours: s.maxHours, maxPast: s.maxPast, maxFuture: s.maxFuture, overnight: s.overnight,
     needGps: !!s.site, radius: s.site ? s.site.radius : null, site: s.site ? { lat: s.site.lat, lng: s.site.lng } : null, sites: (s.sites || []).map(x => ({ lat: x.lat, lng: x.lng })), today: todayYmd_(), holidays: holidays_(),
     needDept: Object.keys(depts_()).length > 0, deptKeys: deptKeys_(),
-    workMode: s.workMode, breakMin: s.breakMin, breakStart: s.breakStart, noQrRoles: s.noQrRoles,
+    workMode: s.workMode, breakMin: s.breakMin, breakStart: s.breakStart, lunchChoice: true, noQrRoles: s.noQrRoles,
     timeMode: s.timeMode, serverNow: now_().getTime(), maxAutoHours: AUTO_MAX_HOURS, workDays: s.workDays,
     shifts: shifts_().map(x => ({ name: x.name, time: x.time, otStart: hhmm24_(x.end), otFrom: hhmm24_(x.start), breakMin: x.breakMin || 0, workDays: x.workDays })),
   };
@@ -655,7 +655,7 @@ function pickedShift_(name, emp) {
 }
 
 /** Actual mode: the OT inside one worked day = the time before the shift starts + the time after it ends (minutes). */
-function splitOt_(a, b, shift, breakMin, breakStart) {
+function splitOt_(a, b, shift, breakMin, breakStart, lunch) {
   if (!shift || shift.start == null || shift.end == null) fail_('NOSHIFT', 'Please choose your shift.');
   if (b <= a) b += 1440;
   let S = shift.start, E = shift.end;
@@ -671,9 +671,10 @@ function splitOt_(a, b, shift, breakMin, breakStart) {
   // The lunch break (default 11:00 for the shift's Break length, else 1 h) always comes off the OT that falls inside it, in S1, S2 or any shift (Kim, 17 Dec 2026).
   const brk = (shift && shift.breakMin) || breakMin || 60, bs = breakStart == null ? 660 : breakStart;
   const inBrk = (x, y) => [0, 1440].reduce((n, k) => n + Math.max(0, Math.min(y, bs + k + brk) - Math.max(x, bs + k)), 0);
-  const cut = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b);
+  const lap = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b);
+  const cut = lunch == null ? lap : Math.min(lunch, lap);   // the break the staff member chose, when the OT covers lunch (Kim, 23 Dec 2026)
   const total = before + after - cut;
-  return { before, after, minutes: total, hours: Math.round(total / 60 * 100) / 100, brk: cut };
+  return { before, after, minutes: total, hours: Math.round(total / 60 * 100) / 100, brk: cut, lap };
 }
 const durText_ = m => Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
 
@@ -1056,12 +1057,14 @@ function submit_(p) {
     const own = shift || parseShift_(employeesCached_()[id][0].shiftTime);
     // Holiday, day off, or a reason saying so (OT18): every worked minute is OT (Kim, 15 Dec 2026).
     const dow = (v.serial + 6) % 7, dayOff = /^OT18\b|holiday|rest day|ថ្ងៃបុណ្យ|ថ្ងៃឈប់/i.test(v.reason) || holidays_().some(h => h.date === v.date) || (cfg.workDays && cfg.workDays.length && cfg.workDays.indexOf(dow) < 0);
-    let sp = dayOff ? null : splitOt_(v.s, v.e, own, cfg.breakMin, cfg.breakStart);
-    if (dayOff) { let tot = v.minutes; const brk = (own && own.breakMin) || cfg.breakMin || 60; let cutH = 0; if (brk > 0) { const bs = cfg.breakStart == null ? 660 : cfg.breakStart; cutH = Math.max(0, Math.min(v.e, bs + brk) - Math.max(v.s, bs)); tot -= cutH; } sp = { before: 0, after: 0, minutes: tot, hours: Math.round(tot / 60 * 100) / 100, brk: cutH }; }
+    const lunch = p.lunch === 0 || p.lunch === 30 || p.lunch === 60 ? p.lunch : null;   // nothing sent (old phone page): the usual break
+    let sp = dayOff ? null : splitOt_(v.s, v.e, own, cfg.breakMin, cfg.breakStart, lunch);
+    if (dayOff) { const brk = (own && own.breakMin) || cfg.breakMin || 60, bs = cfg.breakStart == null ? 660 : cfg.breakStart; const lap = Math.max(0, Math.min(v.overnight ? v.e + 1440 : v.e, bs + brk) - Math.max(v.s, bs)); const cutH = lunch == null ? lap : Math.min(lunch, lap), tot = v.minutes - cutH; sp = { before: 0, after: 0, minutes: tot, hours: Math.round(tot / 60 * 100) / 100, brk: cutH, lap }; }
+    const brkNote = lunch != null && sp.lap ? ' · break −' + sp.brk + ' min (chosen)' : sp.brk ? ' · break −' + sp.brk + ' min' : '';
     if (sp.minutes <= 0) fail_('NOOT', 'Your times are inside your shift, so there is no OT to request.');
     v.minutes = sp.minutes; v.hours = sp.hours;
     if (cfg.maxHours != null && v.hours > cfg.maxHours) fail_('INVALID', 'OT cannot be more than ' + cfg.maxHours + ' hours in one request.');
-    splitNote = dayOff ? 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · holiday / day off, all time is OT' + (sp.brk ? ' · break −' + sp.brk + ' min' : '') : 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · before shift ' + durText_(sp.before) + ' · after shift ' + durText_(sp.after) + (sp.brk ? ' · break −' + sp.brk + ' min' : '');
+    splitNote = dayOff ? 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · holiday / day off, all time is OT' + brkNote : 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · before shift ' + durText_(sp.before) + ' · after shift ' + durText_(sp.after) + brkNote;
   }
   const deptList = noQr ? {} : depts_();
   let dept = '';
@@ -1316,7 +1319,7 @@ function requestText_(rec, header) {
     '• OT Time: ' + esc_(rec.from) + ' – ' + esc_(rec.to),
     '• Total OT Hours: <b>' + esc_(rec.hours) + '</b>' + (/before shift/.test(rec.note || '') ? ' (' + esc_((rec.note.match(/before shift [^·]*· after shift [^·]*/) || [''])[0].trim()) + ')' : ''),
     '• Reason: ' + esc_(rec.reason || '-'),
-  ].concat(/Truck [^·]+/.test(rec.note || '') ? ['• ' + esc_((rec.note.match(/Truck [^·]+/) || [''])[0].trim())] : []).join('\n');
+  ].concat(/break −\d+ min \(chosen\)/.test(rec.note || '') ? ['• Lunch break: ' + rec.note.match(/break −(\d+) min \(chosen\)/)[1] + ' min'] : []).concat(/Truck [^·]+/.test(rec.note || '') ? ['• ' + esc_((rec.note.match(/Truck [^·]+/) || [''])[0].trim())] : []).join('\n');
 }
 
 // Red-flag lines for the approver (shown under the request in Telegram). Best effort: any failure just means no flags.
@@ -2201,7 +2204,8 @@ function fixDriverShift_(apply) {
     const a = minutesOf_(d[i][ds.map.from]); let b = minutesOf_(d[i][ds.map.to]);
     if (a == null || b == null) continue;
     if (b <= a) b += 1440;
-    let sp; try { sp = splitOt_(a, b, fx, cfg.breakMin, cfg.breakStart); } catch (x) { continue; }
+    const own = /break −(\d+) min \(chosen\)/.exec(note);   // keep the lunch break the staff member chose
+    let sp; try { sp = splitOt_(a, b, fx, cfg.breakMin, cfg.breakStart, own ? +own[1] : null); } catch (x) { continue; }
     const h0 = +v[i][ds.map.hours] || 0, nh = sp.minutes > 0 ? sp.hours : 0;
     const oldShift = ds.map.shift != null ? String(v[i][ds.map.shift] || '') : '';
     if (nh === 0) { zero.push(label + ': ' + h0 + ' h -> 0 h (inside the driver shift) (' + st + ')'); continue; }
