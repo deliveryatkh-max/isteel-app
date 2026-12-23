@@ -74,7 +74,7 @@ const SETTING_ROWS = [
 // Header → field. Headers are compared without case, spaces or punctuation ("From:" = "from").
 const DATA_FIELDS = {
   no: ['n', 'no', 'nº'], date: ['date', 'otdate'], id: ['idno', 'employeeid', 'id'], name: ['name', 'employeename'],
-  kh: ['khmername'], from: ['from', 'start', 'starttime'], to: ['to', 'end', 'endtime'], hours: ['othr', 'othours', 'hours'],
+  kh: ['khmername'], from: ['from', 'start', 'starttime'], to: ['to', 'end', 'endtime'], hours: ['othr', 'othours', 'hours'], rate: ['otrate'], lunch: ['lunchbreak'],
   reason: ['reasonofot', 'reason', 'otreason'], record: ['datetimerecord', 'submitted'], latlong: ['latlong'],
   reviewed: ['reviewedby'], reqId: ['requestid'], status: ['status'], approver: ['approver'], decided: ['decisiontime'],
   rejectReason: ['rejectionreason'], tgRef: ['telegramref'], note: ['note'], dept: ['department'], shift: ['shift'], delay: ['recorddelayh', 'recorddelay'], dist: ['distancem', 'distance'], site: ['nearestsite'],
@@ -797,6 +797,25 @@ function setCells_(ds, row, fields) {
 }
 
 // ---------------------------------------------------------------- submit
+/** "OT Rate" (Kim, 23 Dec 2026): 1X public holiday, 1.5X normal day, 2X Sunday or night. Same rule as the month report:
+ *  a request that crosses 5 AM / 10 PM shows both, e.g. "1.5X+2X". date = 'yyyy-MM-dd', s / e = minutes of the day. */
+function otRate_(date, s, e) {
+  const hol = {};
+  holidays_().forEach(h => { hol[h.date] = true; });
+  const one = (d, g, h) => (g >= 1320 || h < 300) ? '2X' : new Date(d + 'T00:00:00Z').getUTCDay() === 0 ? '2X' : hol[d] ? '1X' : '1.5X';
+  const night = (s >= 1320 && e >= s) || (s < 300 && e >= s && e <= 300) || (s >= 1320 && e <= 300);
+  if (night || (e >= s && s >= 300 && e <= 1320)) return one(date, s, e);
+  const end = e <= s ? e + 1440 : e;
+  const pts = [s].concat([300, 1320, 1740, 2760].filter(c => c > s && c < end), [end]);
+  const next = new Date(new Date(date + 'T00:00:00Z').getTime() + 86400000).toISOString().slice(0, 10);
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const r = one(pts[i] >= 1440 ? next : date, pts[i] % 1440, pts[i + 1] % 1440);
+    if (out.indexOf(r) < 0) out.push(r);
+  }
+  return out.sort().join('+');
+}
+
 function newRequestId_(ds) {
   const day = fmt_(new Date(), 'yyMMdd');
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -1052,7 +1071,7 @@ function submit_(p) {
     const far = (cfg.sites || []).map(x => distanceM_(lat, lng, x.lat, x.lng));
     if (far.length) { const d = Math.min.apply(null, far); v.distM = Math.round(d); v.siteNo = 'Site ' + (far.indexOf(d) + 1); }
   }
-  let splitNote = '';
+  let splitNote = '', lunchH = 0;   // hours taken off for lunch
   if (actual) {
     const own = shift || parseShift_(employeesCached_()[id][0].shiftTime);
     // Holiday, day off, or a reason saying so (OT18): every worked minute is OT (Kim, 15 Dec 2026).
@@ -1062,7 +1081,7 @@ function submit_(p) {
     if (dayOff) { const brk = (own && own.breakMin) || cfg.breakMin || 60, bs = cfg.breakStart == null ? 660 : cfg.breakStart; const lap = Math.max(0, Math.min(v.overnight ? v.e + 1440 : v.e, bs + brk) - Math.max(v.s, bs)); const cutH = lunch == null ? lap : Math.min(lunch, lap), tot = v.minutes - cutH; sp = { before: 0, after: 0, minutes: tot, hours: Math.round(tot / 60 * 100) / 100, brk: cutH, lap }; }
     const brkNote = lunch != null && sp.lap ? ' · break −' + sp.brk + ' min (chosen)' : sp.brk ? ' · break −' + sp.brk + ' min' : '';
     if (sp.minutes <= 0) fail_('NOOT', 'Your times are inside your shift, so there is no OT to request.');
-    v.minutes = sp.minutes; v.hours = sp.hours;
+    v.minutes = sp.minutes; v.hours = sp.hours; lunchH = (sp.brk || 0) / 60;
     if (cfg.maxHours != null && v.hours > cfg.maxHours) fail_('INVALID', 'OT cannot be more than ' + cfg.maxHours + ' hours in one request.');
     splitNote = dayOff ? 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · holiday / day off, all time is OT' + brkNote : 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · before shift ' + durText_(sp.before) + ' · after shift ' + durText_(sp.after) + brkNote;
   }
@@ -1115,6 +1134,8 @@ function submit_(p) {
     put('from', v.s / 1440);
     put('to', v.e / 1440);
     put('hours', v.hours);
+    put('rate', otRate_(v.date, v.s, v.e));
+    put('lunch', lunchH);
     put('reason', v.reason);
     put('record', now);
     put('latlong', v.latlong);
@@ -1139,7 +1160,7 @@ function submit_(p) {
     try { if (last >= 2) ds.sh.getRange(last, 1, 1, ds.width).copyTo(ds.sh.getRange(row, 1, 1, ds.width), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false); }
     catch (e) { console.warn('OT row format not copied: ' + e); }
     ds.sh.getRange(row, 1, 1, ds.width).setValues([vals]);
-    if (ds.map.date != null) ds.sh.getRange(row, ds.map.date + 1).setNumberFormat('d-mmm-yy');
+    if (ds.map.date != null) ds.sh.getRange(row, ds.map.date + 1).setNumberFormat('dd-mmm-yyyy');
     if (ds.map.from != null) ds.sh.getRange(row, ds.map.from + 1).setNumberFormat('h:mm am/pm');
     if (ds.map.to != null) ds.sh.getRange(row, ds.map.to + 1).setNumberFormat('h:mm am/pm');
     if (ds.map.record != null) ds.sh.getRange(row, ds.map.record + 1).setNumberFormat('d-mmm-yy h:mm am/pm');
