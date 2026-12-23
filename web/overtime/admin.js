@@ -153,6 +153,7 @@
   function busyBtn(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.dataset.txt = btn.innerHTML; btn.innerHTML = '<span class="sp"></span>'; } else if (btn.dataset.txt) btn.innerHTML = btn.dataset.txt; }
   function show(html, fn, name) {
     scr = name; redraw = fn;
+    if (window.OTDX) OTDX.close();
     if (H) H.enter(fn);
     $('#view').innerHTML = html;
   }
@@ -197,7 +198,7 @@
   }
 
   // ---------- 📊 Dashboard (Kim, 12 Dec 2026, from the mockup): one OT cycle at a time, worked out here from every OT row ----------
-  const D = { cycle: '', dept: '', fn: '', sec: '' };
+  const D = { cycle: '', dept: '', fn: '', sec: '', tab: 'a' };
   function periodRange(p) {
     const now = new Date(), to = todayYmd();
     if (p === 'today') return [to, to];
@@ -247,7 +248,7 @@
     [0, .25, .5, .75, 1].forEach(g => { const v = Math.round(maxDay * g); bars += `<line x1="${L}" x2="${W}" y1="${ny(v)}" y2="${ny(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${ny(v) + 4}" text-anchor="end">${v}</text>`; });
     days.forEach((d, i) => {
       let acc = 0; const x = L + i * bw + 1;
-      [['1X', 'var(--ok)'], ['1.5X', '#f2a900'], ['2X', '#7a4fd1']].forEach(([k, c]) => { const v = perDay[d][k]; if (!v) return; bars += `<rect x="${x}" y="${ny(acc + v)}" width="${Math.max(1, bw - 2)}" height="${ny(acc) - ny(acc + v)}" rx="2" fill="${c}"><title>${esc(showDay(d))} · ${k}: ${hrs(v)} h</title></rect>`; acc += v; });
+      [['1X', 'var(--ok)'], ['1.5X', '#f2a900'], ['2X', '#7a4fd1']].forEach(([k, c]) => { const v = perDay[d][k]; if (!v) return; bars += `<rect x="${x}" y="${ny(acc + v)}" width="${Math.max(1, bw - 2)}" height="${ny(acc) - ny(acc + v)}" rx="2" fill="${c}" data-day="${d}" data-tip="${esc(showDay(d) + ' · ' + hrs(perDay[d]['1X'] + perDay[d]['1.5X'] + perDay[d]['2X']) + ' h · ' + perDay[d].ids.size + ' ' + t('នាក់', 'people') + '\n' + k + ': ' + hrs(v) + ' h')}"></rect>`; acc += v; });
       if (i % Math.ceil(days.length / 7) === 0) bars += `<text x="${x + bw / 2}" y="${Ht - 6}" text-anchor="middle">${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}</text>`;
     });
     // donut
@@ -282,13 +283,9 @@
     const dOpts = [['', t('ទាំងអស់', 'All')]];
     const depts = uniq(all, r => r.dept), fns = uniq(all, r => r.fn), secsAll = uniq(all, r => r.sec);
     const kpi = (lab, val, sub, cls) => `<div class="od-kpi${cls ? ' ' + cls : ''}"><span>${lab}</span><b>${val}</b>${sub || ''}</div>`;
-    show(`${top('📊 ' + t('ផ្ទាំង OT', 'OT Dashboard'), 'oaBack')}
-      <div class="od-filters">
-        ${sel('odCyc', t('វដ្ត', 'Cycle'), cyc.slice().reverse().map(c => [c.key, c.name + ' (' + showDay(c.start).replace(/ \d{4}$/, '') + ' – ' + showDay(c.end).replace(/ \d{4}$/, '') + ')']), cur.key)}
-        ${sel('odDept', t('នាយកដ្ឋាន', 'Department'), dOpts.concat(depts.map(x => [x, x])), D.dept)}
-        ${sel('odFn', t('មុខងារ', 'Function'), dOpts.concat(fns.map(x => [x, x])), D.fn)}
-        ${sel('odSec', t('ផ្នែក', 'Section'), dOpts.concat(secsAll.map(x => [x, x])), D.sec)}
-      </div>
+    OTDX.close();
+    OTDX.work({ list, paid, days, t, esc, hrs, showDay, multOf, minsOf });
+    const viewA = D.tab !== 'a' ? '' : `
       <div class="od-kpis">
         ${kpi(t('ម៉ោង OT', 'OT hours'), hrs(H1), delta(H1, P1, ' h', true))}
         ${kpi(t('អ្នកមាន OT', 'People with OT'), nP, `<i class="od-d flat">${list.length} ${t('សំណើ', 'requests')}</i>`)}
@@ -307,8 +304,8 @@
         <section class="card od-c6"><h2>${t('ម៉ោងតាមផ្នែក', 'Hours by section')}</h2>
           ${secs.length ? secs.map(x => `<button type="button" class="oa-hb" data-sec="${esc(x.k)}"><span>${esc(x.k)}</span><i style="width:${Math.max(2, Math.round(x.h / smax * 100))}%"></i><em>${hrs(x.h)}</em></button>`).join('') : `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}</section>
         <section class="card od-c6"><h2>${t('OT ច្រើនជាងគេ ១០នាក់', 'Top 10 people')}</h2><p class="hint">${t('ក្រហម = លើស 40 ម៉ោងក្នុងវដ្ត', 'Red = over 40 h in the cycle')}</p>
-          <div class="od-tw"><table class="od-t"><tr><th>${t('ឈ្មោះ', 'Name')}</th><th>${t('ផ្នែក', 'Section')}</th><th class="r">${t('ម៉ោង', 'Hours')}</th><th class="r">${t('យឺតមធ្យម', 'Avg delay')}</th></tr>
-          ${topP.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.sec)}</td><td class="r">${x.h > 40 ? `<span class="od-pill bad">${hrs(x.h)}</span>` : hrs(x.h)}</td><td class="r">${x.n ? hrs(x.d / x.n) + ' h' : '—'}</td></tr>`).join('') || `<tr><td colspan="4" class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</td></tr>`}</table></div></section>
+          <div class="od-tw"><table class="od-t dx-sort"><tr><th>${t('ឈ្មោះ', 'Name')}</th><th>${t('ផ្នែក', 'Section')}</th><th class="r">${t('ម៉ោង', 'Hours')}</th><th class="r">${t('យឺតមធ្យម', 'Avg delay')}</th></tr>
+          ${topP.map(x => `<tr data-p="${esc(x.id)}"><td>${esc(x.name)}</td><td>${esc(x.sec)}</td><td class="r">${x.h > 40 ? `<span class="od-pill bad">${hrs(x.h)}</span>` : hrs(x.h)}</td><td class="r">${x.n ? hrs(x.d / x.n) + ' h' : '—'}</td></tr>`).join('') || `<tr><td colspan="4" class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</td></tr>`}</table></div></section>
         <section class="card od-c4"><h2>${t('ស្ថានភាពអនុម័ត', 'Approval status')}</h2><p class="hint">${t('សំណើទាំងអស់ក្នុងវដ្ត', 'All requests this cycle')}: ${list.length}</p>
           ${stRows.map(x => `<div class="od-row"><span>${x[0]}</span><div class="od-track"><b style="width:${Math.round(x[1] / list.length * 100)}%;background:${x[2]}"></b></div><em>${x[1]}</em></div>`).join('') || `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}
           ${median != null ? `<p class="hint">${t('ពេលអនុម័តកណ្តាល', 'Median time to approve')}: <b>${hrs(median)} h</b></p>` : ''}</section>
@@ -317,14 +314,25 @@
         <section class="card od-c4"><h2>${t('អ្នកអនុម័តដែលកត់ត្រាយឺត', 'Managers who record late')}</h2><p class="hint">${t('ពេលយឺតមធ្យម (≥ 3 សំណើ)', 'Average delay (at least 3 requests)')}</p>
           ${mgr.map(x => `<div class="od-row"><span>${esc(x[0])}</span><div class="od-track"><b style="width:${Math.round(x[1] / mmax * 100)}%;background:${x[1] > 12 ? 'var(--bad)' : 'var(--accent)'}"></b></div><em>${hrs(x[1])} h</em></div>`).join('') || `<p class="hint">${t('មិនមានទិន្នន័យ', 'No data')}</p>`}</section>
         <section class="card od-c12"><h2>${t('ត្រូវយកចិត្តទុកដាក់', 'Needs attention')}</h2>
-          <div class="od-tw"><table class="od-t"><tr><th>${t('អ្នកណា', 'Who')}</th><th>${t('បញ្ហា', 'Issue')}</th><th class="r">${t('ម៉ោង', 'Hours')}</th><th></th></tr>
+          <div class="od-tw"><table class="od-t dx-sort"><tr><th>${t('អ្នកណា', 'Who')}</th><th>${t('បញ្ហា', 'Issue')}</th><th class="r">${t('ម៉ោង', 'Hours')}</th><th></th></tr>
           ${att.slice(0, 15).map(x => `<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td class="r">${hrs(x[2])}</td><td><span class="od-pill ${x[3]}">${esc(x[4])}</span></td></tr>`).join('') || `<tr><td colspan="4" class="hint">✅ ${t('គ្មានបញ្ហា', 'Nothing to check')}</td></tr>`}</table></div>
           ${att.length > 15 ? `<p class="hint">+${att.length - 15} ${t('ទៀតក្នុង Report', 'more in the Report')}</p>` : ''}</section>
-      </div>`, renderDash, 'dash');
+      </div>`;
+    show(`<div class="dx-root">${top('📊 ' + t('ផ្ទាំង OT', 'OT Dashboard'), 'oaBack')}
+      <div class="od-filters">
+        ${sel('odCyc', t('វដ្ត', 'Cycle'), cyc.slice().reverse().map(c => [c.key, c.name + ' (' + showDay(c.start).replace(/ \d{4}$/, '') + ' – ' + showDay(c.end).replace(/ \d{4}$/, '') + ')']), cur.key)}
+        ${sel('odDept', t('នាយកដ្ឋាន', 'Department'), dOpts.concat(depts.map(x => [x, x])), D.dept)}
+        ${sel('odFn', t('មុខងារ', 'Function'), dOpts.concat(fns.map(x => [x, x])), D.fn)}
+        ${sel('odSec', t('ផ្នែក', 'Section'), dOpts.concat(secsAll.map(x => [x, x])), D.sec)}
+      </div>
+      ${OTDX.alerts()}
+      <div class="dx-tabs">${[['a', t('ការព្រមាន', 'Alerts first')], ['b', t('មនុស្ស និងហានិភ័យ', 'People & risk')], ['c', t('វិភាគ', 'Analysis')]].map(x => `<button type="button" data-tab="${x[0]}"${D.tab === x[0] ? ' class="on"' : ''}>${x[1]}</button>`).join('')}</div>
+      ${D.tab === 'b' ? OTDX.viewB() : D.tab === 'c' ? OTDX.viewC() : viewA}
+    </div>`, renderDash, 'dash');
     wire();
     const re = (k, id) => { $(id).onchange = e => { D[k] = e.target.value; renderDash(); }; };
     re('cycle', '#odCyc'); re('dept', '#odDept'); re('fn', '#odFn'); re('sec', '#odSec');
-    $$('[data-sec]').forEach(b => b.onclick = () => { D.sec = b.dataset.sec; renderDash(); });
+    $$('[data-tab]').forEach(b => b.onclick = () => { D.tab = b.dataset.tab; renderDash(); });
   }
   function wire() {
     if ($('#oaBack')) $('#oaBack').onclick = () => H.back();

@@ -555,3 +555,31 @@ body.picmode #form .in.need,body.picmode .shifts.need,body.picmode #otStartBox:h
 .psugg .opt.on, .psugg .opt:hover { background: var(--soft, #eaf1fc); }
 .psugg .opt small { color: var(--muted, #667); font-size: 12.5px; }
 .psugg .opt.none { color: var(--muted, #667); cursor: default; }
+
+/* OT Dashboard: alerts, three views, detail panel (Kim, 23 Dec 2026) */
+.dx-root button{font:inherit;color:inherit}
+.dx-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.dx-tabs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;cursor:pointer}
+.dx-tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.dx-alert{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border:1px solid var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--card));border-radius:14px;padding:10px 12px;margin:10px 0}
+.dx-alert.ok{border-color:var(--ok);background:var(--card)}
+.dx-alert button{border:1px solid var(--bad);background:var(--card);border-radius:999px;padding:6px 12px;cursor:pointer}
+.dx-card{margin-bottom:12px;min-width:0}
+.dx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.dx-grid>section{min-width:0}
+.dx-ul{margin:0;padding-left:18px;line-height:1.7}
+.dx-heat{display:grid;gap:2px;align-items:center;font-size:11px}
+.dx-heat>div{height:18px;border-radius:3px}
+.dx-hd{text-align:center;color:var(--muted)}
+.dx-root .dx-heat .dx-n{border:0;background:none;padding:0;text-align:left;font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer}
+.dx-c{background:var(--accent);cursor:pointer}.dx-c.o{background:var(--bad)}.dx-0{background:var(--line);opacity:.45}
+.dx-scroll{max-height:440px;overflow:auto}
+.dx-sort th{position:sticky;top:0;background:var(--card);cursor:pointer;z-index:1}
+.dx-sort tbody tr[data-p]{cursor:pointer}
+.dx-sort tr.dx-ov td{background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.dx-why{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dx-root rect[data-day]{cursor:pointer}.dx-root rect[data-day]:hover{opacity:.7}
+.dx-root .od-t tr[data-p]{cursor:pointer}.dx-root .od-t tr[data-p]:hover td{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+#dxDr{position:fixed;top:0;bottom:0;right:0;width:min(640px,100%);box-sizing:border-box;overflow:auto;z-index:60;background:var(--bg);border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.25);padding:calc(14px + env(safe-area-inset-top,0px)) 14px 14px}
+#dxDr .dx-scroll{max-height:none;background:var(--card);border-radius:12px}
+#dxTip{position:fixed;z-index:70;pointer-events:none;white-space:pre;background:var(--text);color:var(--card);padding:6px 10px;border-radius:8px;font-size:12px}
