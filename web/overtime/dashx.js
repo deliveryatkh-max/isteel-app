@@ -96,16 +96,39 @@
   const close = () => { const d = document.getElementById('dxDr'); if (d) d.remove(); hideTip(); };
   const hideTip = () => { const el = document.getElementById('dxTip'); if (el) el.remove(); };
   function open(title, l) {
-    const { t, esc, hrs, showDay, multOf } = C;
+    const { t, esc, hrs, showDay, multOf, reject } = C;
+    const can = r => reject && r.status !== 'Rejected' && r.status !== 'Cancelled';
     close();
     const d = document.createElement('div'); d.id = 'dxDr';
     const rows = l.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : C.minsOf(a.from) - C.minsOf(b.from));
     d.innerHTML = `<button type="button" class="btn" id="dxX">✕ ${t('បិទ', 'Close')}</button><h2>${esc(title)}</h2><p class="hint">${l.length} ${t('សំណើ', 'requests')} · ${hrs(sum(l))} h · ${new Set(l.map(r => r.id)).size} ${t('នាក់', 'people')}</p>
-      <div class="dx-scroll"><table class="od-t dx-sort"><thead><tr><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ឈ្មោះ', 'Name')}</th><th>${t('ម៉ោង', 'From – To')}</th><th class="r">h</th><th>${t('អត្រា', 'Rate')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th></tr></thead><tbody>
-      ${rows.slice(0, 500).map(r => `<tr${X.over.has(r) ? ' class="dx-ov"' : ''}><td data-v="${r.date}">${showDay(r.date)}</td><td>${esc(r.name)}</td><td data-v="${C.minsOf(r.from)}">${esc(r.from)} – ${esc(r.to)}${X.over.has(r) ? ' ⚠️' : ''}</td><td class="r">${hrs(r.hours)}</td><td>${multOf(r)}</td><td>${esc(r.status)}</td><td class="dx-why">${esc(r.reason)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="dx-scroll"><table class="od-t dx-sort"><thead><tr><th>${t('ថ្ងៃ', 'Date')}</th><th>${t('ឈ្មោះ', 'Name')}</th><th>${t('ម៉ោង', 'From – To')}</th><th class="r">h</th><th>${t('អត្រា', 'Rate')}</th><th>${t('ស្ថានភាព', 'Status')}</th><th>${t('មូលហេតុ', 'Reason')}</th>${reject ? '<th></th>' : ''}</tr></thead><tbody>
+      ${rows.slice(0, 500).map(r => `<tr${X.over.has(r) ? ' class="dx-ov"' : ''}><td data-v="${r.date}">${showDay(r.date)}</td><td>${esc(r.name)}</td><td data-v="${C.minsOf(r.from)}">${esc(r.from)} – ${esc(r.to)}${X.over.has(r) ? ' ⚠️' : ''}</td><td class="r">${hrs(r.hours)}</td><td>${multOf(r)}</td><td>${esc(r.status)}</td><td class="dx-why">${esc(r.reason)}</td>${reject ? `<td>${can(r) ? `<button type="button" class="btn sm dx-rej" data-row="${r.row}">✕ ${t('បដិសេធ', 'Reject')}</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>
       ${rows.length > 500 ? `<p class="hint">+${rows.length - 500} ${t('ទៀតក្នុង Report', 'more in the Report')}</p>` : ''}`;
     document.body.appendChild(d);
     d.querySelector('#dxX').onclick = close;
+    // Reject asks for the reason in the panel, then saves.
+    d.querySelectorAll('.dx-rej').forEach(b => b.onclick = () => {
+      const r = l.find(x => x.row === +b.dataset.row), old = d.querySelector('.dx-ask');
+      if (old) old.remove();
+      const box = document.createElement('div'); box.className = 'card dx-ask';
+      box.innerHTML = `<b>${t('បដិសេធ', 'Reject')}: ${esc(r.name)} · ${showDay(r.date)} · ${esc(r.from)} – ${esc(r.to)}</b>
+        <textarea class="in need" placeholder="${t('មូលហេតុ (ចាំបាច់)', 'Reason (required)')}"></textarea><div class="msg-err"></div>
+        <button type="button" class="btn big dx-yes">✕ ${t('បដិសេធសំណើនេះ', 'Reject this one')}</button>`;
+      d.insertBefore(box, d.querySelector('.dx-scroll'));
+      const why = box.querySelector('textarea'), yes = box.querySelector('.dx-yes');
+      why.oninput = () => why.classList.toggle('need', !why.value.trim());
+      why.focus();
+      yes.onclick = async () => {
+        if (why.value.trim().length < 3) { box.querySelector('.msg-err').textContent = t('សូមសរសេរមូលហេតុ។', 'Please type the reason.'); return; }
+        yes.disabled = true; yes.textContent = '…';
+        try {
+          await reject(r, why.value.trim());
+          const rows = new Set(l.map(x => x.row));
+          open(title, C.list.filter(x => rows.has(x.row)));
+        } catch (e) { box.querySelector('.msg-err').textContent = e.message; yes.disabled = false; yes.textContent = t('ព្យាយាមម្តងទៀត', 'Try again'); }
+      };
+    });
   }
   const person = (id, day) => { const p = X.byId.get(String(id)); if (!p) return; open(`${p.name} · ${p.sec} · ${C.hrs(p.h)} h`, day ? p.l.filter(r => r.date === day) : p.l); };
 

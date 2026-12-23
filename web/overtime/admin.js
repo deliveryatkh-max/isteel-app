@@ -284,7 +284,16 @@
     const depts = uniq(all, r => r.dept), fns = uniq(all, r => r.fn), secsAll = uniq(all, r => r.sec);
     const kpi = (lab, val, sub, cls) => `<div class="od-kpi${cls ? ' ' + cls : ''}"><span>${lab}</span><b>${val}</b>${sub || ''}</div>`;
     OTDX.close();
-    OTDX.work({ list, paid, days, t, esc, hrs, showDay, multOf, minsOf });
+    // Admin: reject one request straight from the detail panel (Kim, 23 Dec 2026). Works for old paper rows too.
+    const reject = !isAdmin() ? null : async (r, why) => {
+      await api('otFix', { row: r.row, reqId: r.reqId, id: r.id, status: 'Rejected', hours: '', why });
+      const raw = A.rows.find(x => x[A.cols.indexOf('row')] === r.row);
+      if (raw) { raw[A.cols.indexOf('status')] = 'Rejected'; ROWS = null; set(CACHE, JSON.stringify(A)); }
+      toast(t('បានបដិសេធ ✓', 'Rejected ✓'));
+      renderDash();
+      load();
+    };
+    OTDX.work({ list, paid, days, t, esc, hrs, showDay, multOf, minsOf, reject });
     const viewA = D.tab !== 'a' ? '' : `
       <div class="od-kpis">
         ${kpi(t('ម៉ោង OT', 'OT hours'), hrs(H1), delta(H1, P1, ' h', true))}
