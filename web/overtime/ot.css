@@ -583,3 +583,4 @@ body.picmode #form .in.need,body.picmode .shifts.need,body.picmode #otStartBox:h
 #dxDr{position:fixed;top:0;bottom:0;right:0;width:min(640px,100%);box-sizing:border-box;overflow:auto;z-index:60;background:var(--bg);border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.25);padding:calc(14px + env(safe-area-inset-top,0px)) 14px 14px}
 #dxDr .dx-scroll{max-height:none;background:var(--card);border-radius:12px}
 #dxTip{position:fixed;z-index:70;pointer-events:none;white-space:pre;background:var(--text);color:var(--card);padding:6px 10px;border-radius:8px;font-size:12px}
+.dx-ask{margin:0 0 10px;border:1px solid var(--bad)}.dx-ask textarea{margin:8px 0;width:100%;box-sizing:border-box}

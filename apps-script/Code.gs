@@ -5685,10 +5685,13 @@ function otmDecide_(p, user) {
       if (String(p.reason || '').trim().length < 3) throw new Error('Please type why you are changing it. / សូមសរសេរមូលហេតុនៃការកែ។');
       if (m.note != null) { const old = String(v[r][m.note] || ''); sh.getRange(r + 1, m.note + 1).setValue((old ? old + ' | ' : '') + 'Changed ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd-MMM-yy') + ' by ' + who.name + ': ' + status + ' → ' + next + ' (' + String(p.reason).trim().slice(0, 120) + ')'); }
     }
-    sh.getRange(r + 1, m.status + 1).setValue(next);
-    if (m.rejectReason != null && (!approve || changing)) sh.getRange(r + 1, m.rejectReason + 1).setValue(approve ? '' : String(p.reason || '').trim().slice(0, 200));
-    sh.getRange(r + 1, m.reviewed + 1).setValue(who.name);
-    sh.getRange(r + 1, m.decided + 1).setValue(new Date()).setNumberFormat('d-mmm-yy h:mm am/pm');
+    for (let i = r; i < v.length; i++) {   // a split request has one row per OT rate
+      if (String(v[i][m.reqId]).trim().toUpperCase() !== reqId) continue;
+      sh.getRange(i + 1, m.status + 1).setValue(next);
+      if (m.rejectReason != null && (!approve || changing)) sh.getRange(i + 1, m.rejectReason + 1).setValue(approve ? '' : String(p.reason || '').trim().slice(0, 200));
+      sh.getRange(i + 1, m.reviewed + 1).setValue(who.name);
+      sh.getRange(i + 1, m.decided + 1).setValue(new Date()).setNumberFormat('d-mmm-yy h:mm am/pm');
+    }
     SpreadsheetApp.flush();
     otaLog_(ss, reqId, changing ? 'CHANGED' : next.toUpperCase(), user, who.name + (changing ? ' changed ' + status + ' → ' + next + ': ' + String(p.reason || '').trim().slice(0, 120) : ' (in app)'));
     otmBust_();
@@ -5714,11 +5717,11 @@ function otmDecideBulk_(p, user) {
     const emps = otmEmployees_();
     const who = otmWho_({}, user, emps);
     if (!who.name) throw new Error('NOACCESS: Your name is not in the Employee List.');
-    const rowOf = {}; for (let i = 1; i < v.length; i++) rowOf[String(v[i][m.reqId]).trim().toUpperCase()] = i;
+    const rowsOf = {}; for (let i = 1; i < v.length; i++) { const k = String(v[i][m.reqId]).trim().toUpperCase(); (rowsOf[k] = rowsOf[k] || []).push(i); }
     const why = String(p.reason || '').trim().slice(0, 200);
     const done = [], skipped = [], now = new Date();
-    ids.forEach(reqId => {
-      const r = rowOf[reqId];
+    Array.from(new Set(ids)).forEach(reqId => {
+      const r = (rowsOf[reqId] || [])[0];
       if (r == null) { skipped.push(reqId + ': not found'); return; }
       const id = otId_(v[r][m.id]);
       const emp = emps.list.find(e => e.id === id);
@@ -5728,10 +5731,12 @@ function otmDecideBulk_(p, user) {
       const status = String(v[r][m.status] || '').trim();
       if (status !== 'Pending' && status !== 'Requires Follow-up') { skipped.push(reqId + ': already ' + (status || 'decided')); return; }
       const next = approve ? 'Approved' : 'Rejected';
-      sh.getRange(r + 1, m.status + 1).setValue(next);
-      if (!approve && m.rejectReason != null) sh.getRange(r + 1, m.rejectReason + 1).setValue(why);
-      sh.getRange(r + 1, m.reviewed + 1).setValue(who.name);
-      sh.getRange(r + 1, m.decided + 1).setValue(now).setNumberFormat('d-mmm-yy h:mm am/pm');
+      rowsOf[reqId].forEach(i => {
+        sh.getRange(i + 1, m.status + 1).setValue(next);
+        if (!approve && m.rejectReason != null) sh.getRange(i + 1, m.rejectReason + 1).setValue(why);
+        sh.getRange(i + 1, m.reviewed + 1).setValue(who.name);
+        sh.getRange(i + 1, m.decided + 1).setValue(now).setNumberFormat('d-mmm-yy h:mm am/pm');
+      });
       otaLog_(ss, reqId, next.toUpperCase(), user, who.name + ' (in app, ' + ids.length + ' at once)');
       done.push(reqId);
     });

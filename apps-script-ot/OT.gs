@@ -774,7 +774,25 @@ function findRequestRow_(ds, reqId) {
   return null;
 }
 
+// A request that crosses a rate boundary is saved as one row per rate, all with the same Request ID (Kim, 23 Dec 2026).
+function rowsOf_(ds, reqId) {
+  const last = ds.sh.getLastRow();
+  if (last < 2 || !reqId) return [];
+  const ids = ds.sh.getRange(2, ds.map.reqId + 1, last - 1, 1).getValues(), out = [];
+  ids.forEach((x, i) => { if (String(x[0]) === reqId) out.push(i + 2); });
+  return out;
+}
+
+/** The whole request: for a split one, From of the first row, To of the last row and the hours added up. */
 function readRow_(ds, row) {
+  const rec = readOne_(ds, row), rows = rowsOf_(ds, rec.reqId);
+  if (rows.length < 2) return rec;
+  const parts = rows.map(r => (r === row ? rec : readOne_(ds, r)));
+  const first = parts[0], end = parts[parts.length - 1];
+  return Object.assign({}, rec, { date: first.date, dateText: first.dateText, from: first.from, to: end.to, hours: Math.round(parts.reduce((n, p) => n + (+p.hours || 0), 0) * 100) / 100 });
+}
+
+function readOne_(ds, row) {
   const v = ds.sh.getRange(row, 1, 1, ds.width).getValues()[0];
   const d = ds.sh.getRange(row, 1, 1, ds.width).getDisplayValues()[0];
   const g = f => (ds.map[f] == null ? '' : v[ds.map[f]]);
@@ -792,8 +810,16 @@ function readRow_(ds, row) {
   };
 }
 
+// Status, decision and Telegram reference go on every row of the request.
 function setCells_(ds, row, fields) {
-  Object.keys(fields).forEach(f => { if (ds.map[f] != null) ds.sh.getRange(row, ds.map[f] + 1).setValue(fields[f]); });
+  const reqId = ds.map.reqId == null ? '' : String(ds.sh.getRange(row, ds.map.reqId + 1).getValue());
+  const rows = reqId ? rowsOf_(ds, reqId) : [];
+  (rows.length ? rows : [row]).forEach(r => Object.keys(fields).forEach(f => {
+    if (ds.map[f] == null) return;
+    const cell = ds.sh.getRange(r, ds.map[f] + 1);
+    cell.setValue(fields[f]);
+    if (f === 'decided') cell.setNumberFormat('d-mmm-yy h:mm am/pm');
+  }));
 }
 
 // ---------------------------------------------------------------- submit
@@ -814,6 +840,48 @@ function otRate_(date, s, e) {
     if (out.indexOf(r) < 0) out.push(r);
   }
   return out.sort().join('+');
+}
+
+/** One part per OT rate (Kim, 23 Dec 2026: "create two rows for the split"). s, e = worked minutes; shift = null when every minute is OT.
+ *  lunch = hours already taken off; hours = the request's OT total, which the parts add up to. */
+function splitRows_(date, s, e, shift, lunch, breakStart, hours) {
+  const end = e <= s ? e + 1440 : e;
+  const pts = [s].concat([300, 1320, 1440, 1740, 2760].filter(c => c > s && c < end), [end]);
+  const over = (a, b, x, y) => Math.max(0, Math.min(b, y) - Math.max(a, x));
+  let S = null, E = null;
+  if (shift && shift.start != null && shift.end != null) {
+    S = shift.start; E = shift.end <= shift.start ? shift.end + 1440 : shift.end;
+    let best = null;
+    [-1440, 0, 1440].forEach(k => { const ov = over(s, end, S + k, E + k), dist = Math.abs((S + E) / 2 + k - (s + end) / 2); if (!best || ov > best.ov || (ov === best.ov && dist < best.dist)) best = { k, ov, dist }; });
+    S += best.k; E += best.k;
+  }
+  const dayOf = m => (m < 1440 ? date : new Date(new Date(date + 'T00:00:00Z').getTime() + 86400000).toISOString().slice(0, 10));
+  const segs = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    segs.push({ a, b, min: b - a - (S == null ? 0 : over(a, b, S, E)), lunch: 0 });
+  }
+  // The lunch break comes off the part it falls in.
+  let left = Math.round((lunch || 0) * 60);
+  const bs = breakStart == null ? 660 : breakStart;
+  segs.forEach(g => { const lap = over(g.a, g.b, bs, bs + Math.max(60, left)) + over(g.a, g.b, bs + 1440, bs + 1440 + Math.max(60, left)); const cut = Math.min(left, lap, g.min); g.min -= cut; g.lunch += cut; left -= cut; });
+  if (left > 0) { const g = segs.slice().sort((x, y) => y.min - x.min)[0]; g.min -= left; g.lunch += left; }
+  const parts = [];
+  segs.forEach(g => {
+    if (g.min <= 0) return;
+    const rate = otRate_(dayOf(g.a), g.a % 1440, g.b % 1440), prev = parts[parts.length - 1];
+    if (prev && prev.rate === rate) { prev.b = g.b; prev.min += g.min; prev.lunch += g.lunch; }
+    else parts.push({ rate, b: g.b, min: g.min, lunch: g.lunch });
+  });
+  if (parts.length < 2) return [{ a: s, b: end, day: 0, rate: parts.length ? parts[0].rate : otRate_(date, s, e), hours, lunch: lunch || 0 }];
+  const total = parts.reduce((n, p) => n + p.min, 0);
+  let used = 0;
+  return parts.map((p, i) => {
+    const a = i ? parts[i - 1].b : s, last = i === parts.length - 1;
+    const h = last ? Math.round((hours - used) * 100) / 100 : Math.round(hours * p.min / total * 100) / 100;
+    used += h;
+    return { a, b: last ? end : p.b, day: a >= 1440 ? 1 : 0, rate: p.rate, hours: h, lunch: p.lunch / 60 };
+  });
 }
 
 function newRequestId_(ds) {
@@ -1072,11 +1140,13 @@ function submit_(p) {
     if (far.length) { const d = Math.min.apply(null, far); v.distM = Math.round(d); v.siteNo = 'Site ' + (far.indexOf(d) + 1); }
   }
   let splitNote = '', lunchH = 0;   // hours taken off for lunch
+  let shiftWin = null;   // the shift whose hours are not OT (none on a day off, or when From–To is the OT itself)
   if (actual) {
     const own = shift || parseShift_(employeesCached_()[id][0].shiftTime);
     // Holiday, day off, or a reason saying so (OT18): every worked minute is OT (Kim, 15 Dec 2026).
     const dow = (v.serial + 6) % 7, dayOff = /^OT18\b|holiday|rest day|ថ្ងៃបុណ្យ|ថ្ងៃឈប់/i.test(v.reason) || holidays_().some(h => h.date === v.date) || (cfg.workDays && cfg.workDays.length && cfg.workDays.indexOf(dow) < 0);
     const lunch = p.lunch === 0 || p.lunch === 30 || p.lunch === 60 ? p.lunch : null;   // nothing sent (old phone page): the usual break
+    shiftWin = dayOff ? null : own;
     let sp = dayOff ? null : splitOt_(v.s, v.e, own, cfg.breakMin, cfg.breakStart, lunch);
     if (dayOff) { const brk = (own && own.breakMin) || cfg.breakMin || 60, bs = cfg.breakStart == null ? 660 : cfg.breakStart; const lap = Math.max(0, Math.min(v.overnight ? v.e + 1440 : v.e, bs + brk) - Math.max(v.s, bs)); const cutH = lunch == null ? lap : Math.min(lunch, lap), tot = v.minutes - cutH; sp = { before: 0, after: 0, minutes: tot, hours: Math.round(tot / 60 * 100) / 100, brk: cutH, lap }; }
     const brkNote = lunch != null && sp.lap ? ' · break −' + sp.brk + ' min (chosen)' : sp.brk ? ' · break −' + sp.brk + ' min' : '';
@@ -1131,11 +1201,6 @@ function submit_(p) {
     put('id', typeof emp.raw === 'number' ? emp.raw : emp.id);   // same cell type as the employee list, so lookups and pivots keep matching
     put('name', emp.en);
     put('kh', kh);
-    put('from', v.s / 1440);
-    put('to', v.e / 1440);
-    put('hours', v.hours);
-    put('rate', otRate_(v.date, v.s, v.e));
-    put('lunch', lunchH);
     put('reason', v.reason);
     put('record', now);
     put('latlong', v.latlong);
@@ -1155,19 +1220,30 @@ function submit_(p) {
     put('shift', shift ? shift.name : '');
     put('delay', recordDelay_(v.serial, v.s, v.e, now));
 
-    ensureRows_(ds.sh, row);
+    // One row per OT rate; the rows share everything but number, date, times, hours, rate and lunch.
+    const all = splitRows_(v.date, v.s, v.e, shiftWin, lunchH, cfg.breakStart, v.hours).map((part, i) => {
+      put('no', typeof no === 'number' ? no + i : no);
+      put('date', v.serial + part.day);
+      put('from', (part.a % 1440) / 1440);
+      put('to', (part.b % 1440) / 1440);
+      put('hours', part.hours);
+      put('rate', part.rate);
+      put('lunch', part.lunch);
+      return vals.slice();
+    });
+    const n = all.length;
+
+    ensureRows_(ds.sh, row + n - 1);
     // Copying the look of the row above is cosmetic, and Sheets refuses it while someone has a filter on the tab: never block the request for it.
-    try { if (last >= 2) ds.sh.getRange(last, 1, 1, ds.width).copyTo(ds.sh.getRange(row, 1, 1, ds.width), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false); }
+    try { if (last >= 2) ds.sh.getRange(last, 1, 1, ds.width).copyTo(ds.sh.getRange(row, 1, n, ds.width), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false); }
     catch (e) { console.warn('OT row format not copied: ' + e); }
-    ds.sh.getRange(row, 1, 1, ds.width).setValues([vals]);
-    if (ds.map.date != null) ds.sh.getRange(row, ds.map.date + 1).setNumberFormat('dd-mmm-yyyy');
-    if (ds.map.from != null) ds.sh.getRange(row, ds.map.from + 1).setNumberFormat('h:mm am/pm');
-    if (ds.map.to != null) ds.sh.getRange(row, ds.map.to + 1).setNumberFormat('h:mm am/pm');
-    if (ds.map.record != null) ds.sh.getRange(row, ds.map.record + 1).setNumberFormat('d-mmm-yy h:mm am/pm');
+    ds.sh.getRange(row, 1, n, ds.width).setValues(all);
+    const fmtCol = (f, pattern) => { if (ds.map[f] != null) ds.sh.getRange(row, ds.map[f] + 1, n, 1).setNumberFormat(pattern); };
+    fmtCol('date', 'dd-mmm-yyyy'); fmtCol('from', 'h:mm am/pm'); fmtCol('to', 'h:mm am/pm'); fmtCol('record', 'd-mmm-yy h:mm am/pm');
     SpreadsheetApp.flush();
 
     // Read back: success is reported only for a row that is really in the sheet.
-    if (findRequestRow_(ds, reqId) !== row) fail_('SAVE', 'The request could not be saved. Please try again.');
+    if (findRequestRow_(ds, reqId) !== row + n - 1) fail_('SAVE', 'The request could not be saved. Please try again.');
     log_(reqId, 'SUBMITTED', id + ' ' + emp.en, v.date + ' ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' (' + v.hours + ' h) → ' + emp.manager, key);
     if (!route.ok) log_(reqId, 'FOLLOW_UP', 'system', route.code + ': ' + route.msg);
     try { cache.put('key_' + key, reqId, 21600); } catch (e) { /* log is the fallback */ }
@@ -1299,7 +1375,7 @@ function statusFor_(p) {
   const items = [];
   for (let i = all.length - 1; i >= 0; i--) {
     const rq = String(all[i][0]);
-    if (ids.indexOf(rq) < 0) continue;
+    if (ids.indexOf(rq) < 0 || items.some(x => x.reqId === rq)) continue;
     const r = readRow_(ds, i + 2);
     if (r.id !== id) continue;
     items.push({
