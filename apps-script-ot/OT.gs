@@ -1346,6 +1346,8 @@ function otFlags_(rec) {
       const others = [];
       const a0 = minutesOf_(rec.from), b0 = minutesOf_(rec.to);
       let clash = false;
+      const hit = [], cut = [];   // requests that overlap this one, and the overlapped minutes
+      const e0 = a0 != null && b0 != null ? (b0 <= a0 ? b0 + 1440 : b0) : null;
       for (let i = 0; i < n; i++) {
         if (i + 2 === rec.row || idText_(ids[i][0]) !== rec.id || String(rqs[i][0]) === String(rec.reqId)) continue;
         if ([STATUS.REJECTED, STATUS.CANCELLED].indexOf(String(st[i][0])) >= 0) continue;
@@ -1354,7 +1356,17 @@ function otFlags_(rec) {
         sum += +hrs[i][0] || 0;
         others.push(fr[i][0] + '–' + to[i][0] + ' (' + (+hrs[i][0] || 0) + ' h, ' + st[i][0] + ')');
         const a = minutesOf_(fr[i][0]), b = minutesOf_(to[i][0]);
-        if (a != null && b != null && a0 != null && b0 != null && a < (b0 <= a0 ? b0 + 1440 : b0) && a0 < (b <= a ? b + 1440 : b)) clash = true;
+        const e1 = b <= a ? b + 1440 : b;
+        if (a != null && b != null && e0 != null && a < e0 && a0 < e1) {
+          clash = true;
+          hit.push(fr[i][0] + ' – ' + to[i][0] + ' (' + (+hrs[i][0] || 0) + ' h, ' + st[i][0] + ')');
+          cut.push([Math.max(a, a0), Math.min(e1, e0)]);
+        }
+      }
+      if (hit.length) {
+        let end = 0, min = 0;   // overlapped time, counted once where two others cover the same minutes
+        cut.sort((x, y) => x[0] - y[0]).forEach(c => { min += Math.max(0, c[1] - Math.max(c[0], end)); end = Math.max(end, c[1]); });
+        out.overlap = hit.concat('Overlapped time: ' + Math.round(min / 60 * 100) / 100 + ' h');
       }
       if (sum > 12) out.push('Total ' + sum + ' h on this day (over 12 h)');
       if (others.length) out.push(others.length + ' other OT request(s) on the same day' + (clash ? ' that OVERLAP this one' : ' (none overlap)') + ':\n\n' + others.map((x, k) => (k + 1) + '. ' + x).join('\n') + '\n\nDay total ' + sum + ' h');
@@ -1405,9 +1417,11 @@ function notifyApprover_(reqId, chatId) {
   if (!row) throw new Error('Request not found');
   const rec = readRow_(ds, row);
   const flags = otFlags_(rec);
+  // Kim, 23 Dec 2026: an overlap is shown in red at the top, before the request details.
+  const over = flags.overlap ? '\n\n🔴 <b>OVERLAP with another OT on ' + esc_(rec.dateText || rec.date) + ':</b>\n' + flags.overlap.map(x => '🔴 ' + esc_(x)).join('\n') : '';
   const msg = tg_('sendMessage', {
     chat_id: chatId, parse_mode: 'HTML', disable_web_page_preview: true,
-    text: requestText_(rec, '🕒 <b>New OT Request — Pending Approval</b>') + (flags.length ? '\n\n🔴 <b>Please check before approving:</b>\n' + flags.map(x => '🔴 ' + esc_(x)).join('\n') : '') + '\n\nPlease review this request.',
+    text: requestText_(rec, '🕒 <b>New OT Request — Pending Approval</b>' + over) + (flags.length ? '\n\n🔴 <b>Please check before approving:</b>\n' + flags.map(x => '🔴 ' + esc_(x)).join('\n') : '') + '\n\nPlease review this request.',
     reply_markup: KEYBOARD_(reqId),
   });
   withLock_(() => {

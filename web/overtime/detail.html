@@ -20,7 +20,7 @@ h2{margin:0 0 8px;font-size:16px}
 .row{display:grid;grid-template-columns:92px 1fr;gap:8px;align-items:center;margin:8px 0;font-size:12px}
 .trk{position:relative;height:28px;background:rgba(11,74,162,.1);border-radius:6px}
 .bar{position:absolute;top:3px;height:22px;border-radius:6px;background:var(--bl);color:#fff;font-size:11px;padding:3px 6px;overflow:hidden;white-space:nowrap}
-.bar.me{background:var(--rd)}.plan{position:absolute;top:0;height:28px;border:2px dashed var(--gr);border-radius:6px;background:rgba(27,127,59,.12)}
+.bar.me{background:var(--rd)}.ov{position:absolute;top:3px;height:22px;pointer-events:none;border:2px solid var(--rd);background:repeating-linear-gradient(45deg,rgba(255,230,0,.75) 0 4px,rgba(179,38,30,.75) 4px 8px)}.plan{position:absolute;top:0;height:28px;border:2px dashed var(--gr);border-radius:6px;background:rgba(27,127,59,.12)}
 .ax{display:flex;justify-content:space-between;color:var(--mut);font-size:11px;margin:2px 0 0 100px}
 .err{color:var(--rd);padding:20px 4px}small{color:var(--mut)}
 </style>
@@ -51,9 +51,22 @@ h2{margin:0 0 8px;font-size:16px}
     var span = hi - lo;
     var pct = function (v) { return ((v - lo) / span * 100).toFixed(1); };
     var planHtml = plans.map(function (p) { return '<div class="plan" style="left:' + pct(p.a) + '%;width:' + ((p.b - p.a) / span * 100).toFixed(1) + '%"></div>'; }).join('');
+    var mine = items.filter(function (z) { return z.x.me; })[0];
+    var width = function (a, b) { return ((b - a) / span * 100).toFixed(1); };
+    var overlaps = false;
+    // Striped part: the time this request and another one both cover.
+    var overHtml = function (z) {
+      if (!mine) return '';
+      return (z.x.me ? items.filter(function (o) { return !o.x.me; }) : [mine]).map(function (o) {
+        var a = Math.max(z.a, o.a), b = Math.min(z.b, o.b);
+        if (b <= a) return '';
+        overlaps = true;
+        return '<div class="ov" style="left:' + pct(a) + '%;width:' + width(a, b) + '%"></div>';
+      }).join('');
+    };
     var rows = items.map(function (z) {
-      return '<div class="row"><div><b>' + esc(z.x.reqId) + '</b><br><span style="color:var(--mut)">' + esc(z.x.status) + ' · ' + z.x.hours + ' h</span></div><div class="trk">' + planHtml +
-        '<div class="bar' + (z.x.me ? ' me' : '') + '" style="left:' + pct(z.a) + '%;width:' + ((z.b - z.a) / span * 100).toFixed(1) + '%">' + esc(z.x.from) + '–' + esc(z.x.to) + (z.x.me ? ' ◀' : '') + '</div></div></div>';
+      return '<div class="row"><div><b>' + esc(z.x.reqId) + '</b><br><span style="color:var(--mut)">' + esc(z.x.status) + ' · ' + z.x.hours + ' h<br>' + esc(z.x.from) + '–<br>' + esc(z.x.to) + '</span></div><div class="trk">' + planHtml +
+        '<div class="bar' + (z.x.me ? ' me' : '') + '" style="left:' + pct(z.a) + '%;width:' + ((z.b - z.a) / span * 100).toFixed(1) + '%">' + esc(z.x.from) + '–' + esc(z.x.to) + (z.x.me ? ' ◀' : '') + '</div>' + overHtml(z) + '</div></div>';
     }).join('');
     var total = d.day.reduce(function (s, x) { return s + (+x.hours || 0); }, 0);
     m.innerHTML =
@@ -65,7 +78,7 @@ h2{margin:0 0 8px;font-size:16px}
       (d.flags && d.flags.length ? '<div class="card"><h2>🔴 Check / ត្រូវពិនិត្យ</h2>' + d.flags.map(function (f) { return '<div class="flag">🔴 ' + esc(f) + '</div>'; }).join('') + '</div>' : '') +
       '<div class="card"><h2>Timeline of the day / កាលវិភាគថ្ងៃនោះ</h2>' + rows +
       '<div class="ax"><span>' + hm(lo) + '</span><span>' + hm(lo + span / 2) + '</span><span>' + hm(hi) + '</span></div>' +
-      '<p><small><span style="color:var(--rd)">■</span> this request · <span style="color:var(--bl)">■</span> other requests · <span style="color:var(--gr)">▭</span> OT plan' + (plans.length ? '' : ' (none: unplanned)') + ' · Day total ' + total + ' h</small></p></div>' +
+      '<p><small><span style="color:var(--rd)">■</span> this request · <span style="color:var(--bl)">■</span> other requests · ' + (overlaps ? '<b style="color:var(--rd)">▨ overlap</b> · ' : '') + '<span style="color:var(--gr)">▭</span> OT plan' + (plans.length ? '' : ' (none: unplanned)') + ' · Day total ' + total + ' h</small></p></div>' +
       '<p><small>Go back to Telegram to Approve or Reject. / ត្រឡប់ទៅ Telegram ដើម្បីអនុម័ត ឬបដិសេធ។</small></p>';
   }
 })();
