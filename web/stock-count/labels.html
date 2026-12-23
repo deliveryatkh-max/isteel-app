@@ -1856,17 +1856,17 @@ exportPdf=function(printNow=false){return pairState.mode==='pair'?pairPdf(printN
   function coords(t,ev){const r=canvasFor(t).getBoundingClientRect();return{x:(ev.clientX-r.left)*layout().labelW/r.width,y:(ev.clientY-r.top)*layout().labelH/r.height}}
   function pick(t,p){return [...list(t)].reverse().find(e=>p.x>=e.x&&p.x<=e.x+Math.max(e.w,1)&&p.y>=e.y&&p.y<=e.y+Math.max(e.h,1))}
   function selectionOutline(t){const c=canvasFor(t),ctx=c.getContext('2d'),dpr=window.devicePixelRatio||1,scale=c.width/(layout().labelW*dpr);if(!Number.isFinite(scale)||!scale)return;
-    ctx.save();ctx.setTransform(dpr*scale,0,0,dpr*scale,0,0);let s=getSelection(t);ctx.lineWidth=.28;ctx.setLineDash([.9,.6]);ctx.strokeStyle='#008ad8';for(const e of s)ctx.strokeRect(e.x,e.y,Math.max(1,e.w),Math.max(1,e.h));ctx.setLineDash([]);if(s.length>1){const b=box(t);ctx.strokeStyle='#26a5a0';ctx.setLineDash([1.3,.7]);ctx.strokeRect(b.left-.6,b.top-.6,b.right-b.left+1.2,b.bottom-b.top+1.2)}
+    ctx.save();ctx.setTransform(dpr*scale,0,0,dpr*scale,0,0);let s=getSelection(t);ctx.lineWidth=.28;ctx.setLineDash([.9,.6]);ctx.strokeStyle='#008ad8';for(const e of s)ctx.strokeRect(e.x,e.y,Math.max(1,e.w),Math.max(1,e.h));if(s.length===1){const e=s[0];ctx.fillStyle='#008ad8';ctx.fillRect(e.x+Math.max(1,e.w)-1.5,e.y+Math.max(1,e.h)-1.5,3,3)}ctx.setLineDash([]);if(s.length>1){const b=box(t);ctx.strokeStyle='#26a5a0';ctx.setLineDash([1.3,.7]);ctx.strokeRect(b.left-.6,b.top-.6,b.right-b.left+1.2,b.bottom-b.top+1.2)}
     if(drag?.mode==='marquee'&&drag.t===t){ctx.strokeStyle='#00a3cc';ctx.fillStyle='rgba(20,137,210,.08)';let x=Math.min(drag.start.x,drag.now.x),y=Math.min(drag.start.y,drag.now.y),w=Math.abs(drag.now.x-drag.start.x),h=Math.abs(drag.now.y-drag.start.y);ctx.fillRect(x,y,w,h);ctx.strokeRect(x,y,w,h)}ctx.restore();
   }
   const originalPaint=paint;
   paint=function(){originalPaint();if(!repainting){repainting=true;try{selectionOutline('bin')}finally{repainting=false}}};
   const originalBatchCanvas=createPairCanvas;
   createPairCanvas=function(){originalBatchCanvas();selectionOutline('batch')};
-  function pointerDown(t,ev){if(ev.button!==0)return;ev.stopImmediatePropagation();const c=canvasFor(t),p=coords(t,ev),hit=pick(t,p),shift=ev.shiftKey||ev.ctrlKey||ev.metaKey;setActive(t);c.focus({preventScroll:true});
+  function pointerDown(t,ev){if(ev.button!==0)return;ev.stopImmediatePropagation();const c=canvasFor(t),p=coords(t,ev),sel1=getSelection(t).length===1?getSelection(t)[0]:null,onH=!!sel1&&Math.abs(p.x-sel1.x-Math.max(1,sel1.w))<3.5&&Math.abs(p.y-sel1.y-Math.max(1,sel1.h))<3.5,hit=onH?sel1:pick(t,p),shift=ev.shiftKey||ev.ctrlKey||ev.metaKey;setActive(t);c.focus({preventScroll:true});
     if(!hit){if(!shift)choose(t,[]);drag={t,mode:'marquee',start:p,now:p,additive:shift,prior:[...stores[t]],changed:false};c.setPointerCapture(ev.pointerId);return}
     const hitIds=expandGroup(t,hit);let next=stores[t];if(shift){const already=hitIds.every(id=>next.includes(id));next=already?next.filter(id=>!hitIds.includes(id)):[...next,...hitIds]}else if(!hitIds.every(id=>next.includes(id)))next=hitIds;
-    choose(t,next);const s=getSelection(t);if(!s.length)return;const selectedLast=s.at(-1);const resize=s.length===1&&Math.abs(p.x-selectedLast.x-selectedLast.w)<2.5&&Math.abs(p.y-selectedLast.y-selectedLast.h)<2.5;
+    choose(t,next);const s=getSelection(t);if(!s.length)return;const selectedLast=s.at(-1);const resize=s.length===1&&(onH||(Math.abs(p.x-selectedLast.x-selectedLast.w)<2.5&&Math.abs(p.y-selectedLast.y-selectedLast.h)<2.5));
     drag={t,mode:resize?'resize':'move',start:p,now:p,orig:s.map(e=>({id:e.id,x:e.x,y:e.y,w:e.w,h:e.h})),changed:false};c.setPointerCapture(ev.pointerId);
   }
   function pointerMove(t,ev){if(!drag||drag.t!==t)return;ev.stopImmediatePropagation();let p=coords(t,ev);drag.now=p;if(drag.mode==='marquee'){selectionOutlineOn(t);return}const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(Math.abs(dx)+Math.abs(dy)<.1&&!drag.changed)return;
