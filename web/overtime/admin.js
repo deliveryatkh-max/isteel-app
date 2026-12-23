@@ -173,8 +173,24 @@
   const spin = `<p class="hint center" style="margin:18px 0"><span class="sp" style="display:inline-block;width:20px;height:20px;border:2.5px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite"></span></p>`;
 
   // ---------- menu tiles ----------
+  // Role changes show on this page at once (not only after a visit to Home): ask who I am once per page load.
+  let meAsked = false;
+  function freshMe() {
+    if (meAsked || !signedIn()) return;
+    meAsked = true;
+    api('home').then(d => {
+      const u = d && d.user;
+      if (!u || !('employeeId' in u)) return;
+      if (window.MENUS && Array.isArray(d.menusOff)) MENUS.set(d.menusOff);
+      const now = JSON.stringify({ id: u.employeeId || '', role: u.role || '', job: u.job || '', dept: u.dept || '', name: u.name || '' });
+      if (get('steel_me') === now) return;
+      set('steel_me', now);
+      if (H && H.onMenu()) H.back();
+    }).catch(() => { meAsked = false; });
+  }
   function tiles(box, hooks) {
     H = hooks; scr = 'menu';
+    if (box) freshMe();
     if (!box || !(isAdmin() || isSup() || isChk()) || !signedIn()) return;
     const add = (id, icon, km, en, smKm, smEn) => {
       const b = document.createElement('button');
