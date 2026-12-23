@@ -448,6 +448,7 @@
       $('#otReason').placeholder = more ? (isSite(d.pick) ? t('ឈ្មោះការដ្ឋានសំណង់', 'Construction site name') : t('សូមបញ្ជាក់មូលហេតុ', 'Please specify the reason')) : t('សរសេរមូលហេតុ ឬការងារដែលធ្វើ', 'Type the reason or work done');
       d.reason = other ? $('#otReason').value : more ? d.pick + ($('#otReason').value ? ': ' + $('#otReason').value : '') : d.pick;
       saveDraft();
+      if ($('#otStart')) onTime();   // a holiday reason (OT18) changes the total and shows the lunch buttons at once
       if (other || more) $('#otReason').focus();
     });
     $('#form').addEventListener('input', markNeed); $('#form').addEventListener('change', markNeed);
