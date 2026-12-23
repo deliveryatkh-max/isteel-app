@@ -400,7 +400,7 @@
       <div class="photo" ${DV.img ? '' : 'hidden'}><canvas id="dc"></canvas></div>
       ${ids.length ? `<p class="muted">${T('លេខដែលបានឃើញ (ចុចដើម្បីលុបបើខុស)', 'Numbers seen (tap to remove a wrong one)')}</p><div class="nums">${ids.map(n => `<button type="button" data-dx="${n}">${n}</button>`).join('')}</div>
         <div class="btns"><button type="button" class="btn ghost" id="dClr">🗑 ${T('ចាប់ផ្តើមម្តងទៀត', 'Start over')}</button></div>` : ''}
-      <div class="btns"><a class="btn ghost" href="stickers.html">🖨 ${T('បោះពុម្ពស្ទីគ័រ', 'Print stickers')}</a></div>
+      <div class="btns"><a class="btn ghost" href="stickers.html">🖨 ${T('បោះពុម្ពស្ទីគ័រ', 'Print stickers')}</a> <a class="btn ghost" href="labels.html">🏷 ${T('ស្ទីគ័រ Bin / Batch', 'Bin & Batch labels')}</a></div>
       <p class="muted">${T('បិទស្ទីគ័រលេខ ១ ក្នុង ១ បាច់ (ទំហំ ៨ ស.ម)។ ថតត្រង់ៗ ពីចម្ងាយ ៣–៥ ម៉ែត្រ ពន្លឺល្អ។ ថតម្តងទៀតពីមុំផ្សេង ក៏មិនរាប់ស្ទួនដែរ។', 'One numbered sticker per bundle (8 cm). Shoot straight on from 3–5 m in good light. Another photo from a different angle never double counts.')}</p>
     </div>`;
     drawD();
