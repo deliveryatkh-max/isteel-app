@@ -1489,7 +1489,11 @@ function redo(){if(!state.future.length)return;state.history.push(cleanState());
 function setTemplates(){let templates={};try{templates=JSON.parse(localStorage.getItem(SID+'_templates')||'{}')}catch{};return templates;}
 function persistCurrent(){try{localStorage.setItem(SID+'_draft',JSON.stringify({elements:state.elements,layout:state.layout,template:state.template,logo:state.logo,paper:state.paper}));}catch(e){console.warn('Autosave unavailable: export template JSON for backup')}}
 let persistTimer;function scheduleSave(){clearTimeout(persistTimer);persistTimer=setTimeout(persistCurrent,500)}
-function saveTemplate(){const name=prompt('Template name',state.template);if(!name)return;let all=setTemplates();all[name]={elements:deep(state.elements),layout:deep(state.layout),logo:state.logo,paper:state.paper};try{localStorage.setItem(SID+'_templates',JSON.stringify(all));state.template=name;updateTemplateList();putMessage('Template saved locally')}catch(e){putMessage('Cannot save template. Try exporting JSON.',true)}}
+// Kim, 24 Dec 2026: "Cannot save template" = the browser's 5 MB storage was full (a big logo photo is stored in the draft, the pair and every template).
+async function shrinkImg(src,max=800){if(!src||typeof src!=='string'||src.length<250000||src.indexOf('data:image')!==0)return src;try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});const k=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));c.getContext('2d').drawImage(img,0,0,c.width,c.height);const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let alpha=false;for(let i=3;i<d.length;i+=16)if(d[i]<250){alpha=true;break}const out=alpha?c.toDataURL('image/png'):c.toDataURL('image/jpeg',0.86);return out.length<src.length?out:src}catch(e){return src}}
+async function shrinkAllImages(){const lists=[state.elements,pairState.binElements,pairState.batchElements,pairState.singleElements];for(const l of lists)for(const e of (l||[]))if(e&&e.src)e.src=await shrinkImg(e.src);if(state.logo)state.logo=await shrinkImg(state.logo)}
+function freeStorage(){try{localStorage.removeItem(SID+'_draft');localStorage.removeItem(SID+'_pair_v3')}catch{}}
+async function saveTemplate(){const name=prompt('Template name',state.template);if(!name)return;const put=()=>{let all=setTemplates();all[name]={elements:deep(state.elements),layout:deep(state.layout),logo:state.logo,paper:state.paper};try{localStorage.setItem(SID+'_templates',JSON.stringify(all));return true}catch(e){return false}};let ok=put();if(!ok){freeStorage();ok=put()}if(!ok){await shrinkAllImages();ok=put()}if(ok){state.template=name;updateTemplateList();putMessage('Template saved locally')}else putMessage('Cannot save template. Try exporting JSON.',true)}
 function duplicateTemplate(){state.template=(state.template||'Template')+' - copy';saveTemplate()}
 function updateTemplateList(){let el=$('savedTemplates');el.innerHTML='<option value="">Open saved template...</option>'+Object.keys(setTemplates()).map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('')}
 function openTemplate(name){const t=setTemplates()[name];if(!t)return;saveHistory();state.elements=deep(t.elements);state.layout=deep(t.layout);state.logo=t.logo;state.paper=t.paper||'CUSTOM';state.template=name;state.selectedId=null;syncLayoutInputs();paint();putMessage('Template loaded')}
@@ -1737,16 +1741,15 @@ function applyPairedTemplate(t,name){
  if(pairState.mode==='pair')state.elements=deep(pairState.binElements);
  syncLayoutInputs();paint();renderBatchInspector();savePairLocal();
 }
-saveTemplate=function(){
+saveTemplate=async function(){
  if(pairState.mode!=='pair')return baseSaveTemplate();
  const name=prompt('Save both Bin and Batch/SKU designs as:',state.template||'ISI Steel Bin & Batch');
  if(!name||!name.trim())return;
- const all=setTemplates();const title=name.trim();all[title]=pairedTemplatePayload(title);
- try{
-  localStorage.setItem(SID+'_templates',JSON.stringify(all));state.template=title;
-  pairState.binElements=deep(state.elements);savePairLocal();updateTemplateList();
-  $('savedTemplates').value=title;putMessage('Both Bin and Batch/SKU designs saved together');
- }catch(e){putMessage('Browser storage is full. Export JSON to save both labels.',true)}
+ const title=name.trim();
+ const put=()=>{const all=setTemplates();all[title]=pairedTemplatePayload(title);try{localStorage.setItem(SID+'_templates',JSON.stringify(all));return true}catch(e){return false}};
+ let ok=put();if(!ok){freeStorage();ok=put()}if(!ok){await shrinkAllImages();ok=put()}
+ if(ok){state.template=title;pairState.binElements=deep(state.elements);savePairLocal();updateTemplateList();$('savedTemplates').value=title;putMessage('Both Bin and Batch/SKU designs saved together')}
+ else putMessage('Browser storage is full. Export JSON to save both labels.',true)
 };
 const baseOpenTemplate=openTemplate;
 openTemplate=function(name){const t=setTemplates()[name];if(!t)return;
