@@ -1224,7 +1224,10 @@
       if (!p) return null;
       return lines.find(l => String(l.material).toUpperCase() === String(p.material).toUpperCase() && String(l.batch).toUpperCase() === bt) || null;
     };
-    const guessSloc = p => { const same = (S.stock || []).find(l => String(l.material).toUpperCase() === String(p.material).toUpperCase()); return (lines[0] && lines[0].sloc) || (same && same.sloc) || ''; };
+    // Kim, 24 Dec 2026: the SLoc comes from the SAP file for this batch and material (MB52 / EWM); else the old guess.
+    const guessSloc = (p, bt) => { const mm = String(p.material || '').replace(/^0+(?=\d)/, '').toUpperCase(), bb = String(bt || '').trim().toUpperCase();
+      const hit = (S.batches || []).find(x => x[5] && String(x[0]).trim().toUpperCase() === bb && String(x[1]).replace(/^0+(?=\d)/, '').toUpperCase() === mm); if (hit) return String(hit[5]);
+      const same = (S.stock || []).find(l => String(l.material).toUpperCase() === String(p.material).toUpperCase()); return (lines[0] && lines[0].sloc) || (same && same.sloc) || ''; };
     const line = () => (isIn ? inLine() : (Number($('#mLine').value) >= 0 ? lines[Number($('#mLine').value)] : null));
     const unit = () => {
       const l = line(), p = isIn ? m.pick : null;
@@ -1272,7 +1275,7 @@
       $('#mDisp').classList.toggle('need', q.qty === '');
       $('#mPad [data-k="."]').disabled = act !== 'mKgIn';
       $('#mTot').innerHTML = u && q.text ? `${T('សរុប', 'Total')}: ${q.text}` : u ? `<span class="muted">${T('ឯកតា SAP', 'SAP unit')}: ${esc(u.uom)}${u.ppb > 1 ? ` · 1 ${T('បាច់', 'bundle')} = ${fmtQty(u.ppb)} ${T('រាយ', 'pcs')}` : ''}</span>` : '';
-      $('#mInfo').textContent = l ? '' : isIn && m.pick ? `${T('បាច់ថ្មីក្នុងទីតាំងនេះ', 'New batch in this bin')}${guessSloc(m.pick) ? ' · SLOC ' + guessSloc(m.pick) : ''}` : '';
+      $('#mInfo').textContent = l ? '' : isIn && m.pick ? `${T('បាច់ថ្មីក្នុងទីតាំងនេះ', 'New batch in this bin')}${guessSloc(m.pick, ($('#mBatch') || {}).value || '') ? ' · SLOC ' + guessSloc(m.pick, ($('#mBatch') || {}).value || '') : ''}` : '';
       $('#mShortBox').hidden = !u || !(u.ppb > 1) || $('#mBd').disabled;
       if (u && u.ppb > 1) { $('#mShortStd').textContent = `${T('ស្តង់ដារ', 'Standard')} ${fmtQty(u.ppb)} ${T('រាយ/បាច់', 'pcs/bundle')}`;
         $('#mSl').innerHTML = (m.short || []).map((v, j) => `<button type="button" class="chip" data-srm="${j}">${v} pcs ✕</button>`).join('');
@@ -1446,7 +1449,7 @@
             typeLabel(m.type) + (ref0 ? ' with DN ' + ref0 : '') + ', material ' + mat0 + ' and qty ' + q0 + ' was already saved ' + mins + ' min ago (' + tm + ', bin ' + b.bin + ', this phone).');
           dupAsk(m.type, msg, () => { m.dupOk = true; $('#mSave').click(); }); return; } }
       if ($('#mRef')) histAdd(isIn ? 'ref_in' : 'ref_out', $('#mRef').value); if ($('#mBatch')) histAdd('batch', $('#mBatch').value); if ($('#mTo')) histAdd('bin', $('#mTo').value);
-      const l = line(); saveMove(l, isIn && !l, l ? null : { material: m.pick.material, batch: $('#mBatch').value.trim(), sloc: guessSloc(m.pick), desc: m.pick.desc, uom: m.unit.uom }); };
+      const l = line(); saveMove(l, isIn && !l, l ? null : { material: m.pick.material, batch: $('#mBatch').value.trim(), sloc: guessSloc(m.pick, ($('#mBatch') || {}).value || ''), desc: m.pick.desc, uom: m.unit.uom }); };
     if (isIn) {
       if (!S.basket || S.basket.bin !== b.bin) S.basket = { bin: b.bin, rows: [], ref: '' };
       if ($('#mRef') && !$('#mRef').value && S.basket.ref) $('#mRef').value = S.basket.ref;
@@ -1455,7 +1458,7 @@
       // Add the current line to the basket, then start the next one (same bin and reference).
       if ($('#mAdd')) $('#mAdd').onclick = () => {
         if ($('#mRef')) $('#mRef').value = refFix($('#mRef').value);
-        const l = line(), src = l || { material: m.pick.material, batch: $('#mBatch').value.trim(), sloc: guessSloc(m.pick), desc: m.pick.desc, uom: m.unit.uom };
+        const l = line(), src = l || { material: m.pick.material, batch: $('#mBatch').value.trim(), sloc: guessSloc(m.pick, ($('#mBatch') || {}).value || ''), desc: m.pick.desc, uom: m.unit.uom };
         const qty = Number(m.qty), ref = $('#mRef').value.trim();
         const pl = { requestId: newId(), type: 'IN', bin: b.bin, material: src.material, batch: src.batch, sloc: src.sloc, qty: qty, reference: ref,
           remark: [$('#mRmk') ? $('#mRmk').value.trim() : '', $('#mBd').value && m.short && m.short.length ? shortTxt(m.short, (m.unit || {}).ppb) : ''].filter(Boolean).join(' · ') };

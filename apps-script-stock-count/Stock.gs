@@ -1550,7 +1550,7 @@ function batches_(user) {
     .filter((m, i, a) => a.findIndex(y => y.key.slice(0, 10) === m.key.slice(0, 10)) === i);   // Kim, 21 Dec 2026: batch load always uses the LATEST MB52 and the LATEST EWM only (one file of each kind)
   metas.forEach(meta => {
     const k = meta.file || meta.id;
-    const ck = 'BAT7|' + meta.id, hit = cacheGetBig_(ck);
+    const ck = 'BAT8|' + meta.id, hit = cacheGetBig_(ck);
     let list = hit ? JSON.parse(hit) : null;
     if (!list) {
       list = [];
@@ -1563,12 +1563,13 @@ function batches_(user) {
           const H = rows[hr].map(h => String(h).trim()), cM = H.findIndex(matHdr), cB = H.findIndex(h => /^batch/i.test(h)), cQ = H.findIndex(h => /^unrestricted/i.test(h)); const cE = cQ < 0 && /^SAP_F_ewm_/.test(meta.key || '') ? H.findIndex(h => /^total$/i.test(h)) : -1, cBin = H.findIndex(h => /^(storage bin|bin)$/i.test(h)), cD = H.findIndex(h => /^(material description|product short description|product description|description)$/i.test(h));   // EWM stock by bin: "Total" (Kim, 21 Dec 2026: fallback qty when MB52 does not list a new batch yet)
           // [batch, material, unrestricted qty summed over the kept SLocs of this file] (Kim, 17 Dec 2026: qty auto-fill from MB52)
           if (cB >= 0) { const sum = {}; rows.slice(hr + 1).forEach(r => { const bt = String(r[cB] || '').trim(), m = String(r[cM] || '').trim(); if (!bt || !m) return; const k = bt + '|' + m, q = cQ >= 0 ? Number(String(r[cQ] || '').replace(/,/g, '')) : cE >= 0 ? Number(String(r[cE] || '').replace(/,/g, '')) : NaN; if (!sum[k]) { sum[k] = [bt, m, null, cD >= 0 ? String(r[cD] || '').trim() : '', {}]; list.push(sum[k]); } if (isFinite(q)) { sum[k][2] = Math.round(((sum[k][2] || 0) + q) * 1000) / 1000; if (cE >= 0 && cBin >= 0) { const bn = String(r[cBin] || '').trim(); if (bn) sum[k][4][bn] = Math.round(((sum[k][4][bn] || 0) + q) * 1000) / 1000; } } }); }
+          { const cS2 = H.findIndex(h => /^(storage location|sloc|s\.?loc)$/i.test(h)), best = {}; if (cS2 >= 0 && cB >= 0 && cQ >= 0) { rows.slice(hr + 1).forEach(r => { const bt = String(r[cB] || '').trim(), m = String(r[cM] || '').trim().replace(/^0+(?=\d)/, ''), sl = String(r[cS2] || '').trim(), q = Number(String(r[cQ] || '').replace(/,/g, '')); if (!bt || !m || !sl || !(q > 0)) return; const kk = bt + '|' + m; if (!best[kk] || q > best[kk][1]) best[kk] = [sl, q]; }); list.forEach(x => { const b = best[x[0] + '|' + String(x[1]).replace(/^0+(?=\d)/, '')]; if (b) x[5] = b[0]; }); } }   // Kim, 24 Dec 2026: the SLoc holding most of this batch in the file (sent with the batch, so Stock IN fills it)
         }
       } catch (e) { console.warn('batches ' + k + ': ' + e.message); }
       cachePutBig_(ck, JSON.stringify(list), 21600);
     }
     if (list.length) files.push(meta.file || meta.id);
-    list.forEach(x => { const k = (x[0] + '|' + x[1]).toUpperCase(); if (!out[k]) out[k] = [x[0], x[1]]; const dk = String(x[1]).replace(/^0+(?=\d)/, '').toUpperCase(); if (x[3] && !descs[dk]) descs[dk] = x[3]; });   // description from MB52 / EWM for materials the master lacks (Kim, 21 Dec 2026)
+    list.forEach(x => { const k = (x[0] + '|' + x[1]).toUpperCase(); if (!out[k]) out[k] = [x[0], x[1]]; if (x[5] && out[k][5] == null) out[k][5] = x[5]; const dk = String(x[1]).replace(/^0+(?=\d)/, '').toUpperCase(); if (x[3] && !descs[dk]) descs[dk] = x[3]; });   // description from MB52 / EWM for materials the master lacks (Kim, 21 Dec 2026)
     if (/^SAP_F_ewm_/.test(meta.key || '')) list.forEach(x => { const k = (x[0] + '|' + String(x[1]).replace(/^0+(?=\d)/, '')).toUpperCase(); if (x[2] != null && qtyE[k] == null) { qtyE[k] = x[2]; if (!qtyBinDone) Object.keys(x[4] || {}).forEach(bn => { qtyBin[k + '|' + bn.toUpperCase()] = x[4][bn]; }); } });   // per-bin qty from the newest EWM only
     if (/^SAP_F_ewm_/.test(meta.key || '')) qtyBinDone = true;   // newest EWM first; used only where MB52 has no qty
     if (/^SAP_F_mb52_/.test(meta.key || '')) list.forEach(x => { const k = (x[0] + '|' + String(x[1]).replace(/^0+(?=\d)/, '')).toUpperCase(); if (x[2] != null && qty[k] == null) { qty[k] = x[2]; if (!qtyFile) qtyFile = meta.date || (meta.file || ''); } });   // one batch can be on several materials (e.g. POSCO)
