@@ -455,17 +455,25 @@
   // Kim, 22 Dec 2026: lines that failed only because the network or the server was busy are sent again by themselves
   // (every 20 s, and when the phone is back online). The same requestId means the server never posts a line twice.
   let flushing = false;
+  let flushSmall = false;
   async function flushUnsaved() {
     if (flushing || DEMO || !navigator.onLine || !S.user) return;
     const todo = S.unsaved.filter(u => u.auto && u.pl);
     if (!todo.length) return;
     flushing = true;
     try {
-      for (let i = 0; i < todo.length; i += 3) {
-        const part = todo.slice(i, i + 3);
+      const step = flushSmall ? 1 : 3;   // after a time-out, one line per request so each call finishes inside the 45 s limit
+      for (let i = 0; i < todo.length; i += step) {
+        const part = todo.slice(i, i + step);
         let res;
-        try { res = (await api('moveBatch', { lines: part.map(x => x.pl) })).results || []; }
-        catch (e) { if (e.code === 'AUTH') return; break; }
+        try { res = (await api('moveBatch', { lines: part.map(x => x.pl) })).results || []; flushSmall = false; }
+        catch (e) {
+          if (e.code === 'AUTH') return;
+          if (e.code === 'NET' || e.code === 'BUSY') { flushSmall = true; break; }
+          // the server refused the whole request for a real reason: show it (red bar) instead of retrying silently for ever
+          part.forEach(u => { u.auto = false; u.msg = e.message || e.code || 'Server error'; });
+          unsPut(S.unsaved); unsavedBar(); continue;
+        }
         part.forEach((u, k) => {
           const x = res[k] || {};
           if (x.ok) S.unsaved = S.unsaved.filter(v => !(v.pl && v.pl.requestId === u.pl.requestId));
