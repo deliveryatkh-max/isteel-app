@@ -464,10 +464,8 @@ function sapInboxCsv_(kind, grid) {
     const q0 = v => { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     MBE_FULL_ = [cols.map(i => q0(head[i])).join(',')].concat(rows.map(r => cols.map(i => q0(r[i])).join(','))).join('\r\n');
   }
-  if (kind !== 'ewm') {
-    const si = head.findIndex(h => /^(storage location|sloc|s\.?loc)$/i.test(h)), keep = sapKeep_(sapSetupGet_());
-    if (si >= 0 && keep.length) { const set = {}; keep.forEach(k => { set[String(k).toUpperCase()] = 1; }); rows = rows.filter(r => set[String(r[si]).trim().toUpperCase()]); }
-  }
+  // Kim, 24 Dec 2026: the stored file keeps EVERY SLoc. The SAP check and MB51 check filter by the kept SLocs themselves,
+  // so the file no longer loses SLocs 1022-1027 etc. before the check can see them.
   const q = v => { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   return [cols.map(i => q(head[i])).join(',')].concat(rows.map(r => cols.map(i => q(r[i])).join(','))).join('\r\n');
 }
