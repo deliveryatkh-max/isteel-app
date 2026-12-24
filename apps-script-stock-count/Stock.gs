@@ -582,7 +582,7 @@ function sapSetupGet_() {
   // MB51 compare (Kim, 4 Dec): 'ref' = Reference + Material + Batch, 'mat' = Product (each material's day total).
   return { slocs: saved, appSlocs: sapAppSlocs_(), hour: hp !== '' && h >= 0 && h <= 23 ? h : 8, trigger: trig, cmp: prop_('SAP_CMP_BY') === 'mat' ? 'mat' : 'matsloc', mbcmp: prop_('SAP_MB_CMP') === 'mat' ? 'mat' : 'ref' };
 }
-const sapKeep_ = st => (st.slocs.length ? st.slocs : st.appSlocs);
+const sapKeep_ = st => [];   // Kim, 24 Dec 2026: every SLoc. An empty list = no SLoc filter (the PC sync sends everything, the checks compare everything)
 function sapSlocsKey_(body) {
   const key = prop_('PM_SYNC_KEY');
   if (!key || String(body.key || '') !== key) fail_('AUTH', 'Wrong sync key.');
