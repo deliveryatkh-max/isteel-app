@@ -1880,7 +1880,11 @@ function ledFind_(col, text, regex) {
   if (c < 0) return [];
   const tf = sh.getRange(2, c + 1, last - 1, 1).createTextFinder(text).matchEntireCell(true).matchCase(false);
   if (regex) tf.useRegularExpression(true);
-  return tf.findAll().map(rg => { const r = sh.getRange(rg.getRow(), 1, 1, lc).getDisplayValues()[0], o = {};
+  const hits = tf.findAll().map(rg => rg.getRow());
+  if (!hits.length) return [];
+  // One read for all hits (Kim, 24 Dec 2026): one getRange per hit took ~1 s each, so a word that many rows share ("First Time Stock In") made a save take minutes.
+  const lo = Math.min.apply(null, hits), hi = Math.max.apply(null, hits), blk = hits.length > 3 ? sh.getRange(lo, 1, hi - lo + 1, lc).getDisplayValues() : null;
+  return hits.map(row => { const r = blk ? blk[row - lo] : sh.getRange(row, 1, 1, lc).getDisplayValues()[0], o = {};
     head.forEach((h, i) => { o[h] = String(r[i] == null ? '' : r[i]).trim(); }); return o; });
 }
 function posted_(requestId) {
@@ -1971,7 +1975,7 @@ function move_(user, p) {
   const b = activeBin_(p.bin);
   let s = findLine_(stock_(b.bin), b.bin, p);
   if (!s && type === 'OUT') fail_('NOLINE', 'This material and batch is not in this bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងនេះទេ។');
-  if (reference && !p.confirmDup) {   // Kim, 16 Dec: DN + Material + Qty seen before = warning; the phone asks, then resends with confirmDup
+  if (reference && !p.confirmDup && !/^first time stock in$/i.test(reference)) {   // a plain label, not a delivery document: nothing to repeat-check   // Kim, 16 Dec: DN + Material + Qty seen before = warning; the phone asks, then resends with confirmDup
     const r0 = String(reference).trim().replace(/^0+/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const led = r0 ? ledFind_('Reference', '0*' + r0, true) : [], revd = {};
     const mat = s ? s.material : String(p.material || ''), M = v => String(v || '').trim().toUpperCase().replace(/^0+/, '');
