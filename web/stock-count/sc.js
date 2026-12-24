@@ -82,6 +82,37 @@
   const unsGet = () => { try { return JSON.parse(get(UNS_KEY) || '[]'); } catch (e) { return []; } };
   const unsPut = list => { try { put(UNS_KEY, JSON.stringify(list)); } catch (e) { /* private mode */ } };
   S.unsaved = unsGet();
+  // Kim, 24 Dec 2026: the server accepts a save at once and posts it from a queue ("queued"). The phone remembers those lines here
+  // and asks every few seconds how they went. Posted = forgotten; refused = back in the red "NOT saved" list with the reason.
+  const PQ_KEY = 'sc_pendq_v1';
+  S.pendQ = (() => { try { return JSON.parse(get(PQ_KEY) || '[]'); } catch (e) { return []; } })();
+  const pqPut = () => { try { put(PQ_KEY, JSON.stringify(S.pendQ)); } catch (e) { /* private mode */ } };
+  let pqBusy = false;
+  function pendAdd(pl, label) {
+    if (!pl || !pl.requestId || S.pendQ.some(x => x.pl.requestId === pl.requestId)) return;
+    S.pendQ.push({ pl: pl, label: label || '', at: Date.now() }); pqPut();
+    setTimeout(pendPoll, 3500);
+  }
+  async function pendPoll() {
+    if (pqBusy || DEMO || !navigator.onLine || !S.user || !S.pendQ.length) return;
+    pqBusy = true;
+    try {
+      const items = (await api('qStatus', { ids: S.pendQ.slice(0, 100).map(x => x.pl.requestId) })).items || {};
+      let posted = false, refused = null;
+      S.pendQ = S.pendQ.filter(x => {
+        const it = items[x.pl.requestId], rid = x.pl.requestId;
+        if (it && it.s === 'DONE') { posted = true; if (S.lastMove && S.lastMove.rid === rid && it.r && it.r.res && it.r.res.id) S.lastMove.id = it.r.res.id; return false; }
+        if (it && it.s === 'ERR') { const r = it.r || {}; refused = r.message || r.code || 'Not saved'; S.unsaved = S.unsaved.filter(u => !(u.pl && u.pl.requestId === rid)).concat([{ pl: x.pl, label: x.label, msg: refused, auto: false }]); return false; }
+        if (!it && Date.now() - x.at > 180000) { S.unsaved = S.unsaved.filter(u => !(u.pl && u.pl.requestId === rid)).concat([{ pl: x.pl, label: x.label, msg: '', auto: true }]); return false; }   // lost: send again (same id, never doubled)
+        return true;
+      });
+      pqPut(); unsPut(S.unsaved); unsavedBar();
+      if (refused) toast(refused);
+      if (posted && typeof refreshQuiet === 'function') refreshQuiet();
+    } catch (e) { /* offline or busy: ask again next time */ } finally { pqBusy = false; }
+  }
+  setInterval(pendPoll, 6000);
+  window.addEventListener('online', () => setTimeout(pendPoll, 1500));
   S.unsaved.forEach(u => { if (u.auto === undefined) u.auto = !u.msg || /saving at once|No connection|too slow|Many people|ច្រើនពេក|មិនអាចភ្ជាប់|យឺតពេក/i.test(u.msg); });   // lines saved before 22 Dec: busy/network ones now resend by themselves
 
   // ------------------------------------------------------------------ Apps Script (same sign-in as every iSteel app)
@@ -466,7 +497,7 @@
       for (let i = 0; i < todo.length; i += step) {
         const part = todo.slice(i, i + step);
         let res;
-        try { res = (await api('moveBatch', { lines: part.map(x => x.pl) })).results || []; flushSmall = false; }
+        try { res = (await api('moveBatch', { lines: part.map(x => x.pl), q: 1 })).results || []; flushSmall = false; }
         catch (e) {
           if (e.code === 'AUTH') return;
           if (e.code === 'NET' || e.code === 'BUSY') { flushSmall = true; break; }
@@ -476,7 +507,7 @@
         }
         part.forEach((u, k) => {
           const x = res[k] || {};
-          if (x.ok) S.unsaved = S.unsaved.filter(v => !(v.pl && v.pl.requestId === u.pl.requestId));
+          if (x.ok) { S.unsaved = S.unsaved.filter(v => !(v.pl && v.pl.requestId === u.pl.requestId)); if (x.res && x.res.queued) pendAdd(u.pl, u.label); }
           else if (x.code !== 'NET' && x.code !== 'BUSY') { u.auto = false; u.msg = x.message || x.code || ''; }
         });
         unsPut(S.unsaved); unsavedBar();
@@ -1459,7 +1490,7 @@
         S.view = 'result'; route();
         const send = async list => { if (DEMO) return list.map(x => { const o = demoMove(x.pl, null); return o && o.duplicate ? { ok: true, res: o } : (o && o.error ? { ok: false, code: o.error, message: o.message || '' } : { ok: true, res: o }); }); const outR = []; for (let i = 0; i < list.length; i += 3) { const part = list.slice(i, i + 3);
           // Kim, 19 Dec: a failed group marks only its own lines; earlier groups keep their result. Re-sent lines keep their requestId, so the server never posts them twice.
-          try { outR.push(...((await api('moveBatch', { lines: part.map(x => x.pl) })).results || [])); }
+          try { const rs = (await api('moveBatch', { lines: part.map(x => x.pl), q: 1 })).results || []; rs.forEach((x, k) => { if (x && x.ok && x.res && x.res.queued && part[k]) pendAdd(part[k].pl, part[k].label); }); outR.push(...rs); }
           catch (e) { if (e.code === 'AUTH') { S.signedOut = true; route(); return null; } part.forEach(() => outR.push({ ok: false, code: e.code || 'NET', message: e.message || '' })); } }
         return outR; };
         // Lines the server skipped because it was busy are sent again (up to 3 times, a few seconds apart); nothing was saved for them.
@@ -1566,11 +1597,18 @@
           return; }
         toast(e.message); toForm(); return;
       }
+      if (out.queued) {   // accepted: the server posts it from its queue in a moment; the phone keeps the new balance and checks later
+        pendAdd(pl2, typeLabel(m.type) + ' ' + src.material + ' · ' + src.batch + ' · ' + fmtQty(qty));
+        if (S.lastMove) S.lastMove.rid = pl2.requestId;
+        if (S.result && S.result.kind === 'move') { S.result.pending = false; S.result.detail = detailOf(expBal, expTo); if (S.view === 'result') route(); }
+        return;
+      }
       if (out.id && !out.duplicate) S.lastMove = { id: out.id, bin: b.bin, at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${out.uom || uom}` };
       if (out.balance != null) { if (l) l.book = out.balance; if (sLine) sLine.book = out.balance; }
       if (S.result && S.result.kind === 'move') { S.result.pending = false; if (out.id) S.result.docId = out.id; S.result.detail = detailOf(out.balance, isTr ? out.toBalance : null, out.uom || uom); if (S.view === 'result') route(); }
       refreshQuiet();
     };
+    if (action === 'move') pl.q = 1;   // Kim, 24 Dec: saved through the server queue, so a busy server never makes this phone wait
     post(pl);
   }
   // ⚠️ pop-up when DN + Material + Qty was already received/issued (Kim, 16 Dec 2026): Cancel or Save anyway.
