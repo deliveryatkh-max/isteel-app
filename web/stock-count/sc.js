@@ -809,6 +809,7 @@
   function undoBar() {
     const left = undoLeft();
     if (left <= 0) return '';
+    if (S.lastMove.bin && S.bin && String(S.lastMove.bin).toUpperCase() !== String(S.bin.bin).toUpperCase()) return '';   // that save was in another bin
     return `<div class="undobar"><span>✓ ${esc(S.lastMove.text)}</span><button type="button" id="undoBtn">↶ ${T('ធ្វើអោយដូចដើម', 'Undo')} ${Math.floor(left / 60000)}:${('0' + Math.floor(left / 1000) % 60).slice(-2)}</button></div>`;
   }
   function undoWire() {
@@ -1481,7 +1482,7 @@
     const revert = () => { if (l && oldBook != null) l.book = oldBook; if (sLine && oldS != null) sLine.book = oldS; };
     const toForm = () => { S.result = null; S.view = m.from === 'card' ? 'card' : 'bin'; route(); };
     applyExp();
-    S.lastMove = { id: '', at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${uom}` };
+    S.lastMove = { id: '', bin: b.bin, at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${uom}` };
     showResult(detailOf(expBal, expTo), true, false, '');
 
     const post = async pl2 => {
@@ -1494,11 +1495,11 @@
         // Kim, 16 Dec: DN + Material + Qty seen before = warning pop-up, the user decides (no hard block).
         if (e.code === 'DN_USED' || /DN_USED/.test(e.message || '')) { const msg = String(e.message || '').replace(/^DN_USED:\s*/, '');
           toForm();
-          dupAsk(m.type, msg, () => { pl2.confirmDup = true; pl2.remark = [pl2.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · '); applyExp(); S.lastMove = { id: '', at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${uom}` }; showResult(detailOf(expBal, expTo), true, false, ''); post(pl2); });
+          dupAsk(m.type, msg, () => { pl2.confirmDup = true; pl2.remark = [pl2.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · '); applyExp(); S.lastMove = { id: '', bin: b.bin, at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${uom}` }; showResult(detailOf(expBal, expTo), true, false, ''); post(pl2); });
           return; }
         toast(e.message); toForm(); return;
       }
-      if (out.id && !out.duplicate) S.lastMove = { id: out.id, at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${out.uom || uom}` };
+      if (out.id && !out.duplicate) S.lastMove = { id: out.id, bin: b.bin, at: Date.now(), text: `${typeLabel(m.type)} ${fmtQty(qty)} ${out.uom || uom}` };
       if (out.balance != null) { if (l) l.book = out.balance; if (sLine) sLine.book = out.balance; }
       if (S.result && S.result.kind === 'move') { S.result.pending = false; if (out.id) S.result.docId = out.id; S.result.detail = detailOf(out.balance, isTr ? out.toBalance : null, out.uom || uom); if (S.view === 'result') route(); }
       refreshQuiet();
