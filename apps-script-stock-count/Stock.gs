@@ -2012,11 +2012,22 @@ function mqEnqueue_(user, lines) {
   });
 }
 /** Posts queued lines oldest first, one lock turn per line, until the queue is empty or `ms` has passed. */
+function mqNote_(text) {   // a short reason on the oldest waiting row (Result column), so a stuck queue explains itself
+  try {
+    const sh = mqSheet_(), last = sh.getLastRow();
+    if (last < 2) return;
+    const st = sh.getRange(2, 5, last - 1, 1).getValues(), i = st.findIndex(r => r[0] === 'NEW');
+    if (i >= 0) sh.getRange(i + 2, 6).setValue(fmt_(new Date(), 'HH:mm:ss') + ' ' + text);
+  } catch (e) { /* nothing more to do */ }
+}
 function mqDrain_(ms, firstWait) {
+  try { return mqDrain2_(ms, firstWait); } catch (e) { mqNote_('error: ' + String(e && e.message || e).slice(0, 150)); throw e; }
+}
+function mqDrain2_(ms, firstWait) {
   const t0 = Date.now(), lock = LockService.getScriptLock();
   let n = 0;
   while (Date.now() - t0 < ms) {
-    if (!lock.tryLock(n ? 3000 : firstWait)) break;
+    if (!lock.tryLock(n ? 3000 : firstWait)) { if (!n) mqNote_('waiting: another save or job holds the lock'); break; }
     try {
       const sh = mqSheet_(), last = sh.getLastRow();
       if (last < 2) break;
