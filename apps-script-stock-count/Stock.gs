@@ -144,7 +144,7 @@ function sapUpload_(user, p) {
   const csv = sapInboxCsv_(kind, grid0);
   const rows = Math.max(0, csv.split('\r\n').length - 1);
   const gz = Utilities.gzip(Utilities.newBlob('\uFEFF' + csv, 'text/csv', 'x.csv')).getBytes();
-  withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(new Date(), 'yyyy-MM-dd HH:mm')));
+  withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(new Date(), 'yyyy-MM-dd HH:mm'), true));
   mbeRun_();
   try { const base = name.replace(/\.[^.]+$/, '').toLowerCase(), it = sapInboxFolder_().getFiles();
     while (it.hasNext()) { const f = it.next(); if (f.getName().replace(/\.[^.]+$/, '').toLowerCase() === base) f.setTrashed(true); } } catch (e) { /* Inbox not reachable: nothing to tidy */ }
@@ -212,10 +212,13 @@ function sapBatchQtyFile_() {
 function sapFilePush_(body) {
   const key = prop_('PM_SYNC_KEY');
   if (!key || String(body.key || '') !== key) fail_('AUTH', 'Wrong sync key.');
+  // Kim, 24 Dec 2026: a complete file already stored for this date (upload or Inbox) is never replaced by the PC sync's cut copy.
+  const old = JSON.parse(prop_('SAP_F_' + String(body.kind || '') + '_' + String(body.date || '')) || '{}');
+  if (old.full) return { kind: body.kind, date: body.date, skipped: 'complete file kept' };
   MBE_SKIP_ = true;   // Kim, 24 Dec 2026: the PC sync file is already cut to the kept SLocs; it must not overwrite the MB52-EWM tab (full uploads / Inbox fill it)
   try { return sapFileStore_(String(body.kind || ''), String(body.date || ''), Utilities.base64Decode(String(body.gz || '')), String(body.file || ''), String(body.modified || '')); } finally { MBE_SKIP_ = false; MBE_JOB_ = null; }
 }
-function sapFileStore_(kind, date, bytes, name, modified) {
+function sapFileStore_(kind, date, bytes, name, modified, full) {
   if (SAP_KINDS.indexOf(kind) < 0) fail_('BAD', 'Unknown file kind.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = String(modified || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail_('BAD', 'No stock date for the file.');
@@ -229,7 +232,7 @@ function sapFileStore_(kind, date, bytes, name, modified) {
   const old = JSON.parse(props.getProperty(pk) || '{}');
   const f = sapSub_(kind).createFile(Utilities.newBlob(bytes, 'application/gzip', 'SAP-' + kind + '-' + date + '.csv.gz'));
   trash(old.id);
-  const meta = { id: f.getId(), date: date, file: String(body.file || '').slice(0, 200), modified: String(body.modified || ''), at: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), size: bytes.length };
+  const meta = { id: f.getId(), date: date, file: String(body.file || '').slice(0, 200), modified: String(body.modified || ''), at: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), size: bytes.length, full: !!full };   // full = a complete file (upload or Inbox), not the PC sync's cut copy
   props.setProperty(pk, JSON.stringify(meta));
   const top = JSON.parse(props.getProperty('SAP_FILE_' + kind) || '{}');
   if (!top.date || date >= top.date) {
@@ -517,7 +520,7 @@ function sapInboxRun_(budget) {
       if (!(/final/i.test(old.file || '') && !/final/i.test(name))) {
         const csv = sapInboxCsv_(kind, sapInboxGrid_(f, kind));
         const gz = Utilities.gzip(Utilities.newBlob('﻿' + csv, 'text/csv', 'x.csv')).getBytes();
-        withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(f.getLastUpdated(), 'yyyy-MM-dd HH:mm')));
+        withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(f.getLastUpdated(), 'yyyy-MM-dd HH:mm'), true));
         mbeRun_();
       }
       f.setTrashed(true);
