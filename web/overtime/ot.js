@@ -133,8 +133,9 @@
     const a = a0, b = b0 <= a0 ? b0 + 1440 : b0;
     // Kim, 23 Dec 2026: when the OT covers lunch the staff member says how long they stopped (none, 30 min, 1 hour).
     const pick = (cfg || {}).lunchChoice ? (state.draft || {}).lunch : null, choose = lap => !!(cfg || {}).lunchChoice && lap > 0 && pick == null;
-    const off = lap => (pick == null ? lap : Math.min(pick, lap));
-    if (all) { const br0 = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 60, bs = (cfg && cfg.breakStart != null) ? +cfg.breakStart : 660; const lap = Math.max(0, Math.min(b, bs + br0) - Math.max(a, bs)), br = off(lap); /* only the part inside the break window (11:00 + break) comes off */ return { hours: Math.round((b - a - br) / 60 * 100) / 100, overnight: b > 1440, dayOff: true, br, lap, ask: choose(lap) }; }
+    // 2 hours is longer than the break window, so it comes off the OT in full (Kim, 24 Dec 2026).
+    const off = (lap, brk, worked) => (pick == null ? lap : Math.min(pick, pick > brk && lap > 0 ? worked : lap));
+    if (all) { const br0 = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 60, bs = (cfg && cfg.breakStart != null) ? +cfg.breakStart : 660; const lap = Math.max(0, Math.min(b, bs + br0) - Math.max(a, bs)), br = off(lap, br0, b - a); /* only the part inside the break window (11:00 + break) comes off */ return { hours: Math.round((b - a - br) / 60 * 100) / 100, overnight: b > 1440, dayOff: true, br, lap, ask: choose(lap) }; }
     if (!sh || !sh.otFrom || !sh.otStart) return { err: t(ERR_KM.NOSHIFT, 'Please choose your shift.') };
     let S = toMin(sh.otFrom), E = toMin(sh.otStart); if (E <= S) E += 1440;
     let best = null;
@@ -144,7 +145,7 @@
     // The lunch break (11:00 for the shift's Break, else 1 h) always comes off the OT that falls inside it (Kim, 17 Dec 2026).
     const brk = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 60, bs = (cfg && cfg.breakStart != null) ? +cfg.breakStart : 660;
     const inBrk = (x, y) => [0, 1440].reduce((n, k) => n + Math.max(0, Math.min(y, bs + k + brk) - Math.max(x, bs + k)), 0);
-    const lap = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b), br = off(lap), ask = choose(lap);
+    const lap = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b), br = off(lap, brk, before + after), ask = choose(lap);
     let total = before + after - br;
     if (total <= 0 && !(ask && before + after > 0)) return { err: t('ម៉ោងរបស់អ្នកស្ថិតក្នុងវេន ដូច្នេះគ្មានម៉ោងថែមទេ។', 'Your times are inside your shift, so there is no OT.'), lap };
     return { hours: Math.round(total / 60 * 100) / 100, overnight: b > 1440, before, after, br, lap, ask };
@@ -783,7 +784,7 @@
     if (!(cfg || {}).lunchChoice || !c || !c.lap) return '';
     const pick = (state.draft || {}).lunch;
     return `<div class="field"><label class="f">🍚 ${t('សម្រាកបាយ', 'Lunch break')} <span class="req">*</span></label>
-      <div class="lunchbtns" role="radiogroup">${[[0, t('គ្មាន', 'No break')], [30, t('30 នាទី', '30 min')], [60, t('1 ម៉ោង', '1 hour')]].map(o => `<button type="button" class="lunchbtn${pick === o[0] ? ' on' : ''}" role="radio" aria-checked="${pick === o[0]}" data-lunch="${o[0]}">${o[1]}</button>`).join('')}</div></div>`;
+      <div class="lunchbtns" role="radiogroup">${[[0, t('គ្មាន', 'No break')], [30, t('30 នាទី', '30 min')], [60, t('1 ម៉ោង', '1 hour')]].concat((cfg || {}).lunch2h ? [[120, t('2 ម៉ោង', '2 hours')]] : []).map(o => `<button type="button" class="lunchbtn${pick === o[0] ? ' on' : ''}" role="radio" aria-checked="${pick === o[0]}" data-lunch="${o[0]}">${o[1]}</button>`).join('')}</div></div>`;
   }
   function totalHtml(c) {
     if (c && c.ask) return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>—</b>`;
