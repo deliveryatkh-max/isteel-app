@@ -19,6 +19,7 @@
   const signedIn = () => { const c = claims(); return !!(API && c && c.exp * 1000 > Date.now() + 60000); };
   const isAdmin = () => { const me = getJ('steel_me', null); return !!(me && me.role === 'admin'); };
   const hidden = k => !!(window.MENUS && MENUS.isOff('overtime', k));
+  const canCheck = () => { const me = getJ('steel_me', null); return isAdmin() || !!(me && me.job === 'ot checker'); };   // OT check & print-out: admins and OT Checker (Kim, 24 Dec 2026)
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const p2 = n => String(n).padStart(2, '0');
   const dmy = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
@@ -106,8 +107,8 @@
       return b;
     };
     if (I && I.manager && !hidden('month')) add('mMonth', '📅', 'OT ក្រុមរបស់ខ្ញុំ', "My team's OT", 'សរុបម៉ោង OT តាមវដ្ត ហើយបញ្ជាក់', 'Hours per cycle, then confirm').onclick = () => { M.err = ''; M.person = ''; renderMonth(); };
-    if (isAdmin() && !hidden('check')) add('mCheck', '🧮', 'ពិនិត្យ OT និងបោះពុម្ព', 'OT check & print-out', 'ពិនិត្យតាមផ្នែក ហើយបោះពុម្ពតារាង', 'Check by section, then print the list').onclick = () => { C.err = ''; C.show = 'check'; renderCheck(); };
-    if (isAdmin() && !hidden('check') && !C.loading && (!C.data || Date.now() - (C.at || 0) > 90000)) setTimeout(() => { if (!C.loading && scr !== 'check') loadCheck(); }, 700);   // load it in the background so the tile opens at once
+    if (canCheck() && !hidden('check')) add('mCheck', '🧮', 'ពិនិត្យ OT និងបោះពុម្ព', 'OT check & print-out', 'ពិនិត្យតាមផ្នែក ហើយបោះពុម្ពតារាង', 'Check by section, then print the list').onclick = () => { C.err = ''; C.show = 'check'; renderCheck(); };
+    if (canCheck() && !hidden('check') && !C.loading && (!C.data || Date.now() - (C.at || 0) > 90000)) setTimeout(() => { if (!C.loading && scr !== 'check') loadCheck(); }, 700);   // load it in the background so the tile opens at once
     refreshInit();
     refreshBadge();
   }
@@ -295,7 +296,7 @@
   const KIND = { check: ['bad', 'ឆ្លងម៉ោង', 'Crosses 10 PM/5 AM'], overlap: ['bad', 'ជាន់គ្នា', 'Overlap'], long: ['warn', 'ថ្ងៃវែង', 'Long day'], pending: ['warn', 'រង់ចាំ', 'Pending'] };
   function renderCheck() {
     if (!signedIn()) return needSignIn(renderCheck);
-    if (!isAdmin()) return H.back();
+    if (!canCheck()) return H.back();
     const d = C.data;
     if (!C.loading && !C.err && (!d || Date.now() - (C.at || 0) > 90000)) loadCheck();   // shows what it has now, refreshes behind it
     const mg = d ? d.managers : [], ok = mg.filter(m => m.confirm.state === 'confirmed').length;
