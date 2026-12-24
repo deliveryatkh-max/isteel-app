@@ -210,7 +210,8 @@ function sapBatchQtyFile_() {
 function sapFilePush_(body) {
   const key = prop_('PM_SYNC_KEY');
   if (!key || String(body.key || '') !== key) fail_('AUTH', 'Wrong sync key.');
-  return sapFileStore_(String(body.kind || ''), String(body.date || ''), Utilities.base64Decode(String(body.gz || '')), String(body.file || ''), String(body.modified || ''));
+  MBE_SKIP_ = true;   // Kim, 24 Dec 2026: the PC sync file is already cut to the kept SLocs; it must not overwrite the MB52-EWM tab (full uploads / Inbox fill it)
+  try { return sapFileStore_(String(body.kind || ''), String(body.date || ''), Utilities.base64Decode(String(body.gz || '')), String(body.file || ''), String(body.modified || '')); } finally { MBE_SKIP_ = false; }
 }
 function sapFileStore_(kind, date, bytes, name, modified) {
   if (SAP_KINDS.indexOf(kind) < 0) fail_('BAD', 'Unknown file kind.');
@@ -252,6 +253,7 @@ function sapFileStore_(kind, date, bytes, name, modified) {
 const MBE_COLS = ['Source', 'Stock Date', 'File', 'Storage Bin', 'SLoc', 'Plant', 'Material', 'Description', 'Batch', 'UoM', 'Qty'];
 function mbSheetSave_(kind, date, bytes, fileName) {
   if (kind !== 'mb52' && kind !== 'ewm') return;
+  if (MBE_SKIP_) return;
   const rows = Utilities.parseCsv(kind === 'mb52' && MBE_FULL_ ? MBE_FULL_ : Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip', 'x.gz')).getDataAsString('UTF-8').replace(/^\uFEFF/, ''));
   MBE_FULL_ = null;
   const matHdr = c => /^(material|product)( ?(number|no\.?|code|num))?$/i.test(String(c).trim());
@@ -429,6 +431,7 @@ function mb52Norm_(grid) {
   return [head].concat(grid.slice(hi + 1).map(r => { const o = r.slice(); o[im] = String(o[im] == null ? '' : o[im]).trim().replace(/^0+(?=\d)/, ''); return o; }));
 }
 // Same trim as the PC sync: only the columns the app reads, only the kept SLocs.
+let MBE_SKIP_ = false;
 let MBE_FULL_ = null;   // unfiltered MB52 csv text of the file being stored (set by sapInboxCsv_, used by mbSheetSave_)
 function sapInboxCsv_(kind, grid) {
   if (kind === 'mb51') grid = mb51Norm_(grid);
