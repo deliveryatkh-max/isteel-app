@@ -244,7 +244,7 @@ function sapFileStore_(kind, date, bytes, name, modified) {
   // Keep the last 62 stock dates of each kind.
   const mine = Object.keys(all).filter(k => k.indexOf('SAP_F_' + kind + '_') === 0).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { const m = JSON.parse(all[k] || '{}'); if (m.id !== meta.id) trash(m.id); props.deleteProperty(k); });
-  try { if (newest === pk || !newest) mbSheetSave_(kind, date, bytes, meta.file); } catch (e) { console.warn('MB52-EWM sheet: ' + e.message); }   // the newest file of its kind also goes to the MB52-EWM tab
+  try { if (newest === pk || !newest) { mbSheetSave_(kind, date, bytes, meta.file); props.deleteProperty('SAP_MBE_ERR'); } } catch (e) { console.warn('MB52-EWM sheet: ' + e.message); props.setProperty('SAP_MBE_ERR', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + ' ' + String(e.message).slice(0, 200)); }   // the newest file of its kind also goes to the MB52-EWM tab
   return { kind: kind, date: date, file: meta.file, size: meta.size };
 }
 // Kim, 22 Dec 2026: tab "MB52-EWM" of the Stock Count sheet holds ONLY the latest MB52 and the latest EWM stock. A new file of one kind
@@ -265,22 +265,22 @@ function mbSheetSave_(kind, date, bytes, fileName) {
   // Admin supplies are left out (Kim, 24 Dec 2026): SLoc 1025 / 1010 "Admin Supplies" and material group 742000 "Admin. Supplies".
   const cG = ix(/^material group/i), adm = r => /^(1025|1010)$/.test(g(r, cS)) || (cG >= 0 && /^742000\b/.test(g(r, cG)));
   const fresh = rows.slice(hr + 1).filter(r => g(r, cM) && !adm(r)).map(r => [src, date, fileName || '', g(r, cBin), g(r, cS), g(r, cP), g(r, cM), g(r, cD), g(r, cB), g(r, cU), g(r, cQ).replace(/,/g, '')]);
+  if (!fresh.length) return;   // nothing readable in this file: keep what the tab already has
   const ss = ss_();
   let sh = ss.getSheetByName('MB52-EWM');
   if (!sh) sh = ss.insertSheet('MB52-EWM');
-  const last = sh.getLastRow();
-  const keep = last > 1 && sh.getLastColumn() >= MBE_COLS.length && String(sh.getRange(1, 1).getValue()) === 'Source'
-    ? sh.getRange(2, 1, last - 1, MBE_COLS.length).getValues().filter(r => String(r[0]) !== src).map(r => r.map(String)) : [];
+  const last = sh.getLastRow(), N = MBE_COLS.length;
+  const keep = last > 1 && sh.getLastColumn() >= N && String(sh.getRange(1, 1).getValue()) === 'Source'
+    ? sh.getRange(2, 1, last - 1, N).getValues().filter(r => String(r[0]) !== src).map(r => r.map(String)) : [];
   const all = keep.concat(fresh);
-  sh.clearContents();
-  sh.getRange(1, 1, 1, MBE_COLS.length).setValues([MBE_COLS]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');
+  // Kim, 24 Dec 2026: the tab can hold every SLoc of every plant (20K+ rows). Write first (in chunks, text format set once for the whole
+  // columns), clear only what is left below, so a slow or failed write never leaves the tab empty.
+  if (sh.getMaxRows() < all.length + 1) sh.insertRowsAfter(sh.getMaxRows(), all.length + 1 - sh.getMaxRows());
+  sh.getRange(1, 1, 1, N).setValues([MBE_COLS]).setFontWeight('bold').setBackground('#011e41').setFontColor('#ffffff');
   sh.setFrozenRows(1);
-  if (all.length) {
-    if (sh.getMaxRows() < all.length + 1) sh.insertRowsAfter(sh.getMaxRows(), all.length + 1 - sh.getMaxRows());
-    const rg = sh.getRange(2, 1, all.length, MBE_COLS.length);
-    rg.setNumberFormat('@');
-    rg.setValues(all);
-  }
+  sh.getRange(2, 1, sh.getMaxRows() - 1, N).setNumberFormat('@');
+  for (let p = 0; p < all.length; p += 4000) { const part = all.slice(p, p + 4000); sh.getRange(2 + p, 1, part.length, N).setValues(part); }
+  if (last > all.length + 1) sh.getRange(all.length + 2, 1, last - all.length - 1, N).clearContent();
 }
 // ---------------------------------------------------------------- SAP Inbox in Google Drive (Kim, 4 Dec 2026)
 // Anyone can drop the SAP exports (MB51 / MB52 / EWM, .xlsx .xls or .csv) in the Drive folder "SAP Inbox" (inside Stock Count
