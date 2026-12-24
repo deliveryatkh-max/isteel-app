@@ -128,6 +128,7 @@
   }
   if (!/^(home|docscan)$/.test(TB.list[TB.at].v || '') && !PAGES.some(p => p[0] === TB.list[TB.at].v)) TB.list[TB.at].v = 'home';
 
+  window.SC_PAGES_OK = pg => role().pages.indexOf(pg) >= 0 && !(window.MENUS && MENUS.isOff('stockcount', pg));   // Scan-screen tiles open these pages
   window.SC_NAV = function () {
     const r = role(), nav = $('#scTabs');
     if (!nav) return;

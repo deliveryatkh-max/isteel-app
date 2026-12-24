@@ -320,6 +320,24 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   }
 
+  // Kim, 24 Dec 2026: tap a number on the Scan screen to see what is behind it.
+  async function kpiOpen(k) {
+    if (k === 'bins' || k === 'lines') { const pg = k === 'bins' ? 'binsum' : 'stock'; if (window.SC_PAGES_OK && SC_PAGES_OK(pg)) { S.view = pg; route(); window.scrollTo(0, 0); } else toast(k === 'bins' ? S.dash.bins + ' ' + T('ទីតាំង', 'bins') : S.dash.lines + ' ' + T('ប្រភេទស្តុក', 'stock lines')); return; }
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    const title = k === 'IN' ? T('ចូលថ្ងៃនេះ', 'IN today') : k === 'OUT' ? T('ចេញថ្ងៃនេះ', 'OUT today') : T('ផ្ទេរថ្ងៃនេះ', 'Transfers today');
+    bg.innerHTML = '<div class="sheet" style="max-height:80vh;overflow:auto"><h3 style="margin:4px 0 8px">' + esc(title) + '</h3><div id="kpiBody" class="muted">' + T('កំពុងផ្ទុក…', 'Loading…') + '</div><button type="button" class="btn ghost" style="margin-top:10px;width:100%" data-no>' + T('បិទ', 'Close') + '</button></div>';
+    bg.onclick = e => { if (e.target === bg || e.target.closest('[data-no]')) bg.remove(); };
+    document.body.appendChild(bg);
+    try {
+      const td = dAgo(0), r = await api('ledger', { from: td });
+      const ok = x => String(x.date) === td && (k === 'IN' ? x.type === 'IN' : k === 'OUT' ? x.type === 'OUT' : /^TRANSFER/.test(x.type) && x.type === 'TRANSFER OUT');
+      const rows = (r.rows || []).filter(ok).sort((a, b) => String(b.time).localeCompare(String(a.time)));
+      const box = bg.querySelector('#kpiBody');
+      box.className = '';
+      box.innerHTML = rows.length ? rows.map(x => '<div style="border-top:1px solid var(--line);padding:8px 0"><b>' + esc(x.bin) + '</b> <small class="muted">' + esc(x.time || '') + '</small><div>' + esc(x.material) + ' · ' + esc(x.desc || '') + '</div><div class="muted" style="font-size:12px">' + esc(x.batch || '') + (x.reference ? ' · ' + esc(x.reference) : '') + (x.otherBin ? ' · ' + esc(x.otherBin) : '') + '</div><b class="' + (x.qtyIn ? 'in' : 'out') + '">' + (x.qtyIn ? '+' + fmtQty(x.qtyIn) : '-' + fmtQty(x.qtyOut)) + ' ' + esc(x.uom || '') + '</b></div>').join('') : '<p class="muted">' + T('គ្មាន', 'None yet today') + '</p>';
+    } catch (e) { bg.querySelector('#kpiBody').textContent = T('មិនអាចផ្ទុកបាន', 'Could not load'); }
+  }
+
   async function boot() {
     if (await versionGate()) return;
     updateWatch();
@@ -518,9 +536,9 @@
         </div>
       </section>
       ${(() => { const u = S.user || {}, c = [].concat(u.cats || [], u.l2 || [], u.l3 || []), w = u.wh || []; return c.length || w.length ? `<p class="catnote">🔒 ${T('អ្នកឃើញតែ', 'You see only')}: ${esc([w.length ? '🏭 ' + w.join(', ') : '', c.length ? '📦 ' + c.join(', ') : ''].filter(Boolean).join(' · '))}</p>` : ''; })()}
-      ${S.dash ? `<div class="kpis"><div><b>${S.dash.bins}</b><span>${T('ទីតាំង', 'Bins')}</span></div><div><b>${S.dash.lines}</b><span>${T('ប្រភេទស្តុក', 'Stock lines')}</span></div>
-        <div class="in"><b>${S.dash.inToday}</b><span>${T('ចូលថ្ងៃនេះ', 'IN today')}</span></div><div class="out"><b>${S.dash.outToday}</b><span>${T('ចេញថ្ងៃនេះ', 'OUT today')}</span></div>
-        <div><b>${S.dash.transferToday}</b><span>${T('ផ្ទេរថ្ងៃនេះ', 'Transfers today')}</span></div></div><p class="muted" style="font-size:12px">${S.freshAt ? 'Fresh data ' + String(S.freshAt.getHours()).padStart(2, '0') + ':' + String(S.freshAt.getMinutes()).padStart(2, '0') : '⚠ Saved copy, fresh data not loaded yet'}${S.loadError ? ' · <b style="color:#b91c1c">' + esc(S.loadError) + '</b>' : ''}</p>${S.ms ? `<p class="muted" style="font-size:11px">Server ms: ${esc(Object.keys(S.ms).map(k => k + ' ' + S.ms[k]).join(' · '))}</p>` : ''}${S.binSrc ? `<p class="muted" style="font-size:12px">Bin source: ${esc(S.binSrc.file || S.binSrc.error || '')} · ${esc(S.binSrc.tab || '')} · ${S.binSrc.rows || 0} rows · WH groups ${S.binSrc.wh || 0}</p>` : ''}` : ''}
+      ${S.dash ? `<div class="kpis"><div data-kpi="bins"><b>${S.dash.bins}</b><span>${T('ទីតាំង', 'Bins')}</span></div><div data-kpi="lines"><b>${S.dash.lines}</b><span>${T('ប្រភេទស្តុក', 'Stock lines')}</span></div>
+        <div class="in" data-kpi="IN"><b>${S.dash.inToday}</b><span>${T('ចូលថ្ងៃនេះ', 'IN today')}</span></div><div class="out" data-kpi="OUT"><b>${S.dash.outToday}</b><span>${T('ចេញថ្ងៃនេះ', 'OUT today')}</span></div>
+        <div data-kpi="TR"><b>${S.dash.transferToday}</b><span>${T('ផ្ទេរថ្ងៃនេះ', 'Transfers today')}</span></div></div><p class="muted" style="font-size:12px">${S.freshAt ? 'Fresh data ' + String(S.freshAt.getHours()).padStart(2, '0') + ':' + String(S.freshAt.getMinutes()).padStart(2, '0') : '⚠ Saved copy, fresh data not loaded yet'}${S.loadError ? ' · <b style="color:#b91c1c">' + esc(S.loadError) + '</b>' : ''}</p>${S.ms ? `<p class="muted" style="font-size:11px">Server ms: ${esc(Object.keys(S.ms).map(k => k + ' ' + S.ms[k]).join(' · '))}</p>` : ''}${S.binSrc ? `<p class="muted" style="font-size:12px">Bin source: ${esc(S.binSrc.file || S.binSrc.error || '')} · ${esc(S.binSrc.tab || '')} · ${S.binSrc.rows || 0} rows · WH groups ${S.binSrc.wh || 0}</p>` : ''}` : ''}
       <section class="card doc-home"><button type="button" class="btn big" id="docBtn">📑 ${T('ពិនិត្យឯកសារ (DN / GR)', 'Document check (DN / GR)')}</button>
         <p class="muted center">${T('ស្កេនក្រដាស DN / GR រួចប្រៀបធៀបជាមួយឯកសារយោងក្នុងកម្មវិធី', 'Scan the DN / GR papers and compare them with the references in the app')}</p></section>
       ${S.loadError ? `<div class="card err"><b>⚠️ ${T('ផ្ទុកទិន្នន័យមិនបាន', 'Could not load the data')}</b><p class="muted">${esc(S.loadError)}</p><button type="button" class="btn ghost" id="retry">${T('ព្យាយាមម្តងទៀត', 'Try again')}</button></div>` : ''}
@@ -532,6 +550,7 @@
     `);
     const go = () => { const code = $('#binIn').value.trim(); if (code) openBin(code); };
     $('#goBin').onclick = go;
+    document.querySelectorAll('.kpis [data-kpi]').forEach(d => { d.style.cursor = 'pointer'; d.onclick = () => kpiOpen(d.dataset.kpi); });
     $('#binIn').onkeydown = e => { if (e.key === 'Enter') go(); };
     $('#scanBtn').onclick = () => (scanner.on ? stopScan() : startScan());
     // Kim, 7 Dec: Document check from the scan screen (opens Movements › 📑 Doc check).
