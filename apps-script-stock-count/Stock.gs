@@ -607,7 +607,11 @@ function sapSetupSave_(user, p) {
   return sapSetupGet_();
 }
 // Hourly trigger: from the check hour on, run yesterday's check once its MB52 is in (again when a newer MB52 of that day comes).
+// Kim, 24 Dec 2026: NO automatic checks. People press Compare themselves; nothing is written to the Variance Log until Save variance.
+// (The daily checks ran for minutes on the big MB52 and made saves wait. To switch them back on, set script property SAP_AUTOCHECK = 1.)
+const sapAuto_ = () => prop_('SAP_AUTOCHECK') === '1';
 function sapAutoTick() {
+  if (!sapAuto_()) { try { invRemind_(); } catch (e) { console.log('investigation reminder: ' + e.message); } return; }
   const now = new Date(), st = sapSetupGet_();
   if (Number(fmt_(now, 'H')) < st.hour) return;
   const d = fmt_(new Date(now.getTime() - 864e5), 'yyyy-MM-dd');
@@ -623,6 +627,7 @@ function sapAutoTick() {
 // that has a file but no check yet, or whose file or Setup changed since its check, is checked here. Runs from the
 // 10-minute SAP Inbox trigger and the hourly trigger, and stops after `ms` so a run never times out.
 function sapCatchUp_(ms) {
+  if (!sapAuto_()) return;
   const t0 = Date.now(), st = sapSetupGet_(), sig = sapKeep_(st).join(','), props = PropertiesService.getScriptProperties();
   for (let i = 0; i <= 7 && Date.now() - t0 < ms; i++) {
     const d = fmt_(new Date(Date.now() - i * 864e5), 'yyyy-MM-dd');
