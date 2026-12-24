@@ -612,10 +612,10 @@ function sapAutoTick() {
   if (Number(fmt_(now, 'H')) < st.hour) return;
   const d = fmt_(new Date(now.getTime() - 864e5), 'yyyy-MM-dd');
   const f = prop_('SAP_F_mb52_' + d);
-  if (f && JSON.parse(prop_('SAP_CHK_' + d) || '{}').fileId !== JSON.parse(f).id) withLock_(() => sapCheckRun_(d, 'Auto-check'));
+  if (f && JSON.parse(prop_('SAP_CHK_' + d) || '{}').fileId !== JSON.parse(f).id) withCheckLock_(() => sapCheckRun_(d, 'Auto-check'));
   // MB51 (Kim, 3 Dec, mockup https://claude.ai/artifact/HxLrZFzitJRxSPmMeD8VCw): yesterday's app IN / OUT vs MB51.
   const m = mbFileFor_(d);
-  if (m && JSON.parse(prop_('SAP_MCK_' + d) || '{}').fileId !== m.id) { try { withLock_(() => mbCheckRun_(d, 'Auto-check')); } catch (e) { console.log('MB51 check ' + d + ': ' + e.message); } }
+  if (m && JSON.parse(prop_('SAP_MCK_' + d) || '{}').fileId !== m.id) { try { withCheckLock_(() => mbCheckRun_(d, 'Auto-check')); } catch (e) { console.log('MB51 check ' + d + ': ' + e.message); } }
   try { invRemind_(); } catch (e) { console.log('investigation reminder: ' + e.message); }
   sapCatchUp_(200000);
 }
@@ -629,12 +629,12 @@ function sapCatchUp_(ms) {
     const f = prop_('SAP_F_mb52_' + d);
     if (f) { const c = JSON.parse(prop_('SAP_CHK_' + d) || '{}'), id = JSON.parse(f).id;
       if ((c.fileId !== id || (c.cmp || 'matsloc') !== st.cmp || (c.sig || '') !== sig) && prop_('SAP_CHK_SKIP_' + d) !== id + st.cmp + sig) {
-        try { withLock_(() => sapCheckRun_(d, 'Auto-check')); } catch (e) { props.setProperty('SAP_CHK_SKIP_' + d, id + st.cmp + sig); console.log('MB52 check ' + d + ': ' + e.message); } } }
+        try { withCheckLock_(() => sapCheckRun_(d, 'Auto-check')); } catch (e) { props.setProperty('SAP_CHK_SKIP_' + d, id + st.cmp + sig); console.log('MB52 check ' + d + ': ' + e.message); } } }
     if (Date.now() - t0 >= ms) break;
     const m = mbFileFor_(d);
     if (m) { const c = JSON.parse(prop_('SAP_MCK_' + d) || '{}');
       if ((c.fileId !== m.id || (c.cmp || 'ref') !== st.mbcmp || (c.sig || '') !== sig) && prop_('SAP_MCK_SKIP_' + d) !== m.id + st.mbcmp + sig) {
-        try { withLock_(() => mbCheckRun_(d, 'Auto-check')); } catch (e) { props.setProperty('SAP_MCK_SKIP_' + d, m.id + st.mbcmp + sig); console.log('MB51 check ' + d + ': ' + e.message); } } }
+        try { withCheckLock_(() => mbCheckRun_(d, 'Auto-check')); } catch (e) { props.setProperty('SAP_MCK_SKIP_' + d, m.id + st.mbcmp + sig); console.log('MB51 check ' + d + ': ' + e.message); } } }
   }
 }
 function sapCheckRun_(d, by) {
@@ -876,7 +876,7 @@ function sapCheckRunNow_(user, p) {
   const who = counter_(user);
   if (!who.admin) fail_('AUTH', 'Only admins can run the check.', 'មានតែអ្នកគ្រប់គ្រងទេ ដែលអាចដំណើរការបាន។');
   const d = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? String(p.date) : fmt_(new Date(Date.now() - 864e5), 'yyyy-MM-dd');
-  withLock_(() => (p.kind === 'mb51' ? mbCheckRun_ : sapCheckRun_)(d, name_(who, user)));
+  withCheckLock_(() => (p.kind === 'mb51' ? mbCheckRun_ : sapCheckRun_)(d, name_(who, user)));
   return sapCheck_(user, { date: d, kind: p.kind });
 }
 // The SAP check screen: the last 14 checks, the MB52 dates in, and the lines of one day with the case's reason / times seen.
@@ -967,6 +967,12 @@ const yes_ = v => /^(yes|y|true|1|✓)$/i.test(String(v == null ? '' : v).trim()
 const clip_ = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200);
 const ss_ = () => SpreadsheetApp.getActive();
 
+/** SAP checks only read stock and write the Variance Log. A long one (a big MB52 / MB51 file) must not block people's saves, so it has its OWN lock. */
+function withCheckLock_(fn) {
+  const lock = LockService.getDocumentLock();
+  if (!lock.tryLock(28000)) fail_('BUSY', 'Another SAP check is running. Please try again in a minute.', 'កំពុងមានការត្រួតពិនិត្យ SAP មួយទៀត។ សូមព្យាយាមម្តងទៀតក្នុងមួយនាទី។');
+  try { return fn(); } finally { lock.releaseLock(); }
+}
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(28000)) fail_('BUSY', 'Many people are saving at once. Please try again.', 'មានអ្នករក្សាទុកច្រើនពេក។ សូមព្យាយាមម្តងទៀត។');
