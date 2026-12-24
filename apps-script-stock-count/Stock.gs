@@ -145,6 +145,7 @@ function sapUpload_(user, p) {
   const rows = Math.max(0, csv.split('\r\n').length - 1);
   const gz = Utilities.gzip(Utilities.newBlob('\uFEFF' + csv, 'text/csv', 'x.csv')).getBytes();
   withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(new Date(), 'yyyy-MM-dd HH:mm')));
+  mbeRun_();
   try { const base = name.replace(/\.[^.]+$/, '').toLowerCase(), it = sapInboxFolder_().getFiles();
     while (it.hasNext()) { const f = it.next(); if (f.getName().replace(/\.[^.]+$/, '').toLowerCase() === base) f.setTrashed(true); } } catch (e) { /* Inbox not reachable: nothing to tidy */ }
   return { kind: kind, date: date, rows: rows };
@@ -212,7 +213,7 @@ function sapFilePush_(body) {
   const key = prop_('PM_SYNC_KEY');
   if (!key || String(body.key || '') !== key) fail_('AUTH', 'Wrong sync key.');
   MBE_SKIP_ = true;   // Kim, 24 Dec 2026: the PC sync file is already cut to the kept SLocs; it must not overwrite the MB52-EWM tab (full uploads / Inbox fill it)
-  try { return sapFileStore_(String(body.kind || ''), String(body.date || ''), Utilities.base64Decode(String(body.gz || '')), String(body.file || ''), String(body.modified || '')); } finally { MBE_SKIP_ = false; }
+  try { return sapFileStore_(String(body.kind || ''), String(body.date || ''), Utilities.base64Decode(String(body.gz || '')), String(body.file || ''), String(body.modified || '')); } finally { MBE_SKIP_ = false; MBE_JOB_ = null; }
 }
 function sapFileStore_(kind, date, bytes, name, modified) {
   if (SAP_KINDS.indexOf(kind) < 0) fail_('BAD', 'Unknown file kind.');
@@ -246,7 +247,7 @@ function sapFileStore_(kind, date, bytes, name, modified) {
   // Keep the last 62 stock dates of each kind.
   const mine = Object.keys(all).filter(k => k.indexOf('SAP_F_' + kind + '_') === 0).sort();
   mine.slice(0, Math.max(0, mine.length - 62)).forEach(k => { const m = JSON.parse(all[k] || '{}'); if (m.id !== meta.id) trash(m.id); props.deleteProperty(k); });
-  try { if (newest === pk || !newest) { mbSheetSave_(kind, date, bytes, meta.file); props.deleteProperty('SAP_MBE_ERR'); } } catch (e) { console.warn('MB52-EWM sheet: ' + e.message); props.setProperty('SAP_MBE_ERR', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + ' ' + String(e.message).slice(0, 200)); }   // the newest file of its kind also goes to the MB52-EWM tab
+  if (newest === pk || !newest) MBE_JOB_ = { kind: kind, date: date, bytes: bytes, file: meta.file };   // the newest file of its kind also goes to the MB52-EWM tab, but AFTER the script lock is released (mbeRun_)
   return { kind: kind, date: date, file: meta.file, size: meta.size };
 }
 // Kim, 22 Dec 2026: tab "MB52-EWM" of the Stock Count sheet holds ONLY the latest MB52 and the latest EWM stock. A new file of one kind
@@ -433,6 +434,17 @@ function mb52Norm_(grid) {
 }
 // Same trim as the PC sync: only the columns the app reads, only the kept SLocs.
 let MBE_SKIP_ = false;
+let MBE_JOB_ = null;
+/** Writes the MB52-EWM tab (about 20K rows, can take a minute). Runs outside the script lock, so people's saves never wait for it (Kim, 24 Dec 2026). */
+function mbeRun_() {
+  const j = MBE_JOB_; MBE_JOB_ = null;
+  if (!j) return;
+  const props = PropertiesService.getScriptProperties(), dl = LockService.getDocumentLock();
+  if (!dl.tryLock(60000)) return;
+  try { mbSheetSave_(j.kind, j.date, j.bytes, j.file); props.deleteProperty('SAP_MBE_ERR'); }
+  catch (e) { console.warn('MB52-EWM sheet: ' + e.message); props.setProperty('SAP_MBE_ERR', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + ' ' + String(e.message).slice(0, 200)); }
+  finally { dl.releaseLock(); }
+}
 let MBE_FULL_ = null;   // unfiltered MB52 csv text of the file being stored (set by sapInboxCsv_, used by mbSheetSave_)
 function sapInboxCsv_(kind, grid) {
   if (kind === 'mb51') grid = mb51Norm_(grid);
@@ -476,7 +488,7 @@ function sapPropsClean_() {
 }
 // Kim, 9 Dec 2026: a file dropped in the Inbox is read within a minute. This light trigger only reads new Inbox files (no
 // catch-up); a file that failed is not tried again until it changes, so a bad file never eats Google's daily run time.
-function sapInboxQuick() { return sapInboxRun_(50000); }
+function sapInboxQuick() { try { mqDrain_(20000, 3000); } catch (e) { /* the queue's own trigger will retry */ } return sapInboxRun_(50000); }   // also posts any waiting Move Queue lines, in case the queue's own trigger is not installed
 function sapInboxRun_(budget) {
   // A flag (not the script lock, which people's saves use) so the 1-minute and 10-minute runs never read the same file twice.
   const cache = CacheService.getScriptCache();
@@ -505,6 +517,7 @@ function sapInboxRun_(budget) {
         const csv = sapInboxCsv_(kind, sapInboxGrid_(f, kind));
         const gz = Utilities.gzip(Utilities.newBlob('﻿' + csv, 'text/csv', 'x.csv')).getBytes();
         withLock_(() => sapFileStore_(kind, date, gz, name, fmt_(f.getLastUpdated(), 'yyyy-MM-dd HH:mm')));
+        mbeRun_();
       }
       f.setTrashed(true);
       props.deleteProperty(badK); props.deleteProperty(tryK);
