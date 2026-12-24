@@ -370,18 +370,26 @@
   }
 
   // The two pages of the template: OT Print Out (one row per person) and Summary (per section).
-  function summary(print) {
+  // The month columns: the calendar months inside the cycle; an older Code.gs only sends the previous and current cycle.
+  const monthCols = d => d.months ? d.months.map(k => MON[+k.slice(5, 7) - 1] + '-' + k.slice(0, 4))
+    : [d.prev ? d.prev.name.split(' ')[0].slice(0, 3) + '-' + d.prev.key.slice(0, 4) : '', d.cycle.name.split(' ')[0].slice(0, 3) + '-' + d.cycle.key.slice(0, 4)];
+  const monthVals = (d, r) => d.months ? r.m : [r.prev, r.cur];
+  const flat = v => [].concat.apply([], v);
+  const total = v => flat(v).reduce((a, b) => a + b, 0);
+  const addInto = (to, v) => v.forEach((m, i) => { to[i] = to[i] || [0, 0, 0]; for (let j = 0; j < 3; j++) to[i][j] += m[j]; });
+  function summary(d) {
     const o = {};
-    print.forEach(r => { const k = r.section || '—'; const s = o[k] || (o[k] = { section: k, dept: r.dept, prev: [0, 0, 0], cur: [0, 0, 0] }); for (let i = 0; i < 3; i++) { s.prev[i] += r.prev[i]; s.cur[i] += r.cur[i]; } });
+    d.print.forEach(r => { const k = r.section || '—'; const s = o[k] || (o[k] = { section: k, dept: r.dept, v: monthCols(d).map(() => [0, 0, 0]) }); addInto(s.v, monthVals(d, r)); });
     return Object.keys(o).sort().map(k => o[k]);
   }
-  const sum3 = a => a[0] + a[1] + a[2];
   const LOGO = new URL('../icons/isi-steel-logo.png', location.href).href;
   function renderPrint() {
     if (!C.data) return renderCheck();
-    const d = C.data, pr = d.print, sm = summary(pr);
-    const pm = d.prev ? d.prev.name.split(' ')[0].slice(0, 3) + '-' + d.prev.key.slice(0, 4) : '', cm = d.cycle.name.split(' ')[0].slice(0, 3) + '-' + d.cycle.key.slice(0, 4);
-    const tot = pr.reduce((s, r) => { for (let i = 0; i < 3; i++) { s.p[i] += r.prev[i]; s.c[i] += r.cur[i]; } return s; }, { p: [0, 0, 0], c: [0, 0, 0] });
+    const d = C.data, pr = d.print, sm = summary(d), cols = monthCols(d);
+    const tot = cols.map(() => [0, 0, 0]);
+    pr.forEach(r => addInto(tot, monthVals(d, r)));
+    const heads = cols.map(c => `<th colspan="3">${esc(c)}</th>`).join(''), rates = cols.map(() => '<th>1</th><th>1.5</th><th>2</th>').join('');
+    const nums = v => flat(v).map(x => `<td class="n">${cell(x)}</td>`).join('');
     const title = 'List of ' + (d.dept || 'All departments') + ' OT in ' + d.cycle.name.replace(' ', '-');
     const missing = pr.length && !pr.some(r => r.hired) && !pr.some(r => r.rank);
     const sig = `<div class="mp-sign"><div><b>${t('រៀបចំដោយ', 'Prepared by')}</b><input class="mp-in" id="sPrep" value="${esc(sign.prep)}" placeholder="${t('ឈ្មោះ', 'Name')}"><input class="mp-in" id="sPrepP" value="${esc(sign.prepPos)}" placeholder="${t('តួនាទី', 'Title')}"><span>${t('កាលបរិច្ឆេទ', 'Date')}: ……-……-${d.cycle.end.slice(0, 4)}</span></div>
@@ -394,19 +402,19 @@
       <div class="mp-sheet">
         <div style="position:relative;min-height:46px"><img src="${LOGO}" alt="ISI STEEL" style="position:absolute;left:0;top:0;height:44px;width:115px;object-fit:contain"><h3 class="mp-t" style="padding-top:2px">ISI STEEL CO., LTD.</h3><div class="mp-t2">${esc(title)}</div></div>
         <div class="oa-tw"><table class="oa-t mp-tab" data-nosort>
-          <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Emp-ID</th><th rowspan="2">Name (EN)</th><th rowspan="2">Department</th><th rowspan="2">Function</th><th rowspan="2">Position</th><th rowspan="2">Job-Rank</th><th rowspan="2">Hired Date</th><th colspan="3">${esc(pm)}</th><th colspan="3">${esc(cm)}</th><th rowspan="2">Total</th></tr>
-            <tr><th>1</th><th>1.5</th><th>2</th><th>1</th><th>1.5</th><th>2</th></tr></thead>
-          <tbody>${pr.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${esc(r.section || r.fn)}</td><td>${esc(r.position)}</td><td>${esc(r.rank)}</td><td>${esc(dmy(r.hired))}</td>${r.prev.map(v => `<td class="n">${cell(v)}</td>`).join('')}${r.cur.map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n"><b>${hrs(sum3(r.prev) + sum3(r.cur))}</b></td></tr>`).join('')
-            || `<tr><td colspan="15" class="center">${t('គ្មាន OT', 'No OT')}</td></tr>`}</tbody>
-          <tfoot><tr><td colspan="8">${t('សរុប', 'Total')}</td>${tot.p.concat(tot.c).map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n">${hrs(sum3(tot.p) + sum3(tot.c))}</td></tr></tfoot></table></div>
+          <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Emp-ID</th><th rowspan="2">Name (EN)</th><th rowspan="2">Department</th><th rowspan="2">Function</th><th rowspan="2">Position</th><th rowspan="2">Job-Rank</th><th rowspan="2">Hired Date</th>${heads}<th rowspan="2">Total</th></tr>
+            <tr>${rates}</tr></thead>
+          <tbody>${pr.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${esc(r.section || r.fn)}</td><td>${esc(r.position)}</td><td>${esc(r.rank)}</td><td>${esc(dmy(r.hired))}</td>${nums(monthVals(d, r))}<td class="n"><b>${hrs(total(monthVals(d, r)))}</b></td></tr>`).join('')
+            || `<tr><td colspan="${9 + cols.length * 3}" class="center">${t('គ្មាន OT', 'No OT')}</td></tr>`}</tbody>
+          <tfoot><tr><td colspan="8">${t('សរុប', 'Total')}</td>${nums(tot)}<td class="n">${hrs(total(tot))}</td></tr></tfoot></table></div>
         ${sig}
       </div>
       <div class="mp-sheet mp-break">
         <div style="position:relative;min-height:46px"><img src="${LOGO}" alt="ISI STEEL" style="position:absolute;left:0;top:0;height:44px;width:115px;object-fit:contain"><h3 class="mp-t" style="padding-top:2px">ISI STEEL CO., LTD.</h3><div class="mp-t2">Summary List of ${esc(d.dept || 'All departments')} OT in ${esc(d.cycle.name.replace(' ', '-'))}</div></div>
         <div class="oa-tw"><table class="oa-t mp-tab" data-nosort>
-          <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Department</th><th rowspan="2">Section</th><th colspan="3">${esc(pm)}</th><th colspan="3">${esc(cm)}</th><th rowspan="2">Total Amount</th></tr><tr><th>1</th><th>1.5</th><th>2</th><th>1</th><th>1.5</th><th>2</th></tr></thead>
-          <tbody>${sm.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.dept)}</td><td>${esc(s.section)}</td>${s.prev.concat(s.cur).map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n"><b>${hrs(sum3(s.prev) + sum3(s.cur))}</b></td></tr>`).join('')}</tbody>
-          <tfoot><tr><td colspan="3">Grand Total:</td>${tot.p.concat(tot.c).map(v => `<td class="n">${cell(v)}</td>`).join('')}<td class="n">${hrs(sum3(tot.p) + sum3(tot.c))}</td></tr></tfoot></table></div>
+          <thead><tr><th rowspan="2">Nº</th><th rowspan="2">Department</th><th rowspan="2">Section</th>${heads}<th rowspan="2">Total Amount</th></tr><tr>${rates}</tr></thead>
+          <tbody>${sm.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.dept)}</td><td>${esc(s.section)}</td>${nums(s.v)}<td class="n"><b>${hrs(total(s.v))}</b></td></tr>`).join('')}</tbody>
+          <tfoot><tr><td colspan="3">Grand Total:</td>${nums(tot)}<td class="n">${hrs(total(tot))}</td></tr></tfoot></table></div>
         ${sig.replace(/id="s/g, 'id="s2')}
       </div>`, renderPrint, 'print');
     $('#mBack').onclick = () => renderCheck();
@@ -523,14 +531,14 @@
   async function excel() {
     try {
       await needXlsx();
-      const d = C.data, pr = d.print, sm = summary(pr);
-      const pm = d.prev ? d.prev.name : 'Previous', cm = d.cycle.name;
-      const head1 = ['Nº', 'Emp-ID', 'Name (EN)', 'Department', 'Function', 'Position', 'Job-Rank', 'Hired Date', pm + ' 1X', pm + ' 1.5X', pm + ' 2X', cm + ' 1X', cm + ' 1.5X', cm + ' 2X', 'Total'];
-      const rows1 = pr.map((r, i) => [i + 1, r.id, r.name, r.dept, r.section || r.fn, r.position, r.rank, dmy(r.hired)].concat(r.prev, r.cur, [sum3(r.prev) + sum3(r.cur)]));
+      const d = C.data, pr = d.print, sm = summary(d);
+      const heads = flat(monthCols(d).map(c => [c + ' 1X', c + ' 1.5X', c + ' 2X']));
+      const head1 = ['Nº', 'Emp-ID', 'Name (EN)', 'Department', 'Function', 'Position', 'Job-Rank', 'Hired Date'].concat(heads, ['Total']);
+      const rows1 = pr.map((r, i) => [i + 1, r.id, r.name, r.dept, r.section || r.fn, r.position, r.rank, dmy(r.hired)].concat(flat(monthVals(d, r)), [total(monthVals(d, r))]));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head1].concat(rows1)), 'OT Print Out');
-      const head2 = ['Nº', 'Department', 'Section', pm + ' 1X', pm + ' 1.5X', pm + ' 2X', cm + ' 1X', cm + ' 1.5X', cm + ' 2X', 'Total Amount'];
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head2].concat(sm.map((s, i) => [i + 1, s.dept, s.section].concat(s.prev, s.cur, [sum3(s.prev) + sum3(s.cur)])))), 'Summary');
+      const head2 = ['Nº', 'Department', 'Section'].concat(heads, ['Total Amount']);
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head2].concat(sm.map((s, i) => [i + 1, s.dept, s.section].concat(flat(s.v), [total(s.v)])))), 'Summary');
       XLSX.writeFile(wb, 'OT ' + (d.dept || 'All') + ' ' + d.cycle.key + '.xlsx');
     } catch (e) { toast(e.message); }
   }

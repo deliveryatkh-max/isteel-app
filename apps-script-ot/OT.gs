@@ -274,7 +274,7 @@ function publicConfig_() {
     reasons, reasonsEn, reasonsFor, maxHours: s.maxHours, maxPast: s.maxPast, maxFuture: s.maxFuture, overnight: s.overnight,
     needGps: !!s.site, radius: s.site ? s.site.radius : null, site: s.site ? { lat: s.site.lat, lng: s.site.lng } : null, sites: (s.sites || []).map(x => ({ lat: x.lat, lng: x.lng })), today: todayYmd_(), holidays: holidays_(),
     needDept: Object.keys(depts_()).length > 0, deptKeys: deptKeys_(),
-    workMode: s.workMode, breakMin: s.breakMin, breakStart: s.breakStart, lunchChoice: true, noQrRoles: s.noQrRoles,
+    workMode: s.workMode, breakMin: s.breakMin, breakStart: s.breakStart, lunchChoice: true, lunch2h: true, noQrRoles: s.noQrRoles,
     timeMode: s.timeMode, serverNow: now_().getTime(), maxAutoHours: AUTO_MAX_HOURS, workDays: s.workDays,
     shifts: shifts_().map(x => ({ name: x.name, time: x.time, otStart: hhmm24_(x.end), otFrom: hhmm24_(x.start), breakMin: x.breakMin || 0, workDays: x.workDays })),
   };
@@ -672,7 +672,7 @@ function splitOt_(a, b, shift, breakMin, breakStart, lunch) {
   const brk = (shift && shift.breakMin) || breakMin || 60, bs = breakStart == null ? 660 : breakStart;
   const inBrk = (x, y) => [0, 1440].reduce((n, k) => n + Math.max(0, Math.min(y, bs + k + brk) - Math.max(x, bs + k)), 0);
   const lap = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b);
-  const cut = lunch == null ? lap : Math.min(lunch, lap);   // the break the staff member chose, when the OT covers lunch (Kim, 23 Dec 2026)
+  const cut = lunch == null ? lap : Math.min(lunch, lunch > brk && lap > 0 ? before + after : lap);   // the break the staff member chose, when the OT covers lunch; 2 hours comes off in full (Kim, 24 Dec 2026)
   const total = before + after - cut;
   return { before, after, minutes: total, hours: Math.round(total / 60 * 100) / 100, brk: cut, lap };
 }
@@ -1145,10 +1145,10 @@ function submit_(p) {
     const own = shift || parseShift_(employeesCached_()[id][0].shiftTime);
     // Holiday, day off, or a reason saying so (OT18): every worked minute is OT (Kim, 15 Dec 2026).
     const dow = (v.serial + 6) % 7, dayOff = /^OT18\b|holiday|rest day|ថ្ងៃបុណ្យ|ថ្ងៃឈប់/i.test(v.reason) || holidays_().some(h => h.date === v.date) || (cfg.workDays && cfg.workDays.length && cfg.workDays.indexOf(dow) < 0);
-    const lunch = p.lunch === 0 || p.lunch === 30 || p.lunch === 60 ? p.lunch : null;   // nothing sent (old phone page): the usual break
+    const lunch = [0, 30, 60, 120].indexOf(p.lunch) >= 0 ? p.lunch : null;   // nothing sent (old phone page): the usual break
     shiftWin = dayOff ? null : own;
     let sp = dayOff ? null : splitOt_(v.s, v.e, own, cfg.breakMin, cfg.breakStart, lunch);
-    if (dayOff) { const brk = (own && own.breakMin) || cfg.breakMin || 60, bs = cfg.breakStart == null ? 660 : cfg.breakStart; const lap = Math.max(0, Math.min(v.overnight ? v.e + 1440 : v.e, bs + brk) - Math.max(v.s, bs)); const cutH = lunch == null ? lap : Math.min(lunch, lap), tot = v.minutes - cutH; sp = { before: 0, after: 0, minutes: tot, hours: Math.round(tot / 60 * 100) / 100, brk: cutH, lap }; }
+    if (dayOff) { const brk = (own && own.breakMin) || cfg.breakMin || 60, bs = cfg.breakStart == null ? 660 : cfg.breakStart; const lap = Math.max(0, Math.min(v.overnight ? v.e + 1440 : v.e, bs + brk) - Math.max(v.s, bs)); const cutH = lunch == null ? lap : Math.min(lunch, lunch > brk && lap > 0 ? v.minutes : lap), tot = v.minutes - cutH; sp = { before: 0, after: 0, minutes: tot, hours: Math.round(tot / 60 * 100) / 100, brk: cutH, lap }; }
     const brkNote = lunch != null && sp.lap ? ' · break −' + sp.brk + ' min (chosen)' : sp.brk ? ' · break −' + sp.brk + ' min' : '';
     if (sp.minutes <= 0) fail_('NOOT', 'Your times are inside your shift, so there is no OT to request.');
     v.minutes = sp.minutes; v.hours = sp.hours; lunchH = (sp.brk || 0) / 60;
