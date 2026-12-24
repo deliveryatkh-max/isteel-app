@@ -295,8 +295,34 @@
     return false;
   }
 
+  // Kim, 24 Dec 2026: people who leave the app open all day also get the newest version: every 5 min (and when the app comes back to the
+  // front) the page file is checked (Cloudflare, not Apps Script); a newer sc.js tag shows a "tap to update" bar. Never reloads by itself.
+  function updateWatch() {
+    if (DEMO) return;
+    let shown = false;
+    const check = async () => {
+      if (shown) return;
+      try {
+        const tag = document.querySelector('script[src^="sc.js"]'); const mine = tag && tag.getAttribute('src'); if (!mine) return;
+        const r = await fetch(location.pathname + '?nosw=1&t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+        const m = (await r.text()).match(/src="sc\.js\?v=[^"]*"/);
+        if (m && m[0] !== 'src="' + mine + '"') {
+          shown = true;
+          const d = document.createElement('div');
+          d.style.cssText = 'position:fixed;left:10px;right:10px;bottom:76px;z-index:90;background:#011e41;color:#fff;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 6px 22px rgba(0,0,0,.35);font-weight:700';
+          d.innerHTML = '<span style="flex:1">' + T('មានកំណែថ្មី', 'New version available') + '</span><button type="button" style="border:0;border-radius:9px;background:#61cbf4;color:#011e41;font-weight:800;padding:9px 14px">' + T('ចុចដើម្បីធ្វើបច្ចុប្បន្នភាព', 'Tap to update') + '</button>';
+          d.querySelector('button').onclick = () => { location.href = location.pathname + '?r=' + Date.now(); };
+          document.body.appendChild(d);
+        }
+      } catch (e) { /* offline: try again later */ }
+    };
+    setInterval(check, 300000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  }
+
   async function boot() {
     if (await versionGate()) return;
+    updateWatch();
     if (DEMO) { S.bins = demoBinList(); S.stock = DEMO_STOCK; S.products = DEMO_PRODUCTS; S.list = S.bins.slice(0, 5); S.user = { name: 'Demo' }; S.dash = demoDash(); return route(); }
     if (!signedIn()) { S.signedOut = true; return route(); }
     const cached = jget(CACHE_KEY, null);
