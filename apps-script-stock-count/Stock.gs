@@ -252,7 +252,8 @@ function sapFileStore_(kind, date, bytes, name, modified) {
 const MBE_COLS = ['Source', 'Stock Date', 'File', 'Storage Bin', 'SLoc', 'Plant', 'Material', 'Description', 'Batch', 'UoM', 'Qty'];
 function mbSheetSave_(kind, date, bytes, fileName) {
   if (kind !== 'mb52' && kind !== 'ewm') return;
-  const rows = Utilities.parseCsv(Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip', 'x.gz')).getDataAsString('UTF-8').replace(/^\uFEFF/, ''));
+  const rows = Utilities.parseCsv(kind === 'mb52' && MBE_FULL_ ? MBE_FULL_ : Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip', 'x.gz')).getDataAsString('UTF-8').replace(/^\uFEFF/, ''));
+  MBE_FULL_ = null;
   const matHdr = c => /^(material|product)( ?(number|no\.?|code|num))?$/i.test(String(c).trim());
   const hr = rows.findIndex((r, i) => i < 15 && r.some(matHdr));
   if (hr < 0) return;
@@ -261,7 +262,9 @@ function mbSheetSave_(kind, date, bytes, fileName) {
     cD = ix(/^(material description|product short description|product description|description)$/i), cU = ix(/^(base unit of measure|uom)$/i),
     cQ = ix(/^unrestricted/i) >= 0 ? ix(/^unrestricted/i) : ix(/^total$/i) >= 0 ? ix(/^total$/i) : ix(/^closing stock$/i);
   const src = kind.toUpperCase(), g = (r, c) => (c >= 0 ? String(r[c] == null ? '' : r[c]).trim() : '');
-  const fresh = rows.slice(hr + 1).filter(r => g(r, cM)).map(r => [src, date, fileName || '', g(r, cBin), g(r, cS), g(r, cP), g(r, cM), g(r, cD), g(r, cB), g(r, cU), g(r, cQ).replace(/,/g, '')]);
+  // Admin supplies are left out (Kim, 24 Dec 2026): SLoc 1025 / 1010 "Admin Supplies" and material group 742000 "Admin. Supplies".
+  const cG = ix(/^material group/i), adm = r => /^(1025|1010)$/.test(g(r, cS)) || (cG >= 0 && /^742000\b/.test(g(r, cG)));
+  const fresh = rows.slice(hr + 1).filter(r => g(r, cM) && !adm(r)).map(r => [src, date, fileName || '', g(r, cBin), g(r, cS), g(r, cP), g(r, cM), g(r, cD), g(r, cB), g(r, cU), g(r, cQ).replace(/,/g, '')]);
   const ss = ss_();
   let sh = ss.getSheetByName('MB52-EWM');
   if (!sh) sh = ss.insertSheet('MB52-EWM');
@@ -426,6 +429,7 @@ function mb52Norm_(grid) {
   return [head].concat(grid.slice(hi + 1).map(r => { const o = r.slice(); o[im] = String(o[im] == null ? '' : o[im]).trim().replace(/^0+(?=\d)/, ''); return o; }));
 }
 // Same trim as the PC sync: only the columns the app reads, only the kept SLocs.
+let MBE_FULL_ = null;   // unfiltered MB52 csv text of the file being stored (set by sapInboxCsv_, used by mbSheetSave_)
 function sapInboxCsv_(kind, grid) {
   if (kind === 'mb51') grid = mb51Norm_(grid);
   if (kind === 'mb52') grid = mb52Norm_(grid);
@@ -435,6 +439,11 @@ function sapInboxCsv_(kind, grid) {
   let cols = head.map((h, i) => i);
   if (re) cols = cols.filter(i => re.test(head[i]));
   let rows = grid.slice(hi + 1).filter(r => r.some(c => String(c).trim() !== ''));
+  MBE_FULL_ = null;
+  if (kind === 'mb52') {   // Kim, 24 Dec 2026: the MB52-EWM tab keeps EVERY SLoc / plant (not only the SLocs kept for the SAP check): remember the unfiltered rows
+    const q0 = v => { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    MBE_FULL_ = [cols.map(i => q0(head[i])).join(',')].concat(rows.map(r => cols.map(i => q0(r[i])).join(','))).join('\r\n');
+  }
   if (kind !== 'ewm') {
     const si = head.findIndex(h => /^(storage location|sloc|s\.?loc)$/i.test(h)), keep = sapKeep_(sapSetupGet_());
     if (si >= 0 && keep.length) { const set = {}; keep.forEach(k => { set[String(k).toUpperCase()] = 1; }); rows = rows.filter(r => set[String(r[si]).trim().toUpperCase()]); }
