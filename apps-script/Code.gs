@@ -4670,6 +4670,8 @@ const otaYmd_ = d => d instanceof Date && !isNaN(d) ? Utilities.formatDate(d, Se
 /** Admin, or Role = supervisor: may read the OT Dashboard and Report (not Setting, not fixes). Kim, 9 Dec 2026. */
 /** Admin or HR (Department Human Resources / HR): all people. Everyone else who can open the report sees their own team only. */
 function otSeeAll_(user) { return isAdmin_(user) || user.job === 'ot checker' || /^(hr|human resources?)\b/i.test(String(user.dept || '').trim()); }
+/** OT check & print-out: admins and Role = OT Checker (Kim, 24 Dec 2026). */
+function needOtCheck_(user) { if (!isAdmin_(user) && user.job !== 'ot checker') throw new Error('NOACCESS: Admins and OT Checker only. / សម្រាប់តែ Admin និង OT Checker ប៉ុណ្ណោះ។'); }
 function needOtView_(user) {
   if (!otSeeAll_(user) && user.job !== 'supervisor') throw new Error('NOACCESS: Admins, HR and Supervisors only. / សម្រាប់តែ Admin និង Supervisor ប៉ុណ្ណោះ។');
 }
@@ -5753,7 +5755,7 @@ const otmIdVal_ = id => /^\d+$/.test(String(id)) ? +id : String(id);
 
 /** HR (admin): copy the template and fill its yellow Input cells (Daily OT rows, OT_Report employees) for the chosen cycle and department. */
 function otMonthSheet_(p, user) {
-  needAdmin_(user);
+  needOtCheck_(user);
   const ss = otSS_();
   const emps = otmEmployees_();
   const cycles = otmCycles_(ss);
@@ -5857,7 +5859,7 @@ function otmBig_(key, ttl, fresh, fn) {
  *  every Department / Function / Sub-function choice is worked out from that one copy. Any decision, fix or confirm in this
  *  script changes the version number, and the Refresh button (p.fresh) reads the sheet again. */
 function otMonthCheck_(p, user) {
-  needAdmin_(user);
+  needOtCheck_(user);
   const t0 = Date.now(), ms = {};
   let book = null;
   const ss = () => book || (book = otSS_());   // the sheet is only opened when something is not in the cache
