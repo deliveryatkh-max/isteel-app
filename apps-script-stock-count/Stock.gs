@@ -252,7 +252,7 @@ function sapFileStore_(kind, date, bytes, name, modified) {
 }
 // Kim, 22 Dec 2026: tab "MB52-EWM" of the Stock Count sheet holds ONLY the latest MB52 and the latest EWM stock. A new file of one kind
 // replaces that kind's rows; the other kind stays. Columns: Source, Stock Date, File, Storage Bin, SLoc, Plant, Material, Description, Batch, UoM, Qty.
-const MBE_COLS = ['Source', 'Stock Date', 'File', 'Storage Bin', 'SLoc', 'Plant', 'Material', 'Description', 'Batch', 'UoM', 'Qty'];
+const MBE_COLS = ['Source', 'Stock Date', 'File', 'Storage Bin', 'SLoc', 'Plant', 'Material', 'Description', 'Batch', 'UoM', 'Qty', 'Uploaded Date & Time'];   // Kim, 24 Dec 2026: upload stamp
 function mbSheetSave_(kind, date, bytes, fileName) {
   if (kind !== 'mb52' && kind !== 'ewm') return;
   if (MBE_SKIP_) return;
@@ -268,7 +268,8 @@ function mbSheetSave_(kind, date, bytes, fileName) {
   const src = kind.toUpperCase(), g = (r, c) => (c >= 0 ? String(r[c] == null ? '' : r[c]).trim() : '');
   // Admin supplies are left out (Kim, 24 Dec 2026): SLoc 1025 / 1010 "Admin Supplies" and material group 742000 "Admin. Supplies".
   const cG = ix(/^material group/i), adm = r => /^(1025|1010)$/.test(g(r, cS)) || (cG >= 0 && /^742000\b/.test(g(r, cG)));
-  const fresh = rows.slice(hr + 1).filter(r => g(r, cM) && !adm(r)).map(r => [src, date, fileName || '', g(r, cBin), g(r, cS), g(r, cP), g(r, cM), g(r, cD), g(r, cB), g(r, cU), g(r, cQ).replace(/,/g, '')]);
+  const stamp = fmt_(new Date(), 'yyyy-MM-dd HH:mm');   // when this file reached the tab
+  const fresh = rows.slice(hr + 1).filter(r => g(r, cM) && !adm(r)).map(r => [src, date, fileName || '', g(r, cBin), g(r, cS), g(r, cP), g(r, cM), g(r, cD), g(r, cB), g(r, cU), g(r, cQ).replace(/,/g, ''), stamp]);
   if (!fresh.length) return;   // nothing readable in this file: keep what the tab already has
   const ss = ss_();
   let sh = ss.getSheetByName('MB52-EWM');
