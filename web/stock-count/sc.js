@@ -394,7 +394,7 @@
   }
 
   function useBoot(b) {
-    S.user = b.user; S.settings = b.settings || {}; S.ms = b.ms || null; S.binSrc = b.binSrc || null; S.list = b.today || []; S.bins = b.bins || []; S.stock = b.stock || []; S.products = b.products || []; S.dash = b.dash || null;
+    S.whSloc = b.whSloc || {}; S.user = b.user; S.settings = b.settings || {}; S.ms = b.ms || null; S.binSrc = b.binSrc || null; S.list = b.today || []; S.bins = b.bins || []; S.stock = b.stock || []; S.products = b.products || []; S.dash = b.dash || null;
     S.signedOut = false; S.blocked = ''; S.loadError = '';
   }
   // Bin from the booted data (no request). null when the bin is not in Bin Master.
