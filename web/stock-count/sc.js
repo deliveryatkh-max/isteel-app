@@ -1452,6 +1452,20 @@
   async function saveMove(l, isNew, fresh) {
     const b = S.bin, m = S.move, isTr = m.type === 'TRANSFER', qty = Number(m.qty);
     const src = l || fresh;
+    // Wrong-bin guard (Kim, 24 Dec 2026): SAP EWM lists the bins of every batch. If it lists this batch only in OTHER bins, ask before the IN is saved.
+    if (m.type === 'IN' && !m.binOk && !DEMO && S.batchBin) {
+      const pre = (String(src.batch || '').trim() + '|' + String(src.material || '').trim().replace(/^0+(?=\d)/, '') + '|').toUpperCase(), me = String(b.bin).toUpperCase();
+      const ks = Object.keys(S.batchBin).filter(k => k.indexOf(pre) === 0).map(k => k.slice(pre.length));
+      if (ks.length && ks.indexOf(me) < 0) {
+        const bg = document.createElement('div'); bg.className = 'sheet-bg';
+        bg.innerHTML = `<div class="sheet dupask pulse" role="alertdialog" aria-modal="true"><div class="dupask-ic">⚠️</div>
+          <h3>${T('ទីតាំងអាចខុស', 'Check the bin')}</h3>
+          <p>${T('SAP EWM បង្ហាញបាច់នេះនៅ', 'SAP EWM shows this batch in')}: <b>${esc(ks.slice(0, 3).join(', '))}</b><br>${T('អ្នកកំពុងរក្សាទុកចូល', 'You are saving it IN to')}: <b>${esc(b.bin)}</b></p>
+          <div class="dupask-btns"><button type="button" class="btn ghost" data-no>${T('បោះបង់ ពិនិត្យម្តងទៀត', 'Cancel, check the bin')}</button><button type="button" class="btn warn" data-yes>${T('ទីតាំងនេះត្រឹមត្រូវ', 'This bin is right')}</button></div></div>`;
+        bg.onclick = e => { if (e.target === bg || e.target.closest('[data-no]')) bg.remove(); else if (e.target.closest('[data-yes]')) { bg.remove(); m.binOk = true; saveMove(l, isNew, fresh); } };
+        document.body.appendChild(bg); return;
+      }
+    }
     const pl = { requestId: m.requestId, type: m.type, bin: b.bin, material: src.material, batch: src.batch, sloc: src.sloc, qty: qty,
       reference: $('#mRef') ? $('#mRef').value.trim() : '',   // Remark box (Kim, 14 Dec 2026: e.g. Sale Return) + short bundles
       remark: [$('#mRmk') ? $('#mRmk').value.trim() : '', $('#mBd').value && m.short && m.short.length ? shortTxt(m.short, (m.unit || {}).ppb) : ''].filter(Boolean).join(' · ') };
