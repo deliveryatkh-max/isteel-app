@@ -1339,7 +1339,7 @@
     const rmkOf = x => { const r = RS[x.key]; if (r && r.remark != null) return r.remark; const c = openCase(lv, x.key); return c ? c.Remark || '' : ''; };
     const bmOk = x => (!SBIN.length || SBIN.indexOf(String(x.o.bin || '')) >= 0) && (!SMAT.length || SMAT.indexOf(String(x.o.material || '')) >= 0);
     const whOfX = x => (x.o && x.o.sloc ? (D.whSloc || {})[String(x.o.sloc).trim()] || '' : '');
-    const list = res ? res.list.filter(x => pfOk(x) && bmOk(x) && (!SWH || whOfX(x) === SWH) && (!SR || (SR === '-' ? !rsnOf(x) && x.status !== 'match' : rsnOf(x) === SR)) && (!sq || [x.o.bin, x.o.material, x.o.batch, x.o.sloc, x.desc].join(' ').toLowerCase().indexOf(sq.toLowerCase()) >= 0)) : [];
+    const list = res ? res.list.filter(x => pfOk(x) && bmOk(x) && (!SWH || whOfX(x) === SWH) && (!SSL || (x.o && String(x.o.sloc || '').trim() === SSL)) && (!SR || (SR === '-' ? !rsnOf(x) && x.status !== 'match' : rsnOf(x) === SR)) && (!sq || [x.o.bin, x.o.material, x.o.batch, x.o.sloc, x.desc].join(' ').toLowerCase().indexOf(sq.toLowerCase()) >= 0)) : [];
     const sopts = f => Array.from(new Set(res.list.filter(x => pfOk(x, f)).map(x => pAt(x, f[0])).filter(Boolean))).sort();
     const vars = list.filter(x => x.status !== 'match');
     if (res) lastSap = { at: R.at, variances: res.list.filter(x => x.status !== 'match').length, name: R.name };
@@ -1393,7 +1393,7 @@
         // Kim, 14 Dec (mockup https://claude.ai/artifact/Mny9Lf6Vw7f5P3JPtQMrN3, A + style 3 soft glass): one row of controls, status switch, numbers in a thin line.
         `<button type="button" class="fb-btn cmbtn" id="cmBtn"${CMT.size ? '' : ' disabled'}>✓ ${T('បញ្ជាក់ថាត្រូវគ្នា', 'Confirm match')} (<span id="cmN">${CMT.size}</span>)</button><button type="button" class="fb-btn" id="varSave">💾 ${T('រក្សាទុកខុសគ្នា', 'Save variance')}</button>`
         + (can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + `<button type="button" class="fb-btn" id="sapPdf">📄 ${T('PDF ប្រចាំថ្ងៃ', 'Daily PDF')}</button><button type="button" class="fb-btn sapico" data-tcopen title="${esc(T('ជួរឈរ', 'Columns'))}" aria-label="${esc(T('ជួរឈរ', 'Columns'))}">⚙️</button>`,
-        () => { PF.forEach(f => { SFV[f[0]] = ''; }); sq = ''; SR = ''; SBIN = []; SMAT = []; SWH = ''; sap(); })}
+        () => { PF.forEach(f => { SFV[f[0]] = ''; }); sq = ''; SR = ''; SBIN = []; SMAT = []; SWH = ''; SSL = ''; sap(); })}
       ${R.showMap || R.error ? `<section class="card sapmap">${R.error ? `<p class="bad">⚠️ ${esc(R.error)}</p>` : ''}${mapGrid()}
         ${DEMO ? `<details class="paste"><summary>${T('ឬបិទភ្ជាប់ពី Excel', 'or paste from Excel')}</summary><textarea id="sapPaste" rows="4" placeholder="Material&#9;Batch&#9;Storage Location&#9;Unrestricted"></textarea>
           <button type="button" class="btn ghost sm" id="usePaste">${T('ប្រើទិន្នន័យនេះ', 'Use this data')}</button></details>` : ''}</section>` : ''}
@@ -1414,6 +1414,7 @@
         + (PT.head ? PF.map((f, k) => (f[0] === 'Grade' || f[0] === 'ABC Class') ? '' : FB.field(T(f[1], f[2]), `<select id="sf${k}"><option value="">${T('ទាំងអស់', 'All')}</option>${sopts(f).map(v => `<option value="${esc(v)}"${v === SFV[f[0]] ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`)).join('')
         : `<p class="muted">${PT.err ? T('តម្រងផលិតផល សម្រាប់អ្នកគ្រប់គ្រង និងប្រធានក្រុម', 'Product filters are for admins and supervisors') : T('កំពុងផ្ទុក…', 'Loading…')}</p>`)
         + (res ? FB.field(T('ឃ្លាំង', 'Warehouse'), `<select id="sfWh"><option value="">${T('ទាំងអស់', 'All')}</option>${Array.from(new Set(Object.values(D.whSloc || {}).filter(Boolean))).sort().map(v => `<option value="${esc(v)}"${v === SWH ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`) : '')
+        + (res ? FB.field('SLoc', `<select id="sfSl"><option value="">${T('ទាំងអស់', 'All')}</option>${Array.from(new Set(res.list.map(x => String((x.o && x.o.sloc) || '').trim()).filter(Boolean))).sort().map(v => `<option value="${esc(v)}"${v === SSL ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`) : '')
         + FB.field(T('មូលហេតុ', 'Reason'), `<select id="sfr"><option value="">${T('ទាំងអស់', 'All')}</option><option value="-"${SR === '-' ? ' selected' : ''}>${T('មិនទាន់មានមូលហេតុ', 'No reason yet')}</option>${rsnOpts(SR)}</select>`))}</div>
       ${inboxNote(['mb52', 'ewm'], 1)}${odMiss ? `<section class="card odmiss"><b>📂 ${T('គ្មានឯកសារ ' + OD_L[odK] + ' សម្រាប់ថ្ងៃ ', 'There is no ' + OD_L[odK] + ' file for ')}${esc(dmy(cmpDay))} ${T('ក្នុង OneDrive។', 'in OneDrive.')}</b><br><span class="muted">${T('មិនបានប្រៀបធៀបទេ ដើម្បីកុំឲ្យស្តុកកម្មវិធីថ្ងៃមួយ ប្រៀបនឹង SAP ថ្ងៃផ្សេង។', 'Nothing is compared, so app stock of one day is never set against SAP of another day.')}${cmpDay < '2026-11-13' ? ' ' + T('មុនថ្ងៃ 13-11-2026 កម្មវិធីមិនទាន់មានស្តុក។', 'Before 13-11-2026 the app had no stock yet.') : ''}</span>
         ${odNear(odK, cmpDay) ? `<button type="button" class="btn sm" id="odNear">${T('ប្រើ', 'Use')} ${esc(dmy(odNear(odK, cmpDay)))} (${T('ជិតបំផុត', 'nearest')})</button>` : ''}</section>` : ''}
@@ -1460,6 +1461,7 @@
     if ($('#onlyVar')) $('#onlyVar').onchange = e => { F.onlyVar = e.target.checked; F.sapSt = F.onlyVar ? 'var' : 'all'; sap(); };
     PF.forEach((f, k) => { if ($('#sf' + k)) $('#sf' + k).onchange = e => { SFV[f[0]] = e.target.value; sap(); }; });
     if ($('#sfWh')) $('#sfWh').onchange = e => { SWH = e.target.value; sap(); };
+    if ($('#sfSl')) $('#sfSl').onchange = e => { SSL = e.target.value; sap(); };
     if ($('#sq')) keep('#sq', v => { sq = v; sap(); });
     if (res) setTimeout(fitRep, 0);
     if ($('#sfr')) $('#sfr').onchange = e => { SR = e.target.value; sap(); };
@@ -1509,7 +1511,7 @@
   const PT = { head: null, rows: [], at: 0, busy: false, err: '' };
   const PF = [['Material Group L1', 'ក្រុម L1', 'Material Group L1'], ['Material Group L2', 'ក្រុម L2', 'Material Group L2'], ['Material Group L3', 'ក្រុម L3', 'Material Group L3'],
     ['Material Group L4', 'ក្រុម L4', 'Material Group L4'], ['Size', 'ទំហំ', 'Size'], ['Grade', 'Grade', 'Grade'], ['Brand', 'ម៉ាក', 'Brand'], ['ABC Class', 'ថ្នាក់', 'Class']];
-  const SFV = {}; let sq = '', SR = '', SBIN = [], SMAT = [], SWH = '';   // SWH = warehouse of the SAP check (Kim, 24 Dec: from the SLoc → WH Group map)   // Bin + Material multi-pick (Kim, 28 Nov)
+  const SFV = {}; let sq = '', SR = '', SBIN = [], SMAT = [], SWH = '', SSL = '';   // SWH = warehouse of the SAP check (Kim, 24 Dec: from the SLoc → WH Group map)   // Bin + Material multi-pick (Kim, 28 Nov)
   function loadProducts() {
     if (PT.busy || (PT.head && Date.now() - PT.at < 600000)) return;
     if (DEMO) {
