@@ -18,7 +18,7 @@
  * Pure rules (countedPcs, countedQty, statusOf, validateCount, accuracyPct, todayList) live in rules.gs.
  */
 
-const SH = { BIN: 'Bin Master', STK: 'Stock On Hand', CNT: 'Counts', SET: 'Settings', LED: 'Stock Ledger', PM: 'Product Master', VAR: 'Variance Log', VSN: 'Variance Snapshots', GI: 'GI Reconciliation', DOC: 'Doc Scans', TASK: 'Count Tasks', CMT: 'Stock Comments' };
+const SH = { BIN: 'Bin Master', STK: 'Stock On Hand', CNT: 'Counts', SET: 'Settings', LED: 'Stock Ledger', PM: 'Product Master', VAR: 'Variance Log', VSN: 'Variance Snapshots', GI: 'GI Reconciliation', DOC: 'Doc Scans', TASK: 'Count Tasks', CMT: 'Stock Comments', MQ: 'Move Queue' };
 // Product Master = pipe materials with pieces per bundle and kg per piece (from Kim's Product Master file). It turns a count in
 // bundles / pieces into kg. Filled once from ProductMaster.gs when the tab is empty; after that the tab is edited by hand.
 const PM_COLS = ['Material', 'Description', 'Pipe Size', 'Pcs per Bundle', 'Kg per Pc', 'Source'];
@@ -77,8 +77,9 @@ function route_(action, p, user) {
     case 'submit': return withLock_(() => submit_(user, p.count || {}));
     case 'out': return withLock_(() => out_(user, p.out || {}));
     case 'ledger': return ledger_(user, p);
-    case 'move': return withLock_(() => move_(user, p));
-    case 'moveBatch': return moveBatch_(user, p);   // Kim, 18 Dec 2026: Stock IN basket, all lines in one request
+    case 'move': if (p.q) { const r = mqRun_(user, [p])[0]; if (!r.ok) fail_(r.code, r.message); return r.res; } return withLock_(() => move_(user, p));
+    case 'moveBatch': if (p.q) return { results: mqRun_(user, Array.isArray(p.lines) ? p.lines.slice(0, 80) : []) }; return moveBatch_(user, p);
+    case 'qStatus': return { items: mqStatus_(Array.isArray(p.ids) ? p.ids.slice(0, 100) : []) };   // phones ask how their queued lines went   // Kim, 18 Dec 2026: Stock IN basket, all lines in one request
     case 'transfer': return withLock_(() => transfer_(user, p));
     case 'card': return card_(user, p);
     case 'binCards': return binCards_(user, p);
@@ -1968,6 +1969,97 @@ function move_(user, p) {
   ledgerAppend_([ledgerRow_(id, now, type, b.bin, s, qty, balance, Object.assign({ Reference: reference, Remark: clip_(p.remark, 200), User: name_(who, user), 'Request ID': clip_(p.requestId, 80) }, lateCols))]);
   setBook_(sheet_(SH.STK, STK_COLS), s, balance);
   return { id: id, balance: balance, uom: s.uom };
+}
+
+// ---- Move queue (Kim, 24 Dec 2026): saves are ACCEPTED at once, posted in order ----
+// A phone no longer waits in the one script lock. Its Stock IN / OUT lines are first written to the "Move Queue" tab (no lock, about 1 s),
+// then whoever holds the lock posts the queue in order (move_ is unchanged: same checks, same ledger). A 1-minute trigger finishes
+// anything left. The line's requestId is the key: sent twice, it is queued once and posted once. The phone asks qStatus for the outcome.
+const MQ_COLS = ['Request ID', 'Queued At', 'User', 'Payload', 'Status', 'Result', 'Tries'];
+const mqSheet_ = () => sheet_(SH.MQ, MQ_COLS);
+function mqTrigger_() {
+  if (prop_('MQ_TRIG')) return;
+  try {
+    if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'mqTick')) ScriptApp.newTrigger('mqTick').timeBased().everyMinutes(1).create();
+    PropertiesService.getScriptProperties().setProperty('MQ_TRIG', '1');
+  } catch (e) { console.warn('Move queue trigger: ' + e); }
+}
+function mqEnqueue_(user, lines) {
+  counter_(user);   // not allowed to count = refused now, not later
+  mqTrigger_();
+  const sh = mqSheet_(), last = sh.getLastRow(), have = {};
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(r => { have[String(r[0])] = 1; });
+  const now = fmt_(new Date(), 'yyyy-MM-dd HH:mm:ss'), u = JSON.stringify(Object.assign({}, user, { session: undefined }));
+  lines.forEach(p => {
+    const id = clip_(p && p.requestId, 80);
+    if (!id) fail_('BAD', 'Missing request id.');
+    if (have[id]) return;
+    have[id] = 1;
+    sh.appendRow([id, now, u, JSON.stringify(p), 'NEW', '', 0]);   // appendRow is atomic: two phones never overwrite each other
+  });
+}
+/** Posts queued lines oldest first, one lock turn per line, until the queue is empty or `ms` has passed. */
+function mqDrain_(ms, firstWait) {
+  const t0 = Date.now(), lock = LockService.getScriptLock();
+  let n = 0;
+  while (Date.now() - t0 < ms) {
+    if (!lock.tryLock(n ? 3000 : firstWait)) break;
+    try {
+      const sh = mqSheet_(), last = sh.getLastRow();
+      if (last < 2) break;
+      const vals = sh.getRange(2, 1, last - 1, 7).getValues(), i = vals.findIndex(r => r[4] === 'NEW');
+      if (i < 0) break;
+      const r = vals[i], row = i + 2;
+      let res, st = 'DONE';
+      try { res = { ok: true, res: move_(JSON.parse(r[2]), JSON.parse(r[3])) }; }
+      catch (e) {
+        const m = /^([A-Z_]+):\s*([\s\S]*)$/.exec(String(e.message || ''));
+        if (m) { res = { ok: false, code: m[1], message: m[2] }; st = 'ERR'; }
+        else {
+          const tries = Number(r[6]) + 1;   // a hiccup of Google's services: try again, up to 3 times
+          if (tries < 3) { sh.getRange(row, 7).setValue(tries); n++; continue; }
+          res = { ok: false, code: 'SERVER', message: String(e.message || e) }; st = 'ERR';
+        }
+      }
+      sh.getRange(row, 5, 1, 2).setValues([[st, JSON.stringify(res)]]);
+      n++;
+    } finally { lock.releaseLock(); }
+  }
+  return n;
+}
+function mqStatus_(ids) {
+  const sh = mqSheet_(), last = sh.getLastRow(), out = {}, want = {};
+  ids.forEach(i => { want[String(i)] = 1; });
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, 6).getValues().forEach(r => { const id = String(r[0]); if (want[id]) out[id] = { s: r[4], r: r[5] ? JSON.parse(r[5]) : null }; });
+  return out;
+}
+/** Queue the lines, post what we can inside a few seconds, answer each line: posted, refused, or still queued. */
+function mqRun_(user, lines) {
+  if (!lines.length) fail_('BAD', 'No lines to save.');
+  mqEnqueue_(user, lines);
+  mqDrain_(8000, 5000);
+  const st = mqStatus_(lines.map(l => clip_(l.requestId, 80)));
+  return lines.map(l => {
+    const x = st[clip_(l.requestId, 80)];
+    if (x && x.s === 'DONE' && x.r) return x.r;
+    if (x && x.s === 'ERR' && x.r) return x.r;
+    return { ok: true, res: { queued: true } };
+  });
+}
+/** Time trigger, every minute: post whatever is still waiting, then drop finished rows older than 2 days. */
+function mqTick() {
+  mqDrain_(50000, 20000);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    const sh = mqSheet_(), last = sh.getLastRow();
+    if (last < 2) return;
+    const cut = fmt_(new Date(Date.now() - 2 * 86400000), 'yyyy-MM-dd HH:mm:ss'), v = sh.getRange(2, 1, last - 1, 5).getValues();
+    let k = 0;
+    while (k < v.length && v[k][4] !== 'NEW' && String(v[k][1]) < cut) k++;
+    if (k) sh.deleteRows(2, k);
+  } finally { lock.releaseLock(); }
 }
 
 // Moves stock of one line to another bin. Everything is checked first; then both ledger rows are written in one write
