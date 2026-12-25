@@ -628,31 +628,48 @@
   const qrCanvas = document.createElement('canvas');
   async function decodeQr(src) {
     const w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height;
+    decodeQr.sure = false;
     if (!w || !h) return '';
     if ('BarcodeDetector' in window) {
       try { const r = await new window.BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'itf', 'upc_a', 'codabar', 'data_matrix'] }).detect(src); if (r[0]) return r[0].rawValue; } catch (e) { /* fall back to jsQR */ }
     }
     const jsQR = await loadQrLib();
-    const k = Math.min(1, 720 / Math.max(w, h));
-    qrCanvas.width = Math.round(w * k); qrCanvas.height = Math.round(h * k);
-    const ctx = qrCanvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(src, 0, 0, qrCanvas.width, qrCanvas.height);
-    const img = ctx.getImageData(0, 0, qrCanvas.width, qrCanvas.height);
-    const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
-    if (code) return code.data;
+    // Kim, 26 Dec 2026 (iPhone too slow): from the live camera, read only the middle square first. It is small and quick,
+    // so many frames a second are tried. The whole picture and the line barcodes are tried on every second miss.
+    const live = !!src.videoWidth;
+    const draw = (cv, side, sx, sy, sw, sh) => {
+      const k = Math.min(1, side / Math.max(sw, sh));
+      cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(src, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      return ctx;
+    };
+    const qr = (side, sx, sy, sw, sh, invert) => {
+      const ctx = draw(qrCanvas, side, sx, sy, sw, sh);
+      const code = jsQR(ctx.getImageData(0, 0, qrCanvas.width, qrCanvas.height).data, qrCanvas.width, qrCanvas.height, { inversionAttempts: invert });
+      if (code && code.data) decodeQr.sure = true;
+      return code ? code.data : '';
+    };
+    if (live) {
+      const side = Math.round(Math.min(w, h) * 0.8);
+      const hit = qr(600, Math.round((w - side) / 2), Math.round((h - side) / 2), side, side, 'dontInvert');
+      if (hit) return hit;
+      if ((decodeQr.n = (decodeQr.n || 0) + 1) % 2) return '';
+    }
+    const full = qr(720, 0, 0, w, h, 'attemptBoth');
+    if (full) return full;
     // Line barcodes (batch / material labels, Kim 19 Nov): iPhone has no BarcodeDetector, so the zxing reader reads them,
     // at up to 1280px because thin bars are lost when the picture is made small.
     const zx = await zxReader();
     if (!zx) return '';
-    const k2 = Math.min(1, 1280 / Math.max(w, h));
-    zxCanvas.width = Math.round(w * k2); zxCanvas.height = Math.round(h * k2);
-    zxCanvas.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, zxCanvas.width, zxCanvas.height);
+    draw(zxCanvas, 1280, 0, 0, w, h);
     try { return zx.decodeFromCanvas(zxCanvas).getText(); } catch (e) { return ''; }
   }
   const zxCanvas = document.createElement('canvas');
   // Live camera: a code is taken only when the same text is read twice in a row (Kim, 3 Dec 2026: DN 5011993935 was saved as
   // 501199393 because one blurry frame of a line barcode gave a short read). A photo is still read once.
-  const twice = () => { let last = '', n = 0; return t => { t = String(t || '').trim(); if (!t) return ''; n = t === last ? n + 1 : 1; last = t; return n >= 2 ? t : ''; }; };
+  // A QR code read by jsQR checks itself, so one read is enough there.
+  const twice = () => { let last = '', n = 0; return t => { t = String(t || '').trim(); if (!t) return ''; n = t === last ? n + 1 : 1; last = t; return n >= 2 || decodeQr.sure ? t : ''; }; };
   let zxP = null;
   const zxReader = () => (zxP = zxP || import('../vendor/zxing-browser.min.js').then(z => new z.BrowserMultiFormatReader(new Map([[3, true]]))).catch(() => { zxP = null; return null; }));
   const scanner = { on: false, stream: null, timer: 0 };
@@ -676,7 +693,7 @@
       const tick = async () => {
         if (!scanner.on) return;
         const text = ok2(await decodeQr(video).catch(() => ''));
-        if (text) { scanBeep(); stopScan(); openBin(text.trim()); } else scanner.timer = setTimeout(tick, 180);
+        if (text) { scanBeep(); stopScan(); openBin(text.trim()); } else scanner.timer = setTimeout(tick, 60);
       };
       tick();
     } catch (e) {
@@ -897,7 +914,7 @@
         const tick = async () => {
           if (!on) return;
           const text = ok2(await decodeQr(video).catch(() => ''));
-          if (text) { scanBeep(); close(); onText(text.trim()); } else timer = setTimeout(tick, 180);
+          if (text) { scanBeep(); close(); onText(text.trim()); } else timer = setTimeout(tick, 60);
         };
         tick();
       } catch (e) { bg.querySelector('.qr-view').hidden = true; bg.querySelector('[data-msg]').textContent = T('មិនអាចបើកកាមេរ៉ាបានទេ។ សូមវាយកូដ។', 'Cannot open the camera. Please type the code.'); }
@@ -1780,7 +1797,7 @@
           if (!on) return;
           const text = ok2(await decodeQr(video).catch(() => ''));
           if (text) take(text);
-          timer = setTimeout(tick, 180);
+          timer = setTimeout(tick, 60);
         };
         tick();
       } catch (e) { bg.querySelector('.qr-view').hidden = true; bg.querySelector('[data-msg]').textContent = T('មិនអាចបើកកាមេរ៉ាបានទេ។ សូមវាយកូដ។', 'Cannot open the camera. Please type the code.'); }
