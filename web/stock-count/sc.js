@@ -1635,7 +1635,7 @@
     bg.className = 'sheet-bg';
     bg.innerHTML = `<div class="sheet dupask pulse" role="alertdialog" aria-modal="true">
       <div class="dupask-ic">📋</div>
-      <h3>${T(n + ' បន្ទាត់នៅតែជាលេខ MB52', n + ' line' + (n > 1 ? 's are' : ' is') + ' still the MB52 number')}</h3>
+      <h3>${T(n + ' បន្ទាត់នៅតែជាលេខបំពេញស្វ័យប្រវត្តិ', n + ' line' + (n > 1 ? 's are' : ' is') + ' still the auto-filled number')}</h3>
       <p class="muted">${T('តើអ្នកបានរាប់ ហើយចំនួនដូចគ្នាឬទេ? បើមិនទាន់ទេ សូមត្រឡប់ទៅរាប់។', 'Did you count it and is it the same? If not, go back and count.')}</p>
       <div class="dupask-btns"><button type="button" class="btn ghost" data-no>${T('ត្រឡប់ទៅពិនិត្យ', 'Check again')}</button><button type="button" class="btn ok" data-yes>${T('បាទ ដូចគ្នា', 'Yes, counted the same')}</button></div></div>`;
     bg.onclick = e => { if (e.target === bg || e.target.closest('[data-no]')) bg.remove(); else if (e.target.closest('[data-yes]')) { bg.remove(); onYes(); } };
@@ -1935,21 +1935,21 @@
       };
       cMove();
     } else if ($('#cPad')) $('#cPad').hidden = true;
-    // Count: when the batch sits in this bin only, MB52 unrestricted = the bin's stock, so it is filled in (editable). Several bins: nothing is filled, MB52 cannot split it.
+    // Kim, 25 Dec 2026: the count is filled with this bin's quantity from Stock On Hand (the EWM paste); always changeable.
     const mbCount = () => {
-      if (!isCount || !S.batchQty) return;
+      if (!isCount) return;
       (b.lines || []).forEach((l, i) => {
-        const mq = l.extra ? null : mbQty(l.material, l.batch); if (mq == null || !(mq > 0)) return;
-        if ((S.stock || []).some(x => sameLot(x, l.material, l.batch) && x.bin !== b.bin && Number(x.book) > 0)) return;
+        const bq = l.extra ? 0 : Number(l.book); if (!(bq > 0)) return;
         const f = isKg(l.uom) ? 'kg' : 'pieces', el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`), c = comb(i);
-        if (!el || !(c.bundles === '' && c.kg === '' && c.pieces === '')) return;
-        const v = f === 'kg' ? String(round3(mq)) : String(Math.round(mq)); el.value = v; mbPre[i] = v;
+        if (!el || !(c.bundles === '' && c.kg === '' && c.pieces === '') || (f !== 'kg' && !Number.isInteger(bq))) return;
+        const v = String(f === 'kg' ? round3(bq) : bq); el.value = v; mbPre[i] = v;
+      });
+      (b.lines || []).forEach((l, i) => {
         const ln = document.querySelector(`.cline[data-line="${i}"]`);
-        if (ln && !ln.querySelector('.mbhint')) ln.insertAdjacentHTML('afterbegin', `<div class="mbhint" data-mbl="${i}"><b>MB52${S.qtyDate ? ' ' + esc(S.qtyDate) : ''}</b> · ${T('បំពេញស្វ័យប្រវត្តិ ' + fmtQty(mq) + ' ' + l.uom + ' · សូមពិនិត្យ ឬកែ', 'auto-filled ' + fmtQty(mq) + ' ' + l.uom + ' · check it or change it')}</div>`);
+        if (mbPre[i] != null && ln && !ln.querySelector('.mbhint')) ln.insertAdjacentHTML('afterbegin', `<div class="mbhint" data-mbl="${i}">${T('បំពេញស្វ័យប្រវត្តិ ' + fmtQty(l.book) + ' ' + l.uom + ' ពីស្តុកក្នុងបញ្ជី · សូមពិនិត្យ ឬកែ', 'auto-filled ' + fmtQty(l.book) + ' ' + l.uom + ' from stock on hand · check it or change it')}</div>`);
       });
       refresh();
     };
-    if (isCount) askBatches().then(() => { if (document.body.contains($('#submit'))) mbCount(); });
     const mbUntouched = () => (b.lines || []).map((l, i) => i).filter(i => mbPre[i] != null && fv(i, isKg(b.lines[i].uom) ? 'kg' : 'pieces') === mbPre[i] && !hasD(i) && !(shortB[i] || []).length);
     const anyOut = () => (b.lines || []).some((l, i) => Number((document.querySelector(`[data-i="${i}"][data-f="outQty"]`) || {}).value) > 0);
     document.querySelectorAll('.lines input, .cgrid input').forEach(el => { el.oninput = refresh; });
@@ -1987,6 +1987,7 @@
       $('#cFind').onkeydown = e => { if (e.key === 'Enter') find($('#cFind').value); };
       if (S.gotoLine) { const j = (b.lines || []).findIndex(l => draftKey(l) === S.gotoLine); S.gotoLine = ''; if (j >= 0) setTimeout(() => jump(j), 0); }
     }
+    if (isCount) mbCount();
     $('#back').onclick = () => { S.view = 'bin'; route(); };
     $('#submit').onclick = () => {
       if (!isCount) return submitOut();
