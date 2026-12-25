@@ -1659,7 +1659,7 @@ function boot_(user) {
   }
   const stock = sh.stock, list = sh.list, products = sh.products, dash = sh.dash;
   return { whSloc: whMap_().sloc, user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who),
-      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin },
+      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin, countExtra: true },
     today: sh.today, bins: list, stock: stock, products: products, binCount: list.length, binSrc: sh.binSrc, dash: dash, ms: tm };
 }
 
@@ -1769,6 +1769,10 @@ function binInfo_(user, code) {
 // ---------------------------------------------------------------- save a count (all SKU lines of a bin, one submit)
 function submit_(user, c) {
   const who = counter_(user);
+  // The same count sent twice (slow network, saved on the phone) is answered again, not written again.
+  const rk = c.requestId ? 'cnt_' + clip_(c.requestId, 80) : '';
+  const done = rk && CacheService.getScriptCache().get(rk);
+  if (done) return JSON.parse(done);
   const st = settings_();
   const bin = String(c.bin || '').trim();
   const b = bins_().find(x => x.bin.toUpperCase() === bin.toUpperCase());
@@ -1781,7 +1785,8 @@ function submit_(user, c) {
   lines.forEach(l => {
     const bad = validateCount(l);
     if (bad) fail_('BAD', bad);
-    const s = stock.find(x => lineKey_(Object.assign({ bin: b.bin }, x)) === lineKey_(Object.assign({ bin: b.bin }, l)));
+    let s = stock.find(x => lineKey_(Object.assign({ bin: b.bin }, x)) === lineKey_(Object.assign({ bin: b.bin }, l)));
+    if (!s && l.extra) { s = extraLine_(b.bin, l); stock.push(s); }   // found in the bin but not on its list (Kim, 25 Dec 2026)
     if (!s) fail_('NOLINE', 'Material ' + l.material + ' is not in this bin.');
     // Any one of Bundle / Kg / Pcs is enough. The book is compared and changed only when the box in the book unit is filled.
     // Damaged part of the count (Kim, 27 Nov, point 7): already included in Bundle / Kg / Pcs; saved apart as Damaged Qty + Damage Type.
@@ -1812,8 +1817,24 @@ function submit_(user, c) {
   markBin_(b.bin, fmt_(now, 'yyyy-MM-dd HH:mm'), rows.some(r => r.cmp) ? worst : '');
   try { taskDoneBin_(user, b.bin, now); } catch (e) { console.error('task done: ' + e); }   // a saved count closes this person's task for the bin
   const hist = history_();
-  return { id: id, status: worst, lines: rows.map(r => ({ material: r.s.material, desc: r.s.desc, uom: r.s.uom, book: r.s.book, counted: r.cmp ? r.counted : null, diff: r.cmp ? r.diff : null, status: r.status })),
+  const res = { id: id, status: worst, lines: rows.map(r => ({ material: r.s.material, desc: r.s.desc, uom: r.s.uom, book: r.s.book, counted: r.cmp ? r.counted : null, diff: r.cmp ? r.diff : null, status: r.status })),
     accuracy: accuracyPct(hist[b.bin] || [], st.win) };
+  if (rk) CacheService.getScriptCache().put(rk, JSON.stringify(res), 21600);
+  return res;
+}
+
+/** Adds a Stock On Hand row with Book Qty 0 for a batch found during a count that the bin's list does not have. */
+function extraLine_(bin, l) {
+  const material = clip_(l.material, 40), batch = clip_(l.batch, 40), sloc = clip_(l.sloc, 10);
+  const m = pm_()[material.toUpperCase()];
+  if (!m) fail_('BAD', 'Material ' + material + ' is not in the Product Master.');
+  if (!batch) fail_('BAD', 'Enter the batch number.');
+  const s = { bin: bin, material: material, desc: m.desc || '', batch: batch, sloc: sloc, uom: m.uom || 'PC', pcsPerBundle: m.ppb > 0 ? m.ppb : 1, kgPerPc: m.kg || 0, book: 0 };
+  const sh = sheet_(SH.STK, STK_COLS);
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim());
+  const v = { Bin: bin, Material: material, Description: s.desc, Batch: batch, SLOC: sloc, UoM: s.uom, 'Pcs per Bundle': s.pcsPerBundle, 'Book Qty': 0 };
+  sh.getRange(sh.getLastRow() + 1, 1, 1, head.length).setNumberFormat('@').setValues([head.map(h => (v[h] == null ? '' : String(v[h])))]);
+  return s;
 }
 
 // ---------------------------------------------------------------- stock out (Out Qty per SKU line of a bin)
