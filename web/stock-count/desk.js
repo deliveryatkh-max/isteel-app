@@ -2593,6 +2593,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       download('mb51-compare-' + D.date + (bin ? '-bins' : '') + '.csv', out); };
   }
   function mb51View() {
+    // Like SAP check (Kim, 25 Dec): the Filter panel starts closed the first time; the Filter button opens and closes it after that.
+    try { const fk = 'fb_open_' + location.pathname.replace(/[^a-z0-9]+/gi, '_') + 'moves'; if (localStorage.getItem(fk + '_A') === null) { localStorage.setItem(fk + '_A', '1'); localStorage.setItem(fk, '0'); } } catch (e) { /* private window */ }
     // Kim, 5 Dec: opens on the last 7 days, joined from the MB51 files in Google Drive by themselves.
     // 25 Dec (Kim: "still load auto"): no automatic MB51 load on open; press Compare to load the range.
     if (!DEMO && !OD.mbl) OD.mbl = 1;
