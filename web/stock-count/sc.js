@@ -2045,6 +2045,7 @@
         const ln = document.querySelector(`.cline[data-line="${j}"]`); if (ln && ln.scrollIntoView) ln.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
       const find = text => {
         const t = String(text || '').trim().toUpperCase(); if (!t) return;
+        if ((S.bins || []).some(x => String(x.bin || '').trim().toUpperCase() === t)) return toast(T('នេះជាកូដទីតាំង មិនមែនបាច់ទេ', 'That is a bin code, not a batch'));
         const is = l => [l.batch, l.material].some(v => String(v || '').trim().toUpperCase() === t);
         const hits = (b.lines || []).map((l, i) => i).filter(i => is(b.lines[i])), open = hits.find(i => { const c = comb(i); return c.bundles === '' && c.kg === '' && c.pieces === ''; });
         if (open != null) return jump(open);
@@ -2057,7 +2058,10 @@
         toast(T('បាច់នេះមិនមានក្នុងទីតាំងនេះ៖ ', 'This batch is not listed in this bin: ') + t);
       };
       const isCode = (l, t) => [l.batch, l.material].some(v => String(v || '').trim().toUpperCase() === t);
+      const isBin = t => (S.bins || []).some(x => String(x.bin || '').trim().toUpperCase() === t);
+      const binMsg = () => T('នេះជាកូដទីតាំង មិនមែនបាច់ទេ', 'That is a bin code, not a batch');
       const describe = code => {
+        if (isBin(code.toUpperCase())) return binMsg();
         const t = code.toUpperCase(), l = allLines.find(x => isCode(x, t));
         if (l) return l.desc;
         const f = lookupBatch(code);
@@ -2067,6 +2071,7 @@
         const ask = [];
         codes.forEach(code => {
           const t = code.toUpperCase(), listed = allLines.filter(l => isCode(l, t));
+          if (!listed.length && isBin(t)) return;
           if (listed.length) { const d = draftGet(b.bin); d.pick = (d.pick || []).concat(listed.map(draftKey)); draftPut(b.bin, d); return; }
           if (!(S.settings && S.settings.countExtra)) return;
           if (draftGet(b.bin).extra.some(l => isCode(l, t))) return;
