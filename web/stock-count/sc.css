@@ -1061,3 +1061,24 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 .xpick small { display: block; font-weight: 500; }
 .binct { display: block; margin-top: 4px; font-weight: 700; color: #1d4ed8; }
 [data-theme="dark"] .binct { color: #93c5fd; }
+/* Apply count (admin) */
+.apply { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--bg, #f4f6fa); color: var(--text, #0f1f3d); }
+.aphead { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #011e41; color: #fff; }
+.aphead button { background: none; border: 0; color: #fff; font-size: 22px; cursor: pointer; }
+.apbody { flex: 1; overflow: auto; padding: 10px; }
+.apbar, .apfoot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.apbar input { padding: 6px 8px; border: 1px solid #cbd3e1; border-radius: 8px; font: inherit; }
+.apfoot { margin: 0; padding: 10px; border-top: 1px solid #cbd3e1; }
+.apfoot #apMsg { flex: 1; font-weight: 600; }
+.apchip { border: 1px solid #cbd3e1; background: transparent; color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.apchip.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.apwrap { overflow-x: auto; }
+.apwrap table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; }
+.apwrap th, .apwrap td { padding: 7px 8px; border-bottom: 1px solid #dde3ee; text-align: left; vertical-align: top; }
+.apwrap td small { display: block; opacity: .7; }
+.apwrap .n { text-align: right; white-space: nowrap; }
+.apwrap input[type=checkbox] { width: 18px; height: 18px; }
+.aptag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-weight: 600; font-size: 12px; color: #0f1f3d; background: #e5e7eb; }
+.aptag.ok { background: #dcfce7; } .aptag.qty { background: #fef3c7; } .aptag.mv { background: #dbeafe; } .aptag.new { background: #ede9fe; } .aptag.gone { background: #fee2e2; }
+.apgo { background: #16a34a; color: #fff; border: 0; border-radius: 10px; padding: 12px 18px; font: inherit; font-weight: 700; cursor: pointer; }
+.apgo:disabled { opacity: .5; }
