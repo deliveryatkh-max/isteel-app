@@ -8,8 +8,9 @@
   const KIND = { qty: ['ចំនួនខុស', 'Qty differs'], mv: ['ប្តូរទីតាំង', 'Moved'], new: ['មិនមានក្នុងបញ្ជី', 'Not on list'], gone: ['មិនបានស្កេន', 'Not scanned'], check: ['ពិនិត្យដោយដៃ', 'Check by hand'], ok: ['ត្រូវគ្នា', 'Matches'] };
   const MAX = 300;
   let box, A;
-  const can = l => l.st !== 'ok' && l.st !== 'check';
-  const what = l => (l.st === 'mv' ? T('ប្តូរមកពី ', 'Moves here from ') + l.from : l.st === 'gone' ? T('មិនបានស្កេន → 0', 'Not scanned → becomes 0')
+  // Kim, 25 Dec 2026: a line that wasn't scanned keeps its stock. It is always sent as skipped.
+  const can = l => l.st !== 'ok' && l.st !== 'check' && l.st !== 'gone';
+  const what = l => (l.st === 'mv' ? T('ប្តូរមកពី ', 'Moves here from ') + l.from : l.st === 'gone' ? T('មិនបានស្កេន · រក្សាដដែល', 'Not scanned · stays as is')
     : l.st === 'qty' ? T('ចំនួនខុស ', 'Qty differs ') + (l.now > l.book ? '+' : '') + q(Math.round((l.now - l.book) * 1000) / 1000) : T(KIND[l.st][0], KIND[l.st][1]));
   const shown = () => { const w = A.q.trim().toUpperCase().split(/\s+/).filter(Boolean);
     return A.lines.filter(l => (A.f === 'all' || l.st === A.f) && w.every(x => [l.bin, l.material, l.desc, l.batch].join(' ').toUpperCase().indexOf(x) >= 0)); };
@@ -74,9 +75,8 @@
     g('#apQ').oninput = e => { A.q = e.target.value; table(); };
     g('#apCsv').onclick = csv;
     g('#apGo').onclick = () => {
-      const zero = A.lines.filter(l => l.st === 'gone' && !A.skip.has(l.id)).length;
-      if (!confirm(T('អនុវត្ត ' + picked() + ' ការផ្លាស់ប្តូរ? (' + zero + ' ជួរក្លាយជា 0)', 'Change ' + picked() + ' lines of the stock list? ' + zero + ' of them become 0.'))) return;
-      send('applyDo', { since: A.since, sig: A.sig, skip: [...A.skip] }, r => T('បានអនុវត្ត ' + r.n + ' ជួរ · ', 'Applied ' + r.n + ' lines · ') + r.id);
+      if (!confirm(T('អនុវត្ត ' + picked() + ' ការផ្លាស់ប្តូរ?', 'Change ' + picked() + ' lines of the stock list? Lines not scanned stay as they are.'))) return;
+      send('applyDo', { since: A.since, sig: A.sig, skip: [...A.skip, ...A.lines.filter(l => l.st === 'gone').map(l => l.id)] }, r => T('បានអនុវត្ត ' + r.n + ' ជួរ · ', 'Applied ' + r.n + ' lines · ') + r.id);
     };
     g('#apUndo').onclick = () => {
       if (!confirm(T('ត្រឡប់ការអនុវត្តចុងក្រោយ?', 'Put the stock list back as it was before the last apply?'))) return;

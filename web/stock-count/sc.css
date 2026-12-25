@@ -1079,7 +1079,7 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 .apwrap .n { text-align: right; white-space: nowrap; }
 .apwrap input[type=checkbox] { width: 18px; height: 18px; }
 .aptag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-weight: 600; font-size: 12px; color: #0f1f3d; background: #e5e7eb; }
-.aptag.ok { background: #dcfce7; } .aptag.qty { background: #fef3c7; } .aptag.mv { background: #dbeafe; } .aptag.new { background: #ede9fe; } .aptag.gone { background: #fee2e2; }
+.aptag.ok { background: #dcfce7; } .aptag.qty { background: #fef3c7; } .aptag.mv { background: #dbeafe; } .aptag.new { background: #ede9fe; }
 .apgo { background: #16a34a; color: #fff; border: 0; border-radius: 10px; padding: 12px 18px; font: inherit; font-weight: 700; cursor: pointer; }
 .apgo:disabled { opacity: .5; }
 .ctop { display: flex; gap: 8px; align-items: flex-start; }
