@@ -1805,7 +1805,10 @@
       const show = () => { const p = prod(); q('#xDesc').textContent = p ? p.desc : q('#xMat').value ? T('រកមិនឃើញកូដនេះ', 'Code not found in the product list') : ''; q('#xAdd').disabled = !p || !q('#xBatch').value.trim(); };
       q('#xMat').oninput = show; q('#xBatch').oninput = show; show();
       q('#xScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { q('#xBatch').value = text; show(); }, '');
-      bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); };
+      // Codes still waiting from the open camera are asked one after another, so none is lost.
+      const left = S.askQ && S.askQ.bin === b.bin ? S.askQ.list.length : 0;
+      if (left) q('.sheet-top b').insertAdjacentText('beforeend', ' · ' + T('នៅសល់ ' + left, left + ' more'));
+      bg.onclick = e => { if (!e.target.closest('[data-close]')) return; bg.remove(); if (S.askQ && S.askQ.bin === b.bin && S.askQ.list.length) addExtra(S.askQ.list.shift()); };
       q('#xAdd').onclick = () => {
         const p = prod(), bv = q('#xBatch').value.trim();
         bg.remove(); addFound(p, bv);
