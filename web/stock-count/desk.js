@@ -2609,8 +2609,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const corOf = x => { const g = GI.map[String(x.key).toUpperCase()]; return !!(g && String(g.file || '').indexOf(COR) === 0); };
     LL.forEach(x => { if (x.res === 'cor' || corOf(x)) x.res = 'cor'; });
     const giLine = x => (corOf(x) ? null : GI.map[String(x.key).toUpperCase()] || null);
-    // Warehouse is applied to the lines before they are added up per product (Kim, 25 Dec: "nothing show"), so totals and chips are that warehouse only.
-    const LW = asArr(F.wh).length ? LL.filter(x => inSel(F.wh, x.wh)) : LL;
+    // Warehouse and SLoc are applied to the lines before they are added up per product (Kim, 25 Dec: "nothing show"), so totals and chips count only those.
+    const LW = asArr(F.wh).length || asArr(F.sloc).length ? LL.filter(x => inSel(F.wh, x.wh) && (!asArr(F.sloc).length || String(x.sloc || '-').split(', ').some(v => asArr(F.sloc).indexOf(v) >= 0))) : LL;
     const byP = MB.by === 'mat' || MB.by === 'matbin', L = byP ? mbGroup(LW) : LW;
     // A product row is GI confirmed when all its lines are; ticking it ticks its lines.
     const giOf = x => (x.agg ? (L0 => (L0.length && L0.every(giLine) ? giLine(L0[0]) : null))(x.lines.filter(l => l.res !== 'cor')) : giLine(x));   // corrections don't count (Kim, 17 Dec)
@@ -2628,7 +2628,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const xopt = linked(L, XP), fkey = { users: 'user' };
     const uq = f => withSel(xopt(fkey[f] || f, x => x[f]), F[fkey[f] || f]);
     const st = (key, val, opts) => { const set = xopt(key, val); return opts.filter(o => !res || set.has(o[0]) || asArr(F[key]).indexOf(o[0]) >= 0); };
-    const rows = L.filter(x => (!MB.only || MB.only.has(String(x.key).toUpperCase())) && inSel(F.res, x.res) && inSel(F.note, x.note || '-') && inSel(F.gi, giOf(x) ? 'gi' : '-') && split(x.doc, F.doc) && inSel(F.ref, x.ref) && split(x.users, F.user) && (!F.mvt.length || String(x.mvt).split(', ').some(m => F.mvt.indexOf(m) >= 0)) && inSel(F.grp, x.grp) && inSel(F.grp2, x.grp2 || '-') && inSel(F.sloc, x.sloc || '-') && split(x.atype, F.atype) && (!F.dfrom || x.day >= F.dfrom) && (!F.dto || (x.day && x.day <= F.dto))
+    const rows = L.filter(x => (!MB.only || MB.only.has(String(x.key).toUpperCase())) && inSel(F.res, x.res) && inSel(F.note, x.note || '-') && inSel(F.gi, giOf(x) ? 'gi' : '-') && split(x.doc, F.doc) && inSel(F.ref, x.ref) && split(x.users, F.user) && (!F.mvt.length || String(x.mvt).split(', ').some(m => F.mvt.indexOf(m) >= 0)) && inSel(F.grp, x.grp) && inSel(F.grp2, x.grp2 || '-') && split(x.atype, F.atype) && (!F.dfrom || x.day >= F.dfrom) && (!F.dto || (x.day && x.day <= F.dto))
       && hit(F.q, [x.ref, x.doc, x.material, x.desc, x.batch, x.bin]));
     const cnt = k => L.filter(x => x.res === k).length;
     const sumU = f => { const u = {}; rows.forEach(x => { if (x[f] == null) return; u[x.uom] = (u[x.uom] || 0) + Number(x[f]); }); return Object.keys(u).sort().map(k => `${fmtQty(round3(u[k]))} ${esc(k)}`).join('<br>') || '0'; };
@@ -2637,7 +2637,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const atPill = x => String(x.atype || '').split(', ').filter(Boolean).map(a => `<span class="atp at-${a.toLowerCase()}${x.atSap ? ' sap' : ''}" title="${x.atSap ? esc(T('ពី Movement type ក្នុង SAP', 'From the SAP movement type')) : ''}">${a === 'IN' ? '⬇' : a === 'OUT' ? '⬆' : '⇄'} ${esc(ATL[a] || a)}</span>`).join(' ');
     const prodGrp = k => Array.from(new Set((S.products || []).map(p => p[k]).filter(Boolean))).sort();
     // Before Compare: Material Group and L2 come from the product master, Warehouse comes from the Warehouse tab; App type, Result and GI Status show their fixed choices.
-    const FL = [['mbwh', T('ឃ្លាំង', 'Warehouse'), 'wh', Array.from(new Set(Object.values(D.whSloc || {}).concat(LL.map(x => x.wh)).filter(Boolean))).sort().map(v => [v, v])], ['mbuser', T('អ្នកប្រើ', 'User'), 'user', uq('users').map(v => [v, v])], ['mbgrp', T('ក្រុមសម្ភារៈ', 'Material Group'), 'grp', (res ? uq('grp') : prodGrp('group')).map(v => [v, v])],
+    const FL = [['mbwh', T('ឃ្លាំង', 'Warehouse'), 'wh', Array.from(new Set(Object.values(D.whSloc || {}).concat(LL.map(x => x.wh)).filter(Boolean))).sort().map(v => [v, v])], ['mbsloc', 'SLoc', 'sloc', Array.from(new Set(Object.keys(D.whSloc || {}).concat(...LL.map(x => String(x.sloc || '').split(', ')), asArr(F.sloc)).filter(Boolean))).sort().map(v => [v, v])], ['mbuser', T('អ្នកប្រើ', 'User'), 'user', uq('users').map(v => [v, v])], ['mbgrp', T('ក្រុមសម្ភារៈ', 'Material Group'), 'grp', (res ? uq('grp') : prodGrp('group')).map(v => [v, v])],
       ['mbgrp2', T('ក្រុមសម្ភារៈ L2', 'Material Group L2'), 'grp2', (res ? withSel(xopt('grp2', x => x.grp2 || '-'), F.grp2) : prodGrp('group2')).map(v => [v, v === '-' ? '—' : v])],
       ['mbatype', T('ប្រភេទក្នុងកម្មវិធី', 'App type'), 'atype', st('atype', x => x.atype, ['IN', 'OUT', 'TRANSFER'].map(a => [a, ATL[a]]))], ['mbres', T('លទ្ធផល', 'Result'), 'res', st('res', x => x.res, Object.keys(MBR).map(k => [k, T(MBR[k][0], MBR[k][1])]))],
       ['mbgi', 'GI Status', 'gi', st('gi', x => (giOf(x) ? 'gi' : '-'), [['gi', T('បាន GI', 'GI confirmed')], ['-', T('មិនទាន់ GI', 'Not yet GI')]])], ['mbdoc', 'Mat. doc', 'doc', uq('doc').map(v => [v, v])]];
