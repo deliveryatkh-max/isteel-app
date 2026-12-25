@@ -806,11 +806,11 @@
   // Multi-select filter (Kim, 27 Nov: "allow multiple selection"). State is an array; empty = All.
   const inSel = (sel, v) => !sel || !sel.length || (Array.isArray(sel) ? sel.indexOf(String(v)) >= 0 : sel === String(v));
   const asArr = v => (Array.isArray(v) ? v : v ? [v] : []);
-  function msel(id, label, opts, sel) {
+  function msel(id, label, opts, sel, typeable) {
     const a = asArr(sel), lab = v => { const o = opts.find(x => x[0] === v); return o ? o[1] : v; };
     const txt = !a.length ? T('ទាំងអស់', 'All') : a.length <= 2 ? a.map(lab).join(', ') : a.length + ' ' + T('បានជ្រើស', 'selected');
     return `<div class="fb-field">${label}<div class="msel" id="${id}"><button type="button" class="msel-btn${a.length ? ' on' : ''}">${esc(txt)}</button><div class="msel-pop" hidden>
-      ${opts.length > 8 ? `<input type="search" class="msel-q" placeholder="${T('ស្វែងរក', 'Search')}">` : ''}<div class="msel-acts"><button type="button" data-ms="all">${T('ជ្រើសទាំងអស់', 'Select all')}</button><button type="button" data-ms="none">${T('សម្អាត', 'Clear')}</button></div>
+      ${opts.length > 8 || typeable ? `<input type="search" class="msel-q" placeholder="${T('ស្វែងរក', 'Search')}">` : ''}<div class="msel-acts"><button type="button" data-ms="all">${T('ជ្រើសទាំងអស់', 'Select all')}</button><button type="button" data-ms="none">${T('សម្អាត', 'Clear')}</button></div>
       <div class="msel-list">${opts.map(o => `<label><input type="checkbox" value="${esc(o[0])}"${a.indexOf(o[0]) >= 0 ? ' checked' : ''}> ${esc(o[1])}</label>`).join('') || `<span class="muted">—</span>`}</div>
       <button type="button" class="msel-ok">OK</button></div></div></div>`;
   }
@@ -2669,7 +2669,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
         + `<span class="mbused muted">${MB.busy ? `⏳ ${T('កំពុងបើកឯកសារ MB51', 'Opening MB51 files')} ${esc(MB.busy)}` : res && !MB.R ? `📄 ${esc(MB.name)}` : ''}</span>`
         + (MB.err ? `<span class="bad">⚠️ ${esc(MB.err)}</span>` : '') + (OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : '')
         + (MB.R && MB.miss.length && !MB.busy ? `<div class="mbmiss">⚠️ ${T('គ្មានឯកសារ MB51 សម្រាប់ថ្ងៃ', 'No MB51 file for')} ${MB.miss.map(d => esc(dmy(d).slice(0, 5).replace('-', '/'))).join(', ')}</div>` : '')
-        + (res ? `<div class="mbfl">${FL.map(f => msel(f[0], f[1], f[3], F[f[2]])).join('')}</div>` : ''))}</div>
+        + (res ? `<div class="mbfl">${FL.map(f => msel(f[0], f[1], f[3], F[f[2]], true)).join('')}</div>` : ''))}</div>
       ${res ? `<div class="mbchips">${[['', T('កម្មវិធី', 'App'), res.nApp, ''], ['', 'MB51', res.nSap, ''], ['ok', T('ត្រូវគ្នា', 'Matched'), cnt('ok'), 'in'], ['qty', T('ចំនួនខុស', 'Qty different'), cnt('qty'), 'warn'],
         ['sap', T('មានតែក្នុង SAP', 'Only in SAP'), cnt('sap'), cnt('sap') ? 'out' : ''], ['app', T('មានតែក្នុងកម្មវិធី', 'Only in app'), cnt('app'), cnt('app') ? 'out' : ''], ['', T('ត្រូវគ្នា', 'match'), (L.length ? Math.round(cnt('ok') / L.length * 100) : 0) + '%', ''],
         ['', T('ខុសគ្នា %', 'Different %'), (difPct > 0 ? '+' : difPct < 0 ? '−' : '') + Math.abs(difPct) + '%', difPct ? 'out' : ''],
