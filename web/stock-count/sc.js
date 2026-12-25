@@ -1745,7 +1745,7 @@
     });
   }
   // Way A (Kim, 25 Dec): the camera stays open for one batch after another; Done adds them all at once.
-  function scanMany(describe, onDone) {
+  function scanMany(describe, onDone, skip) {
     stopScan();
     const bg = document.createElement('div');
     bg.className = 'sheet-bg';
@@ -1757,7 +1757,7 @@
     const close = () => { on = false; clearTimeout(timer); if (stream) stream.getTracks().forEach(x => x.stop()); bg.remove(); };
     const take = text => {
       const t = String(text).trim();
-      if (!t || got.some(x => x.toUpperCase() === t.toUpperCase())) return;
+      if (!t || skip(t.toUpperCase()) || got.some(x => x.toUpperCase() === t.toUpperCase())) return;
       got.push(t); scanBeep();
       bg.querySelector('.smany').insertAdjacentHTML('afterbegin', `<p><b>${esc(t)}</b> <span class="muted">${esc(describe(t))}</span></p>`);
       bg.querySelector('[data-done] span').textContent = got.length;
@@ -2081,7 +2081,9 @@
         S.askQ = { bin: b.bin, list: ask };
         route();
       });
-      $('#cScan').onclick = way === 'cam' ? () => scanMany(describe, takeMany)
+      // The label also has a material barcode: in the open camera it is passed over, only the batch counts.
+      const isMat = t => (S.products || []).some(p => String(p.material).trim().toUpperCase() === t) && !allLines.some(l => String(l.batch || '').trim().toUpperCase() === t);
+      $('#cScan').onclick = way === 'cam' ? () => scanMany(describe, takeMany, isMat)
         : () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), find, (allLines[0] || {}).batch);
       document.querySelectorAll('[data-way]').forEach(x => { x.onclick = () => { saveDraft(); localStorage.setItem('sc_way', x.dataset.way); route(); }; });
       document.querySelectorAll('[data-tick]').forEach(x => { x.onclick = () => {
