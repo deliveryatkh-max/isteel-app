@@ -1712,7 +1712,7 @@
   const draftClear = bin => { const all = jget(DRAFT_KEY, {}); delete all[String(bin).toUpperCase()]; put(DRAFT_KEY, JSON.stringify(all)); };
 
   // A batch found in the bin that is not on its list: pick the material and add it as a line with book 0.
-  function addExtra(batch) {
+  function addExtra(batch, material) {
     askBatches().then(() => {
       const b = S.bin, nk = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), bt = String(batch || '').trim().toUpperCase();
       const mats = {};
@@ -1721,9 +1721,10 @@
       const found = Object.keys(mats);
       const bg = document.createElement('div');
       bg.className = 'sheet-bg';
-      bg.innerHTML = `<div class="sheet"><div class="sheet-top"><b>${T('បាច់មិនមានក្នុងបញ្ជី', 'Batch not in this list')} · ${esc(b.bin)}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
+      bg.innerHTML = `<div class="sheet"><div class="sheet-top"><b>${material ? T('សម្ភារៈមិនមានក្នុងបញ្ជី', 'Material not in this list') : T('បាច់មិនមានក្នុងបញ្ជី', 'Batch not in this list')} · ${esc(b.bin)}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
         <label>Batch<input type="text" id="xBatch" autocomplete="off" value="${esc(batch || '')}"></label>
-        <label>${T('កូដសម្ភារៈ', 'Material code')}<input type="text" id="xMat" inputmode="numeric" autocomplete="off" list="xMats" value="${found.length === 1 ? esc(found[0]) : ''}"></label>
+        <button type="button" class="btn ghost" id="xScan">📷 ${T('ស្កេនបាច់', 'Scan batch')}</button>
+        <label>${T('កូដសម្ភារៈ', 'Material code')}<input type="text" id="xMat" inputmode="numeric" autocomplete="off" list="xMats" value="${esc(material || (found.length === 1 ? found[0] : ''))}"></label>
         <datalist id="xMats">${found.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
         <p class="muted" id="xDesc"></p>
         <button type="button" class="btn big" id="xAdd">${T('បន្ថែមទៅការរាប់', 'Add to this count')}</button></div>`;
@@ -1732,6 +1733,7 @@
       const prod = () => (S.products || []).find(p => nk(p.material) === nk(q('#xMat').value));
       const show = () => { const p = prod(); q('#xDesc').textContent = p ? p.desc : q('#xMat').value ? T('រកមិនឃើញកូដនេះ', 'Code not found in the product list') : ''; q('#xAdd').disabled = !p || !q('#xBatch').value.trim(); };
       q('#xMat').oninput = show; q('#xBatch').oninput = show; show();
+      q('#xScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { q('#xBatch').value = text; show(); }, '');
       bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); };
       q('#xAdd').onclick = () => {
         const p = prod(), bv = q('#xBatch').value.trim();
@@ -1979,7 +1981,9 @@
         const have = new Set((b.lines || []).map(draftKey)), next = big && allLines.find(l => is(l) && !have.has(draftKey(l)));
         if (next) { const d = draftGet(b.bin); d.pick = (d.pick || []).concat([draftKey(next)]); draftPut(b.bin, d); S.gotoLine = draftKey(next); return route(); }
         if (hits.length) return jump(hits[0]);
-        if (S.settings && S.settings.countExtra) return addExtra(String(text).trim());
+        // A material code scanned or typed goes to the material box, not the batch box.
+        const code = (S.products || []).find(p => String(p.material).trim().toUpperCase() === t);
+        if (S.settings && S.settings.countExtra) return code ? addExtra('', code.material) : addExtra(String(text).trim());
         toast(T('បាច់នេះមិនមានក្នុងទីតាំងនេះ៖ ', 'This batch is not listed in this bin: ') + t);
       };
       $('#cScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), find, (allLines[0] || {}).batch);
