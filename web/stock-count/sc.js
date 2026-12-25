@@ -10,7 +10,8 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  const put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
+  const put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {
+    if (k !== 'sc_boot') try { localStorage.removeItem('sc_boot'); localStorage.setItem(k, v); } catch (e2) { /* private mode */ } } };
   const jget = (k, d) => { try { return JSON.parse(get(k)) || d; } catch (e) { return d; } };
 
   // Same rules as apps-script-stock-count/rules.gs (keep in step).
@@ -435,7 +436,7 @@
   window.SC_REFRESH = () => { boot(); };
   // Kim, 16 Dec 2026: a new IN / OUT / transfer / count shows on other screens within ~10 s. Every 8 s a tiny 'ver' call asks
   // the server for its change number; only when it changed is the data loaded again (never while typing or a form is open).
-  let liveVer = null, liveBusy = false;
+  let liveVer = null, liveBusy = false, liveAt = 0;
   setInterval(async () => {
     if (DEMO || liveBusy || document.visibilityState !== 'visible' || !navigator.onLine || !S.user || !signedIn()) return;
     liveBusy = true;
@@ -444,13 +445,14 @@
       const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox';
       const form = Array.from(document.querySelectorAll('.sheet')).some(x => x.offsetParent !== null && !x.hidden);
       const calm = /^(home|dash|stock|moves|binsum|review|varhist|tasks)$/.test(String(S.view || '')) && !typing && !form;
-      if (v && liveVer !== null && v !== liveVer && calm) {
+      if (v && liveVer !== null && v !== liveVer && calm && Date.now() - liveAt > 180000) {
+        liveAt = Date.now();
         const y = window.scrollY;
         const b = await api('boot'); useBoot(b); put(CACHE_KEY, JSON.stringify(b));
         if (window.SC_LIVE) window.SC_LIVE();
         route(); requestAnimationFrame(() => window.scrollTo(0, y));
         liveVer = v;
-      } else if (v && (liveVer === null || calm)) liveVer = v;
+      } else if (v && (liveVer === null || v === liveVer)) liveVer = v;
     } catch (e) { /* offline or server busy: try again next time */ }
     liveBusy = false;
   }, 8000);
@@ -1737,20 +1739,30 @@
         const line = { bin: b.bin, material: p.material, desc: p.desc, batch: bv, sloc: lot.sloc || '1021', uom: p.uom || (S.uomOf || {})[String(p.material).toUpperCase()] || 'PC',
           pcsPerBundle: Number(p.ppb) || 1, kgPerPc: Number(p.kg) || 0, book: 0, extra: true };
         const d = draftGet(b.bin);
-        if (!(b.lines || []).some(l => draftKey(l) === draftKey(line))) { d.extra.push(line); draftPut(b.bin, d); }
+        const same = (b.lines || []).find(l => draftKey(l) === draftKey(line));
+        if (same) d.pick = (d.pick || []).concat([draftKey(same)]); else d.extra.push(line);
+        draftPut(b.bin, d);
         bg.remove(); S.gotoLine = draftKey(line); route();
       };
     });
   }
 
   // Count or Out: a table of every SKU line in the bin, one submit.
+  const BIG_BIN = 30;
   function lineScreen(mode) {
-    const b = S.bin;
+    let b = S.bin;
     const isCount = mode === 'count';
     if (isCount) {   // lines added as not listed stay on the screen
       const have = new Set((b.lines || []).map(draftKey));
       b.lines = (b.lines || []).concat(draftGet(b.bin).extra.filter(l => !have.has(draftKey(l))));
       askBatches();
+    }
+    // Kim, 25 Dec 2026: a bin with many lines shows only the ones scanned or typed, so the phone stays fast.
+    const allLines = b.lines || [], big = isCount && allLines.length > BIG_BIN;
+    if (isCount) {
+      if (big) { const d = draftGet(b.bin), on = new Set((d.pick || []).concat(Object.keys(d.lines), d.extra.map(draftKey)));
+        b = Object.assign({}, b, { lines: allLines.filter(l => on.has(draftKey(l))) }); }
+      S.countLines = b.lines;
     }
     // Kim, 19 Dec: each count line gets its own colour box, so lines are easy to tell apart.
     const LINE_CLR = ['#2563eb', '#16a34a', '#f97316', '#9333ea', '#dc2626', '#0891b2'];
@@ -1779,7 +1791,8 @@
         <div class="mh-r"><span class="tbadge cnt">${T('រាប់ស្តុក', 'Count')}</span><div class="mh-sum" id="cSum"></div></div></section>`
         : `<section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${T('ចេញស្តុកពីទីតាំង', 'Stock out from this bin')}</div></section>`}
       ${isCount ? `<button type="button" class="btn blue big" id="cScan">📷 ${T('ស្កេនបាច់', 'Scan batch')}</button>
-        ${(b.lines || []).length ? '' : `<p class="muted">${T('ទីតាំងនេះគ្មានក្នុងបញ្ជីទេ។ ស្កេនបាច់ដែលរកឃើញ។', 'Nothing is listed in this bin. Scan the batch you find.')}</p>`}` : ''}
+        <div class="row"><input id="cFind" type="text" autocomplete="off" placeholder="${T('ឬវាយលេខបាច់', 'or type the batch')}"><button type="button" class="btn ghost shrink" id="cFindGo">OK</button></div>
+        ${big ? `<p class="muted">${T('ទីតាំងនេះមាន ' + allLines.length + ' បន្ទាត់។ ស្កេនបាច់នីមួយៗដើម្បីរាប់។', 'This bin lists ' + allLines.length + ' lines. Scan each batch to count it.')}</p>` : allLines.length ? '' : `<p class="muted">${T('ទីតាំងនេះគ្មានក្នុងបញ្ជីទេ។ ស្កេនបាច់ដែលរកឃើញ។', 'Nothing is listed in this bin. Scan the batch you find.')}</p>`}` : ''}
       ${isCount ? `<section class="card${foldGet() ? ' cfold' : ''}${oneGet() ? ' cone' : ''}" id="cLines"><div class="cnav"><button type="button" id="cPrev">← ${T('មុន', 'Previous')}</button><span id="cPos" class="muted"></span><button type="button" id="cNext">${T('បន្ទាប់', 'Next')} →</button><button type="button" id="cOne">${oneGet() ? T('ទាំងអស់', 'All lines') : T('មួយម្តង', 'One at a time')}</button></div>${rows}
         <div id="cPad"><div class="kdisp" id="cDisp"><button type="button" class="calcb" id="cCalc" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><span></span></div>
         <div class="kpad" hidden>${padHtml()}</div></div></section>`
@@ -1958,13 +1971,20 @@
       document.querySelectorAll('[data-rem]').forEach(el => { el.oninput = saveDraft; });
       const jump = j => { cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); refresh();
         const ln = document.querySelector(`.cline[data-line="${j}"]`); if (ln && ln.scrollIntoView) ln.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
-      $('#cScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => {
+      const find = text => {
         const t = String(text || '').trim().toUpperCase(); if (!t) return;
-        const hits = (b.lines || []).map((l, i) => i).filter(i => [b.lines[i].batch, b.lines[i].material].some(v => String(v || '').trim().toUpperCase() === t));
-        if (hits.length) return jump(hits.find(i => { const c = comb(i); return c.bundles === '' && c.kg === '' && c.pieces === ''; }) ?? hits[0]);
+        const is = l => [l.batch, l.material].some(v => String(v || '').trim().toUpperCase() === t);
+        const hits = (b.lines || []).map((l, i) => i).filter(i => is(b.lines[i])), open = hits.find(i => { const c = comb(i); return c.bundles === '' && c.kg === '' && c.pieces === ''; });
+        if (open != null) return jump(open);
+        const have = new Set((b.lines || []).map(draftKey)), next = big && allLines.find(l => is(l) && !have.has(draftKey(l)));
+        if (next) { const d = draftGet(b.bin); d.pick = (d.pick || []).concat([draftKey(next)]); draftPut(b.bin, d); S.gotoLine = draftKey(next); return route(); }
+        if (hits.length) return jump(hits[0]);
         if (S.settings && S.settings.countExtra) return addExtra(String(text).trim());
         toast(T('បាច់នេះមិនមានក្នុងទីតាំងនេះ៖ ', 'This batch is not listed in this bin: ') + t);
-      }, ((b.lines || [])[0] || {}).batch);
+      };
+      $('#cScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), find, (allLines[0] || {}).batch);
+      $('#cFindGo').onclick = () => find($('#cFind').value);
+      $('#cFind').onkeydown = e => { if (e.key === 'Enter') find($('#cFind').value); };
       if (S.gotoLine) { const j = (b.lines || []).findIndex(l => draftKey(l) === S.gotoLine); S.gotoLine = ''; if (j >= 0) setTimeout(() => jump(j), 0); }
     }
     $('#back').onclick = () => { S.view = 'bin'; route(); };
@@ -1985,7 +2005,7 @@
   const oneSet = v => { try { localStorage.setItem('sc_cone', v ? '1' : '0'); } catch (e) { /* private mode */ } };
   let countInfo = null;   // set by the count screen: total (good + damaged), damaged part and short bundles of a line
   function readLines(isCount) {
-    return (S.bin.lines || []).map((l, i) => {
+    return ((isCount ? S.countLines : S.bin.lines) || []).map((l, i) => {
       const base = { material: l.material, batch: l.batch, sloc: l.sloc };
       if (l.extra) base.extra = true;
       if (isCount) {
