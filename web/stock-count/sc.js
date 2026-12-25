@@ -727,6 +727,7 @@
     if (!b) {
       // Kim, 22 Dec 2026: offer to add the scanned bin (setting ADD_BIN_ENABLED on the server)
       if (S.settings && S.settings.addBin === false || !/^[A-Za-z0-9][A-Za-z0-9._()\/-]{2,39}$/.test(code.trim())) { toast(T('រកមិនឃើញទីតាំងនេះ', 'Bin not found')); return; }
+      if ((S.products || []).some(x => String(x.material).toUpperCase() === key)) { toast(T('នេះជាកូដទំនិញ មិនមែនទីតាំងទេ', 'That is a material code, not a bin')); return; }
       addBinAsk(code.trim().toUpperCase());
       return;
     }

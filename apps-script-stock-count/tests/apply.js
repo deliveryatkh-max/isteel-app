@@ -54,4 +54,11 @@ assert.deepStrictEqual(books(), before);
 const again = j(ctx.plan({ since: '2026-12-27' }));
 ctx.apply({ since: '2026-12-27', sig: again.sig, skip: [again.lines[2].id] });   // unticked line stays
 assert.deepStrictEqual(books(), [100, 150, 300, 500, 0, 10, 40, 70]);
+// Count rows carry Actual Bin (where counted) and SAP Bin (where the stock list has it).
+sheets['Bin Master'] = mk('Bin Master', [['STORAGE BIN', 'Warehouse', 'Active'], ['A', 'W', 'Yes']]);
+sheets.Counts = mk('Counts', [['Count ID', 'Actual Bin', 'SAP Bin', 'SKU', 'Batch No']]);
+sheets['Stock On Hand'] = mk('Stock On Hand', [head, row('A', '1', 'M1', 'KG', 100), row('A', '2', 'C9', 'KG', 0), row('B', '2', 'C9', 'KG', 500)]);
+vm.runInContext("this.count = c => submit_({ email: 'a@b' }, c);", ctx);
+ctx.count({ bin: 'A', lines: [{ material: '1', batch: 'M1', sloc: 'G321', kg: '100', bundles: '', pieces: '' }, { material: '2', batch: 'C9', sloc: 'G321', kg: '500', bundles: '', pieces: '' }] });
+assert.deepStrictEqual(j(sheets.Counts.grid.slice(1).map(r => r.slice(1, 3))), [['A', 'A'], ['A', 'B']]);
 console.log('Apply count tests: passed');

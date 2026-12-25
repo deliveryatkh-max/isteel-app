@@ -32,7 +32,7 @@ const STK_COLS = ['Bin', 'Material', 'Description', 'Batch', 'SLOC', 'UoM', 'Pcs
   'Counted Qty Bundle', 'Counted Qty Kg', 'Counted Qty Pcs', 'Total Counted Qty Kg', 'Difference', 'Count Date', 'Count Time'];
 // Counts tab as Kim set it on 13 Nov. Rows are written by header name (appendCount_), so columns can be moved,
 // renamed back to the old names, or added (Out Qty, Counted Qty, Diff, Status, Photo, Note) without changing the code.
-const CNT_COLS = ['Count ID', 'Type', 'Date', 'Time', 'Bin', 'SKU', 'Description', 'Batch No', 'Sloc', 'On Hand', 'OH UoM',
+const CNT_COLS = ['Count ID', 'Type', 'Date', 'Time', 'Actual Bin', 'SAP Bin', 'SKU', 'Description', 'Batch No', 'Sloc', 'On Hand', 'OH UoM',
   'Counted Qty Bundle', 'Counted Qty Kg', 'Counted Qty Pcs', 'Remark', 'Counted By'];
 const SET_COLS = ['Setting', 'Value', 'Note'];
 const SET_SEED = [
@@ -1635,7 +1635,7 @@ const lineKey_ = l => [l.bin || '', l.material, l.batch, l.sloc].join('|').toUpp
 // Status history per bin, in the order it was saved (counts only).
 function history_() {
   const h = {};
-  objs_(SH.CNT, CNT_COLS).filter(r => r.Type === 'Count' && r.Status).forEach(r => { (h[r.Bin] = h[r.Bin] || []).push(r.Status); });
+  objs_(SH.CNT, CNT_COLS).filter(r => r.Type === 'Count' && r.Status).forEach(r => { const bn = r['Actual Bin'] || r.Bin; (h[bn] = h[bn] || []).push(r.Status); });
   return h;
 }
 
@@ -1747,6 +1747,7 @@ function binAdd_(user, p) {
   if (code.length < 3 || code.length > 40 || !/^[A-Z0-9][A-Z0-9._()\/-]*$/.test(code)) fail_('BAD', 'The bin code looks wrong: ' + code, 'កូដទីតាំងមិនត្រឹមត្រូវ។');
   const have = bins_().find(x => x.bin.toUpperCase() === code);
   if (have) return { bin: have, added: false };
+  if (pm_()[code]) fail_('BAD', 'That is a material code, not a bin: ' + code, 'នេះជាកូដទំនិញ មិនមែនទីតាំងទេ។');
   const sh = sheet_(SH.BIN, BIN_COLS);
   let head = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getDisplayValues()[0].map(h => String(h).trim());
   ['Added By', 'Added On'].forEach(h => { if (head.indexOf(h) < 0) { sh.getRange(1, head.length + 1).setValue(h).setFontWeight('bold'); head.push(h); } });
@@ -1780,7 +1781,8 @@ function submit_(user, c) {
   const bin = String(c.bin || '').trim();
   const b = bins_().find(x => x.bin.toUpperCase() === bin.toUpperCase());
   if (!b) fail_('NOBIN', 'Bin not found or not active in Bin Master.', 'រកមិនឃើញទីតាំងនេះក្នុងបញ្ជីទេ។');
-  const stock = stock_(b.bin);
+  const all = stock_('');
+  const stock = all.filter(x => x.bin.toUpperCase() === b.bin.toUpperCase());
   const lines = Array.isArray(c.lines) ? c.lines : [];
   if (!lines.length) fail_('BAD', 'Nothing to count.');
   const rows = [];
@@ -1811,7 +1813,10 @@ function submit_(user, c) {
   const stk = sheet_(SH.STK, STK_COLS);
   // Kim, 25 Dec 2026: the stock tab holds 12,000+ lines, so it is read once and the Counts rows are written in one go.
   const num = v => (v === '' || v == null ? '' : Number(v)), by = name_(who, user);
-  appendCounts_(cnt, rows.map((r, i) => { const l = lines[i]; return { id: id, type: 'Count', now: now, bin: b.bin, s: r.s, bundles: num(l.bundles), kg: num(l.kg), pieces: num(l.pieces),
+  // Kim, 25 Dec 2026: Actual Bin = where it was counted; SAP Bin = where the stock list has it (another bin when found here).
+  const code = v => String(v).replace(/^0+(?=\d)/, '').toUpperCase();
+  const sapBin = x => (x.book ? b.bin : [...new Set(all.filter(y => y.book > 0 && x.batch && y.bin.toUpperCase() !== b.bin.toUpperCase() && code(y.material) === code(x.material) && String(y.batch).toUpperCase() === String(x.batch).toUpperCase()).map(y => y.bin))].join(', '));
+  appendCounts_(cnt, rows.map((r, i) => { const l = lines[i]; return { id: id, type: 'Count', now: now, bin: b.bin, sapBin: sapBin(r.s), s: r.s, bundles: num(l.bundles), kg: num(l.kg), pieces: num(l.pieces),
     counted: r.counted, diff: r.diff, status: r.status, photo: photo, by: by, remark: clip_(l.remark, 200), note: clip_(c.note, 200),
     dmgQty: r.dmg ? r.dmg.qty : '', dmgType: r.dmg ? r.dmg.type : '' }; }));
   const ix = stockIndex_(stk);
@@ -1992,7 +1997,7 @@ function appendCounts_(sh, list) {
   const hasNote = head.indexOf('note') >= 0;
   const out = list.map(r => {
   const v = {
-    'count id': r.id, 'type': r.type, 'date': fmt_(r.now, 'yyyy-MM-dd'), 'time': fmt_(r.now, 'HH:mm'), 'bin': r.bin,
+    'count id': r.id, 'type': r.type, 'date': fmt_(r.now, 'yyyy-MM-dd'), 'time': fmt_(r.now, 'HH:mm'), 'bin': r.bin, 'actual bin': r.bin, 'sap bin': r.sapBin,
     'sku': r.s.material, 'material': r.s.material, 'description': r.s.desc, 'batch no': r.s.batch, 'batch': r.s.batch, 'sloc': r.s.sloc,
     'on hand': r.s.book, 'book qty': r.s.book, 'oh uom': r.s.uom,
     'counted qty bundle': r.bundles, 'bundle': r.bundles, 'counted qty kg': r.kg, 'kg': r.kg, 'counted qty pcs': r.pieces, 'pcs': r.pieces,
