@@ -1797,6 +1797,9 @@
         <button type="button" class="btn ghost" id="xScan">📷 ${T('ស្កេនបាច់', 'Scan batch')}</button>
         <label>${T('កូដសម្ភារៈ', 'Material code')}<input type="text" id="xMat" inputmode="numeric" autocomplete="off" list="xMats" value="${esc(material || (found.length === 1 ? found[0] : ''))}"></label>
         <datalist id="xMats">${found.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+        ${found.length > 1 && !material ? `<p class="muted">${T('លេខបាច់នេះមានលើសម្ភារៈ ' + found.length + ' · ចុចជ្រើសមួយ', 'This batch number is on ' + found.length + ' products. Tap yours.')}</p><div class="xpicks">${found.map(m => {
+          const p = (S.products || []).find(x => nk(x.material) === m), l = (S.stock || []).find(x => nk(x.material) === m && String(x.batch || '').trim().toUpperCase() === bt);
+          return `<button type="button" class="btn ghost xpick" data-m="${esc(m)}"><b>${esc(p ? p.desc : m)}</b><small>${esc(m)}${l ? ' · ' + esc(l.bin) + ' · ' + fmtQty(l.book) + ' ' + esc(l.uom) : ''}</small></button>`; }).join('')}</div>` : ''}
         <p class="muted" id="xDesc"></p>
         <button type="button" class="btn big" id="xAdd">${T('បន្ថែមទៅការរាប់', 'Add to this count')}</button></div>`;
       document.body.appendChild(bg);
@@ -1804,6 +1807,7 @@
       const prod = () => (S.products || []).find(p => nk(p.material) === nk(q('#xMat').value));
       const show = () => { const p = prod(); q('#xDesc').textContent = p ? p.desc : q('#xMat').value ? T('រកមិនឃើញកូដនេះ', 'Code not found in the product list') : ''; q('#xAdd').disabled = !p || !q('#xBatch').value.trim(); };
       q('#xMat').oninput = show; q('#xBatch').oninput = show; show();
+      bg.querySelectorAll('.xpick').forEach(x => { x.onclick = () => { q('#xMat').value = x.dataset.m; bg.querySelectorAll('.xpick').forEach(y => y.classList.toggle('blue', y === x)); bg.querySelectorAll('.xpick').forEach(y => y.classList.toggle('ghost', y !== x)); show(); }; });
       q('#xScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { q('#xBatch').value = text; show(); }, '');
       // Codes still waiting from the open camera are asked one after another, so none is lost.
       const left = S.askQ && S.askQ.bin === b.bin ? S.askQ.list.length : 0;
@@ -1811,7 +1815,8 @@
       bg.onclick = e => { if (!e.target.closest('[data-close]')) return; bg.remove(); if (S.askQ && S.askQ.bin === b.bin && S.askQ.list.length) addExtra(S.askQ.list.shift()); };
       q('#xAdd').onclick = () => {
         const p = prod(), bv = q('#xBatch').value.trim();
-        bg.remove(); addFound(p, bv);
+        const at = (S.stock || []).filter(l => sameLot(l, p.material, bv) && Number(l.book) > 0);
+        bg.remove(); addFound(p, bv, at.length === 1 ? Number(at[0].book) : 0, at.length === 1 ? at[0].bin : '');
       };
     });
   }
