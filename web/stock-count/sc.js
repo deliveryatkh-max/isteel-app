@@ -1712,30 +1712,75 @@
   const draftClear = bin => { const all = jget(DRAFT_KEY, {}); delete all[String(bin).toUpperCase()]; put(DRAFT_KEY, JSON.stringify(all)); };
 
   // A batch found in the bin that is not on its list becomes a line with book 0. `fill` / `from`: its quantity and bin in Stock On Hand.
-  function addFound(p, bv, fill, from) {
+  function putFound(p, bv, fill, from) {
     const b = S.bin, lot = (S.stock || []).find(l => sameLot(l, p.material, bv)) || (b.lines || [])[0] || {};
     const line = { bin: b.bin, material: p.material, desc: p.desc, batch: bv, sloc: lot.sloc || '1021', uom: p.uom || (S.uomOf || {})[String(p.material).toUpperCase()] || 'PC',
       pcsPerBundle: Number(p.ppb) || 1, kgPerPc: Number(p.kg) || 0, book: 0, extra: true };
     if (fill > 0) { line.fill = fill; line.from = from; }
     const d = draftGet(b.bin);
-    const same = (b.lines || []).find(l => draftKey(l) === draftKey(line));
+    const same = (b.lines || []).concat(d.extra).find(l => draftKey(l) === draftKey(line));
     if (same) d.pick = (d.pick || []).concat([draftKey(same)]); else d.extra.push(line);
     draftPut(b.bin, d);
-    S.gotoLine = draftKey(line); route();
+    return draftKey(line);
+  }
+  function addFound(p, bv, fill, from) { S.gotoLine = putFound(p, bv, fill, from); route(); }
+  // The one product a batch belongs to, and the quantity if Stock On Hand has it in just one place; null when it must be asked.
+  function lookupBatch(batch) {
+    const nk = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), bt = String(batch || '').trim().toUpperCase();
+    const other = (S.stock || []).filter(l => String(l.batch || '').trim().toUpperCase() === bt);
+    const mats = {};
+    (S.batches || []).forEach(x => { if (String(x[0]).trim().toUpperCase() === bt) mats[nk(x[1])] = 1; });
+    other.forEach(l => { mats[nk(l.material)] = 1; });
+    const found = Object.keys(mats), p = found.length === 1 && (S.products || []).find(x => nk(x.material) === found[0]);
+    if (!p) return null;
+    const one = other.length === 1 && Number(other[0].book) > 0 ? other[0] : null;
+    return { p, fill: one ? Number(one.book) : 0, from: one ? one.bin : '' };
   }
   // A scanned batch that is known for one material is added at once, with no questions (Kim, 25 Dec).
   function addScanned(batch) {
     askBatches().then(() => {
-      const nk = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), bt = String(batch || '').trim().toUpperCase();
-      const other = (S.stock || []).filter(l => String(l.batch || '').trim().toUpperCase() === bt);
-      const mats = {};
-      (S.batches || []).forEach(x => { if (String(x[0]).trim().toUpperCase() === bt) mats[nk(x[1])] = 1; });
-      other.forEach(l => { mats[nk(l.material)] = 1; });
-      const found = Object.keys(mats), p = found.length === 1 && (S.products || []).find(x => nk(x.material) === found[0]);
-      if (!p) return addExtra(batch);
-      const one = other.length === 1 && Number(other[0].book) > 0 ? other[0] : null;
-      addFound(p, batch, one ? Number(one.book) : 0, one ? one.bin : '');
+      const f = lookupBatch(batch);
+      if (!f) return addExtra(batch);
+      addFound(f.p, batch, f.fill, f.from);
     });
+  }
+  // Way A (Kim, 25 Dec): the camera stays open for one batch after another; Done adds them all at once.
+  function scanMany(describe, onDone) {
+    stopScan();
+    const bg = document.createElement('div');
+    bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet"><div class="sheet-top"><b>${T('ស្កេនបាច់បន្តបន្ទាប់', 'Scan batches one after another')}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
+      <div class="qr-view"><video playsinline muted></video><div class="qr-frame"></div></div><p class="muted center" data-msg>${T('ដាក់កូដក្នុងប្រអប់', 'Hold the code inside the square')}</p>
+      <div class="smany"></div><button type="button" class="btn big ok" data-done>✓ ${T('រួចរាល់', 'Done')} (<span>0</span>)</button></div>`;
+    let on = true, stream = null, timer = 0;
+    const got = [];
+    const close = () => { on = false; clearTimeout(timer); if (stream) stream.getTracks().forEach(x => x.stop()); bg.remove(); };
+    const take = text => {
+      const t = String(text).trim();
+      if (!t || got.some(x => x.toUpperCase() === t.toUpperCase())) return;
+      got.push(t); scanBeep();
+      bg.querySelector('.smany').insertAdjacentHTML('afterbegin', `<p><b>${esc(t)}</b> <span class="muted">${esc(describe(t))}</span></p>`);
+      bg.querySelector('[data-done] span').textContent = got.length;
+    };
+    // ✕ keeps what was already scanned, the same as Done.
+    bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]') || e.target.closest('[data-done]')) { close(); if (got.length) onDone(got); } };
+    document.body.appendChild(bg);
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        if (!on) { stream.getTracks().forEach(x => x.stop()); return; }
+        const video = bg.querySelector('video');
+        video.srcObject = stream; await video.play();
+        const ok2 = twice();
+        const tick = async () => {
+          if (!on) return;
+          const text = ok2(await decodeQr(video).catch(() => ''));
+          if (text) take(text);
+          timer = setTimeout(tick, 180);
+        };
+        tick();
+      } catch (e) { bg.querySelector('.qr-view').hidden = true; bg.querySelector('[data-msg]').textContent = T('មិនអាចបើកកាមេរ៉ាបានទេ។ សូមវាយកូដ។', 'Cannot open the camera. Please type the code.'); }
+    })();
   }
   // Batch unknown or on several materials: pick the material by hand.
   function addExtra(batch, material) {
@@ -1778,7 +1823,9 @@
       askBatches();
     }
     // Kim, 25 Dec 2026: the count is physical, so a line shows only after its batch is scanned or typed (also keeps big bins fast).
-    const allLines = b.lines || [], big = isCount;
+    // Kim, 25 Dec 2026: three faster ways to try, switched by the admin only; everyone else keeps one scan at a time.
+    const way = isCount && S.user && S.user.admin ? (localStorage.getItem('sc_way') || 'one') : 'one';
+    const allLines = b.lines || [], big = isCount && !(way === 'list' && allLines.length <= 100);
     if (isCount) {
       if (big) { const d = draftGet(b.bin), on = new Set((d.pick || []).concat(Object.keys(d.lines), d.extra.map(draftKey)));
         b = Object.assign({}, b, { lines: allLines.filter(l => on.has(draftKey(l))) }); }
@@ -1789,6 +1836,7 @@
     const rows = (b.lines || []).map((l, i) => isCount
       ? `<div class="cline" data-line="${i}" style="--lc:${LINE_CLR[i % LINE_CLR.length]}">
         <button type="button" class="chead" data-fold><span class="cdesc">${esc(l.desc)}</span><span class="ccode">${esc(l.material)} <span class="muted">Batch: ${esc(l.batch)}</span>${l.extra ? ` <b class="out">${T('មិនមានក្នុងបញ្ជី', 'Not in list')}</b>` : ''}</span><i aria-hidden="true">▾</i></button>
+        ${way === 'list' && !l.extra && Number(l.book) > 0 ? `<button type="button" class="btn ghost ctick" data-tick="${i}">✓ ${T('ឃើញ', 'Seen')} · ${fmtQty(l.book)} ${esc(l.uom)}</button>` : ''}
         <div class="seg cmode"><button type="button" data-i="${i}" data-mode="good" class="on">✅ ${T('ល្អ', 'Good')}</button><button type="button" data-i="${i}" data-mode="dmg">⚠️ ${T('ខូច', 'Damaged')} <b></b></button></div>
         <div class="seg cbox">
           <button type="button" data-i="${i}" data-box="bundles"><span>${T('បាច់', 'Bundle')}</span> <b></b></button>
@@ -1810,6 +1858,8 @@
       ${isCount ? `<section class="card hero mhero vm-keep"><div class="mh-l"><div class="bin">${esc(b.bin)} <button type="button" class="cbadge" id="cBadge" title="${T('ទៅបន្ទាត់មិនទាន់រាប់', 'Go to the next line not counted')}"></button></div><div class="mh-item" id="cHeroItem"></div></div>
         <div class="mh-r"><span class="tbadge cnt">${T('រាប់ស្តុក', 'Count')}</span><div class="mh-sum" id="cSum"></div></div></section>`
         : `<section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${T('ចេញស្តុកពីទីតាំង', 'Stock out from this bin')}</div></section>`}
+      ${isCount && S.user && S.user.admin ? `<div class="seg wayseg">${[['one', 'Now'], ['cam', 'A Camera'], ['list', 'B List'], ['gun', 'C Scanner']].map(w => `<button type="button" data-way="${w[0]}" class="${way === w[0] ? 'on' : ''}">${w[1]}</button>`).join('')}</div>` : ''}
+      ${isCount && way === 'list' && allLines.length > 100 ? `<p class="muted">List is off for this bin: ${allLines.length} lines is too many. Scan instead.</p>` : ''}
       ${isCount ? `<button type="button" class="btn blue big" id="cScan">📷 ${T('ស្កេនបាច់', 'Scan batch')}</button>
         <div class="row"><input id="cFind" type="text" autocomplete="off" placeholder="${T('ឬវាយលេខបាច់', 'or type the batch')}"><button type="button" class="btn ghost shrink" id="cFindGo">OK</button></div>
         ${(b.lines || []).length ? '' : `<p class="muted">${T('ស្កេនបាច់ដើម្បីរាប់។', 'Scan a batch to count it.')}</p>`}` : ''}
@@ -1960,6 +2010,7 @@
       if (!isCount) return;
       (b.lines || []).forEach((l, i) => {
         const bq = Number(l.extra ? l.fill : l.book); if (!(bq > 0)) return;
+        if (way === 'list' && !l.extra && !(draftGet(b.bin).pick || []).includes(draftKey(l))) return;
         const f = isKg(l.uom) ? 'kg' : 'pieces', el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`), c = comb(i);
         if (!el || !(c.bundles === '' && c.kg === '' && c.pieces === '') || (f !== 'kg' && !Number.isInteger(bq))) return;
         const v = String(f === 'kg' ? round3(bq) : bq); el.value = v; mbPre[i] = v;
@@ -2005,9 +2056,40 @@
         if (S.settings && S.settings.countExtra) return code ? addExtra('', code.material) : addScanned(String(text).trim());
         toast(T('បាច់នេះមិនមានក្នុងទីតាំងនេះ៖ ', 'This batch is not listed in this bin: ') + t);
       };
-      $('#cScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), find, (allLines[0] || {}).batch);
-      $('#cFindGo').onclick = () => find($('#cFind').value);
-      $('#cFind').onkeydown = e => { if (e.key === 'Enter') find($('#cFind').value); };
+      const isCode = (l, t) => [l.batch, l.material].some(v => String(v || '').trim().toUpperCase() === t);
+      const describe = code => {
+        const t = code.toUpperCase(), l = allLines.find(x => isCode(x, t));
+        if (l) return l.desc;
+        const f = lookupBatch(code);
+        return f ? f.p.desc + (f.from ? ' · ' + f.from : '') : T('មិនស្គាល់ · នឹងសួរ', 'not known, will ask after Done');
+      };
+      const takeMany = codes => askBatches().then(() => {
+        const ask = [];
+        codes.forEach(code => {
+          const t = code.toUpperCase(), listed = allLines.filter(l => isCode(l, t));
+          if (listed.length) { const d = draftGet(b.bin); d.pick = (d.pick || []).concat(listed.map(draftKey)); draftPut(b.bin, d); return; }
+          if (!(S.settings && S.settings.countExtra)) return;
+          if (draftGet(b.bin).extra.some(l => isCode(l, t))) return;
+          const f = lookupBatch(code);
+          if (f) putFound(f.p, code, f.fill, f.from); else ask.push(code);
+        });
+        S.askQ = { bin: b.bin, list: ask };
+        route();
+      });
+      $('#cScan').onclick = way === 'cam' ? () => scanMany(describe, takeMany)
+        : () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), find, (allLines[0] || {}).batch);
+      document.querySelectorAll('[data-way]').forEach(x => { x.onclick = () => { saveDraft(); localStorage.setItem('sc_way', x.dataset.way); route(); }; });
+      document.querySelectorAll('[data-tick]').forEach(x => { x.onclick = () => {
+        const i = Number(x.dataset.tick), l = b.lines[i], f = isKg(l.uom) ? 'kg' : 'pieces', el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`);
+        el.value = el.value === '' ? String(f === 'kg' ? round3(Number(l.book)) : Number(l.book)) : '';
+        refresh();
+      }; });
+      // C: a handheld scanner types into the box and presses Enter, so the box stays ready.
+      if (way === 'gun') setTimeout(() => { const el = $('#cFind'); if (el) el.focus({ preventScroll: true }); }, 0);
+      if (S.askQ && S.askQ.bin === b.bin && S.askQ.list.length && !document.querySelector('.sheet-bg')) addExtra(S.askQ.list.shift());
+      const typed = () => { const el = $('#cFind'), v = el.value; if (way === 'gun') { el.value = ''; el.focus({ preventScroll: true }); } find(v); };
+      $('#cFindGo').onclick = typed;
+      $('#cFind').onkeydown = e => { if (e.key === 'Enter') typed(); };
       if (S.gotoLine) { const j = (b.lines || []).findIndex(l => draftKey(l) === S.gotoLine); S.gotoLine = ''; if (j >= 0) setTimeout(() => jump(j), 0); }
     }
     if (isCount) mbCount();
