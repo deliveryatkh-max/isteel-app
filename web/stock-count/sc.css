@@ -1040,3 +1040,6 @@ button.sapk.on { background: rgba(37,99,235,.12); box-shadow: inset 0 -2px 0 #25
 .cline[data-line] { border: 3px solid var(--lc); border-radius: 14px; padding: 10px 12px; margin: 0 0 10px; background: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--lc) 16%, transparent); }
 .cline[data-line] + .cline[data-line] { margin-top: 0; padding-top: 10px; border-top: 3px solid var(--lc); }
 .cline[data-line]:last-child { margin-bottom: 0; }
+
+/* The comment button must not cover a bottom sheet. */
+body:has(.sheet-bg) #fbBtn { display: none; }
