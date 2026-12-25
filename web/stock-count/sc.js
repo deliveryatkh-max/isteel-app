@@ -405,20 +405,32 @@
   }
 
   // Counts and outs saved on the phone while offline are sent when the connection is back.
+  // Kim, 25 Dec 2026 (before the physical count): an item leaves the queue only when it is saved or really refused.
+  const REFUSED = /^(BAD|NOLINE|NOBIN|NOACCESS|DENIED|OFF)$/;
+  let queueBusy = false;
   async function flush() {
-    if (DEMO) return;
+    if (DEMO || queueBusy) return;
     const q = queue();
     if (!q.length) return;
-    const left = [];
-    for (const item of q) {
-      try { await api(item.action, item.payload); }
-      catch (e) { if (e.code === 'NET') left.push(item);
-        else if (e.code === 'DN_USED' && !item.payload.confirmDup) { item.payload.confirmDup = true; try { await api(item.action, item.payload); toast('⚠️ ' + String(e.message || '').replace(/^DN_USED:\s*/, '')); } catch (e2) { if (e2.code === 'NET') left.push(item); else toast(e2.message); } }   // saved offline already: keep it, show the warning
-        else toast(e.message); }
+    queueBusy = true;
+    const done = new Set();
+    try {
+      for (const item of q) {
+        const key = JSON.stringify(item);
+        try { await api(item.action, item.payload); done.add(key); }
+        catch (e) {
+          if (e.code === 'DN_USED' && !item.payload.confirmDup) { item.payload.confirmDup = true;
+            try { await api(item.action, item.payload); done.add(key); toast('⚠️ ' + String(e.message || '').replace(/^DN_USED:\s*/, '')); } catch (e2) { toast(e2.message); }
+          } else if (REFUSED.test(e.code || '')) { done.add(key); toast(e.message); }
+        }
+      }
+    } finally {
+      saveQueue(queue().filter(x => !done.has(JSON.stringify(x))));   // keeps what was added while sending
+      queueBusy = false;
     }
-    saveQueue(left);
-    if (q.length !== left.length) toast(T('បានផ្ញើការរាប់ដែលរក្សាទុកក្នុងទូរស័ព្ទ', 'Saved counts sent'));
+    if (done.size) toast(T('បានផ្ញើការរាប់ដែលរក្សាទុកក្នុងទូរស័ព្ទ', 'Saved counts sent'));
   }
+  setInterval(() => { if (navigator.onLine && S.user && queue().length) flush(); }, 30000);
   window.addEventListener('online', () => { flush().then(() => route()); });
   window.SC_REFRESH = () => { boot(); };
   // Kim, 16 Dec 2026: a new IN / OUT / transfer / count shows on other screens within ~10 s. Every 8 s a tiny 'ver' call asks
@@ -1690,15 +1702,61 @@
     return { id: id, balance: bal, uom: s.uom, toBin: to, toBalance: toBal };
   }
 
+  // Typed counts are kept on the phone until the bin is submitted (Kim, 25 Dec 2026), with the batches added as not listed.
+  const DRAFT_KEY = 'sc_cdraft';
+  const draftKey = l => [l.material, l.batch, l.sloc].join('|').toUpperCase();
+  const draftGet = bin => { const d = jget(DRAFT_KEY, {})[String(bin).toUpperCase()]; return d && Date.now() - d.at < 43200000 ? d : { at: Date.now(), lines: {}, extra: [] }; };
+  const draftPut = (bin, d) => { const all = jget(DRAFT_KEY, {}); d.at = Date.now(); all[String(bin).toUpperCase()] = d; put(DRAFT_KEY, JSON.stringify(all)); };
+  const draftClear = bin => { const all = jget(DRAFT_KEY, {}); delete all[String(bin).toUpperCase()]; put(DRAFT_KEY, JSON.stringify(all)); };
+
+  // A batch found in the bin that is not on its list: pick the material and add it as a line with book 0.
+  function addExtra(batch) {
+    askBatches().then(() => {
+      const b = S.bin, nk = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), bt = String(batch || '').trim().toUpperCase();
+      const mats = {};
+      (S.batches || []).forEach(x => { if (bt && String(x[0]).trim().toUpperCase() === bt) mats[nk(x[1])] = 1; });
+      (S.stock || []).forEach(l => { if (bt && String(l.batch || '').trim().toUpperCase() === bt) mats[nk(l.material)] = 1; });
+      const found = Object.keys(mats);
+      const bg = document.createElement('div');
+      bg.className = 'sheet-bg';
+      bg.innerHTML = `<div class="sheet"><div class="sheet-top"><b>${T('បាច់មិនមានក្នុងបញ្ជី', 'Batch not in this list')} · ${esc(b.bin)}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
+        <label>Batch<input type="text" id="xBatch" autocomplete="off" value="${esc(batch || '')}"></label>
+        <label>${T('កូដសម្ភារៈ', 'Material code')}<input type="text" id="xMat" inputmode="numeric" autocomplete="off" list="xMats" value="${found.length === 1 ? esc(found[0]) : ''}"></label>
+        <datalist id="xMats">${found.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+        <p class="muted" id="xDesc"></p>
+        <button type="button" class="btn big" id="xAdd">${T('បន្ថែមទៅការរាប់', 'Add to this count')}</button></div>`;
+      document.body.appendChild(bg);
+      const q = id => bg.querySelector(id);
+      const prod = () => (S.products || []).find(p => nk(p.material) === nk(q('#xMat').value));
+      const show = () => { const p = prod(); q('#xDesc').textContent = p ? p.desc : q('#xMat').value ? T('រកមិនឃើញកូដនេះ', 'Code not found in the product list') : ''; q('#xAdd').disabled = !p || !q('#xBatch').value.trim(); };
+      q('#xMat').oninput = show; q('#xBatch').oninput = show; show();
+      bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); };
+      q('#xAdd').onclick = () => {
+        const p = prod(), bv = q('#xBatch').value.trim();
+        const lot = (S.stock || []).find(l => sameLot(l, p.material, bv)) || (b.lines || [])[0] || {};
+        const line = { bin: b.bin, material: p.material, desc: p.desc, batch: bv, sloc: lot.sloc || '1021', uom: p.uom || (S.uomOf || {})[String(p.material).toUpperCase()] || 'PC',
+          pcsPerBundle: Number(p.ppb) || 1, kgPerPc: Number(p.kg) || 0, book: 0, extra: true };
+        const d = draftGet(b.bin);
+        if (!(b.lines || []).some(l => draftKey(l) === draftKey(line))) { d.extra.push(line); draftPut(b.bin, d); }
+        bg.remove(); S.gotoLine = draftKey(line); route();
+      };
+    });
+  }
+
   // Count or Out: a table of every SKU line in the bin, one submit.
   function lineScreen(mode) {
     const b = S.bin;
     const isCount = mode === 'count';
+    if (isCount) {   // lines added as not listed stay on the screen
+      const have = new Set((b.lines || []).map(draftKey));
+      b.lines = (b.lines || []).concat(draftGet(b.bin).extra.filter(l => !have.has(draftKey(l))));
+      askBatches();
+    }
     // Kim, 19 Dec: each count line gets its own colour box, so lines are easy to tell apart.
     const LINE_CLR = ['#2563eb', '#16a34a', '#f97316', '#9333ea', '#dc2626', '#0891b2'];
     const rows = (b.lines || []).map((l, i) => isCount
       ? `<div class="cline" data-line="${i}" style="--lc:${LINE_CLR[i % LINE_CLR.length]}">
-        <button type="button" class="chead" data-fold><span class="cdesc">${esc(l.desc)}</span><span class="ccode">${esc(l.material)} <span class="muted">Batch: ${esc(l.batch)}</span></span><i aria-hidden="true">▾</i></button>
+        <button type="button" class="chead" data-fold><span class="cdesc">${esc(l.desc)}</span><span class="ccode">${esc(l.material)} <span class="muted">Batch: ${esc(l.batch)}</span>${l.extra ? ` <b class="out">${T('មិនមានក្នុងបញ្ជី', 'Not in list')}</b>` : ''}</span><i aria-hidden="true">▾</i></button>
         <div class="seg cmode"><button type="button" data-i="${i}" data-mode="good" class="on">✅ ${T('ល្អ', 'Good')}</button><button type="button" data-i="${i}" data-mode="dmg">⚠️ ${T('ខូច', 'Damaged')} <b></b></button></div>
         <div class="seg cbox">
           <button type="button" data-i="${i}" data-box="bundles"><span>${T('បាច់', 'Bundle')}</span> <b></b></button>
@@ -1720,6 +1778,8 @@
       ${isCount ? `<section class="card hero mhero vm-keep"><div class="mh-l"><div class="bin">${esc(b.bin)} <button type="button" class="cbadge" id="cBadge" title="${T('ទៅបន្ទាត់មិនទាន់រាប់', 'Go to the next line not counted')}"></button></div><div class="mh-item" id="cHeroItem"></div></div>
         <div class="mh-r"><span class="tbadge cnt">${T('រាប់ស្តុក', 'Count')}</span><div class="mh-sum" id="cSum"></div></div></section>`
         : `<section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${T('ចេញស្តុកពីទីតាំង', 'Stock out from this bin')}</div></section>`}
+      ${isCount ? `<button type="button" class="btn blue big" id="cScan">📷 ${T('ស្កេនបាច់', 'Scan batch')}</button>
+        ${(b.lines || []).length ? '' : `<p class="muted">${T('ទីតាំងនេះគ្មានក្នុងបញ្ជីទេ។ ស្កេនបាច់ដែលរកឃើញ។', 'Nothing is listed in this bin. Scan the batch you find.')}</p>`}` : ''}
       ${isCount ? `<section class="card${foldGet() ? ' cfold' : ''}${oneGet() ? ' cone' : ''}" id="cLines"><div class="cnav"><button type="button" id="cPrev">← ${T('មុន', 'Previous')}</button><span id="cPos" class="muted"></span><button type="button" id="cNext">${T('បន្ទាប់', 'Next')} →</button><button type="button" id="cOne">${oneGet() ? T('ទាំងអស់', 'All lines') : T('មួយម្តង', 'One at a time')}</button></div>${rows}
         <div id="cPad"><div class="kdisp" id="cDisp"><button type="button" class="calcb" id="cCalc" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><span></span></div>
         <div class="kpad" hidden>${padHtml()}</div></div></section>`
@@ -1790,7 +1850,19 @@
         $('#needTxt').textContent = needPhoto && !S.photo ? T('ត្រូវថតរូបមុនបញ្ជូន', 'Photo needed before submit') : '';
       }
       $('#submit').disabled = !ok || (needPhoto && !S.photo) || (!isCount && !anyOut()) || (isCount && !nFilled);
+      saveDraft();
     };
+    function saveDraft() {
+      if (!isCount) return;
+      const d = draftGet(b.bin);
+      (b.lines || []).forEach((l, i) => {
+        const v = {}; ['bundles', 'kg', 'pieces', 'dbundles', 'dkg', 'dpieces'].forEach(f => { if (fv(i, f) !== '') v[f] = fv(i, f); });
+        const rem = (document.querySelector(`[data-rem="${i}"]`) || {}).value || '';
+        if (Object.keys(v).length || rem || (shortB[i] || []).length) d.lines[draftKey(l)] = { v: v, mode: cMode[i], dt: dType[i], short: shortB[i] || [], rem: rem, mb: mbPre[i] };
+        else delete d.lines[draftKey(l)];
+      });
+      draftPut(b.bin, d);
+    }
     // Form 5 on the count screen (Kim, 19 Nov): tap Bundle / Kg / Pcs of a line, the keypad moves under that line.
     const cEx = {}, cMode = {}, dType = {}, shortB = {}, mbPre = {};   // mbPre: line -> qty filled from MB52
     let cAct = isCount && (b.lines || []).length ? { i: 0, f: isKg((b.lines[0] || {}).uom) ? 'kg' : 'pieces' } : null;
@@ -1854,7 +1926,7 @@
     const mbCount = () => {
       if (!isCount || !S.batchQty) return;
       (b.lines || []).forEach((l, i) => {
-        const mq = mbQty(l.material, l.batch); if (mq == null || !(mq > 0)) return;
+        const mq = l.extra ? null : mbQty(l.material, l.batch); if (mq == null || !(mq > 0)) return;
         if ((S.stock || []).some(x => sameLot(x, l.material, l.batch) && x.bin !== b.bin && Number(x.book) > 0)) return;
         const f = isKg(l.uom) ? 'kg' : 'pieces', el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`), c = comb(i);
         if (!el || !(c.bundles === '' && c.kg === '' && c.pieces === '')) return;
@@ -1875,6 +1947,26 @@
       $('#photoPrev').src = S.photo; $('#photoPrev').hidden = false;
       refresh();
     };
+    if (isCount) {
+      const d = draftGet(b.bin);
+      (b.lines || []).forEach((l, i) => {
+        const x = d.lines[draftKey(l)]; if (!x) return;
+        Object.keys(x.v || {}).forEach(f => { const el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`); if (el) el.value = x.v[f]; });
+        cMode[i] = x.mode; dType[i] = x.dt; shortB[i] = x.short || []; if (x.mb != null) mbPre[i] = x.mb;
+        const rem = document.querySelector(`[data-rem="${i}"]`); if (rem) rem.value = x.rem || '';
+      });
+      document.querySelectorAll('[data-rem]').forEach(el => { el.oninput = saveDraft; });
+      const jump = j => { cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); refresh();
+        const ln = document.querySelector(`.cline[data-line="${j}"]`); if (ln && ln.scrollIntoView) ln.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+      $('#cScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => {
+        const t = String(text || '').trim().toUpperCase(); if (!t) return;
+        const hits = (b.lines || []).map((l, i) => i).filter(i => [b.lines[i].batch, b.lines[i].material].some(v => String(v || '').trim().toUpperCase() === t));
+        if (hits.length) return jump(hits.find(i => { const c = comb(i); return c.bundles === '' && c.kg === '' && c.pieces === ''; }) ?? hits[0]);
+        if (S.settings && S.settings.countExtra) return addExtra(String(text).trim());
+        toast(T('បាច់នេះមិនមានក្នុងទីតាំងនេះ៖ ', 'This batch is not listed in this bin: ') + t);
+      }, ((b.lines || [])[0] || {}).batch);
+      if (S.gotoLine) { const j = (b.lines || []).findIndex(l => draftKey(l) === S.gotoLine); S.gotoLine = ''; if (j >= 0) setTimeout(() => jump(j), 0); }
+    }
     $('#back').onclick = () => { S.view = 'bin'; route(); };
     $('#submit').onclick = () => {
       if (!isCount) return submitOut();
@@ -1895,6 +1987,7 @@
   function readLines(isCount) {
     return (S.bin.lines || []).map((l, i) => {
       const base = { material: l.material, batch: l.batch, sloc: l.sloc };
+      if (l.extra) base.extra = true;
       if (isCount) {
         const x = countInfo(i), rem = (document.querySelector(`[data-rem="${i}"]`) || {}).value || '';
         const dTxt = x.dmg ? `${T('ខូច', 'Damaged')}: ${[x.dmg.bundles && x.dmg.bundles + ' bd', x.dmg.kg && x.dmg.kg + ' kg', x.dmg.pieces && x.dmg.pieces + ' pcs'].filter(Boolean).join(' ')} (${x.dmg.type})` : '';
@@ -1908,16 +2001,21 @@
     const b = S.bin;
     const lines = readLines(true);
     const note = '';
-    const pl = { bin: b.bin, lines: lines, photo: S.photo, note: note };
-    if (DEMO) { demoCount(b, lines); S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: false, kind: 'saved' }; S.view = 'result'; S.photo = ''; route(); return; }
+    const pl = { bin: b.bin, lines: lines, photo: S.photo, note: note, requestId: newId() };
+    if (DEMO) { draftClear(b.bin); demoCount(b, lines); S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: false, kind: 'saved' }; S.view = 'result'; S.photo = ''; route(); return; }
     // Instant save (Kim, 19 Dec 2026): show Saved at once, post in the background. A count never changes Book Qty, so nothing to roll back.
     S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: false, kind: 'saved' };
     S.view = 'result'; S.photo = ''; route();
+    const keep = draftGet(b.bin); draftClear(b.bin);
     try { await api('submit', { count: pl }); refreshQuiet(); }
     catch (e) {
-      if (e.code === 'NET') { saveQueue(queue().concat([{ action: 'submit', payload: { count: pl } }])); if (S.result && S.result.kind === 'saved') { S.result.offline = true; if (S.view === 'result') route(); } }
-      else if (e.code === 'AUTH') { S.signedOut = true; route(); }
-      else { toast(e.message); S.result = null; S.view = S.bin ? 'bin' : 'home'; route(); }
+      if (!REFUSED.test(e.code || '')) {   // no signal, server busy or any other fault: keep it on the phone and send again
+        saveQueue(queue().concat([{ action: 'submit', payload: { count: pl } }]));
+        if (S.result && S.result.kind === 'saved') { S.result.offline = true; if (S.view === 'result') route(); }
+        if (e.code === 'AUTH') { S.signedOut = true; route(); }
+      } else {   // refused: put the typed numbers back on the count screen
+        draftPut(b.bin, keep); toast(e.message); S.result = null; S.bin = b; S.view = 'count'; route();
+      }
     }
   }
 
