@@ -755,11 +755,13 @@
     const b = S.bin;
     // Admins get a ⋮ menu on each line: stock card, edit, delete (Kim, 19 Nov, option 2).
     const isAdmin = DEMO || !!(S.user && S.user.admin);
-    const rows = (b.lines || []).map((l, i) => `<div class="lwrap" data-q="${esc([l.material, l.desc, l.batch].join(' ').toUpperCase())}"><button type="button" class="item" data-line="${i}">
+    // Kim, 25 Dec 2026: no zero-stock cards. A line counted above 0 but not yet applied still shows.
+    const inStock = l => Number(l.book) !== 0 || Number(l.counted) > 0, nShown = (b.lines || []).filter(inStock).length;
+    const rows = (b.lines || []).map((l, i) => !inStock(l) ? '' : `<div class="lwrap" data-q="${esc([l.material, l.desc, l.batch].join(' ').toUpperCase())}"><button type="button" class="item" data-line="${i}">
         <span><span class="sku"><b>${esc(l.material)}</b> · ${esc(l.desc)}</span><br><span class="muted">Batch: ${esc(l.batch)} · SLOC ${esc(l.sloc)}</span></span>
         <span class="acc">${fmtQty(l.book)}<small>${esc(l.uom)}</small>${l.countDate && l.counted !== '' && l.counted != null ? `<small class="binct">${T('រាប់បាន', 'Counted')} ${fmtQty(l.counted)}<br>${esc(l.countDate.slice(8, 10))}/${esc(l.countDate.slice(5, 7))}</small>` : ''}</span></button>${isAdmin ? `<button type="button" class="kebab" data-menu="${i}" aria-label="${T('ជម្រើស', 'Options')}">⋮</button>` : ''}</div>`).join('');
     view(`
-      <section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${esc(b.warehouse)} · ${(b.lines || []).length} ${T('ប្រភេទ', 'SKU')}</div></section>
+      <section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${esc(b.warehouse)} · ${nShown} ${T('ប្រភេទ', 'SKU')}</div></section>
       <div class="quad">
         <button type="button" class="btn ok" id="actIn">${typeLabel('IN')}</button>
         <button type="button" class="btn warn" id="actOut">${typeLabel('OUT')}</button>
@@ -768,7 +770,7 @@
       </div>
       ${undoBar()}
       <h2>${T('ស្តុកក្នុងទីតាំងនេះ (ចុចដើម្បីមើលកាតស្តុក)', 'Stock in this bin (tap a line for its stock card)')}</h2>
-      ${(b.lines || []).length > 5 ? `<input type="search" id="binQ" class="binq" autocomplete="off" placeholder="🔍 ${T('ស្វែងរក សម្ភារៈ បរិយាយ ឬ Batch', 'Search material, description or batch')}">` : ''}
+      ${nShown > 5 ? `<input type="search" id="binQ" class="binq" autocomplete="off" placeholder="🔍 ${T('ស្វែងរក សម្ភារៈ បរិយាយ ឬ Batch', 'Search material, description or batch')}">` : ''}
       ${rows || `<p class="muted">${T('ទីតាំងនេះទទេ។ ប្រើ ចូលស្តុក ដើម្បីដាក់ទំនិញ។', 'This bin is empty. Use Stock IN to put material here.')}</p>`}
       <button type="button" class="btn ghost big" id="back">${T('ត្រឡប់', 'Back')}</button>`);
     $('#actIn').onclick = () => openMove('IN');
