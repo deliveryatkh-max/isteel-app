@@ -791,7 +791,7 @@
   // SAP 8-digit references starting with 81 are 0081… in MB51 (Kim, 7 Dec): add the 00 by itself.
   const refFix = v => { const t = String(v == null ? '' : v).trim(); return /^81\d{6}$/.test(t) ? '00' + t : t; };
   const FIRST_IN = 'First Time Stock In';   // Kim, 17 Dec: reference for the first stock in of a line (no GR / PO)
-  const refOk = v => /^(0081\d{6}|501\d{7}|510\d{7})$/.test(refFix(v)) || String(v || '').trim().toUpperCase() === FIRST_IN.toUpperCase();
+  const refOk = v => /^(0081\d{6}|501\d{7}|510\d{7}|1800\d{6})$/.test(refFix(v))   // Kim, 25 Dec 2026: 1800… references too || String(v || '').trim().toUpperCase() === FIRST_IN.toUpperCase();
   const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'r' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
   const typeLabel = t => ({ IN: T('ចូលស្តុក', 'Stock IN'), OUT: T('ចេញស្តុក', 'Stock OUT'), TRANSFER: T('ផ្ទេរ', 'Transfer'),
     'TRANSFER OUT': T('ផ្ទេរចេញ', 'Transfer out'), 'TRANSFER IN': T('ផ្ទេរចូល', 'Transfer in'), ADJUST: T('កែតម្រូវ', 'Adjustment'), REVERSAL: T('បញ្ច្រាស', 'Reversal') }[t] || t);
