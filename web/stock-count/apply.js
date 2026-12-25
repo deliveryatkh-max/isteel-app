@@ -18,10 +18,15 @@
 
   function table() {
     const rows = shown();
-    box.querySelector('#apTable').innerHTML = `<table data-nosort><thead><tr><th></th><th>Bin</th><th>${T('សម្ភារៈ · បាច់', 'Material · batch')}</th><th class="n">${T('បញ្ជីស្តុក', 'Stock list')}</th><th class="n">${T('រាប់បាន', 'Counted')}</th><th>${T('នឹងកើតអ្វី', 'What happens')}</th></tr></thead><tbody>${rows.slice(0, MAX).map(l =>
+    box.querySelector('#apTable').innerHTML = `<table data-nosort><thead><tr><th><input type="checkbox" id="apAll" title="${T('ធីកទាំងអស់', 'Tick or untick all')}"></th><th>Bin</th><th>${T('សម្ភារៈ · បាច់', 'Material · batch')}</th><th class="n">${T('បញ្ជីស្តុក', 'Stock list')}</th><th class="n">${T('រាប់បាន', 'Counted')}</th><th>${T('នឹងកើតអ្វី', 'What happens')}</th></tr></thead><tbody>${rows.slice(0, MAX).map(l =>
       `<tr><td><input type="checkbox" data-id="${esc(l.id)}" ${!can(l) ? 'disabled' : A.skip.has(l.id) ? '' : 'checked'}></td><td><b>${esc(l.bin)}</b></td><td>${esc(l.desc)}<small>${esc(l.material)} · ${esc(l.batch)}</small></td><td class="n">${q(l.book)}</td><td class="n"><b>${l.st === 'gone' ? '—' : q(l.now)}</b> <small>${esc(l.uom)}</small></td><td><span class="aptag ${l.st}">${esc(what(l))}</span></td></tr>`).join('')}</tbody></table>
       ${rows.length > MAX ? `<p class="muted">${T('បង្ហាញ ' + MAX + ' ក្នុងចំណោម ' + rows.length + '។ ស្វែងរក ឬជ្រើសតម្រង។', 'Showing ' + MAX + ' of ' + rows.length + '. Search or pick a filter to see the rest.')}</p>` : ''}${rows.length ? '' : `<p class="muted">${A.busy ? T('កំពុងផ្ទុក…', 'Loading…') : T('មិនមានជួរ', 'No lines.')}</p>`}`;
-    box.querySelectorAll('input[data-id]').forEach(i => { i.onchange = () => { if (i.checked) A.skip.delete(i.dataset.id); else A.skip.add(i.dataset.id); foot(); }; });
+    // Kim, 25 Dec 2026: one box ticks or unticks every line of the current filter and search, also those past the first 300.
+    const all = box.querySelector('#apAll'), mine = rows.filter(can);
+    const sync = () => { const n = mine.filter(l => !A.skip.has(l.id)).length; all.disabled = !mine.length; all.checked = !!n && n === mine.length; all.indeterminate = !!n && n < mine.length; };
+    all.onchange = () => { mine.forEach(l => { if (all.checked) A.skip.delete(l.id); else A.skip.add(l.id); }); table(); foot(); };
+    box.querySelectorAll('input[data-id]').forEach(i => { i.onchange = () => { if (i.checked) A.skip.delete(i.dataset.id); else A.skip.add(i.dataset.id); sync(); foot(); }; });
+    sync();
   }
   function foot() {
     const n = picked(), go = box.querySelector('#apGo');
