@@ -1750,7 +1750,6 @@
   }
 
   // Count or Out: a table of every SKU line in the bin, one submit.
-  const BIG_BIN = 30;
   function lineScreen(mode) {
     let b = S.bin;
     const isCount = mode === 'count';
@@ -1759,8 +1758,8 @@
       b.lines = (b.lines || []).concat(draftGet(b.bin).extra.filter(l => !have.has(draftKey(l))));
       askBatches();
     }
-    // Kim, 25 Dec 2026: a bin with many lines shows only the ones scanned or typed, so the phone stays fast.
-    const allLines = b.lines || [], big = isCount && allLines.length > BIG_BIN;
+    // Kim, 25 Dec 2026: the count is physical, so a line shows only after its batch is scanned or typed (also keeps big bins fast).
+    const allLines = b.lines || [], big = isCount;
     if (isCount) {
       if (big) { const d = draftGet(b.bin), on = new Set((d.pick || []).concat(Object.keys(d.lines), d.extra.map(draftKey)));
         b = Object.assign({}, b, { lines: allLines.filter(l => on.has(draftKey(l))) }); }
@@ -1794,8 +1793,8 @@
         : `<section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${T('ចេញស្តុកពីទីតាំង', 'Stock out from this bin')}</div></section>`}
       ${isCount ? `<button type="button" class="btn blue big" id="cScan">📷 ${T('ស្កេនបាច់', 'Scan batch')}</button>
         <div class="row"><input id="cFind" type="text" autocomplete="off" placeholder="${T('ឬវាយលេខបាច់', 'or type the batch')}"><button type="button" class="btn ghost shrink" id="cFindGo">OK</button></div>
-        ${big ? `<p class="muted">${T('ទីតាំងនេះមាន ' + allLines.length + ' បន្ទាត់។ ស្កេនបាច់នីមួយៗដើម្បីរាប់។', 'This bin lists ' + allLines.length + ' lines. Scan each batch to count it.')}</p>` : allLines.length ? '' : `<p class="muted">${T('ទីតាំងនេះគ្មានក្នុងបញ្ជីទេ។ ស្កេនបាច់ដែលរកឃើញ។', 'Nothing is listed in this bin. Scan the batch you find.')}</p>`}` : ''}
-      ${isCount ? `<section class="card${foldGet() ? ' cfold' : ''}${oneGet() ? ' cone' : ''}" id="cLines"><div class="cnav"><button type="button" id="cPrev">← ${T('មុន', 'Previous')}</button><span id="cPos" class="muted"></span><button type="button" id="cNext">${T('បន្ទាប់', 'Next')} →</button><button type="button" id="cOne">${oneGet() ? T('ទាំងអស់', 'All lines') : T('មួយម្តង', 'One at a time')}</button></div>${rows}
+        ${(b.lines || []).length ? '' : `<p class="muted">${T('ស្កេនបាច់ដើម្បីរាប់។', 'Scan a batch to count it.')}</p>`}` : ''}
+      ${isCount ? `<section class="card${foldGet() ? ' cfold' : ''}${oneGet() ? ' cone' : ''}" id="cLines"${(b.lines || []).length ? '' : ' hidden'}><div class="cnav"><button type="button" id="cPrev">← ${T('មុន', 'Previous')}</button><span id="cPos" class="muted"></span><button type="button" id="cNext">${T('បន្ទាប់', 'Next')} →</button><button type="button" id="cOne">${oneGet() ? T('ទាំងអស់', 'All lines') : T('មួយម្តង', 'One at a time')}</button></div>${rows}
         <div id="cPad"><div class="kdisp" id="cDisp"><button type="button" class="calcb" id="cCalc" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><span></span></div>
         <div class="kpad" hidden>${padHtml()}</div></div></section>`
         : `<section class="card" style="overflow-x:auto"><table class="lines"><tr><th>${T('កូដ', 'Material')}</th><th>${T('ក្នុងស្តុក', 'On hand')}</th><th>${T('ចំនួនចេញ', 'Out Qty')}</th><th>${T('នៅសល់', 'After')}</th></tr>${rows}</table></section>`}
