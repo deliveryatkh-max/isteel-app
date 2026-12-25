@@ -2625,7 +2625,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       q: x => hit(F.q, [x.ref, x.doc, x.material, x.desc, x.batch, x.bin]) };
     const xopt = linked(L, XP), fkey = { users: 'user' };
     const uq = f => withSel(xopt(fkey[f] || f, x => x[f]), F[fkey[f] || f]);
-    const st = (key, val, opts) => { const set = xopt(key, val); return opts.filter(o => set.has(o[0]) || asArr(F[key]).indexOf(o[0]) >= 0); };
+    const st = (key, val, opts) => { const set = xopt(key, val); return opts.filter(o => !res || set.has(o[0]) || asArr(F[key]).indexOf(o[0]) >= 0); };
     const rows = L.filter(x => (!MB.only || MB.only.has(String(x.key).toUpperCase())) && inSel(F.res, x.res) && inSel(F.note, x.note || '-') && inSel(F.gi, giOf(x) ? 'gi' : '-') && split(x.doc, F.doc) && inSel(F.ref, x.ref) && split(x.users, F.user) && (!F.mvt.length || String(x.mvt).split(', ').some(m => F.mvt.indexOf(m) >= 0)) && inSel(F.wh, x.wh) && inSel(F.grp, x.grp) && inSel(F.grp2, x.grp2 || '-') && inSel(F.sloc, x.sloc || '-') && split(x.atype, F.atype) && (!F.dfrom || x.day >= F.dfrom) && (!F.dto || (x.day && x.day <= F.dto))
       && hit(F.q, [x.ref, x.doc, x.material, x.desc, x.batch, x.bin]));
     const cnt = k => L.filter(x => x.res === k).length;
@@ -2633,7 +2633,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const sq = v => (v == null ? '—' : `<span class="${v < 0 ? 'out' : v > 0 ? 'in' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${fmtQty(Math.abs(v))}</span>`);
     const ATL = { IN: typeLabel('IN'), OUT: typeLabel('OUT'), TRANSFER: typeLabel('TRANSFER') };
     const atPill = x => String(x.atype || '').split(', ').filter(Boolean).map(a => `<span class="atp at-${a.toLowerCase()}${x.atSap ? ' sap' : ''}" title="${x.atSap ? esc(T('ពី Movement type ក្នុង SAP', 'From the SAP movement type')) : ''}">${a === 'IN' ? '⬇' : a === 'OUT' ? '⬆' : '⇄'} ${esc(ATL[a] || a)}</span>`).join(' ');
-    const FL = [['mbwh', T('ឃ្លាំង', 'Warehouse'), 'wh', (res ? uq('wh') : Array.from(new Set(Object.values(D.whSloc || {}).filter(Boolean))).sort()).map(v => [v, v])]   // before Compare: the warehouses from the Warehouse tab, ['mbuser', T('អ្នកប្រើ', 'User'), 'user', uq('users').map(v => [v, v])], ['mbgrp', T('ក្រុមសម្ភារៈ', 'Material Group'), 'grp', uq('grp').map(v => [v, v])],
+    // Before Compare: Warehouse comes from the Warehouse tab; App type, Result and GI Status show their fixed choices.
+    const FL = [['mbwh', T('ឃ្លាំង', 'Warehouse'), 'wh', (res ? uq('wh') : Array.from(new Set(Object.values(D.whSloc || {}).filter(Boolean))).sort()).map(v => [v, v])], ['mbuser', T('អ្នកប្រើ', 'User'), 'user', uq('users').map(v => [v, v])], ['mbgrp', T('ក្រុមសម្ភារៈ', 'Material Group'), 'grp', uq('grp').map(v => [v, v])],
       ['mbgrp2', T('ក្រុមសម្ភារៈ L2', 'Material Group L2'), 'grp2', withSel(xopt('grp2', x => x.grp2 || '-'), F.grp2).map(v => [v, v === '-' ? '—' : v])],
       ['mbatype', T('ប្រភេទក្នុងកម្មវិធី', 'App type'), 'atype', st('atype', x => x.atype, ['IN', 'OUT', 'TRANSFER'].map(a => [a, ATL[a]]))], ['mbres', T('លទ្ធផល', 'Result'), 'res', st('res', x => x.res, Object.keys(MBR).map(k => [k, T(MBR[k][0], MBR[k][1])]))],
       ['mbgi', 'GI Status', 'gi', st('gi', x => (giOf(x) ? 'gi' : '-'), [['gi', T('បាន GI', 'GI confirmed')], ['-', T('មិនទាន់ GI', 'Not yet GI')]])], ['mbdoc', 'Mat. doc', 'doc', uq('doc').map(v => [v, v])]];
@@ -2669,7 +2670,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
         + `<span class="mbused muted">${MB.busy ? `⏳ ${T('កំពុងបើកឯកសារ MB51', 'Opening MB51 files')} ${esc(MB.busy)}` : res && !MB.R ? `📄 ${esc(MB.name)}` : ''}</span>`
         + (MB.err ? `<span class="bad">⚠️ ${esc(MB.err)}</span>` : '') + (OD.err ? `<span class="bad">⚠️ ${esc(OD.err)}</span>` : '')
         + (MB.R && MB.miss.length && !MB.busy ? `<div class="mbmiss">⚠️ ${T('គ្មានឯកសារ MB51 សម្រាប់ថ្ងៃ', 'No MB51 file for')} ${MB.miss.map(d => esc(dmy(d).slice(0, 5).replace('-', '/'))).join(', ')}</div>` : '')
-        + (res ? `<div class="mbfl">${FL.map(f => msel(f[0], f[1], f[3], F[f[2]], true)).join('')}</div>` : ''))}</div>
+        + `<div class="mbfl">${FL.map(f => msel(f[0], f[1], f[3], F[f[2]], true)).join('')}</div>`)}</div>
       ${res ? `<div class="mbchips">${[['', T('កម្មវិធី', 'App'), res.nApp, ''], ['', 'MB51', res.nSap, ''], ['ok', T('ត្រូវគ្នា', 'Matched'), cnt('ok'), 'in'], ['qty', T('ចំនួនខុស', 'Qty different'), cnt('qty'), 'warn'],
         ['sap', T('មានតែក្នុង SAP', 'Only in SAP'), cnt('sap'), cnt('sap') ? 'out' : ''], ['app', T('មានតែក្នុងកម្មវិធី', 'Only in app'), cnt('app'), cnt('app') ? 'out' : ''], ['', T('ត្រូវគ្នា', 'match'), (L.length ? Math.round(cnt('ok') / L.length * 100) : 0) + '%', ''],
         ['', T('ខុសគ្នា %', 'Different %'), (difPct > 0 ? '+' : difPct < 0 ? '−' : '') + Math.abs(difPct) + '%', difPct ? 'out' : ''],
