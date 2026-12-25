@@ -2707,6 +2707,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
         g.push(['49008' + ('0000' + i).slice(-5), r.material, i % 11 === 6 ? 'X' + r.batch : r.batch, r.date, r.sloc, r.type === 'IN' ? '101' : '601', String(q), r.uom, r.desc, r.type === 'IN' ? '' : r.reference, r.type === 'IN' ? r.reference : '']); });
       const l0 = D.ledger[0] || {}; g.push(['4900899999', l0.material || 'PIPE-25X25', l0.batch || '', l0.date || dAgo(1), l0.sloc || '2010', '601', '-12', l0.uom || 'PC', l0.desc || '', '81039999', '']);
       loadMb51('MB51_sample.xlsx', g); };
+    FL.forEach(f => mselWire(f[0], v => { F[f[2]] = v; moves(); }));   // wired before the no-compare return, so the boxes open before Compare (25 Dec)
     if (!res) return;
     $('#dsmr').onclick = () => (byP ? dsmrPdf(res, [].concat.apply([], rows.map(x => x.lines)), giLine) : dsmrPdf(res, rows, giOf));
     keep('#mbq', v => { F.q = v; moves(); });
@@ -2727,7 +2728,6 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     if ($('#corBtn')) $('#corBtn').onclick = () => giConfirm(LL.filter(x => MB.tick.has(x.key) && !giLine(x) && x.res !== 'cor'), true);
     $$('[data-chip]').forEach(b => { b.onclick = () => { const c = b.dataset.chip, on = b.classList.contains('on');
       if (c === 'gi') F.gi = on ? [] : ['gi']; else F.res = on ? [] : [c]; moves(); }; });
-    FL.forEach(f => mselWire(f[0], v => { F[f[2]] = v; moves(); }));
     if ($('#exp')) $('#exp').onclick = () => download('mb51-compare.csv', [['Date app', 'Posting date', 'App type', 'Ref. App', 'Ref. MB51', 'Material Document', 'Movement type', 'Material', 'Description', 'Batch', 'Bin', 'SLoc', 'App qty', 'MB51 qty', 'Diff', 'UoM', 'Result', 'GI Status', 'GI confirmed at', 'Confirmed GI By', 'Remark', 'MB51 batch', 'MB51 file']]
       .concat(rows.map(x => [x.when, x.post, x.atype, refApp(x), refSap(x), x.doc, x.mvt, x.material, x.desc, x.batch, x.bin, x.sloc, x.appQty == null ? '' : x.appQty, x.sapQty == null ? '' : x.sapQty, x.diff, x.uom, MBR[x.res][1], giOf(x) ? 'GI' : '', giOf(x) ? giOf(x).at : '', giOf(x) ? giOf(x).by || '' : '', x.note ? 'Batch different' : '', x.sbatch || '', MB.name])));
   }
