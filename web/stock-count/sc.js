@@ -791,7 +791,8 @@
   // SAP 8-digit references starting with 81 are 0081… in MB51 (Kim, 7 Dec): add the 00 by itself.
   const refFix = v => { const t = String(v == null ? '' : v).trim(); return /^81\d{6}$/.test(t) ? '00' + t : t; };
   const FIRST_IN = 'First Time Stock In';   // Kim, 17 Dec: reference for the first stock in of a line (no GR / PO)
-  const refOk = v => /^(0081\d{6}|501\d{7}|510\d{7}|1800\d{6}|110\d{7,9})$/.test(refFix(v))   // Kim, 25 Dec 2026: 1800… and 110… (SAP Order) too || String(v || '').trim().toUpperCase() === FIRST_IN.toUpperCase();
+  // Kim, 25 Dec 2026: 1800… and 110… (SAP Order) too. First Time Stock In is always allowed.
+  const refOk = v => /^(0081\d{6}|501\d{7}|510\d{7}|1800\d{6}|110\d{7,9})$/.test(refFix(v)) || String(v || '').trim().toUpperCase() === FIRST_IN.toUpperCase();
   const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'r' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
   const typeLabel = t => ({ IN: T('ចូលស្តុក', 'Stock IN'), OUT: T('ចេញស្តុក', 'Stock OUT'), TRANSFER: T('ផ្ទេរ', 'Transfer'),
     'TRANSFER OUT': T('ផ្ទេរចេញ', 'Transfer out'), 'TRANSFER IN': T('ផ្ទេរចូល', 'Transfer in'), ADJUST: T('កែតម្រូវ', 'Adjustment'), REVERSAL: T('បញ្ច្រាស', 'Reversal') }[t] || t);
@@ -1284,7 +1285,7 @@
       if (!bad && isTr) { const to = $('#mTo').value.trim().toUpperCase(); bad = !to ? T('ស្កេន ឬវាយទីតាំងទៅ', 'Scan or type the destination bin') : to === b.bin.toUpperCase() ? T('ទីតាំងទៅត្រូវខុសពីទីតាំងដើម', 'Destination must be a different bin') : ''; }
       if (!bad && !isTr && !HIDE_REF && !ref) bad = T('សូមបញ្ចូលលេខឯកសារយោង', 'Enter the reference document');
       // Kim, 7 Dec: only 10-digit references, 0081… (81… gets 00 added) or 501…; 510… added 10 Dec.
-      if (!bad && !isTr && !HIDE_REF && ref && !refOk(ref)) bad = T('លេខឯកសារយោងត្រូវមាន ១០ ខ្ទង់ ចាប់ផ្តើម 0081, 501 ឬ 510', 'Reference must be 10 digits starting with 0081 (or 81…), 501 or 510');
+      if (!bad && !isTr && !HIDE_REF && ref && !refOk(ref)) bad = T('លេខឯកសារយោងត្រូវមាន ១០ ខ្ទង់ ចាប់ផ្តើម 0081, 501, 510 ឬ 1800 (ឬលេខ 110…) ឬ First Time Stock In', 'Reference must start with 0081 (or 81…), 501, 510, 1800 or 110…, or be First Time Stock In');
       const empty = q.qty === '';
       if (isIn) { $('#mMat').classList.toggle('need', !m.pick); $('#mBatch').classList.toggle('need', !$('#mBatch').value.trim()); }
       if ($('#mTo')) $('#mTo').classList.toggle('need', !$('#mTo').value.trim());
