@@ -1714,7 +1714,8 @@
   // A batch found in the bin that is not on its list becomes a line with book 0. `fill` / `from`: its quantity and bin in Stock On Hand.
   function putFound(p, bv, fill, from) {
     const b = S.bin, lot = (S.stock || []).find(l => sameLot(l, p.material, bv)) || (b.lines || [])[0] || {};
-    const line = { bin: b.bin, material: p.material, desc: p.desc, batch: bv, sloc: lot.sloc || '1021', uom: p.uom || (S.uomOf || {})[String(p.material).toUpperCase()] || 'PC',
+    const code = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), sameMat = (S.stock || []).find(l => !l.extra && code(l.material) === code(p.material) && l.uom && Number(l.book) > 0);   // unit as the stock list has it (coils are KG; the product list often has none)
+    const line = { bin: b.bin, material: p.material, desc: p.desc, batch: bv, sloc: lot.sloc || '1021', uom: (sameMat && sameMat.uom) || p.uom || (S.uomOf || {})[String(p.material).toUpperCase()] || 'PC',
       pcsPerBundle: Number(p.ppb) || 1, kgPerPc: Number(p.kg) || 0, book: 0, extra: true };
     if (fill > 0) { line.fill = fill; line.from = from; }
     const d = draftGet(b.bin);
@@ -2128,7 +2129,7 @@
   function readLines(isCount) {
     return ((isCount ? S.countLines : S.bin.lines) || []).map((l, i) => {
       const base = { material: l.material, batch: l.batch, sloc: l.sloc };
-      if (l.extra) base.extra = true;
+      if (l.extra) { base.extra = true; base.uom = l.uom; }
       if (isCount) {
         const x = countInfo(i), rem = (document.querySelector(`[data-rem="${i}"]`) || {}).value || '';
         const dTxt = x.dmg ? `${T('ខូច', 'Damaged')}: ${[x.dmg.bundles && x.dmg.bundles + ' bd', x.dmg.kg && x.dmg.kg + ' kg', x.dmg.pieces && x.dmg.pieces + ' pcs'].filter(Boolean).join(' ')} (${x.dmg.type})` : '';

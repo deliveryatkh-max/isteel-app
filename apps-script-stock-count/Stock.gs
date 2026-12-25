@@ -1826,7 +1826,7 @@ function extraLine_(bin, l) {
   const m = pm_()[material.toUpperCase()];
   if (!m) fail_('BAD', 'Material ' + material + ' is not in the Product Master.');
   if (!batch) fail_('BAD', 'Enter the batch number.');
-  const s = { bin: bin, material: material, desc: m.desc || '', batch: batch, sloc: sloc, uom: m.uom || 'PC', pcsPerBundle: m.ppb > 0 ? m.ppb : 1, kgPerPc: m.kg || 0, book: 0 };
+  const s = { bin: bin, material: material, desc: m.desc || '', batch: batch, sloc: sloc, uom: clip_(l.uom, 10) || m.uom || 'PC', pcsPerBundle: m.ppb > 0 ? m.ppb : 1, kgPerPc: m.kg || 0, book: 0 };
   const sh = sheet_(SH.STK, STK_COLS);
   const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim());
   const v = { Bin: bin, Material: material, Description: s.desc, Batch: batch, SLOC: sloc, UoM: s.uom, 'Pcs per Bundle': s.pcsPerBundle, 'Book Qty': 0 };
