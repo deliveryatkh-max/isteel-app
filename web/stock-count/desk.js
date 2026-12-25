@@ -1948,7 +1948,9 @@
       out.push(Object.assign(s, { key: k, ar: [], sl: L, when: '', ref: L[0].ref || L[0].doc, material: L[0].mat, batch: L[0].batch, desc: L[0].desc || (st && st.desc) || '', uom: L[0].uom, bin: '', sloc: L[0].sloc, appQty: null, diff: round3(-s.sapQty), res: 'sap' })); });
     out.forEach(x => { x.atype = x.ar.length ? Array.from(new Set(x.ar.map(r => (/^TRANSFER/.test(r.type) ? 'TRANSFER' : r.type)))).join(', ') : Array.from(new Set(x.sl.map(sapType))).join(', ');
       x.atSap = !x.ar.length; x.day = String(x.post || '').split(', ')[0] || String(x.when || '').slice(0, 10);
-      x.wh = (x.bin && whOf(x.bin.split(/, | [→←] /)[0])) || (D.whSloc || {})[String(x.sloc || '').split(', ')[0].trim()] || ''; x.grp = groupOf({ material: x.material, desc: x.desc }); x.grp2 = grp2Of(x.material);
+      // Warehouse = the SLoc's WH Group (Warehouse tab). The bin list carries the Bin tab's "Warehouse" code (A111…), shown only if it is a WH group itself.
+      const bw = x.bin ? whOf(x.bin.split(/, | [→←] /)[0]) : '';
+      x.wh = (D.whSloc || {})[String(x.sloc || '').split(', ')[0].trim()] || (/^WH /.test(bw) ? bw : ''); x.grp = groupOf({ material: x.material, desc: x.desc }); x.grp2 = grp2Of(x.material);
       x.users = Array.from(new Set(x.ar.map(r => String(r.user || '').split('@')[0]).concat(x.sl.map(r => r.user)).filter(Boolean))).join(', '); });
     const ord = { qty: 0, sap: 1, app: 2, ok: 3, bin: 4 };
     out.sort((a, b) => ord[a.res] - ord[b.res] || Math.abs(b.diff || 0) - Math.abs(a.diff || 0));
