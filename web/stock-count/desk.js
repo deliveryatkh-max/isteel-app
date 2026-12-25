@@ -836,7 +836,7 @@
 
   // ------------------------------------------------------------------ movements (the ledger)
   function moves() {
-    wide(); loadLedger('moves', true);
+    wide(); if (vMode('moves') !== 'mb51') loadLedger('moves', true);   // MB51 view loads its own range on Compare (25 Dec)
     if (vMode('moves') === 'doc') return docView();
     if (DC.cam.on) stopDocCam();
     if (vMode('moves') === 'mb51') return mb51View();
@@ -2594,9 +2594,10 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   }
   function mb51View() {
     // Kim, 5 Dec: opens on the last 7 days, joined from the MB51 files in Google Drive by themselves.
-    if (!DEMO && !OD.mbl) { OD.mbl = 1; if (!MB.rows) setTimeout(() => mbRange(dAgo(6), dAgo(0)), 0); }
+    // 25 Dec (Kim: "still load auto"): no automatic MB51 load on open; press Compare to load the range.
+    if (!DEMO && !OD.mbl) OD.mbl = 1;
     // Kim, 4 Dec: Movements back to the 2 Dec version (upload MB51 only). Compare / auto-check / OneDrive code is kept but not shown.
-    loadLedger('moves', true); loadGi('moves'); loadVar('moves');
+    loadGi('moves'); loadVar('moves');
     // Speed (Kim, 4 Dec "super slow" with the July MB51, 41k lines): the compare is worked out once per file + ledger, and the table
     // draws 300 lines at a time ("Show more"); totals and chips still count every line.
     const F = MB.F, ck = MB.ck || {}, res = !MB.rows ? null : ck.rows === MB.rows && ck.led === mbLed(mbFrom()) && ck.stock === D.stock ? ck.res : (MB.ck = { rows: MB.rows, led: mbLed(mbFrom()), stock: D.stock, res: mbCompare() }).res;
