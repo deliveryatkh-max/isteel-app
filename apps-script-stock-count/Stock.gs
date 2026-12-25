@@ -92,6 +92,9 @@ function route_(action, p, user) {
     case 'stkCmtList': return stkCmtList_(user, p);
     case 'stkCmtSave': return withLock_(() => stkCmtSave_(user, p));
     case 'varUpdate': return withLock_(() => varUpdate_(user, p));
+    case 'applyPlan': return applyPlan_(user, p);
+    case 'applyDo': return withLock_(() => applyDo_(user, p));
+    case 'applyUndo': return withLock_(() => applyUndo_(user, p));
     case 'reverse': return withLock_(() => reverse_(user, p));
     case 'fixMove': return withLock_(() => fixMove_(user, p));
     case 'giConfirm': return withLock_(() => giConfirm_(user, p));
@@ -1832,6 +1835,122 @@ function extraLine_(bin, l) {
   const v = { Bin: bin, Material: material, Description: s.desc, Batch: batch, SLOC: sloc, UoM: s.uom, 'Pcs per Bundle': s.pcsPerBundle, 'Book Qty': 0 };
   sh.getRange(sh.getLastRow() + 1, 1, 1, head.length).setNumberFormat('@').setValues([head.map(h => (v[h] == null ? '' : String(v[h])))]);
   return s;
+}
+
+// ---------------------------------------------------------------- apply a physical count to the stock list (Kim, 25 Dec 2026)
+// A count never changes Book Qty by itself. An admin reviews the differences and presses Apply: in every bin counted since a
+// date, Book Qty becomes what was counted, lines nobody scanned become 0, and a coil (KG) found here leaves the one other bin
+// that still lists it. Every change is an ADJUST row in the Stock Ledger and a row in "Apply Log" (old and new qty, who, when);
+// the whole Stock On Hand tab is copied first. Apply Log rows can be undone.
+const APL_TAB = 'Apply Log';
+const APL_COLS = ['Apply ID', 'Date', 'Time', 'User', 'Bin', 'Material', 'Description', 'Batch', 'SLOC', 'UoM', 'Old Qty', 'New Qty', 'Change', 'From Bin', 'Stock Row', 'Undone'];
+const applyAdmin_ = user => { const who = counter_(user); if (!who.admin) fail_('DENIED', 'Only an admin can apply a count.', 'មានតែ Admin ទេដែលអាចអនុវត្តការរាប់បាន។'); return who; };
+const r3_ = n => Math.round(Number(n) * 1000) / 1000;
+function applyRead_() {
+  const sh = sheet_(SH.STK, STK_COLS), v = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), sh.getLastColumn()).getDisplayValues();
+  const head = v[0].map(h => String(h).trim()), c = n => head.indexOf(n);
+  const rows = v.slice(1).map((r, i) => {
+    const g = n => (c(n) < 0 ? '' : String(r[c(n)]).trim());
+    return { row: i + 2, bin: g('Bin'), material: g('Material'), desc: g('Description'), batch: g('Batch'), sloc: g('SLOC'), uom: g('UoM') || 'PC',
+      book: num_(g('Book Qty')), date: g('Count Date'), counted: g('Counted Qty') === '' ? '' : num_(g('Counted Qty')) };
+  }).filter(x => x.bin);
+  return { sh: sh, head: head, rows: rows };
+}
+function applyLines_(rows, since) {
+  const lot = x => (x.batch ? String(x.material).replace(/^0+(?=\d)/, '').toUpperCase() + '|' + x.batch.toUpperCase() : '');
+  const done = x => x.date >= since, bins = {}, counted = {}, lots = {};
+  rows.forEach(x => { if (done(x)) { bins[x.bin.toUpperCase()] = 1; counted[lineKey_(x)] = 1; } const k = lot(x); if (k && x.book > 0) (lots[k] = lots[k] || []).push(x); });
+  const out = [], taken = {};
+  rows.forEach(x => {
+    if (!bins[x.bin.toUpperCase()]) return;
+    const l = { id: lineKey_(x) + '#' + x.row, row: x.row, bin: x.bin, material: x.material, desc: x.desc, batch: x.batch, sloc: x.sloc, uom: x.uom, book: x.book, now: 0, st: 'gone' };
+    if (!done(x)) {
+      if (!x.book) return;
+      if (counted[lineKey_(x)]) { l.st = 'check'; l.now = x.book; }   // the same line twice in one bin: left as it is
+    } else if (x.counted === '') { l.st = 'check'; l.now = x.book; }   // counted in another unit only
+    else {
+      l.now = r3_(x.counted);
+      l.st = l.now === r3_(x.book) ? 'ok' : x.book === 0 ? 'new' : 'qty';
+      if (x.book === 0 && l.now > 0 && /^kg$/i.test(x.uom)) {
+        const other = (lots[lot(x)] || []).filter(y => y.bin.toUpperCase() !== x.bin.toUpperCase());
+        if (other.length === 1 && !taken[other[0].row]) {
+          const y = other[0]; l.st = 'mv'; l.from = y.bin;
+          if (!bins[y.bin.toUpperCase()]) { taken[y.row] = 1; l.fromRow = y.row; l.fromBook = y.book; }   // a counted old bin already shows it as not scanned
+        }
+      }
+    }
+    out.push(l);
+  });
+  return out;
+}
+const applySig_ = lines => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, lines.map(l => [l.id, l.book, l.now, l.fromRow || '', l.fromBook || ''].join('~')).join('\n'), Utilities.Charset.UTF_8));
+const applySince_ = p => (/^\d{4}-\d{2}-\d{2}$/.test(String(p.since || '')) ? String(p.since) : fmt_(new Date(), 'yyyy-MM-dd'));
+function applyLast_() {
+  const rows = objs_(APL_TAB, APL_COLS).filter(r => !r.Undone);
+  if (!rows.length) return null;
+  const last = rows[rows.length - 1];
+  return { id: last['Apply ID'], at: last.Date + ' ' + last.Time, by: last.User, n: rows.filter(r => r['Apply ID'] === last['Apply ID']).length };
+}
+function applyPlan_(user, p) {
+  applyAdmin_(user);
+  const since = applySince_(p), lines = applyLines_(applyRead_().rows, since);
+  return { since: since, lines: lines, sig: applySig_(lines), last: applyLast_() };
+}
+/** Writes new Book Qty values (row number -> qty) with one read and one write of that column. */
+function applyBook_(st, set) {
+  const c = st.head.indexOf('Book Qty') + 1, rg = st.sh.getRange(2, c, st.sh.getLastRow() - 1, 1), v = rg.getValues();
+  Object.keys(set).forEach(row => { v[row - 2][0] = set[row]; });
+  rg.setValues(v);
+}
+function applyLedger_(id, now, user, changes, remark) {
+  ledgerAppend_(changes.map(x => ledgerRow_(txnId_('ADJ', now), now, 'ADJUST', x.bin, x, '', x.now, { In: x.now > x.old ? r3_(x.now - x.old) : '', Out: x.now < x.old ? r3_(x.old - x.now) : '',
+    Reference: id, 'Other Bin': x.other || '', Remark: remark, User: user.email, 'Request ID': id + '-' + x.row })));
+}
+function applyDo_(user, p) {
+  const who = applyAdmin_(user), since = applySince_(p), st = applyRead_(), lines = applyLines_(st.rows, since);
+  if (applySig_(lines) !== String(p.sig || '')) fail_('CHANGED', 'Counts or stock changed since you opened this list. Press Refresh and check again.', 'ទិន្នន័យបានប្តូរ។ សូមចុច Refresh ហើយពិនិត្យម្តងទៀត។');
+  const skip = {};
+  (Array.isArray(p.skip) ? p.skip : []).forEach(k => { skip[k] = 1; });
+  const changes = [], byRow = {};
+  st.rows.forEach(x => { byRow[x.row] = x; });
+  lines.forEach(l => {
+    if (l.st === 'ok' || l.st === 'check' || skip[l.id]) return;
+    if (l.now !== r3_(l.book)) changes.push(Object.assign({}, byRow[l.row], { old: l.book, now: l.now, other: l.from || '' }));
+    if (l.fromRow) changes.push(Object.assign({}, byRow[l.fromRow], { old: l.fromBook, now: 0, other: l.bin }));
+  });
+  if (!changes.length) fail_('BAD', 'Nothing to apply.');
+  const now = new Date(), id = txnId_('AP', now), ss = ss_();
+  st.sh.copyTo(ss).setName('Stock before ' + id);
+  ss.getSheets().filter(s => s.getName().indexOf('Stock before AP') === 0).sort((a, b) => a.getName().localeCompare(b.getName())).slice(0, -3).forEach(s => ss.deleteSheet(s));
+  const log = sheet_(APL_TAB, APL_COLS), by = name_(who, user);
+  const rows = changes.map(x => [id, fmt_(now, 'yyyy-MM-dd'), fmt_(now, 'HH:mm'), by, x.bin, x.material, x.desc, x.batch, x.sloc, x.uom, x.old, x.now, r3_(x.now - x.old), x.other, x.row, ''].map(String));
+  log.getRange(log.getLastRow() + 1, 1, rows.length, APL_COLS.length).setNumberFormat('@').setValues(rows);
+  const set = {};
+  changes.forEach(x => { set[x.row] = x.now; });
+  applyBook_(st, set);
+  applyLedger_(id, now, user, changes, 'Physical count applied');
+  return { id: id, n: changes.length };
+}
+function applyUndo_(user, p) {
+  applyAdmin_(user);
+  const id = String(p.id || ''), log = sheet_(APL_TAB, APL_COLS), all = objs_(APL_TAB, APL_COLS), st = applyRead_(), byRow = {};
+  st.rows.forEach(x => { byRow[x.row] = x; });
+  const set = {}, changes = [], marks = [];
+  let skipped = 0;
+  const now = new Date(), when = fmt_(now, 'yyyy-MM-dd HH:mm');
+  all.forEach((r, i) => {
+    if (r['Apply ID'] !== id || r.Undone) return;
+    const x = byRow[r['Stock Row']], old = num_(r['Old Qty']), neu = num_(r['New Qty']);
+    // Only when the line is still the same one and nothing moved it since.
+    if (!x || x.bin !== r.Bin || x.batch !== r.Batch || r3_(x.book) !== r3_(neu)) { skipped++; return; }
+    set[x.row] = old; changes.push(Object.assign({}, x, { old: neu, now: old })); marks.push(i + 2);
+  });
+  if (!changes.length) fail_('BAD', 'Nothing to undo (stock moved since).');
+  applyBook_(st, set);
+  applyLedger_(id + '-UNDO', now, user, changes, 'Undo of count apply');
+  const col = log.getRange(1, 1, 1, log.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim()).indexOf('Undone') + 1;
+  marks.forEach(row => log.getRange(row, col).setValue(when));
+  return { n: changes.length, skipped: skipped };
 }
 
 // ---------------------------------------------------------------- stock out (Out Qty per SKU line of a bin)
