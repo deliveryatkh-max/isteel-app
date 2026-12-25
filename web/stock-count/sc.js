@@ -756,7 +756,7 @@
     const isAdmin = DEMO || !!(S.user && S.user.admin);
     const rows = (b.lines || []).map((l, i) => `<div class="lwrap" data-q="${esc([l.material, l.desc, l.batch].join(' ').toUpperCase())}"><button type="button" class="item" data-line="${i}">
         <span><span class="sku"><b>${esc(l.material)}</b> · ${esc(l.desc)}</span><br><span class="muted">Batch: ${esc(l.batch)} · SLOC ${esc(l.sloc)}</span></span>
-        <span class="acc">${fmtQty(l.book)}<small>${esc(l.uom)}</small></span></button>${isAdmin ? `<button type="button" class="kebab" data-menu="${i}" aria-label="${T('ជម្រើស', 'Options')}">⋮</button>` : ''}</div>`).join('');
+        <span class="acc">${fmtQty(l.book)}<small>${esc(l.uom)}</small>${l.countDate && l.counted !== '' && l.counted != null ? `<small class="binct">${T('រាប់បាន', 'Counted')} ${fmtQty(l.counted)}<br>${esc(l.countDate.slice(8, 10))}/${esc(l.countDate.slice(5, 7))}</small>` : ''}</span></button>${isAdmin ? `<button type="button" class="kebab" data-menu="${i}" aria-label="${T('ជម្រើស', 'Options')}">⋮</button>` : ''}</div>`).join('');
     view(`
       <section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${esc(b.warehouse)} · ${(b.lines || []).length} ${T('ប្រភេទ', 'SKU')}</div></section>
       <div class="quad">

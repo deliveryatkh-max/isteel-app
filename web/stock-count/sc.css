@@ -1059,3 +1059,5 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 .xpicks { max-height: 24vh; overflow-y: auto; margin-bottom: 8px; }
 .xpick { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
 .xpick small { display: block; font-weight: 500; }
+.binct { display: block; margin-top: 4px; font-weight: 700; color: #1d4ed8; }
+[data-theme="dark"] .binct { color: #93c5fd; }
