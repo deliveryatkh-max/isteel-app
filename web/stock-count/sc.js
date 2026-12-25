@@ -1711,7 +1711,33 @@
   const draftPut = (bin, d) => { const all = jget(DRAFT_KEY, {}); d.at = Date.now(); all[String(bin).toUpperCase()] = d; put(DRAFT_KEY, JSON.stringify(all)); };
   const draftClear = bin => { const all = jget(DRAFT_KEY, {}); delete all[String(bin).toUpperCase()]; put(DRAFT_KEY, JSON.stringify(all)); };
 
-  // A batch found in the bin that is not on its list: pick the material and add it as a line with book 0.
+  // A batch found in the bin that is not on its list becomes a line with book 0. `fill` / `from`: its quantity and bin in Stock On Hand.
+  function addFound(p, bv, fill, from) {
+    const b = S.bin, lot = (S.stock || []).find(l => sameLot(l, p.material, bv)) || (b.lines || [])[0] || {};
+    const line = { bin: b.bin, material: p.material, desc: p.desc, batch: bv, sloc: lot.sloc || '1021', uom: p.uom || (S.uomOf || {})[String(p.material).toUpperCase()] || 'PC',
+      pcsPerBundle: Number(p.ppb) || 1, kgPerPc: Number(p.kg) || 0, book: 0, extra: true };
+    if (fill > 0) { line.fill = fill; line.from = from; }
+    const d = draftGet(b.bin);
+    const same = (b.lines || []).find(l => draftKey(l) === draftKey(line));
+    if (same) d.pick = (d.pick || []).concat([draftKey(same)]); else d.extra.push(line);
+    draftPut(b.bin, d);
+    S.gotoLine = draftKey(line); route();
+  }
+  // A scanned batch that is known for one material is added at once, with no questions (Kim, 25 Dec).
+  function addScanned(batch) {
+    askBatches().then(() => {
+      const nk = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), bt = String(batch || '').trim().toUpperCase();
+      const other = (S.stock || []).filter(l => String(l.batch || '').trim().toUpperCase() === bt);
+      const mats = {};
+      (S.batches || []).forEach(x => { if (String(x[0]).trim().toUpperCase() === bt) mats[nk(x[1])] = 1; });
+      other.forEach(l => { mats[nk(l.material)] = 1; });
+      const found = Object.keys(mats), p = found.length === 1 && (S.products || []).find(x => nk(x.material) === found[0]);
+      if (!p) return addExtra(batch);
+      const one = other.length === 1 && Number(other[0].book) > 0 ? other[0] : null;
+      addFound(p, batch, one ? Number(one.book) : 0, one ? one.bin : '');
+    });
+  }
+  // Batch unknown or on several materials: pick the material by hand.
   function addExtra(batch, material) {
     askBatches().then(() => {
       const b = S.bin, nk = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), bt = String(batch || '').trim().toUpperCase();
@@ -1737,14 +1763,7 @@
       bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); };
       q('#xAdd').onclick = () => {
         const p = prod(), bv = q('#xBatch').value.trim();
-        const lot = (S.stock || []).find(l => sameLot(l, p.material, bv)) || (b.lines || [])[0] || {};
-        const line = { bin: b.bin, material: p.material, desc: p.desc, batch: bv, sloc: lot.sloc || '1021', uom: p.uom || (S.uomOf || {})[String(p.material).toUpperCase()] || 'PC',
-          pcsPerBundle: Number(p.ppb) || 1, kgPerPc: Number(p.kg) || 0, book: 0, extra: true };
-        const d = draftGet(b.bin);
-        const same = (b.lines || []).find(l => draftKey(l) === draftKey(line));
-        if (same) d.pick = (d.pick || []).concat([draftKey(same)]); else d.extra.push(line);
-        draftPut(b.bin, d);
-        bg.remove(); S.gotoLine = draftKey(line); route();
+        bg.remove(); addFound(p, bv);
       };
     });
   }
@@ -1940,7 +1959,7 @@
     const mbCount = () => {
       if (!isCount) return;
       (b.lines || []).forEach((l, i) => {
-        const bq = l.extra ? 0 : Number(l.book); if (!(bq > 0)) return;
+        const bq = Number(l.extra ? l.fill : l.book); if (!(bq > 0)) return;
         const f = isKg(l.uom) ? 'kg' : 'pieces', el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`), c = comb(i);
         if (!el || !(c.bundles === '' && c.kg === '' && c.pieces === '') || (f !== 'kg' && !Number.isInteger(bq))) return;
         const v = String(f === 'kg' ? round3(bq) : bq); el.value = v; mbPre[i] = v;
@@ -1948,6 +1967,7 @@
       (b.lines || []).forEach((l, i) => {
         const ln = document.querySelector(`.cline[data-line="${i}"]`);
         if (mbPre[i] != null && ln && !ln.querySelector('.mbhint')) ln.insertAdjacentHTML('afterbegin', `<div class="mbhint" data-mbl="${i}">${T('បំពេញស្វ័យប្រវត្តិ ' + fmtQty(l.book) + ' ' + l.uom + ' ពីស្តុកក្នុងបញ្ជី · សូមពិនិត្យ ឬកែ', 'auto-filled ' + fmtQty(l.book) + ' ' + l.uom + ' from stock on hand · check it or change it')}</div>`);
+        if (mbPre[i] != null && ln && l.extra) ln.querySelector('.mbhint').textContent = T('បាច់នេះនៅទីតាំង ' + l.from + ' ក្នុងបញ្ជី · បំពេញ ' + fmtQty(l.fill) + ' ' + l.uom + ' · សូមពិនិត្យ ឬកែ', 'listed in bin ' + l.from + ' · auto-filled ' + fmtQty(l.fill) + ' ' + l.uom + ' · check it or change it');
       });
       refresh();
     };
@@ -1982,7 +2002,7 @@
         if (hits.length) return jump(hits[0]);
         // A material code scanned or typed goes to the material box, not the batch box.
         const code = (S.products || []).find(p => String(p.material).trim().toUpperCase() === t);
-        if (S.settings && S.settings.countExtra) return code ? addExtra('', code.material) : addExtra(String(text).trim());
+        if (S.settings && S.settings.countExtra) return code ? addExtra('', code.material) : addScanned(String(text).trim());
         toast(T('បាច់នេះមិនមានក្នុងទីតាំងនេះ៖ ', 'This batch is not listed in this bin: ') + t);
       };
       $('#cScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), find, (allLines[0] || {}).batch);
