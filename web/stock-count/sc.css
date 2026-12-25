@@ -1082,3 +1082,6 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 .aptag.ok { background: #dcfce7; } .aptag.qty { background: #fef3c7; } .aptag.mv { background: #dbeafe; } .aptag.new { background: #ede9fe; } .aptag.gone { background: #fee2e2; }
 .apgo { background: #16a34a; color: #fff; border: 0; border-radius: 10px; padding: 12px 18px; font: inherit; font-weight: 700; cursor: pointer; }
 .apgo:disabled { opacity: .5; }
+.ctop { display: flex; gap: 8px; align-items: flex-start; }
+.ctop .chead { flex: 1; min-width: 0; }
+.cdel { flex: none; width: 36px; height: 36px; border: 1px solid #fca5a5; border-radius: 10px; background: #fee2e2; color: #b91c1c; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }

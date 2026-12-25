@@ -1844,7 +1844,7 @@
     const LINE_CLR = ['#2563eb', '#16a34a', '#f97316', '#9333ea', '#dc2626', '#0891b2'];
     const rows = (b.lines || []).map((l, i) => isCount
       ? `<div class="cline" data-line="${i}" style="--lc:${LINE_CLR[i % LINE_CLR.length]}">
-        <button type="button" class="chead" data-fold><span class="cdesc">${esc(l.desc)}</span><span class="ccode">${esc(l.material)} <span class="muted">Batch: ${esc(l.batch)}</span>${l.extra ? ` <b class="out">${T('មិនមានក្នុងបញ្ជី', 'Not in list')}</b>` : ''}</span><i aria-hidden="true">▾</i></button>
+        <div class="ctop"><button type="button" class="chead" data-fold><span class="cdesc">${esc(l.desc)}</span><span class="ccode">${esc(l.material)} <span class="muted">Batch: ${esc(l.batch)}</span>${l.extra ? ` <b class="out">${T('មិនមានក្នុងបញ្ជី', 'Not in list')}</b>` : ''}</span><i aria-hidden="true">▾</i></button>${big || l.extra ? `<button type="button" class="cdel" data-del="${i}" aria-label="${T('លុបការស្កេននេះ', 'Delete this scan')}">✕</button>` : ''}</div>
         ${way === 'list' && !l.extra && Number(l.book) > 0 ? `<button type="button" class="btn ghost ctick" data-tick="${i}">✓ ${T('ឃើញ', 'Seen')} · ${fmtQty(l.book)} ${esc(l.uom)}</button>` : ''}
         <div class="seg cmode"><button type="button" data-i="${i}" data-mode="good" class="on">✅ ${T('ល្អ', 'Good')}</button><button type="button" data-i="${i}" data-mode="dmg">⚠️ ${T('ខូច', 'Damaged')} <b></b></button></div>
         <div class="seg cbox">
@@ -1864,8 +1864,8 @@
         <td class="in"><input type="number" inputmode="numeric" min="0" placeholder=" " data-i="${i}" data-f="outQty"></td><td class="diff" data-i="${i}">—</td>
       </tr>`).join('');
     view(`
-      ${isCount ? `<section class="card hero mhero vm-keep"><div class="mh-l"><div class="bin">${esc(b.bin)} <button type="button" class="cbadge" id="cBadge" title="${T('ទៅបន្ទាត់មិនទាន់រាប់', 'Go to the next line not counted')}"></button></div><div class="mh-item" id="cHeroItem"></div></div>
-        <div class="mh-r"><span class="tbadge cnt">${T('រាប់ស្តុក', 'Count')}</span><div class="mh-sum" id="cSum"></div></div></section>`
+      ${isCount ? `<section class="card hero mhero vm-keep"><div class="mh-l"><div class="bin">${esc(b.bin)}</div><div class="mh-item" id="cHeroItem"></div></div>
+        <div class="mh-r"><span class="tbadge cnt">${T('រាប់ស្តុក', 'Count')}</span><button type="button" class="cbadge" id="cBadge" title="${T('ទៅបន្ទាត់មិនទាន់រាប់', 'Go to the next line not counted')}"></button><div class="mh-sum" id="cSum"></div></div></section>`
         : `<section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${T('ចេញស្តុកពីទីតាំង', 'Stock out from this bin')}</div></section>`}
       ${isCount && S.user && S.user.admin ? `<div class="seg wayseg">${[['one', 'Now'], ['cam', 'A Camera'], ['list', 'B List'], ['gun', 'C Scanner']].map(w => `<button type="button" data-way="${w[0]}" class="${way === w[0] ? 'on' : ''}">${w[1]}</button>`).join('')}</div>` : ''}
       ${isCount && way === 'list' && allLines.length > 100 ? `<p class="muted">List is off for this bin: ${allLines.length} lines is too many. Scan instead.</p>` : ''}
@@ -1930,6 +1930,7 @@
         $('#cHeroItem').innerHTML = heroItem(hl.material, hl.desc || '', hl.batch);
         $('#cSum').innerHTML = `<span>${T('ស្តុក', 'On hand')}</span><b>${bdTxt(hl.book, hu) || fmtQty(hl.book) + ' ' + esc(hl.uom)}</b>${bdTxt(hl.book, hu) ? `<small>${fmtQty(hl.book)} ${esc(hl.uom)}</small>` : ''}`
           + (hq != null ? `<small class="mh-after">${T('រាប់បាន', 'Counted')}: ${bdTxt(hq, hu) || fmtQty(hq) + ' ' + esc(hl.uom)}</small><small class="${hd < 0 ? 'out' : hd > 0 ? 'in' : ''}">${T('ខុសគ្នា', 'Diff')}: ${hd > 0 ? '+' : ''}${fmtQty(hd)} ${esc(hl.uom)}</small>` : '');
+        fitBins();   // the totals on the right can widen after the first fit and cut the bin code off
         $('#cDisp span').textContent = padShow(cEx[cAct.i + ':' + fk()], v);
         $('#cDisp').classList.toggle('expr', /[+−×÷]/.test(cEx[cAct.i + ':' + fk()] || ''));
         $('#cDisp').classList.toggle('empty', !v);
@@ -2050,6 +2051,16 @@
         const rem = document.querySelector(`[data-rem="${i}"]`); if (rem) rem.value = x.rem || '';
       });
       document.querySelectorAll('[data-rem]').forEach(el => { el.oninput = saveDraft; });
+      // ✕ on a line removes a wrong scan from this count (Kim, 25 Dec); the stock list is not touched.
+      document.querySelectorAll('[data-del]').forEach(bn => { bn.onclick = () => {
+        const l = b.lines[Number(bn.dataset.del)], k = draftKey(l);
+        if (!confirm(T('លុប ' + l.batch + ' ចេញពីការរាប់នេះ?', 'Remove ' + l.batch + ' from this count?'))) return;
+        saveDraft();
+        const d = draftGet(b.bin); delete d.lines[k]; d.pick = (d.pick || []).filter(x => x !== k); d.extra = d.extra.filter(x => draftKey(x) !== k);
+        draftPut(b.bin, d);
+        S.bin.lines = (S.bin.lines || []).filter(x => !(x.extra && draftKey(x) === k));
+        route();
+      }; });
       const jump = j => { cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); refresh();
         const ln = document.querySelector(`.cline[data-line="${j}"]`); if (ln && ln.scrollIntoView) ln.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
       const find = text => {
