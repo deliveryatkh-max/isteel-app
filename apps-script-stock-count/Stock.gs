@@ -1806,19 +1806,16 @@ function submit_(user, c) {
   const photo = c.photo ? savePhoto_(id, c.photo) : '';
   const cnt = sheet_(SH.CNT, CNT_COLS);
   const stk = sheet_(SH.STK, STK_COLS);
-  rows.forEach((r, i) => {
-    const l = lines[i];
-    const num = v => (v === '' || v == null ? '' : Number(v));
-    appendCount_(cnt, { id: id, type: 'Count', now: now, bin: b.bin, s: r.s, bundles: num(l.bundles), kg: num(l.kg), pieces: num(l.pieces),
-      counted: r.counted, diff: r.diff, status: r.status, photo: photo, by: name_(who, user), remark: clip_(l.remark, 200), note: clip_(c.note, 200),
-      dmgQty: r.dmg ? r.dmg.qty : '', dmgType: r.dmg ? r.dmg.type : '' });
-    addCounted_(stk, r.s, l, now, name_(who, user));   // latest count replaces the old one in Stock On Hand; Book Qty is not changed by a count
-  });
+  // Kim, 25 Dec 2026: the stock tab holds 12,000+ lines, so it is read once and the Counts rows are written in one go.
+  const num = v => (v === '' || v == null ? '' : Number(v)), by = name_(who, user);
+  appendCounts_(cnt, rows.map((r, i) => { const l = lines[i]; return { id: id, type: 'Count', now: now, bin: b.bin, s: r.s, bundles: num(l.bundles), kg: num(l.kg), pieces: num(l.pieces),
+    counted: r.counted, diff: r.diff, status: r.status, photo: photo, by: by, remark: clip_(l.remark, 200), note: clip_(c.note, 200),
+    dmgQty: r.dmg ? r.dmg.qty : '', dmgType: r.dmg ? r.dmg.type : '' }; }));
+  const ix = stockIndex_(stk);
+  rows.forEach((r, i) => addCounted_(stk, r.s, lines[i], now, by, ix));   // latest count replaces the old one in Stock On Hand; Book Qty is not changed by a count
   markBin_(b.bin, fmt_(now, 'yyyy-MM-dd HH:mm'), rows.some(r => r.cmp) ? worst : '');
   try { taskDoneBin_(user, b.bin, now); } catch (e) { console.error('task done: ' + e); }   // a saved count closes this person's task for the bin
-  const hist = history_();
-  const res = { id: id, status: worst, lines: rows.map(r => ({ material: r.s.material, desc: r.s.desc, uom: r.s.uom, book: r.s.book, counted: r.cmp ? r.counted : null, diff: r.cmp ? r.diff : null, status: r.status })),
-    accuracy: accuracyPct(hist[b.bin] || [], st.win) };
+  const res = { id: id, status: worst, lines: rows.map(r => ({ material: r.s.material, desc: r.s.desc, uom: r.s.uom, book: r.s.book, counted: r.cmp ? r.counted : null, diff: r.cmp ? r.diff : null, status: r.status })) };
   if (rk) CacheService.getScriptCache().put(rk, JSON.stringify(res), 21600);
   return res;
 }
@@ -1865,13 +1862,16 @@ function out_(user, c) {
   return { id: id, lines: plan.map(p => ({ material: p.s.material, desc: p.s.desc, out: p.out, after: p.s.book - p.out })) };
 }
 
-// Adds one row to Counts, matching each value to its column by header name (new names and the old ones).
+// Adds rows to Counts, matching each value to its column by header name (new names and the old ones).
 // A value whose column is not in the sheet is simply not saved. Without a Note column, the note goes into Remark.
-function appendCount_(sh, r) {
+function appendCount_(sh, r) { appendCounts_(sh, [r]); }
+function appendCounts_(sh, list) {
+  if (!list.length) return;
   scBump_();
   const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(h => String(h).trim().toLowerCase());
-  if (r.dmgType) ['Damaged Qty', 'Damage Type'].forEach(h => { if (head.indexOf(h.toLowerCase()) < 0) { sh.getRange(1, head.length + 1).setValue(h); head.push(h.toLowerCase()); } });
+  if (list.some(r => r.dmgType)) ['Damaged Qty', 'Damage Type'].forEach(h => { if (head.indexOf(h.toLowerCase()) < 0) { sh.getRange(1, head.length + 1).setValue(h); head.push(h.toLowerCase()); } });
   const hasNote = head.indexOf('note') >= 0;
+  const out = list.map(r => {
   const v = {
     'count id': r.id, 'type': r.type, 'date': fmt_(r.now, 'yyyy-MM-dd'), 'time': fmt_(r.now, 'HH:mm'), 'bin': r.bin,
     'sku': r.s.material, 'material': r.s.material, 'description': r.s.desc, 'batch no': r.s.batch, 'batch': r.s.batch, 'sloc': r.s.sloc,
@@ -1881,7 +1881,9 @@ function appendCount_(sh, r) {
     'remark': hasNote ? r.remark : [r.remark, r.note].filter(Boolean).join(' | '), 'note': r.note, 'counted by': r.by,
     'damaged qty': r.dmgQty, 'damage type': r.dmgType,
   };
-  sh.appendRow(head.map(h => (v[h] == null ? '' : v[h])));
+    return head.map(h => (v[h] == null ? '' : v[h]));
+  });
+  sh.getRange(sh.getLastRow() + 1, 1, out.length, head.length).setValues(out);
 }
 
 // ---------------------------------------------------------------- digital stock card: In / Out / Transfer + history
@@ -2402,7 +2404,14 @@ function docNote_(user, p) {
 // Counted Qty Bundle / Kg / Pcs (no more adding up) and stamps Count Date + Count Time. Every count stays in the
 // Counts tab, which is the history. Total Counted Qty Kg = the Kg total, Difference = counted - Book Qty.
 // Columns are found by header name; Count Date / Count Time are added at the end of the header if missing.
-function addCounted_(sh, s, l, now, by) {
+/** Line key -> sheet row of Stock On Hand, read once per save. */
+function stockIndex_(sh) {
+  const last = sh.getLastRow(), m = {};
+  if (last < 2) return m;
+  sh.getRange(2, 1, last - 1, 5).getDisplayValues().forEach((r, i) => { const k = lineKey_({ bin: r[0], material: r[1], batch: r[3], sloc: r[4] }); if (!(k in m)) m[k] = i + 2; });
+  return m;
+}
+function addCounted_(sh, s, l, now, by, ix) {
   const last = sh.getLastRow();
   if (last < 2) return;
   let head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim().toLowerCase());
@@ -2410,26 +2419,26 @@ function addCounted_(sh, s, l, now, by) {
     if (head.indexOf(h.toLowerCase()) < 0) { sh.getRange(1, head.length + 1).setValue(h); head.push(h.toLowerCase()); }
   });
   const col = n => head.indexOf(n) + 1;
-  const v = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
-  const i = v.findIndex(r => lineKey_({ bin: r[0], material: r[1], batch: r[3], sloc: r[4] }) === lineKey_({ bin: s.bin, material: s.material, batch: s.batch, sloc: s.sloc }));
-  if (i < 0) return;
-  const row = i + 2;
-  const put = (name, x) => {
-    const c = col(name), val = (x === '' || x == null) ? '' : Number(x);
-    if (c) sh.getRange(row, c).setValue(val);
-    return val === '' ? 0 : val;
-  };
-  const tot = { bundles: put('counted qty bundle', l.bundles), kg: put('counted qty kg', l.kg), pieces: put('counted qty pcs', l.pieces) };
+  const row = (ix || stockIndex_(sh))[lineKey_({ bin: s.bin, material: s.material, batch: s.batch, sloc: s.sloc })];
+  if (!row) return;
+  const num = x => (x === '' || x == null ? '' : Number(x));
+  const vals = { 'counted qty bundle': num(l.bundles), 'counted qty kg': num(l.kg), 'counted qty pcs': num(l.pieces) };
+  const tot = { bundles: vals['counted qty bundle'] || 0, kg: vals['counted qty kg'] || 0, pieces: vals['counted qty pcs'] || 0 };
   // Total kg = kg counted + bundles and pieces turned into kg with the Product Master. Difference is in the book unit.
-  if (col('total counted qty kg')) sh.getRange(row, col('total counted qty kg')).setValue(countedKg(tot, s.pcsPerBundle, s.kgPerPc));
+  vals['total counted qty kg'] = countedKg(tot, s.pcsPerBundle, s.kgPerPc);
   const diff = countDiff(tot, s.uom, s.pcsPerBundle, s.kgPerPc, s.book);
-  if (col('difference')) sh.getRange(row, col('difference')).setValue(diff);
+  vals.difference = diff;
   const t = now || new Date();
-  sh.getRange(row, col('count date')).setValue(fmt_(t, 'yyyy-MM-dd'));
-  sh.getRange(row, col('count time')).setValue(fmt_(t, 'HH:mm'));
+  vals['count date'] = fmt_(t, 'yyyy-MM-dd');
+  vals['count time'] = fmt_(t, 'HH:mm');
   // Counted Qty in the book unit (Kim, 20 Nov) = book at the count + difference; Counted By = the counter's name.
-  sh.getRange(row, col('counted qty')).setValue(Math.round((Number(s.book) + Number(diff)) * 1000) / 1000);
-  sh.getRange(row, col('counted by')).setValue(by || '');
+  vals['counted qty'] = Math.round((Number(s.book) + Number(diff)) * 1000) / 1000;
+  vals['counted by'] = by || '';
+  const cols = Object.keys(vals).filter(col).sort((a, b) => col(a) - col(b));
+  if (!cols.length) return;
+  const first = col(cols[0]);
+  if (col(cols[cols.length - 1]) - first === cols.length - 1) sh.getRange(row, first, 1, cols.length).setValues([cols.map(n => vals[n])]);
+  else cols.forEach(n => sh.getRange(row, col(n)).setValue(vals[n]));
 }
 
 // Writes the new book qty into the Stock On Hand row of this line.
