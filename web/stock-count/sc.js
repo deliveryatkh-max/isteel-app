@@ -1749,7 +1749,7 @@
     stopScan();
     const bg = document.createElement('div');
     bg.className = 'sheet-bg';
-    bg.innerHTML = `<div class="sheet"><div class="sheet-top"><b>${T('ស្កេនបាច់បន្តបន្ទាប់', 'Scan batches one after another')}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
+    bg.innerHTML = `<div class="sheet smsheet"><div class="sheet-top"><b>${T('ស្កេនបាច់បន្តបន្ទាប់', 'Scan batches one after another')}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
       <div class="qr-view"><video playsinline muted></video><div class="qr-frame"></div></div><p class="muted center" data-msg>${T('ដាក់កូដក្នុងប្រអប់', 'Hold the code inside the square')}</p>
       <div class="smany"></div><button type="button" class="btn big ok" data-done>✓ ${T('រួចរាល់', 'Done')} (<span>0</span>)</button></div>`;
     let on = true, stream = null, timer = 0;

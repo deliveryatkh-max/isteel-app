@@ -1048,6 +1048,10 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 .wayseg { margin: 8px 0; }
 .wayseg button { flex: 1; }
 .ctick { width: 100%; margin: 6px 0; }
-.smany { max-height: 18vh; overflow: auto; }
+/* The camera and Done stay in place; only the scanned list scrolls (Kim, 25 Dec). */
+.sheet.smsheet { display: flex; flex-direction: column; max-height: 94vh; max-height: 94dvh; overflow: hidden; }
+.smsheet > * { flex: none; }
+.smsheet .qr-view { width: min(100%, 38vh); }
+.smsheet > .smany { flex: 0 1 auto; min-height: 0; max-height: 22vh; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 8px; }
 .smany p { margin: 4px 0; }
 .wayseg button { min-width: 0; padding-left: 4px; padding-right: 4px; font-size: 14px; white-space: nowrap; }
