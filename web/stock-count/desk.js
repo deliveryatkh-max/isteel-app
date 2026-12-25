@@ -42,18 +42,22 @@
   const asOfNote = (d, st) => (d ? `<span class="mbchip on asofchip">📅 ${T('ស្តុកនៅថ្ងៃ', 'Stock as of')} ${esc(d)}${st === null ? ' · ' + T('កំពុងផ្ទុក…', 'loading…') : ''}${AS.short && !DEMO ? ' · ⚠️ ' + T('ចលនាចាស់ៗមិនទាន់ផ្ទុក (paste Stock.gs ថ្មី)', 'older movements not loaded (re-paste Stock.gs)') : ''}</span>` : '');
   const asOfField = (id, v) => `<label class="fb-field">📅 ${T('ស្តុកនៅថ្ងៃ (ចុងថ្ងៃ)', 'Stock as of (end of day)')}<input type="date" id="${id}" value="${esc(v || '')}" max="${dAgo(0)}"></label>`;
   const LED_ALL = { from: '2000-01-01' };
-  function loadLedger(again) {
-    if (DEMO || D.busy || Date.now() - D.at < 30000) return;
+  // Movements (25 Dec prototype): the Movements screens open on the last 120 days only, so they don't download every movement
+  // since 2000. Stock Date, Dashboard and Bin summary keep the full history (D.win = 'all'). Switching between the two reloads.
+  const LED_WIN_DAYS = 120;
+  function loadLedger(again, win) {
+    const want = win ? 'win' : 'all';
+    if (DEMO || D.busy || (Date.now() - D.at < 30000 && D.win === want)) return;
     // Kim, 17 Dec: the plain load was the last 1,000 movements (about 12 days), so older days went missing in Movements, MB51,
     // Bin summary, Dashboard, Doc check and Stock Date. Every movement is loaded now (the "from" ask works on the live Stock.gs).
-    if (!D.at && !D.ledger.length) { const c = SC.cget('ledger', LED_ALL); if (c) D.ledger = c.rows || []; }   // last copy at once
+    if (!D.at && !D.ledger.length && !win) { const c = SC.cget('ledger', LED_ALL); if (c) D.ledger = c.rows || []; }   // last copy at once
     D.busy = true;
-    SC.api('ledger', LED_ALL).then(r => { D.ledger = r.rows || []; D.old = false; D.full = !!r.from; }, e => {
+    SC.api('ledger', win ? { from: dAgo(LED_WIN_DAYS) } : LED_ALL).then(r => { D.ledger = r.rows || []; D.old = false; D.win = want; D.full = !!r.from && !win; }, e => {
       // Old Code.gs (not re-pasted yet): show the last movements that came with the app start.
       D.old = true; D.ledger = ((S.dash && S.dash.recent) || []).slice().reverse();
     }).then(() => { D.busy = false; D.at = Date.now(); if (S.view === again) route(); });
   }
-  window.SC_LIVE = () => { D.at = 0; AS.d = ''; AS.rows = null; if (S.view === 'moves' || S.view === 'stock' || S.view === 'dash') loadLedger(S.view); };
+  window.SC_LIVE = () => { D.at = 0; AS.d = ''; AS.rows = null; if (S.view === 'moves' || S.view === 'stock' || S.view === 'dash') loadLedger(S.view, S.view === 'moves'); };
   const oldNote = () => (!DEMO && D.old ? `<p class="muted">⚠️ ${T('បង្ហាញតែចលនា ១០ ចុងក្រោយ។ សូម paste Code.gs ថ្មី ដើម្បីមើលទាំងអស់។', 'Showing the last 10 movements only. Re-paste Code.gs to see them all.')}</p>` : '');
   const $$ = s => Array.from(document.querySelectorAll(s));
   const SNAP = !DEMO ? [] : D.stock.map(l => Object.assign({}, l));   // stock at page load = base of the SAP sample files
@@ -832,7 +836,7 @@
 
   // ------------------------------------------------------------------ movements (the ledger)
   function moves() {
-    wide(); loadLedger('moves');
+    wide(); loadLedger('moves', true);
     if (vMode('moves') === 'doc') return docView();
     if (DC.cam.on) stopDocCam();
     if (vMode('moves') === 'mb51') return mb51View();
@@ -2592,7 +2596,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     // Kim, 5 Dec: opens on the last 7 days, joined from the MB51 files in Google Drive by themselves.
     if (!DEMO && !OD.mbl) { OD.mbl = 1; if (!MB.rows) setTimeout(() => mbRange(dAgo(6), dAgo(0)), 0); }
     // Kim, 4 Dec: Movements back to the 2 Dec version (upload MB51 only). Compare / auto-check / OneDrive code is kept but not shown.
-    loadLedger('moves'); loadGi('moves'); loadVar('moves');
+    loadLedger('moves', true); loadGi('moves'); loadVar('moves');
     // Speed (Kim, 4 Dec "super slow" with the July MB51, 41k lines): the compare is worked out once per file + ledger, and the table
     // draws 300 lines at a time ("Show more"); totals and chips still count every line.
     const F = MB.F, ck = MB.ck || {}, res = !MB.rows ? null : ck.rows === MB.rows && ck.led === mbLed(mbFrom()) && ck.stock === D.stock ? ck.res : (MB.ck = { rows: MB.rows, led: mbLed(mbFrom()), stock: D.stock, res: mbCompare() }).res;
@@ -2816,7 +2820,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // Simple scan screen (Kim's mockup A, 7 Dec): count, one box (scan / type / paste a column), newest first, Finish = compare.
   function docSplit(t) { return String(t || '').split(/[\r\n\t,;]+/).map(x => x.trim()).filter(Boolean); }
   function docScanView() {
-    loadLedger('moves'); loadDocs();
+    loadLedger('moves', true); loadDocs();
     const td = dAgo(0), me = String((S.user && S.user.email) || '').toLowerCase(), admin = !!(S.user && S.user.admin);
     const list = (DC.rows || []).filter(r => r.date === td && r.flag !== 'Note').slice().reverse();
     const revd = new Set(D.ledger.map(r => r.reverses).filter(Boolean)), inApp = new Set();
@@ -2854,7 +2858,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     DC.marked = key; SC.api('docMark', { marks: marks }).catch(() => { DC.marked = ''; });
   }
   function docView() {
-    loadLedger('moves'); loadDocs();
+    loadLedger('moves', true); loadDocs();
     const me = String((S.user && S.user.email) || '').toLowerCase(), admin = !!(S.user && S.user.admin);
     const today = (DC.rows || []).filter(r => r.date === DC.day && r.flag !== 'Note').slice().reverse();
     const res = DC.cmp ? docCompare(DC.cmp) : null;
@@ -2897,7 +2901,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     if (DC.cam.on && DC.cam.stream && $('#dcVideo')) { $('#dcVideo').srcObject = DC.cam.stream; $('#dcVideo').play().catch(() => {}); }
     if ($('#dcSkip')) { $('#dcSkip').onclick = () => { DC.dup = null; docView(); }; $('#dcKeep').onclick = () => { const n = DC.dup.num; DC.dup = null; docAdd(n, true); }; }
     $('#dcDay').onchange = e => { DC.day = e.target.value || dAgo(0); docView(); };
-    $('#dcGo').onclick = () => { DC.cmp = DC.day; loadLedger('moves'); docView(); };
+    $('#dcGo').onclick = () => { DC.cmp = DC.day; loadLedger('moves', true); docView(); };
     $('#dcScanMode').onclick = () => { stopDocCam(); DC.dup = null; S.view = 'docscan'; route(); };
     $$('[data-dby]').forEach(b => { b.onclick = () => { DC.by = b.dataset.dby; docView(); }; });
     $$('[data-dst]').forEach(b => { b.onclick = () => { const k = b.dataset.dst; DC.st = DC.st.length === 1 && DC.st[0] === k ? [] : [k]; docView(); }; });
