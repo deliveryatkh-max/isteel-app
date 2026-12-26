@@ -1790,7 +1790,7 @@ function submit_(user, c) {
   lines.forEach(l => {
     const bad = validateCount(l);
     if (bad) fail_('BAD', bad);
-    let s = stock.find(x => lineKey_(Object.assign({ bin: b.bin }, x)) === lineKey_(Object.assign({ bin: b.bin }, l)));
+    let s = findLine_(stock, b.bin, l);
     if (!s && l.extra) { s = extraLine_(b.bin, l); stock.push(s); }   // found in the bin but not on its list (Kim, 25 Dec 2026)
     if (!s) fail_('NOLINE', 'Material ' + l.material + ' is not in this bin.');
     // Any one of Bundle / Kg / Pcs is enough. The book is compared and changed only when the box in the book unit is filled.
@@ -1972,7 +1972,7 @@ function out_(user, c) {
   const cnt = sheet_(SH.CNT, CNT_COLS);
   const stk = sheet_(SH.STK, STK_COLS);
   const plan = lines.map(l => {
-    const s = stock.find(x => lineKey_(Object.assign({ bin: b.bin }, x)) === lineKey_(Object.assign({ bin: b.bin }, l)));
+    const s = findLine_(stock, b.bin, l);
     if (!s) fail_('NOLINE', 'Material ' + l.material + ' is not in this bin.');
     const out = Number(l.outQty);
     const bad = outOk(out, s.book);
@@ -2017,7 +2017,15 @@ const activeBin_ = code => {
   if (!b) fail_('NOBIN', 'Bin not found or not active in Bin Master: ' + bin, 'រកមិនឃើញទីតាំងនេះក្នុងបញ្ជីទេ៖ ' + bin);
   return b;
 };
-const findLine_ = (stock, bin, l) => stock.find(x => lineKey_(Object.assign({}, x, { bin: bin })) === lineKey_({ bin: bin, material: String(l.material || '').trim(), batch: String(l.batch || '').trim(), sloc: String(l.sloc || '').trim() }));
+// A phone with an old stock list sends no SLoc (or the list had none): take the bin's one line of that material and batch.
+// Kim, 26 Dec 2026: five Stock OUT were refused after the SLoc column was filled.
+const findLine_ = (stock, bin, l) => {
+  const t = v => String(v || '').trim(), key = x => lineKey_({ bin: bin, material: t(x.material), batch: t(x.batch), sloc: t(x.sloc) });
+  const hit = stock.find(x => key(x) === key(l));
+  if (hit) return hit;
+  const same = stock.filter(x => key(Object.assign({}, x, { sloc: '' })) === key(Object.assign({}, l, { sloc: '' })) && (!t(l.sloc) || !t(x.sloc)));
+  return same.length === 1 ? same[0] : undefined;
+};
 const txnId_ = (prefix, now) => prefix + fmt_(now, 'yyMMddHHmmss') + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
 
 // A request already posted (the user tapped Save twice, or the phone re-sent a saved movement) is answered again, not posted again.
