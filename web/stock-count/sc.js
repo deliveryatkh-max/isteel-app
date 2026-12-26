@@ -1821,8 +1821,7 @@
       const found = Object.keys(mats);
       const bg = document.createElement('div');
       bg.className = 'sheet-bg';
-      bg.innerHTML = `<div class="sheet"><div class="sheet-top"><b>${material ? T('សម្ភារៈមិនមានក្នុងបញ្ជី', 'Material not in this list') : T('បាច់មិនមានក្នុងបញ្ជី', 'Batch not in this list')} · ${esc(b.bin)}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
-        <div class="xrow"><label>Batch<input type="text" id="xBatch" autocomplete="off" value="${esc(batch || '')}"></label><button type="button" class="btn ghost" id="xScan" aria-label="${T('ស្កេនបាច់', 'Scan batch')}">📷</button></div>
+      bg.innerHTML = `<div class="sheet"><div class="sheet-top"><b>${bt ? T('បាច់មិនមានក្នុងបញ្ជី', 'Batch not in this list') + ' · ' + esc(String(batch).trim()) : T('សម្ភារៈមិនមានក្នុងបញ្ជី', 'Material not in this list')} · ${esc(b.bin)}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
         <div class="xrow"><label>${T('កូដ ឬឈ្មោះសម្ភារៈ', 'Material code or description')}<input type="text" id="xMat" autocomplete="off" value="${esc(words || material || (found.length === 1 ? found[0] : ''))}"></label><button type="button" class="btn ghost" id="xScanMat" aria-label="${T('ស្កេនកូដសម្ភារៈ', 'Scan material code')}">📷</button></div>
         <div class="xpicks" id="xHits"></div>
         ${found.length > 1 && !material ? `<p class="muted">${T('លេខបាច់នេះមានលើសម្ភារៈ ' + found.length + ' · ចុចជ្រើសមួយ', 'This batch number is on ' + found.length + ' products. Tap yours.')}</p><div class="xpicks">${found.map(m => {
@@ -1838,17 +1837,17 @@
         q('#xHits').innerHTML = hits.slice(0, 20).map(x => `<button type="button" class="btn ghost xpick" data-hit="${esc(x.material)}"><b>${esc(x.desc)}</b><small>${esc(x.material)}</small></button>`).join('')
           + (hits.length > 20 ? `<p class="muted">${T('វាយបន្ថែម ដើម្បីបង្រួម', 'Type more to narrow the ' + hits.length + ' matches.')}</p>` : '');
         q('#xHits').querySelectorAll('[data-hit]').forEach(x => { x.onclick = () => { q('#xMat').value = x.dataset.hit; show(); }; });
-        q('#xDesc').textContent = p ? p.desc : v && !hits.length ? T('រកមិនឃើញ', 'Nothing found in the product list') : ''; q('#xAdd').disabled = !p || !q('#xBatch').value.trim(); };
-      q('#xMat').oninput = show; q('#xBatch').oninput = show; show();
+        q('#xDesc').textContent = p ? p.desc : v && !hits.length ? T('រកមិនឃើញ', 'Nothing found in the product list') : ''; q('#xAdd').disabled = !p; };
+      q('#xMat').oninput = show; show();
       bg.querySelectorAll('.xpick[data-m]').forEach(x => { x.onclick = () => { q('#xMat').value = x.dataset.m; bg.querySelectorAll('.xpick').forEach(y => y.classList.toggle('blue', y === x)); bg.querySelectorAll('.xpick').forEach(y => y.classList.toggle('ghost', y !== x)); show(); }; });
       q('#xScanMat').onclick = () => scanSheet(T('ស្កេនកូដសម្ភារៈ', 'Scan the material code'), text => { q('#xMat').value = String(text).trim(); show(); bg.querySelectorAll('.xpick').forEach(y => { const on = nk(y.dataset.m) === nk(text); y.classList.toggle('blue', on); y.classList.toggle('ghost', !on); }); }, '');
-      q('#xScan').onclick = () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), text => { q('#xBatch').value = text; show(); }, '');
       // Codes still waiting from the open camera are asked one after another, so none is lost.
       const left = S.askQ && S.askQ.bin === b.bin ? S.askQ.list.length : 0;
       if (left) q('.sheet-top b').insertAdjacentText('beforeend', ' · ' + T('នៅសល់ ' + left, left + ' more'));
       bg.onclick = e => { if (!e.target.closest('[data-close]')) return; bg.remove(); if (S.askQ && S.askQ.bin === b.bin && S.askQ.list.length) addExtra(S.askQ.list.shift()); };
       q('#xAdd').onclick = () => {
-        const p = prod(), bv = q('#xBatch').value.trim();
+        // Kim, 26 Dec 2026: no batch box. The scanned batch is kept; without one the material code is used, as SAP lists such items.
+        const p = prod(), bv = String(batch || '').trim() || String(p.material);
         const at = (S.stock || []).filter(l => sameLot(l, p.material, bv) && Number(l.book) > 0);
         bg.remove(); addFound(p, bv, at.length === 1 ? Number(at[0].book) : 0, at.length === 1 ? at[0].bin : '');
       };
