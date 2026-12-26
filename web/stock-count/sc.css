@@ -1093,11 +1093,11 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 .qtypop input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font-size: 1.8rem; font-weight: 700; padding: 10px; text-align: center; }
 /* List view: one block per material (Kim, 26 Dec 2026). */
 .mgrp { border: 3px solid var(--lc); border-radius: 14px; padding: 10px 12px; margin: 0 0 10px; }
-.mghead { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
 .mghead small { display: block; color: var(--muted); }
-.mgrp.open .mghead i { transform: rotate(180deg); }
+.mgqty { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 700; }
+.mgqty input { flex: 1; min-width: 0; min-height: 52px; padding: 8px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font-size: 24px; font-weight: 800; text-align: center; }
+.mgqty input.bad { border-color: #dc2626; }
 .mgtick { width: 100%; margin: 8px 0 0; }
 .mgtick.on { background: #16a34a; border-color: #16a34a; color: #fff; }
-.mgrp.open .mgtick { margin-bottom: 10px; }
 .hero .bsum { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .hero .bsum b { font-size: 22px; font-weight: 800; }
