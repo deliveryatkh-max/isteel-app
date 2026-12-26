@@ -2137,7 +2137,9 @@ function move_(user, p) {
   const reference = clip_(p.reference, 60);
   const b = activeBin_(p.bin);
   let s = findLine_(stock_(b.bin), b.bin, p);
-  if (!s && type === 'OUT') fail_('NOLINE', 'This material and batch is not in this bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងនេះទេ។');
+  // Kim, 26 Dec 2026: Stock Out of a batch the stock list has none of (the real label differs from SAP) is allowed; it goes below 0.
+  const other = type === 'OUT' && !!p.otherBatch && (!s || !(s.book > 0));
+  if (!s && type === 'OUT' && !other) fail_('NOLINE', 'This material and batch is not in this bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងនេះទេ។');
   if (reference && !p.confirmDup && !/^first time stock in$/i.test(reference)) {   // a plain label, not a delivery document: nothing to repeat-check   // Kim, 16 Dec: DN + Material + Qty seen before = warning; the phone asks, then resends with confirmDup
     const r0 = String(reference).trim().replace(/^0+/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const led = r0 ? ledFind_('Reference', '0*' + r0, true) : [], revd = {};
@@ -2149,10 +2151,10 @@ function move_(user, p) {
       'ស្តុក ' + (type === 'IN' ? 'ចូល' : 'ចេញ') + ' DN ' + reference + ' សម្ភារៈ ' + mat + ' ចំនួន ' + p.qty + ' បានរក្សាទុករួចហើយ (' + hit.date + ' ' + hit.time + ', ទីតាំង ' + hit.bin + ', ' + hit.user + ', ' + hit.id + ')។');
   }
   const late = lateDate_(who, p);
-  if (late && type === 'OUT' && lowSince_(s, b.bin, late) - Number(p.qty) < 0)
+  if (late && type === 'OUT' && !other && lowSince_(s, b.bin, late) - Number(p.qty) < 0)
     fail_('BAD', 'On ' + late + ' or a day after it this bin had less stock than that. Check the date and quantity.', 'នៅថ្ងៃ ' + late + ' ឬថ្ងៃក្រោយ ស្តុកក្នុងទីតាំងនេះតិចជាងចំនួននេះ។ សូមពិនិត្យថ្ងៃ និងចំនួន។');
   const pmU = s ? '' : ((pm_()[String(p.material || '').toUpperCase()] || {}).uom || '');
-  const bad = moveOk(type, p.qty, s ? s.book : 0, s ? s.uom : (pmU || p.uom || 'PC'));
+  const bad = moveOk(other ? 'IN' : type, p.qty, s ? s.book : 0, s ? s.uom : (pmU || p.uom || 'PC'));
   if (bad) fail_('BAD', bad);
   if (!s) s = newLine_(who, b.bin, p);
   const qty = Number(p.qty), now = new Date(), id = txnId_(type === 'IN' ? 'IN' : 'OUT', now), balance = balanceAfter(type, qty, s.book);
