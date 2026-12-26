@@ -1734,6 +1734,13 @@
   const draftPut = (bin, d) => { const all = jget(DRAFT_KEY, {}); d.at = Date.now(); all[String(bin).toUpperCase()] = d; put(DRAFT_KEY, JSON.stringify(all)); };
   const draftClear = bin => { const all = jget(DRAFT_KEY, {}); delete all[String(bin).toUpperCase()]; put(DRAFT_KEY, JSON.stringify(all)); };
 
+  // A quantity typed in the scan pop-up (Kim, 26 Dec 2026) goes straight into that line's count.
+  function setQty(bin, key, uom, n) {
+    if (!(n > 0) || (!isKg(uom) && !Number.isInteger(n))) return;
+    const d = draftGet(bin), v = {}; v[isKg(uom) ? 'kg' : 'pieces'] = String(n);
+    d.lines[key] = { v: v, dt: '', short: [], rem: '' };
+    draftPut(bin, d);
+  }
   // A batch found in the bin that is not on its list becomes a line with book 0. `fill` / `from`: its quantity and bin in Stock On Hand.
   function putFound(p, bv, fill, from) {
     const b = S.bin, lot = (S.stock || []).find(l => sameLot(l, p.material, bv)) || (b.lines || [])[0] || {};
@@ -1745,6 +1752,8 @@
     const same = (b.lines || []).concat(d.extra).find(l => draftKey(l) === draftKey(line));
     if (same) d.pick = (d.pick || []).concat([draftKey(same)]); else d.extra.push(line);
     draftPut(b.bin, d);
+    const typedQty = (S.popQty || {})[String(bv).toUpperCase()];
+    if (typedQty) setQty(b.bin, draftKey(line), (same || line).uom, typedQty);
     return draftKey(line);
   }
   function addFound(p, bv, fill, from) { S.gotoLine = putFound(p, bv, fill, from); route(); }
@@ -1781,18 +1790,37 @@
     bg.innerHTML = `<div class="sheet smsheet"><div class="sheet-top"><b>${T('ស្កេនបាច់បន្តបន្ទាប់', 'Scan batches one after another')}</b><button type="button" class="icon-btn dark" data-close aria-label="Close">✕</button></div>
       <div class="qr-view"><video playsinline muted></video><div class="qr-frame"></div></div><p class="muted center" data-msg>${T('ដាក់កូដក្នុងប្រអប់', 'Hold the code inside the square')}</p>
       <div class="smany"></div><button type="button" class="btn big ok" data-done>✓ ${T('រួចរាល់', 'Done')} (<span>0</span>)</button></div>`;
-    let on = true, stream = null, timer = 0;
-    const got = [];
+    let on = true, stream = null, timer = 0, asking = false;
+    const got = [], qty = {};
+    // SAP has nothing for this batch: ask the quantity now, then carry on scanning.
+    const askQty = (t, row) => {
+      asking = true;
+      const pop = document.createElement('div');
+      pop.className = 'qtypop';
+      pop.innerHTML = `<form><b>${esc(t)}</b><span class="muted">${esc(describe(t))}</span><label>${T('ចំនួនរាប់បាន', 'Counted quantity')}<input inputmode="decimal" autocomplete="off"></label>
+        <button type="submit" class="btn big ok">OK</button><button type="button" class="btn ghost" data-skip>${T('រំលង', 'Skip')}</button></form>`;
+      const end = () => { pop.remove(); asking = false; };
+      pop.querySelector('form').onsubmit = e => {
+        e.preventDefault();
+        const n = Number(pop.querySelector('input').value.replace(/,/g, '').trim());
+        if (!(n > 0)) return pop.querySelector('input').focus();
+        qty[t] = n; row.insertAdjacentHTML('beforeend', ` · <b>${T('រាប់បាន', 'Counted')}: ${fmtQty(n)}</b>`); end();
+      };
+      pop.querySelector('[data-skip]').onclick = e => { e.stopPropagation(); end(); };
+      bg.appendChild(pop);
+      pop.querySelector('input').focus();
+    };
     const close = () => { on = false; clearTimeout(timer); if (stream) stream.getTracks().forEach(x => x.stop()); bg.remove(); };
     const take = text => {
       const t = String(text).trim();
-      if (!t || skip(t.toUpperCase()) || got.some(x => x.toUpperCase() === t.toUpperCase())) return;
+      if (!t || asking || skip(t.toUpperCase()) || got.some(x => x.toUpperCase() === t.toUpperCase())) return;
       got.push(t); scanBeep();
       bg.querySelector('.smany').insertAdjacentHTML('afterbegin', `<p><b>${esc(t)}</b> <span class="muted">${esc(describe(t))}</span>${qtyOf && qtyOf(t) ? `<br><b>${esc(qtyOf(t))}</b>` : ''}</p>`);
       bg.querySelector('[data-done] span').textContent = got.length;
+      if (qtyOf && /^SAP: 0( |$)/.test(qtyOf(t))) askQty(t, bg.querySelector('.smany p'));
     };
     // ✕ keeps what was already scanned, the same as Done.
-    bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]') || e.target.closest('[data-done]')) { close(); if (got.length) onDone(got); } };
+    bg.onclick = e => { if (e.target === bg || e.target.closest('[data-close]') || e.target.closest('[data-done]')) { close(); if (got.length) onDone(got, qty); } };
     document.body.appendChild(bg);
     (async () => {
       try {
@@ -1803,6 +1831,7 @@
         const ok2 = twice();
         const tick = async () => {
           if (!on) return;
+          if (asking) { timer = setTimeout(tick, 200); return; }
           const text = ok2(await decodeQr(video).catch(() => ''));
           if (text) take(text);
           timer = setTimeout(tick, 60);
@@ -2140,12 +2169,15 @@
         const f = lookupBatch(code);
         return f ? f.p.desc : T('មិនស្គាល់ · នឹងសួរ', 'not known, will ask after Done');
       };
-      const takeMany = codes => askBatches().then(() => {
+      const takeMany = (codes, qty) => askBatches().then(() => {
         const ask = [];
+        S.popQty = {}; Object.keys(qty || {}).forEach(k => { S.popQty[canon(k).toUpperCase()] = qty[k]; });
         codes.map(canon).forEach(code => {
           const t = code.toUpperCase(), listed = allLines.filter(l => isCode(l, t));
           if (!listed.length && isBin(t)) return;
-          if (listed.length) { const d = draftGet(b.bin); d.pick = (d.pick || []).concat(listed.map(draftKey)); draftPut(b.bin, d); return; }
+          if (listed.length) { const d = draftGet(b.bin); d.pick = (d.pick || []).concat(listed.map(draftKey)); draftPut(b.bin, d);
+            if (S.popQty[t]) setQty(b.bin, draftKey(listed[0]), listed[0].uom, S.popQty[t]);
+            return; }
           if (!(S.settings && S.settings.countExtra)) return;
           if (draftGet(b.bin).extra.some(l => isCode(l, t))) return;
           const f = lookupBatch(code);
