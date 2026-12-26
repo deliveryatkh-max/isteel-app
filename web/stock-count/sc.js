@@ -2004,6 +2004,7 @@
         $('#needTxt').textContent = needPhoto && !S.photo ? T('ត្រូវថតរូបមុនបញ្ជូន', 'Photo needed before submit') : '';
       }
       $('#submit').disabled = !ok || (needPhoto && !S.photo) || (!isCount && !anyOut()) || (isCount && !nFilled);
+      gPaint();
       saveDraft();
     };
     function saveDraft() {
@@ -2026,11 +2027,58 @@
       const L = $('#cLines'); if (L) L.classList.toggle('cone', on);
       document.querySelectorAll('.cline').forEach(ln => { ln.hidden = on && Number(ln.dataset.line) !== cAct.i; });
       const cn = document.querySelector('#cLines .cnav'); if (cn) cn.hidden = n <= 1;
+      if (groups.length) {
+        if (cn) cn.hidden = true;
+        groups.forEach(g => { const open = !!S.gOpen[g.key]; g.box.classList.toggle('open', open); g.ix.forEach(i => { document.querySelector(`.cline[data-line="${i}"]`).hidden = !open; }); });
+      }
       if ($('#cPos') && cAct) $('#cPos').textContent = (cAct.i + 1) + ' / ' + n;
       if ($('#cPrev')) $('#cPrev').disabled = !cAct || cAct.i <= 0;
       if ($('#cNext')) $('#cNext').disabled = !cAct || cAct.i >= n - 1;
       if ($('#cOne')) $('#cOne').textContent = on ? T('ទាំងអស់', 'All lines') : T('មួយម្តង', 'One at a time');
     }
+    // Kim, 26 Dec 2026: the List shows one row per material with its total; ▾ opens its batches.
+    const groups = [];
+    if (isCount && way === 'list' && !big) {
+      S.gOpen = S.gOpen || {};
+      const byKey = {};
+      (b.lines || []).forEach((l, i) => {
+        if (l.extra) return;
+        const k = String(l.material) + '|' + l.uom;
+        if (!byKey[k]) { byKey[k] = { key: String(b.bin) + '|' + k, l: l, ix: [] }; groups.push(byKey[k]); }
+        byKey[k].ix.push(i);
+      });
+      groups.forEach((g, n) => {
+        g.total = round3(g.ix.reduce((a, i) => a + (Number(b.lines[i].book) || 0), 0));
+        const box = document.createElement('div');
+        box.className = 'mgrp'; box.dataset.g = n;
+        box.style.setProperty('--lc', LINE_CLR[n % LINE_CLR.length]);
+        box.innerHTML = `<button type="button" class="mghead"><span><b>${esc(g.l.desc)}</b><small>${esc(g.l.material)} · ${g.ix.length} ${T('បាច់', g.ix.length > 1 ? 'batches' : 'batch')}</small></span><i>▾</i></button>
+          <button type="button" class="btn ghost mgtick"${g.total > 0 ? '' : ' hidden'}></button>`;
+        $('#cPad').parentNode.closest('#cLines').appendChild(box);
+        g.ix.forEach(i => box.appendChild(document.querySelector(`.cline[data-line="${i}"]`)));
+        g.box = box;
+        box.querySelector('.mghead').onclick = () => { S.gOpen[g.key] = !S.gOpen[g.key]; applyOne(); };
+        box.querySelector('.mgtick').onclick = () => {
+          const main = i => isKg(b.lines[i].uom) ? 'kg' : 'pieces', el = i => document.querySelector(`[data-i="${i}"][data-f="${main(i)}"]`);
+          const want = i => { const q = Number(b.lines[i].book); return q > 0 && (main(i) === 'kg' || Number.isInteger(q)) ? String(main(i) === 'kg' ? round3(q) : q) : ''; };
+          const asBook = g.ix.every(i => el(i).value === want(i));
+          g.ix.forEach(i => {
+            const c = comb(i);
+            if (asBook) el(i).value = '';
+            else if (c.bundles === '' && c.kg === '' && c.pieces === '') el(i).value = want(i);
+          });
+          refresh();
+        };
+      });
+    }
+    const gPaint = () => groups.forEach(g => {
+      let done = 0, sum = 0;
+      g.ix.forEach(i => { const l = b.lines[i], c = comb(i); if (lineOk(c) && comparable(c, l.uom)) { done++; sum += countedQty(c, l.uom, l.pcsPerBundle); } });
+      const t = g.box.querySelector('.mgtick'), all = done === g.ix.length;
+      t.classList.toggle('on', all);
+      t.textContent = all ? '✓ ' + T('រាប់បាន', 'Counted') + ' · ' + fmtQty(round3(sum)) + ' ' + g.l.uom + (round3(sum - g.total) ? ' (' + T('ស្តុក', 'stock') + ' ' + fmtQty(g.total) + ')' : '')
+        : '✓ ' + T('ឃើញ', 'Seen') + ' · ' + fmtQty(g.total) + ' ' + g.l.uom + (done ? ' · ' + done + '/' + g.ix.length : '');
+    });
     const goLine = j => { if (!cAct || j < 0 || j >= (b.lines || []).length) return; cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); mbCount(); };
     if ($('#cPrev')) { $('#cPrev').onclick = () => goLine(cAct.i - 1); $('#cNext').onclick = () => goLine(cAct.i + 1); $('#cOne').onclick = () => { oneSet(!oneGet()); applyOne(); mbCount(); }; }
     applyOne();
@@ -2122,7 +2170,8 @@
         S.bin.lines = (S.bin.lines || []).filter(x => !(x.extra && draftKey(x) === k));
         route();
       }; });
-      const jump = j => { cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); refresh();
+      const jump = j => { const g = groups.find(x => x.ix.indexOf(j) >= 0); if (g) S.gOpen[g.key] = true;
+        cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); refresh();
         const ln = document.querySelector(`.cline[data-line="${j}"]`); if (ln && ln.scrollIntoView) ln.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
       // Kim, 26 Dec 2026: the sheet drops a batch's leading zero (label 0260071321, list 260071321), so match them as one.
       const canon = code => {

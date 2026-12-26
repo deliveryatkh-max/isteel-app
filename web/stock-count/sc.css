@@ -1091,3 +1091,11 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 .qtypop { position: fixed; inset: 0; z-index: 5; display: flex; justify-content: center; align-items: flex-start; padding: 8vh 14px; background: rgba(0,0,0,.55); }
 .qtypop form { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 420px; padding: 18px; border-radius: 16px; background: var(--card, #fff); color: var(--ink, #111); }
 .qtypop input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font-size: 1.8rem; font-weight: 700; padding: 10px; text-align: center; }
+/* List view: one block per material (Kim, 26 Dec 2026). */
+.mgrp { border: 3px solid var(--lc); border-radius: 14px; padding: 10px 12px; margin: 0 0 10px; }
+.mghead { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.mghead small { display: block; color: var(--muted); }
+.mgrp.open .mghead i { transform: rotate(180deg); }
+.mgtick { width: 100%; margin: 8px 0 0; }
+.mgtick.on { background: #16a34a; border-color: #16a34a; color: #fff; }
+.mgrp.open .mgtick { margin-bottom: 10px; }
