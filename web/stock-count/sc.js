@@ -1774,7 +1774,7 @@
     });
   }
   // Way A (Kim, 25 Dec): the camera stays open for one batch after another; Done adds them all at once.
-  function scanMany(describe, onDone, skip) {
+  function scanMany(describe, onDone, skip, qtyOf) {
     stopScan();
     const bg = document.createElement('div');
     bg.className = 'sheet-bg';
@@ -1788,7 +1788,7 @@
       const t = String(text).trim();
       if (!t || skip(t.toUpperCase()) || got.some(x => x.toUpperCase() === t.toUpperCase())) return;
       got.push(t); scanBeep();
-      bg.querySelector('.smany').insertAdjacentHTML('afterbegin', `<p><b>${esc(t)}</b> <span class="muted">${esc(describe(t))}</span></p>`);
+      bg.querySelector('.smany').insertAdjacentHTML('afterbegin', `<p><b>${esc(t)}</b> <span class="muted">${esc(describe(t))}</span>${qtyOf && qtyOf(t) ? `<br><b>${esc(qtyOf(t))}</b>` : ''}</p>`);
       bg.querySelector('[data-done] span').textContent = got.length;
     };
     // ✕ keeps what was already scanned, the same as Done.
@@ -2115,12 +2115,22 @@
       const isCode = (l, t) => [l.batch, l.material].some(v => String(v || '').trim().toUpperCase() === t);
       const isBin = t => (S.bins || []).some(x => String(x.bin || '').trim().toUpperCase() === t);
       const binMsg = () => T('នេះជាកូដទីតាំង មិនមែនបាច់ទេ', 'That is a bin code, not a batch');
+      // Kim, 26 Dec 2026: the SAP quantity beside each scanned code (this bin first, else where the stock list has it).
+      const sapQty = code => {
+        const t = code.toUpperCase(); if (isBin(t)) return '';
+        let at = allLines.filter(l => !l.extra && isCode(l, t)), away = false;
+        if (!at.length) { at = (S.stock || []).filter(l => !l.extra && String(l.batch || '').trim().toUpperCase() === t && Number(l.book) > 0); away = true; }
+        if (!at.length) return 'SAP: 0';
+        const sum = {}; at.forEach(l => { sum[l.uom] = round3((sum[l.uom] || 0) + (Number(l.book) || 0)); });
+        const bins = Array.from(new Set(at.map(l => l.bin)));
+        return 'SAP: ' + Object.keys(sum).map(u => fmtQty(sum[u]) + ' ' + u).join(' + ') + (away ? ' · ' + (bins.length === 1 ? bins[0] : bins.length + ' bins') : '');
+      };
       const describe = code => {
         if (isBin(code.toUpperCase())) return binMsg();
         const t = code.toUpperCase(), l = allLines.find(x => isCode(x, t));
         if (l) return l.desc;
         const f = lookupBatch(code);
-        return f ? f.p.desc + (f.from ? ' · ' + f.from : '') : T('មិនស្គាល់ · នឹងសួរ', 'not known, will ask after Done');
+        return f ? f.p.desc : T('មិនស្គាល់ · នឹងសួរ', 'not known, will ask after Done');
       };
       const takeMany = codes => askBatches().then(() => {
         const ask = [];
@@ -2138,7 +2148,7 @@
       });
       // The label also has a material barcode: in the open camera it is passed over, only the batch counts.
       const isMat = t => (S.products || []).some(p => String(p.material).trim().toUpperCase() === t) && !allLines.some(l => String(l.batch || '').trim().toUpperCase() === t);
-      $('#cScan').onclick = way === 'cam' ? () => scanMany(describe, takeMany, isMat)
+      $('#cScan').onclick = way === 'cam' ? () => scanMany(describe, takeMany, isMat, sapQty)
         : () => scanSheet(T('ស្កេន QR លេខបាច់', 'Scan the batch QR code'), find, (allLines[0] || {}).batch);
       document.querySelectorAll('[data-way]').forEach(x => { x.onclick = () => { saveDraft(); localStorage.setItem('sc_way', x.dataset.way); route(); }; });
       document.querySelectorAll('[data-tick]').forEach(x => { x.onclick = () => {
