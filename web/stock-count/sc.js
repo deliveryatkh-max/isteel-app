@@ -2099,7 +2099,7 @@
         box.className = 'mgrp'; box.dataset.g = n;
         box.style.setProperty('--lc', LINE_CLR[n % LINE_CLR.length]);
         box.innerHTML = `<div class="mghead"><b>${esc(g.l.desc)}</b><small>${esc(g.l.material)} · ${T('ស្តុក', 'stock')} ${fmtQty(g.total)} ${esc(g.l.uom)}</small></div>
-          <label class="mgqty"><input type="text" inputmode="${kg ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="${T('ចំនួនរាប់បាន', 'Counted quantity')}"><span>${esc(g.l.uom)}</span></label>
+          <label class="mgqty"><button type="button" class="calcb" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><input type="text" inputmode="${kg ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="${T('ចំនួនរាប់បាន', 'Counted quantity')}"><span>${esc(g.l.uom)}</span></label>
           <button type="button" class="btn ghost mgtick"></button>`;
         $('#cLines').appendChild(box);
         g.ix.forEach(i => { box.appendChild(document.querySelector(`.cline[data-line="${i}"]`)); });
@@ -2110,6 +2110,8 @@
           inp.classList.toggle('bad', !ok);
           fill(ok ? v : ''); refresh();
         };
+        box.querySelector('.calcb').onclick = e => { e.preventDefault();
+          openCalc(T('ចំនួនរាប់បាន', 'Counted quantity'), v => { inp.value = String(kg ? v : Math.round(v)); inp.oninput(); }); };
         box.querySelector('.mgtick').onclick = () => { const t = String(g.total); inp.value = inp.value === t ? '' : t; inp.classList.remove('bad'); fill(inp.value); refresh(); };
       });
     }

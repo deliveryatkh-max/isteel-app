@@ -1101,3 +1101,4 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 .mgtick.on { background: #16a34a; border-color: #16a34a; color: #fff; }
 .hero .bsum { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .hero .bsum b { font-size: 22px; font-weight: 800; }
+.mgqty .calcb { flex: none; min-width: 52px; min-height: 52px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); font-size: 24px; cursor: pointer; position: static; transform: none; }
