@@ -1099,3 +1099,5 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 .mgtick { width: 100%; margin: 8px 0 0; }
 .mgtick.on { background: #16a34a; border-color: #16a34a; color: #fff; }
 .mgrp.open .mgtick { margin-bottom: 10px; }
+.hero .bsum { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.hero .bsum b { font-size: 22px; font-weight: 800; }
