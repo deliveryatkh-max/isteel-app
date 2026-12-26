@@ -1078,6 +1078,12 @@
       const wb = X.read(new Uint8Array(buf), { type: 'array', cellDates: true });
       const sh = wb.SheetNames.map(n => wb.Sheets[n]).reduce((a, b) => { const r = x => (x && x['!ref'] ? X.utils.decode_range(x['!ref']).e.r : -1); return r(b) > r(a) ? b : a; });
       const rows = X.utils.sheet_to_json(sh, { header: 1, raw: true, defval: '', blankrows: false });
+      // EWM stock exports say "Product" / "Quantity" instead of "Material" (Kim, 27 Dec 2026).
+      if (kind === 'ewm') {
+        const EWM = { product: 'Material', 'product short description': 'Material Description', quantity: 'Unrestricted' };
+        const h = rows.slice(0, 30).findIndex(r => r.some(c => /^product$/i.test(String(c).trim())));
+        if (h >= 0 && !rows[h].some(c => /^material( number)?$/i.test(String(c).trim()))) rows[h] = rows[h].map(c => EWM[String(c).trim().toLowerCase()] || c);
+      }
       const hi = rows.slice(0, 30).findIndex(r => r.some(c => /^material( number)?$/i.test(String(c).trim())));
       if (hi < 0) throw new Error(T('រកមិនឃើញជួរឈរ Material', 'No "Material" column found'));
       const head = rows[hi].map(c => String(c).trim()), re = SUP_KEEP[kind];
