@@ -1864,8 +1864,8 @@
       askBatches();
     }
     // Kim, 25 Dec 2026: the count is physical, so a line shows only after its batch is scanned or typed (also keeps big bins fast).
-    // Kim, 25 Dec 2026: three faster ways to try, switched by the admin only; everyone else keeps one scan at a time.
-    const way = isCount && S.user && S.user.admin ? (localStorage.getItem('sc_way') || 'one') : 'one';
+    // Kim, 26 Dec 2026: everyone picks Camera (stays open, many scans) or List (tick each line). Camera unless List was chosen.
+    const way = isCount && localStorage.getItem('sc_way') === 'list' ? 'list' : 'cam';
     const allLines = b.lines || [], big = isCount && !(way === 'list' && allLines.length <= 100);
     if (isCount) {
       if (big) { const d = draftGet(b.bin), on = new Set((d.pick || []).concat(Object.keys(d.lines), d.extra.map(draftKey)));
@@ -1899,8 +1899,8 @@
       ${isCount ? `<section class="card hero mhero vm-keep"><div class="mh-l"><div class="bin">${esc(b.bin)}</div><div class="mh-item" id="cHeroItem"></div></div>
         <div class="mh-r"><span class="tbadge cnt">${T('រាប់ស្តុក', 'Count')}</span><button type="button" class="cbadge" id="cBadge" title="${T('ទៅបន្ទាត់មិនទាន់រាប់', 'Go to the next line not counted')}"></button><div class="mh-sum" id="cSum"></div></div></section>`
         : `<section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${T('ចេញស្តុកពីទីតាំង', 'Stock out from this bin')}</div></section>`}
-      ${isCount && S.user && S.user.admin ? `<div class="seg wayseg">${[['one', 'Now'], ['cam', 'A Camera'], ['list', 'B List'], ['gun', 'C Scanner']].map(w => `<button type="button" data-way="${w[0]}" class="${way === w[0] ? 'on' : ''}">${w[1]}</button>`).join('')}</div>` : ''}
-      ${isCount && way === 'list' && allLines.length > 100 ? `<p class="muted">List is off for this bin: ${allLines.length} lines is too many. Scan instead.</p>` : ''}
+      ${isCount ? `<div class="seg wayseg">${[['cam', '📷 ' + T('កាមេរ៉ា', 'Camera')], ['list', '📋 ' + T('បញ្ជី', 'List')]].map(w => `<button type="button" data-way="${w[0]}" class="${way === w[0] ? 'on' : ''}">${w[1]}</button>`).join('')}</div>` : ''}
+      ${isCount && way === 'list' && allLines.length > 100 ? `<p class="muted">${T('ទីតាំងនេះមាន ' + allLines.length + ' ជួរ ច្រើនពេកសម្រាប់បញ្ជី។ សូមស្កេន។', 'This bin has ' + allLines.length + ' lines, too many to list. Scan instead.')}</p>` : ''}
       ${isCount ? `<button type="button" class="btn blue big" id="cScan">📷 ${T('ស្កេនបាច់', 'Scan batch')}</button>
         <div class="row"><input id="cFind" type="text" autocomplete="off" placeholder="${T('ឬវាយ បាច់ / កូដ / ឈ្មោះ', 'or type batch, code or name')}"><button type="button" class="btn ghost shrink" id="cFindGo">OK</button></div>
         ${(b.lines || []).length ? '' : `<p class="muted">${T('ស្កេនបាច់ដើម្បីរាប់។', 'Scan a batch to count it.')}</p>`}` : ''}
