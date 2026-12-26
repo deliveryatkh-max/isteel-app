@@ -61,4 +61,10 @@ sheets['Stock On Hand'] = mk('Stock On Hand', [head, row('A', '1', 'M1', 'KG', 1
 vm.runInContext("this.count = c => submit_({ email: 'a@b' }, c);", ctx);
 ctx.count({ bin: 'A', lines: [{ material: '1', batch: 'M1', sloc: 'G321', kg: '100', bundles: '', pieces: '' }, { material: '2', batch: 'C9', sloc: 'G321', kg: '500', bundles: '', pieces: '' }] });
 assert.deepStrictEqual(j(sheets.Counts.grid.slice(1).map(r => r.slice(1, 3))), [['A', 'A'], ['A', 'B']]);
+// A movement or count with no SLoc finds the bin's only line of that material and batch.
+vm.runInContext("this.find = (st, l) => findLine_(st, 'A', l);", ctx);
+const two = [{ material: '1', batch: 'B', sloc: '1021' }];
+assert.strictEqual(ctx.find(two, { material: '1', batch: 'B', sloc: '' }), two[0]);
+assert.strictEqual(ctx.find(two, { material: '1', batch: 'B', sloc: '1020' }), undefined);
+assert.strictEqual(ctx.find(two.concat({ material: '1', batch: 'B', sloc: '1020' }), { material: '1', batch: 'B', sloc: '' }), undefined);
 console.log('Apply count tests: passed');
