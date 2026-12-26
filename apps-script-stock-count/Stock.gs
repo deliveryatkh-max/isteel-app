@@ -2099,11 +2099,16 @@ function lateDate_(who, p) {
   if (d < fmt_(new Date(Date.now() - LATE_DAYS * 864e5), 'yyyy-MM-dd')) fail_('BAD', 'Posting date can be at most ' + LATE_DAYS + ' days back.', 'ថ្ងៃ Post អាចថយក្រោយបានត្រឹម ' + LATE_DAYS + ' ថ្ងៃ។');
   return d;
 }
+// A ledger row of this stock line. Rows written before the SLoc column was filled have none (Kim, 26 Dec 2026).
+function ledSame_(r, s) {
+  const key = sloc => lineKey_({ bin: s.bin, material: s.material, batch: s.batch, sloc: sloc });
+  return lineKey_({ bin: r.Bin, material: r.Material, batch: r.Batch, sloc: r.SLOC || s.sloc }) === key(s.sloc) || (!s.sloc && lineKey_({ bin: r.Bin, material: r.Material, batch: r.Batch, sloc: '' }) === key(''));
+}
 // The lowest end-of-day balance of a line from day d to yesterday (today's balance minus the movements after each day).
 function lowSince_(s, bin, d) {
-  const key = lineKey_(Object.assign({}, s, { bin: bin })), net = {};
+  const line = Object.assign({}, s, { bin: bin }), net = {};
   objs_(SH.LED, LED_COLS).forEach(r => { if (String(r.Date) <= d) return;
-    if (lineKey_({ bin: r.Bin, material: r.Material, batch: r.Batch, sloc: r.SLOC }) !== key) return;
+    if (!ledSame_(r, line)) return;
     net[r.Date] = (net[r.Date] || 0) + num_(r.In) - num_(r.Out); });
   let bal = Number(s.book) || 0, low = bal;
   Object.keys(net).sort().reverse().forEach(day => { bal -= net[day]; if (bal < low) low = bal; });   // balance at the end of the day before 'day'
@@ -2292,8 +2297,7 @@ function card_(user, p) {
   const b = activeBin_(p.bin);
   const s = findLine_(stock_(b.bin), b.bin, p);
   if (!s) fail_('NOLINE', 'This material and batch is not in this bin.');
-  const key = lineKey_(s);
-  const rows = objs_(SH.LED, LED_COLS).filter(r => lineKey_({ bin: r.Bin, material: r.Material, batch: r.Batch, sloc: r.SLOC }) === key);
+  const rows = objs_(SH.LED, LED_COLS).filter(r => ledSame_(r, s));
   return { line: s, rows: rows.slice(-200).reverse().map(ledRow_) };
 }
 
@@ -2363,7 +2367,7 @@ function fixMove_(user, p) {
   const uom = clip_(p.uom, 10).toUpperCase(); let uFix = null;
   if (qty > 0) {
     const s0 = findLine_(stock_(p.bin), p.bin, p);
-    const o = s0 ? ledFind_('Txn ID', clip_(p.id, 60))[0] || {} : {}, same = s0 && o.Bin && lineKey_({ bin: o.Bin, material: o.Material, batch: o.Batch, sloc: o.SLOC }) === lineKey_(s0);
+    const o = s0 ? ledFind_('Txn ID', clip_(p.id, 60))[0] || {} : {}, same = s0 && o.Bin && ledSame_(o, s0);
     const after = s0 ? Math.round((Number(s0.book) - (same ? num_(o.In) - num_(o.Out) : 0)) * 1000) / 1000 : 0;
     // Type changed to OUT: the stock must be there once the old movement is reversed.
     if (String(p.type).toUpperCase() === 'OUT' && after < qty) fail_('BAD', 'Not enough stock for this OUT (' + after + ' left after the fix).', 'ស្តុកមិនគ្រប់សម្រាប់ចេញ (នៅសល់ ' + after + ' ក្រោយកែ)។');
