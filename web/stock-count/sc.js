@@ -2095,7 +2095,14 @@
       }; });
       const jump = j => { cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); refresh();
         const ln = document.querySelector(`.cline[data-line="${j}"]`); if (ln && ln.scrollIntoView) ln.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+      // Kim, 26 Dec 2026: the sheet drops a batch's leading zero (label 0260071321, list 260071321), so match them as one.
+      const canon = code => {
+        const t = String(code || '').trim(); if (!/^0\d+$/.test(t)) return t;
+        const all = (S.stock || []).map(l => String(l.batch || '').trim()), bare = t.replace(/^0+(?=\d)/, '');
+        return all.indexOf(t) >= 0 ? t : all.find(v => v.replace(/^0+(?=\d)/, '') === bare) || t;
+      };
       const find = text => {
+        text = canon(text);
         const t = String(text || '').trim().toUpperCase(); if (!t) return;
         if ((S.bins || []).some(x => String(x.bin || '').trim().toUpperCase() === t)) return toast(T('នេះជាកូដទីតាំង មិនមែនបាច់ទេ', 'That is a bin code, not a batch'));
         const is = l => [l.batch, l.material].some(v => String(v || '').trim().toUpperCase() === t);
@@ -2117,7 +2124,7 @@
       const binMsg = () => T('នេះជាកូដទីតាំង មិនមែនបាច់ទេ', 'That is a bin code, not a batch');
       // Kim, 26 Dec 2026: the SAP quantity beside each scanned code (this bin first, else where the stock list has it).
       const sapQty = code => {
-        const t = code.toUpperCase(); if (isBin(t)) return '';
+        const t = canon(code).toUpperCase(); if (isBin(t)) return '';
         let at = allLines.filter(l => !l.extra && isCode(l, t)), away = false;
         if (!at.length) { at = (S.stock || []).filter(l => !l.extra && String(l.batch || '').trim().toUpperCase() === t && Number(l.book) > 0); away = true; }
         if (!at.length) return 'SAP: 0';
@@ -2125,7 +2132,8 @@
         const bins = Array.from(new Set(at.map(l => l.bin)));
         return 'SAP: ' + Object.keys(sum).map(u => fmtQty(sum[u]) + ' ' + u).join(' + ') + (away ? ' · ' + (bins.length === 1 ? bins[0] : bins.length + ' bins') : '');
       };
-      const describe = code => {
+      const describe = raw => {
+        const code = canon(raw);
         if (isBin(code.toUpperCase())) return binMsg();
         const t = code.toUpperCase(), l = allLines.find(x => isCode(x, t));
         if (l) return l.desc;
@@ -2134,7 +2142,7 @@
       };
       const takeMany = codes => askBatches().then(() => {
         const ask = [];
-        codes.forEach(code => {
+        codes.map(canon).forEach(code => {
           const t = code.toUpperCase(), listed = allLines.filter(l => isCode(l, t));
           if (!listed.length && isBin(t)) return;
           if (listed.length) { const d = draftGet(b.bin); d.pick = (d.pick || []).concat(listed.map(draftKey)); draftPut(b.bin, d); return; }
