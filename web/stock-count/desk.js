@@ -1304,6 +1304,34 @@
     on('acExp', () => download('sap-auto-check-' + day.date + '.csv', [['Material', 'Description', 'SLoc', 'App ' + day.date, 'SAP ' + day.date, 'Variance', 'Variance %', 'UoM', 'Seen', 'First Seen', 'Reason']]
       .concat(shown.map(r => [r.m, r.d, r.s, r.a == null ? '' : r.a, r.p == null ? '' : r.p, r.v, acPct(r.v, r.p, r.a), r.u, r.st === 'match' ? '' : r.n ? 'New' : (r.times || '') + 'x', r.first || '', r.reason || '']))));
   }
+  // SAP check popup (Kim, 27 Dec 2026, "Simple form" card): choose first, press Compare, then the table loads.
+  const POP = { open: true, date: '', by: '', wh: '', sl: '', g1: '', g2: '', mat: '', show: 'var' };
+  function popHtml() {
+    const H = PT.head || [], col = name => { const i = H.indexOf(name); return i < 0 ? [] : Array.from(new Set(PT.rows.map(r => r[i]).filter(Boolean))).sort(); };
+    const all = T('ទាំងអស់', 'All'), ws = Array.from(new Set(Object.values(D.whSloc || {}).filter(Boolean))).sort(), sls = Object.keys(D.whSloc || {}).sort();
+    const sel = (k, label, opts) => `<label>${label}<select data-pop="${k}">${opts.map(o => `<option value="${esc(o[0])}"${o[0] === POP[k] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`;
+    const plain = (k, label, vals) => sel(k, label, [['', all]].concat(vals.map(v => [v, v])));
+    const mi = H.indexOf('Material'), di = H.indexOf('Description');
+    const mats = mi >= 0 ? PT.rows.map(r => [r[mi], r[di] || '']) : (S.products || []).map(x => [x.material, x.desc || '']);
+    return `<div class="sheet-bg sappop-bg"><div class="sheet sappop"><div class="sheet-top"><b>${T('ផ្ទៀងផ្ទាត់ SAP', 'SAP check')}</b><button type="button" class="btn ghost sm" id="popX" aria-label="Close">✕</button></div>
+      <div class="popg"><label>${T('ថ្ងៃស្តុក', 'Stock date')}<input type="date" data-pop="date" value="${esc(POP.date || dAgo(1))}" max="${dAgo(0)}"></label>
+      ${sel('by', T('ប្រៀបធៀបតាម', 'Compare by'), [['all', all], ['mat', T('សម្ភារៈ', 'Material')], ['matb', T('សម្ភារៈ + Batch', 'Material + Batch')], ['binm', T('ទីតាំង + សម្ភារៈ', 'Bin + Material')]])}
+      ${plain('wh', T('ឃ្លាំង', 'Warehouse'), ws)}${plain('sl', 'SLoc', sls)}${plain('g1', T('ក្រុម L1', 'Material group L1'), col('Material Group L1'))}${plain('g2', T('ក្រុម L2', 'Material group L2'), col('Material Group L2'))}
+      <label>${T('សម្ភារៈ', 'Material')}<input data-pop="mat" list="popMats" value="${esc(POP.mat)}" placeholder="${T('វាយដើម្បីស្វែងរក…', 'Type to search…')}" autocomplete="off"><datalist id="popMats">${mats.map(m => `<option value="${esc(m[0])}">${esc(m[1])}</option>`).join('')}</datalist></label>
+      ${sel('show', T('បង្ហាញ', 'Show'), [['var', T('ខុសគ្នាតែប៉ុណ្ណោះ', 'Variances only')], ['all', all], ['match', T('ត្រូវគ្នា', 'Match only')]])}</div>
+      <div class="popft"><button type="button" class="btn ghost" id="popClear">${T('សម្អាត', 'Clear')}</button><button type="button" class="btn" id="popGo">⇄ ${T('ប្រៀបធៀប', 'Compare')}</button></div></div></div>`;
+  }
+  function popWire(go) {
+    $$('[data-pop]').forEach(el => { el.oninput = el.onchange = () => { POP[el.dataset.pop] = el.value.trim(); }; });
+    if ($('#popX')) $('#popX').onclick = () => { POP.open = false; sap(); };
+    if ($('#popClear')) $('#popClear').onclick = () => { Object.assign(POP, { date: '', by: 'all', wh: '', sl: '', g1: '', g2: '', mat: '', show: 'var' }); sap(); };
+    if ($('#popGo')) $('#popGo').onclick = () => {
+      POP.open = false; R.by = POP.by || 'all'; try { localStorage.setItem('sc_sap_by', R.by); } catch (x) { /* private window */ }
+      SWH = POP.wh; SSL = POP.sl; SFV['Material Group L1'] = POP.g1; SFV['Material Group L2'] = POP.g2; SMAT = POP.mat ? [POP.mat] : []; SBIN = []; sq = ''; SR = '';
+      F.sapSt = POP.show; F.onlyVar = POP.show === 'var';
+      sap(); go(POP.date || dAgo(1));
+    };
+  }
   function sap() {
     AC.mode = 'file';   // the daily auto-check page is removed (Kim, 24 Dec 2026)
     wide();
@@ -1315,7 +1343,9 @@
     // OneDrive file loaded: one Compare date for both sides; a day with no file compares nothing (Kim, 3 Dec, mockup A).
     const odK = R.od && odDays(R.kind).length ? R.kind : '', cmpDay = R.asof || dAgo(0), odMiss = !!(odK && R.fdate && R.fdate !== cmpDay);
     // Product filters like the Product menu (Kim, 20 Nov): L1–L4, Size, Grade, Brand, Class + search; the numbers follow the filters.
-    if (res) loadProducts();
+    const pop = !DEMO && !R.rows.length && POP.open && !OD.busy && !R.miss;
+    if (pop && !POP.by) POP.by = R.by;
+    if (res || pop) loadProducts();
     const PI = {}, H = PT.head || [];
     if (res && PT.head) { const mi = H.indexOf('Material'); PT.rows.forEach(r => { PI[String(r[mi]).toUpperCase()] = r; }); }
     const pAt = (x, name) => { const r = PI[String(x.o.material || '').trim().toUpperCase()], i = H.indexOf(name); return r && i >= 0 ? r[i] : ''; };
@@ -1399,10 +1429,11 @@
         : DEMO ? `<p class="muted">${T('នាំចេញ MB52 ឬ EWM ពី SAP ជា Excel ឬ CSV រួចជ្រើសឯកសារនៅទីនេះ (Excel អានសន្លឹកទីមួយ)។ ', 'Export MB52 or EWM stock from SAP to Excel or CSV, then choose the file here (Excel: the first sheet is read) or paste the rows.')}</p>`
         : `<p class="muted">${T('ជ្រើសថ្ងៃស្តុក រួចចុច ប្រៀបធៀប។ អ្នកគ្រប់គ្នាប្រើឯកសារដូចគ្នាពី SAP Inbox។', 'Pick a stock date and press Compare. Everyone uses the same files from the SAP Inbox.')}</p>`}
       </section>
+      ${!R.rows.length && !DEMO ? `<button type="button" class="btn ghost" id="popOpen">🔎 ${T('ជ្រើសរើស', 'Choose filters')}</button>` : ''}${pop ? popHtml() : ''}
 ` : `
       <div class="fb-wrap sapf sapA">${FB.head('sapf', `<span class="sapbar">${DEMO ? `<label class="fb-btn fb-pri file">⬆ ${T('ជ្រើសឯកសារ SAP', 'Choose SAP file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>` : ''}
           ${DEMO ? `<button type="button" class="fb-btn" data-sample="mb52">MB52</button><button type="button" class="fb-btn" data-sample="ewm">EWM</button>` : ''}
-          ${sapPick(1)}${upBtn().replace('fb-btn sapupb', 'fb-btn sapupb sapmv')}${blBtn()}<button type="button" class="sapaddf" data-fbtog="sapf">＋ ${T('តម្រង', 'Filter')}</button></span>`,
+          ${DEMO ? '' : `<button type="button" class="fb-btn" id="popAgain">🔎 ${T('ជ្រើសរើស', 'Selection')}</button>`}${sapPick(1)}${upBtn().replace('fb-btn sapupb', 'fb-btn sapupb sapmv')}${blBtn()}<button type="button" class="sapaddf" data-fbtog="sapf">＋ ${T('តម្រង', 'Filter')}</button></span>`,
         // Kim, 14 Dec (mockup https://claude.ai/artifact/Mny9Lf6Vw7f5P3JPtQMrN3, A + style 3 soft glass): one row of controls, status switch, numbers in a thin line.
         `<button type="button" class="fb-btn cmbtn" id="cmBtn"${CMT.size ? '' : ' disabled'}>✓ ${T('បញ្ជាក់ថាត្រូវគ្នា', 'Confirm match')} (<span id="cmN">${CMT.size}</span>)</button><button type="button" class="fb-btn" id="varSave">💾 ${T('រក្សាទុកខុសគ្នា', 'Save variance')}</button>`
         + (can('export') ? `<button type="button" class="fb-btn" id="exp">${FB.xl} Excel</button>` : '') + `<button type="button" class="fb-btn" id="sapPdf">📄 ${T('PDF ប្រចាំថ្ងៃ', 'Daily PDF')}</button><button type="button" class="fb-btn sapico" data-tcopen title="${esc(T('ជួរឈរ', 'Columns'))}" aria-label="${esc(T('ជួរឈរ', 'Columns'))}">⚙️</button>`,
@@ -1457,6 +1488,9 @@
       odInfo().catch(() => OD.info).then(() => { const k = kOf();
         if (k) return odLoad(k, sapUse, sapRedraw, d);
         R.miss = d; sapRedraw(); }, e => { OD.err = errText(e); sapRedraw(); }); };
+    popWire(sapGoTo);
+    if ($('#popOpen')) $('#popOpen').onclick = () => { POP.open = true; R.miss = ''; sap(); };
+    if ($('#popAgain')) $('#popAgain').onclick = () => { POP.open = true; POP.date = R.asof || R.fdate || POP.date; R.rows = []; R.want = ''; R.miss = ''; sap(); };
     if ($('#sapGo')) $('#sapGo').onclick = () => sapGoTo($('#sapD').value);
     if ($('#sapD')) $('#sapD').onchange = e => { R.want = e.target.value; };
     $$('[data-sapq]').forEach(b => { b.onclick = () => { const q = b.dataset.sapq, cur = $('#sapD').value || dAgo(1); sapGoTo(q === 'today' ? dAgo(0) : q === 'yest' ? dAgo(1) : shiftDay(cur, q === 'prev' ? -1 : 1)); }; });
