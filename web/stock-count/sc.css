@@ -1097,8 +1097,6 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 .mgqty { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 700; }
 .mgqty input { flex: 1; min-width: 0; min-height: 52px; padding: 8px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font-size: 24px; font-weight: 800; text-align: center; }
 .mgqty input.bad { border-color: #dc2626; }
-.mgtick { width: 100%; margin: 8px 0 0; }
-.mgtick.on { background: #16a34a; border-color: #16a34a; color: #fff; }
 .hero .bsum { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .hero .bsum b { font-size: 22px; font-weight: 800; }
 .mgqty .calcb { flex: none; min-width: 52px; min-height: 52px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); font-size: 24px; cursor: pointer; position: static; transform: none; }
