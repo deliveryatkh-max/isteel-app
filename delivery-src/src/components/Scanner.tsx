@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { t, useLang } from '../i18n';
 
 /** Short beep and buzz when a barcode is read. */
@@ -96,8 +97,9 @@ export function ScanView(p: { onCode: (code: string) => void; tall?: boolean; fu
 /** Pop-up scanner (adding DNs on the Arrival-Pickup DN form). */
 export function Scanner(p: { onCode: (code: string) => void; onClose: () => void }) {
   useLang();
-  return (
-    // Full screen (Kim, 27 Nov 2026): the camera fills the phone, with a big box for the barcode.
+  // Full screen (Kim, 27 Nov 2026): the camera fills the phone, with a big box for the barcode.
+  // Drawn on the page itself: inside a glass card (blur) "fixed" would only fill that card (Kim, 26 Dec 2026).
+  return createPortal(
     <div role="dialog" aria-modal="true" aria-label={t('ស្កេនបាកូដ DN', 'Scan DN barcode')} className="fixed inset-0 z-50 bg-black text-white flex flex-col">
       <div className="flex items-center justify-between gap-2 px-4 py-3" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
         <h2 className="m-0 text-[18px] font-bold">{t('ស្កេនបាកូដ DN', 'Scan DN barcode')}</h2>
@@ -105,6 +107,7 @@ export function Scanner(p: { onCode: (code: string) => void; onClose: () => void
       </div>
       <div className="flex-1 min-h-0"><ScanView onCode={p.onCode} full /></div>
       <p className="m-0 text-center text-[14px] px-4 py-3 opacity-85" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>{t('ដាក់បាកូដលើ Delivery Note ឲ្យនៅក្នុងប្រអប់។', 'Hold the Delivery Note barcode inside the box.')}</p>
-    </div>
+    </div>,
+    document.body
   );
 }
