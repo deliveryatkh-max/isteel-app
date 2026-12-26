@@ -2098,9 +2098,8 @@
         const box = document.createElement('div');
         box.className = 'mgrp'; box.dataset.g = n;
         box.style.setProperty('--lc', LINE_CLR[n % LINE_CLR.length]);
-        box.innerHTML = `<div class="mghead"><b>${esc(g.l.desc)}</b><small>${esc(g.l.material)} · ${T('ស្តុក', 'stock')} ${fmtQty(g.total)} ${esc(g.l.uom)}</small></div>
-          <label class="mgqty"><button type="button" class="calcb" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><input type="text" inputmode="${kg ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="${T('ចំនួនរាប់បាន', 'Counted quantity')}"><span>${esc(g.l.uom)}</span></label>
-          <button type="button" class="btn ghost mgtick"></button>`;
+        box.innerHTML = `<div class="mghead"><b>${esc(g.l.desc)}</b><small>${esc(g.l.material)}</small></div>
+          <label class="mgqty"><button type="button" class="calcb" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><input type="text" inputmode="${kg ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="${T('ចំនួនរាប់បាន', 'Counted quantity')}"><span>${esc(g.l.uom)}</span></label>`;
         $('#cLines').appendChild(box);
         g.ix.forEach(i => { box.appendChild(document.querySelector(`.cline[data-line="${i}"]`)); });
         g.box = box; g.f = f;
@@ -2112,15 +2111,12 @@
         };
         box.querySelector('.calcb').onclick = e => { e.preventDefault();
           openCalc(T('ចំនួនរាប់បាន', 'Counted quantity'), v => { inp.value = String(kg ? v : Math.round(v)); inp.oninput(); }); };
-        box.querySelector('.mgtick').onclick = () => { const t = String(g.total); inp.value = inp.value === t ? '' : t; inp.classList.remove('bad'); fill(inp.value); refresh(); };
       });
     }
     const gPaint = () => groups.forEach(g => {
       const has = g.ix.map(i => fv(i, g.f)).filter(v => v !== ''), sum = round3(has.reduce((a, v) => a + Number(v), 0));
-      const inp = g.box.querySelector('input'), t = g.box.querySelector('.mgtick'), diff = round3(sum - g.total);
+      const inp = g.box.querySelector('input');
       if (document.activeElement !== inp) inp.value = has.length ? String(sum) : '';
-      t.classList.toggle('on', !!has.length && !diff);
-      t.textContent = has.length && diff ? T('ខុសគ្នា', 'Diff') + ' ' + (diff > 0 ? '+' : '') + fmtQty(diff) + ' ' + g.l.uom : '✓ ' + T('ឃើញ', 'Seen') + ' · ' + fmtQty(g.total) + ' ' + g.l.uom;
     });
     const goLine = j => { if (!cAct || j < 0 || j >= (b.lines || []).length) return; cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); mbCount(); };
     if ($('#cPrev')) { $('#cPrev').onclick = () => goLine(cAct.i - 1); $('#cNext').onclick = () => goLine(cAct.i + 1); $('#cOne').onclick = () => { oneSet(!oneGet()); applyOne(); mbCount(); }; }
