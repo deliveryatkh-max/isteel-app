@@ -2032,55 +2032,63 @@
       const cn = document.querySelector('#cLines .cnav'); if (cn) cn.hidden = n <= 1;
       if (groups.length) {
         if (cn) cn.hidden = true;
-        groups.forEach(g => { const open = !!S.gOpen[g.key]; g.box.classList.toggle('open', open); g.ix.forEach(i => { document.querySelector(`.cline[data-line="${i}"]`).hidden = !open; }); });
+        groups.forEach(g => g.ix.forEach(i => { document.querySelector(`.cline[data-line="${i}"]`).hidden = true; }));
+        ['#cHeroItem', '#cSum', '#cBadge'].forEach(x => { if ($(x)) $(x).hidden = true; });
       }
       if ($('#cPos') && cAct) $('#cPos').textContent = (cAct.i + 1) + ' / ' + n;
       if ($('#cPrev')) $('#cPrev').disabled = !cAct || cAct.i <= 0;
       if ($('#cNext')) $('#cNext').disabled = !cAct || cAct.i >= n - 1;
       if ($('#cOne')) $('#cOne').textContent = on ? T('ទាំងអស់', 'All lines') : T('មួយម្តង', 'One at a time');
     }
-    // Kim, 26 Dec 2026: the List shows one row per material with its total; ▾ opens its batches.
+    // Kim, 26 Dec 2026: the List counts by material. One quantity per material; the batches are filled behind it.
     const groups = [];
     if (isCount && way === 'list' && !big) {
-      S.gOpen = S.gOpen || {};
       const byKey = {};
       (b.lines || []).forEach((l, i) => {
         if (l.extra) return;
         const k = String(l.material) + '|' + l.uom;
-        if (!byKey[k]) { byKey[k] = { key: String(b.bin) + '|' + k, l: l, ix: [] }; groups.push(byKey[k]); }
+        if (!byKey[k]) { byKey[k] = { l: l, ix: [] }; groups.push(byKey[k]); }
         byKey[k].ix.push(i);
       });
       groups.forEach((g, n) => {
-        g.total = round3(g.ix.reduce((a, i) => a + (Number(b.lines[i].book) || 0), 0));
+        const kg = isKg(g.l.uom), f = kg ? 'kg' : 'pieces', book = i => Math.max(0, Number(b.lines[i].book) || 0);
+        const el = i => document.querySelector(`[data-i="${i}"][data-f="${f}"]`);
+        // Oldest batch first (batch numbers run by date): a shortage comes off the oldest, any extra goes to the newest.
+        const order = g.ix.slice().sort((x, y) => String(b.lines[x].batch).localeCompare(String(b.lines[y].batch)));
+        g.total = round3(g.ix.reduce((a, i) => a + book(i), 0));
+        const fill = v => {
+          let left = v === '' ? 0 : Number(v);
+          order.slice().reverse().forEach((i, k) => {
+            const take = k === order.length - 1 ? left : Math.min(left, book(i));
+            const q = k === 0 ? round3(take + Math.max(0, v === '' ? 0 : Number(v) - g.total)) : round3(take);
+            left = round3(left - take - (k === 0 ? Math.max(0, Number(v) - g.total) : 0));
+            el(i).value = v === '' ? '' : String(q);
+          });
+        };
         const box = document.createElement('div');
         box.className = 'mgrp'; box.dataset.g = n;
         box.style.setProperty('--lc', LINE_CLR[n % LINE_CLR.length]);
-        box.innerHTML = `<button type="button" class="mghead"><span><b>${esc(g.l.desc)}</b><small>${esc(g.l.material)} · ${g.ix.length} ${T('បាច់', g.ix.length > 1 ? 'batches' : 'batch')}</small></span><i>▾</i></button>
-          <button type="button" class="btn ghost mgtick"${g.total > 0 ? '' : ' hidden'}></button>`;
-        $('#cPad').parentNode.closest('#cLines').appendChild(box);
-        g.ix.forEach(i => box.appendChild(document.querySelector(`.cline[data-line="${i}"]`)));
-        g.box = box;
-        box.querySelector('.mghead').onclick = () => { S.gOpen[g.key] = !S.gOpen[g.key]; applyOne(); };
-        box.querySelector('.mgtick').onclick = () => {
-          const main = i => isKg(b.lines[i].uom) ? 'kg' : 'pieces', el = i => document.querySelector(`[data-i="${i}"][data-f="${main(i)}"]`);
-          const want = i => { const q = Number(b.lines[i].book); return q > 0 && (main(i) === 'kg' || Number.isInteger(q)) ? String(main(i) === 'kg' ? round3(q) : q) : ''; };
-          const asBook = g.ix.every(i => el(i).value === want(i));
-          g.ix.forEach(i => {
-            const c = comb(i);
-            if (asBook) el(i).value = '';
-            else if (c.bundles === '' && c.kg === '' && c.pieces === '') el(i).value = want(i);
-          });
-          refresh();
+        box.innerHTML = `<div class="mghead"><b>${esc(g.l.desc)}</b><small>${esc(g.l.material)} · ${T('ស្តុក', 'stock')} ${fmtQty(g.total)} ${esc(g.l.uom)}</small></div>
+          <label class="mgqty"><input type="text" inputmode="${kg ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="${T('ចំនួនរាប់បាន', 'Counted quantity')}"><span>${esc(g.l.uom)}</span></label>
+          <button type="button" class="btn ghost mgtick"></button>`;
+        $('#cLines').appendChild(box);
+        g.ix.forEach(i => { box.appendChild(document.querySelector(`.cline[data-line="${i}"]`)); });
+        g.box = box; g.f = f;
+        const inp = box.querySelector('input');
+        inp.oninput = () => {
+          const v = inp.value.replace(/,/g, '').trim(), ok = v === '' || (kg ? /^\d+(\.\d*)?$/ : /^\d+$/).test(v);
+          inp.classList.toggle('bad', !ok);
+          fill(ok ? v : ''); refresh();
         };
+        box.querySelector('.mgtick').onclick = () => { const t = String(g.total); inp.value = inp.value === t ? '' : t; inp.classList.remove('bad'); fill(inp.value); refresh(); };
       });
     }
     const gPaint = () => groups.forEach(g => {
-      let done = 0, sum = 0;
-      g.ix.forEach(i => { const l = b.lines[i], c = comb(i); if (lineOk(c) && comparable(c, l.uom)) { done++; sum += countedQty(c, l.uom, l.pcsPerBundle); } });
-      const t = g.box.querySelector('.mgtick'), all = done === g.ix.length;
-      t.classList.toggle('on', all);
-      t.textContent = all ? '✓ ' + T('រាប់បាន', 'Counted') + ' · ' + fmtQty(round3(sum)) + ' ' + g.l.uom + (round3(sum - g.total) ? ' (' + T('ស្តុក', 'stock') + ' ' + fmtQty(g.total) + ')' : '')
-        : '✓ ' + T('ឃើញ', 'Seen') + ' · ' + fmtQty(g.total) + ' ' + g.l.uom + (done ? ' · ' + done + '/' + g.ix.length : '');
+      const has = g.ix.map(i => fv(i, g.f)).filter(v => v !== ''), sum = round3(has.reduce((a, v) => a + Number(v), 0));
+      const inp = g.box.querySelector('input'), t = g.box.querySelector('.mgtick'), diff = round3(sum - g.total);
+      if (document.activeElement !== inp) inp.value = has.length ? String(sum) : '';
+      t.classList.toggle('on', !!has.length && !diff);
+      t.textContent = has.length && diff ? T('ខុសគ្នា', 'Diff') + ' ' + (diff > 0 ? '+' : '') + fmtQty(diff) + ' ' + g.l.uom : '✓ ' + T('ឃើញ', 'Seen') + ' · ' + fmtQty(g.total) + ' ' + g.l.uom;
     });
     const goLine = j => { if (!cAct || j < 0 || j >= (b.lines || []).length) return; cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); mbCount(); };
     if ($('#cPrev')) { $('#cPrev').onclick = () => goLine(cAct.i - 1); $('#cNext').onclick = () => goLine(cAct.i + 1); $('#cOne').onclick = () => { oneSet(!oneGet()); applyOne(); mbCount(); }; }
@@ -2173,7 +2181,7 @@
         S.bin.lines = (S.bin.lines || []).filter(x => !(x.extra && draftKey(x) === k));
         route();
       }; });
-      const jump = j => { const g = groups.find(x => x.ix.indexOf(j) >= 0); if (g) S.gOpen[g.key] = true;
+      const jump = j => { const g = groups.find(x => x.ix.indexOf(j) >= 0); if (g) { g.box.scrollIntoView({ behavior: 'smooth', block: 'center' }); return g.box.querySelector('input').focus({ preventScroll: true }); }
         cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); refresh();
         const ln = document.querySelector(`.cline[data-line="${j}"]`); if (ln && ln.scrollIntoView) ln.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
       // Kim, 26 Dec 2026: the sheet drops a batch's leading zero (label 0260071321, list 260071321), so match them as one.
