@@ -774,11 +774,14 @@
     const isAdmin = DEMO || !!(S.user && S.user.admin);
     // Kim, 25 Dec 2026: no zero-stock cards. A line counted above 0 but not yet applied still shows.
     const inStock = l => Number(l.book) !== 0 || Number(l.counted) > 0, nShown = (b.lines || []).filter(inStock).length;
+    // Kim, 26 Dec 2026: the bin's total quantity on its card, one figure per unit.
+    const tot = {}; (b.lines || []).forEach(l => { tot[l.uom] = round3((tot[l.uom] || 0) + (Number(l.book) || 0)); });
+    const binTotal = Object.keys(tot).map(u => fmtQty(tot[u]) + ' ' + esc(u)).join(' + ') || '0';
     const rows = (b.lines || []).map((l, i) => !inStock(l) ? '' : `<div class="lwrap" data-q="${esc([l.material, l.desc, l.batch].join(' ').toUpperCase())}"><button type="button" class="item" data-line="${i}">
         <span><span class="sku"><b>${esc(l.material)}</b> · ${esc(l.desc)}</span><br><span class="muted">Batch: ${esc(l.batch)} · SLOC ${esc(l.sloc)}</span></span>
         <span class="acc">${fmtQty(l.book)}<small>${esc(l.uom)}</small>${l.countDate && l.counted !== '' && l.counted != null ? `<small class="binct">${T('រាប់បាន', 'Counted')} ${fmtQty(l.counted)}<br>${esc(l.countDate.slice(8, 10))}/${esc(l.countDate.slice(5, 7))}</small>` : ''}</span></button>${isAdmin ? `<button type="button" class="kebab" data-menu="${i}" aria-label="${T('ជម្រើស', 'Options')}">⋮</button>` : ''}</div>`).join('');
     view(`
-      <section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="muted">${esc(b.warehouse)} · ${nShown} ${T('ប្រភេទ', 'SKU')}</div></section>
+      <section class="card hero"><div class="bin">${esc(b.bin)}</div><div class="bsum"><span class="muted">${esc(b.warehouse)} · ${nShown} ${T('ប្រភេទ', 'SKU')}</span><span>${T('សរុប', 'Total')} <b>${binTotal}</b></span></div></section>
       <div class="quad">
         <button type="button" class="btn ok" id="actIn">${typeLabel('IN')}</button>
         <button type="button" class="btn warn" id="actOut">${typeLabel('OUT')}</button>
