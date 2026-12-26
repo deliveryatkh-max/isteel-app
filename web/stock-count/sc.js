@@ -1210,7 +1210,7 @@
       <button type="button" class="btn big ok" id="mSubmitAll">${T('បញ្ជាក់ទាំងអស់', 'Submit all')} (${rows.length})</button></section>`;
   }
   function moveScreen() {
-    const b = S.bin, m = S.move, isIn = m.type === 'IN', isTr = m.type === 'TRANSFER', lines = b.lines || [];
+    const b = S.bin, m = S.move, isIn = m.type === 'IN', isTr = m.type === 'TRANSFER', isOut = m.type === 'OUT', lines = (b.lines || []).concat(m.other ? [m.other] : []);
     const opts = lines.map((l, i) => `<option value="${i}" ${m.line === i ? 'selected' : ''}>${esc(l.material)} · ${esc(l.batch)} · ${fmtQty(l.book)} ${esc(l.uom)}</option>`).join('');
     const pre = m.line >= 0 && lines[m.line] ? lines[m.line] : null;
     if (isIn && m.pick === undefined) m.pick = pre ? (products().find(p => String(p.material).toUpperCase() === String(pre.material).toUpperCase()) || null) : null;
@@ -1230,7 +1230,8 @@
           <button type="button" class="btn ghost shrink" id="mBatchScan" title="Scan">📷</button></div>`
         : `<label for="mLine">${T('សម្ភារៈ / បាច់', 'Material / batch')}</label>
         <div class="row"><select id="mLine"><option value="-1">${T('— ជ្រើសរើស —', '— choose —')}</option>${opts}</select>
-          <button type="button" class="btn ghost shrink" id="mScan" title="Scan">📷</button></div></div>`}
+          <button type="button" class="btn ghost shrink" id="mScan" title="Scan">📷</button></div>
+        ${isOut ? `<div class="row"><input id="mOther" type="text" autocapitalize="characters" autocomplete="off" placeholder="${T('ឬវាយបាច់ដែលមិនមានក្នុងបញ្ជី', 'or type a batch not in the list')}"><button type="button" class="btn ghost shrink" id="mOtherGo">OK</button></div><div class="sug" id="mOtherSug" hidden></div>` : ''}</div>`}
         <p class="muted" id="mInfo"></p>
         <div class="seg" id="mSeg">
           <button type="button" data-box="mBd"><span>${T('បាច់', 'Bundle')}</span> <b></b></button>
@@ -1316,12 +1317,12 @@
       $('#mDisp').classList.toggle('need', q.qty === '');
       $('#mPad [data-k="."]').disabled = act !== 'mKgIn';
       $('#mTot').innerHTML = u && q.text ? `${T('សរុប', 'Total')}: ${q.text}` : u ? `<span class="muted">${T('ឯកតា SAP', 'SAP unit')}: ${esc(u.uom)}${u.ppb > 1 ? ` · 1 ${T('បាច់', 'bundle')} = ${fmtQty(u.ppb)} ${T('រាយ', 'pcs')}` : ''}</span>` : '';
-      $('#mInfo').textContent = l ? '' : isIn && m.pick ? `${T('បាច់ថ្មីក្នុងទីតាំងនេះ', 'New batch in this bin')}${guessSloc(m.pick, ($('#mBatch') || {}).value || '') ? ' · SLOC ' + guessSloc(m.pick, ($('#mBatch') || {}).value || '') : ''}` : '';
+      $('#mInfo').textContent = isOut && noStock(l) ? T('បាច់នេះគ្មានស្តុកក្នុងបញ្ជីទេ · នៅតែចេញបាន សមតុល្យនឹងអវិជ្ជមាន', 'The stock list has none of this batch · you can still issue it, its balance goes below 0') : l ? '' : isIn && m.pick ? `${T('បាច់ថ្មីក្នុងទីតាំងនេះ', 'New batch in this bin')}${guessSloc(m.pick, ($('#mBatch') || {}).value || '') ? ' · SLOC ' + guessSloc(m.pick, ($('#mBatch') || {}).value || '') : ''}` : '';
       $('#mShortBox').hidden = !u || !(u.ppb > 1) || $('#mBd').disabled;
       if (u && u.ppb > 1) { $('#mShortStd').textContent = `${T('ស្តង់ដារ', 'Standard')} ${fmtQty(u.ppb)} ${T('រាយ/បាច់', 'pcs/bundle')}`;
         $('#mSl').innerHTML = (m.short || []).map((v, j) => `<button type="button" class="chip" data-srm="${j}">${v} pcs ✕</button>`).join('');
         $('#mSl').querySelectorAll('[data-srm]').forEach(x => { x.onclick = () => { m.short.splice(Number(x.dataset.srm), 1); refresh(); }; }); }
-      let bad = !u ? T('សូមជ្រើសរើសសម្ភារៈ', 'Choose the material') : q.bad ? q.bad : isIn && !$('#mBatch').value.trim() ? T('សូមបញ្ចូល ឬស្កេនលេខបាច់', 'Enter or scan the batch number') : moveBad(m.type, q.qty, u.book, u.uom);
+      let bad = !u ? T('សូមជ្រើសរើសសម្ភារៈ', 'Choose the material') : q.bad ? q.bad : isIn && !$('#mBatch').value.trim() ? T('សូមបញ្ចូល ឬស្កេនលេខបាច់', 'Enter or scan the batch number') : moveBad(isOut && noStock(l) ? 'IN' : m.type, q.qty, u.book, u.uom);
       if (!bad && isTr) { const to = $('#mTo').value.trim().toUpperCase(); bad = !to ? T('ស្កេន ឬវាយទីតាំងទៅ', 'Scan or type the destination bin') : to === b.bin.toUpperCase() ? T('ទីតាំងទៅត្រូវខុសពីទីតាំងដើម', 'Destination must be a different bin') : ''; }
       if (!bad && !isTr && !HIDE_REF && !ref) bad = T('សូមបញ្ចូលលេខឯកសារយោង', 'Enter the reference document');
       // Kim, 7 Dec: only 10-digit references, 0081… (81… gets 00 added) or 501…; 510… added 10 Dec.
@@ -1342,7 +1343,7 @@
     };
     let act = null;
     const ex = {};
-    document.querySelectorAll('.form input, .form select').forEach(el => { if (el.id !== 'mMat') { el.oninput = refresh; el.onchange = refresh; } });
+    document.querySelectorAll('.form input, .form select').forEach(el => { if (el.id !== 'mMat' && el.id !== 'mOther') { el.oninput = refresh; el.onchange = refresh; } });
     document.querySelectorAll('#mSeg [data-box]').forEach(bn => { bn.onclick = () => {
       act = bn.dataset.box; m.actUser = true;
       // New line in this bin and no Kg/PC in the master: Kg = a KG line, Bundle / Pcs = a PC line; the other boxes are emptied.
@@ -1447,6 +1448,30 @@
       $('#mBatch').addEventListener('change', () => { askBatches().then(() => { fromBatch(); mbFill(); refresh(); }); });
       let bT = 0; $('#mBatch').addEventListener('input', () => { clearTimeout(bT); bT = setTimeout(() => askBatches().then(() => fromBatch(true)), 600); });   // typed: look up without leaving the box
     }
+    // Kim, 26 Dec 2026: Stock Out also takes a batch the stock list (MB52 / EWM) doesn't have; the real label may differ from SAP.
+    const useOther = text => {
+      const t = String(text || '').trim(); if (!t) return;
+      const bare = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase();
+      const at = (b.lines || []).findIndex(l => bare(l.batch) === bare(t));
+      if (at >= 0) { m.other = null; $('#mLine').value = String(at); return refresh(); }
+      askBatches().then(() => {
+        if (!document.body.contains($('#mOtherSug'))) return;
+        let list = batchMats(t);
+        if (!list.length) { const have = new Set((b.lines || []).map(l => bare(l.material))); list = products().filter(p => have.has(bare(p.material))); }
+        if (!list.length) return toast(T('ទីតាំងនេះគ្មានសម្ភារៈទេ', 'This bin has no material to issue from'));
+        const take = p => {
+          const same = (b.lines || []).find(l => bare(l.material) === bare(p.material));
+          m.other = { bin: b.bin, material: same ? same.material : p.material, desc: (same && same.desc) || p.desc || '', batch: t, sloc: (same && same.sloc) || guessSloc(p, t),
+            uom: (same && same.uom) || p.uom || 'PC', pcsPerBundle: (same && same.pcsPerBundle) || p.ppb || 1, kgPerPc: (same && same.kgPerPc) || p.kg || 0, book: 0 };
+          m.line = (b.lines || []).length; route();
+        };
+        if (list.length === 1) return take(list[0]);
+        const sug = $('#mOtherSug');
+        sug.innerHTML = `<p class="muted">${esc(t)} · ${T('ជ្រើសសម្ភារៈ', 'pick the material')}</p>` + list.slice(0, 30).map((p, i) => `<button type="button" data-o="${i}"><b>${esc(p.material)}</b><span>${esc(p.desc || '')}</span></button>`).join('');
+        sug.hidden = false; sug.querySelectorAll('[data-o]').forEach(el => { el.onclick = () => take(list[Number(el.dataset.o)]); });
+      });
+    };
+    if ($('#mOtherGo')) { $('#mOtherGo').onclick = () => useOther($('#mOther').value); $('#mOther').onkeydown = e => { if (e.key === 'Enter') useOther($('#mOther').value); }; }
     // Product barcode: matched to a line of this bin (batch or material code), or for IN to a Product Master material.
     $('#mScan').onclick = () => scanSheet(T('ស្កេនបាកូដទំនិញ', 'Scan the product barcode'), text => {
       const up = text.toUpperCase();
@@ -1460,6 +1485,7 @@
         });
         return;
       }
+      if (isOut && !lines.some(l => l.batch && up.indexOf(String(l.batch).toUpperCase()) >= 0)) return useOther(text);
       if (i >= 0) $('#mLine').value = String(i);
       else toast(T('បាកូដនេះមិនត្រូវនឹងស្តុកក្នុងទីតាំងនេះទេ', 'This barcode does not match the stock in this bin'));
       refresh();
@@ -1567,6 +1593,7 @@
     refresh();
   }
 
+  const noStock = l => !!l && !(Number(l.book) > 0);
   // Local copy of the server's moveOk guard, so an instant save never shows "posted" for a move the server will reject outright.
   function moveOkLocal(type, qty, book, uom) {
     if (!isFinite(qty) || !(qty > 0)) return T('ចំនួនត្រូវលើសពី 0', 'Quantity must be above 0.');
@@ -1597,7 +1624,9 @@
     const pl = { requestId: m.requestId, type: m.type, bin: b.bin, material: src.material, batch: src.batch, sloc: src.sloc, qty: qty,
       reference: $('#mRef') ? $('#mRef').value.trim() : '',   // Remark box (Kim, 14 Dec 2026: e.g. Sale Return) + short bundles
       remark: [$('#mRmk') ? $('#mRmk').value.trim() : '', $('#mBd').value && m.short && m.short.length ? shortTxt(m.short, (m.unit || {}).ppb) : ''].filter(Boolean).join(' · ') };
-    if (isNew) { pl.desc = src.desc; pl.uom = src.uom; }
+    const other = m.type === 'OUT' && noStock(l);
+    if (isNew || other) { pl.desc = src.desc; pl.uom = src.uom; }
+    if (other) pl.otherBatch = true;
     if ($('#mBd').value || $('#mPc').value) { pl.bundles = Number($('#mBd').value) || 0; pl.pieces = Number($('#mPc').value) || 0; }
     if (isTr) pl.toBin = $('#mTo').value.trim();
     if (m.dupOk && pl.reference && !isTr) { pl.confirmDup = true; pl.remark = [pl.remark, '⚠️ DN+Material+Qty again (user OK)'].filter(Boolean).join(' · '); }   // already said Save anyway to the phone's own warning: don't ask twice
@@ -1605,9 +1634,10 @@
     const action = isTr ? 'transfer' : 'move';
     const uom = (m.unit || {}).uom || (l ? l.uom : src.uom) || '';
     // Hard blocks checked up front, so "posted" is never shown for a move the server would refuse.
-    const guard = moveOkLocal(m.type, qty, l ? Number(l.book) : 0, uom);
+    const guard = moveOkLocal(other ? 'IN' : m.type, qty, l ? Number(l.book) : 0, uom);
     if (guard) { toast(guard); return; }
     if (isTr && pl.toBin.toUpperCase() === b.bin.toUpperCase()) { toast(T('ទីតាំងទៅ ត្រូវខុសពីទីតាំងដើម', 'The destination bin must be different.')); return; }
+    if (l && l === m.other) { b.lines = (b.lines || []).concat([l]); m.other = null; }
     recentAdd({ sig: sigOf({ bin: b.bin, material: src.material, batch: src.batch, type: m.type, qty: m.qty, reference: pl.reference || pl.toBin || '' }) });
 
     const showResult = (detail, pending, offline, docId) => { S.result = { kind: 'move', status: 'MATCH', offline: !!offline, pending: !!pending, title: typeLabel(m.type) + ' ' + T('រួចរាល់', 'posted'), detail: detail, docId: docId || '' }; S.view = 'result'; route(); };
