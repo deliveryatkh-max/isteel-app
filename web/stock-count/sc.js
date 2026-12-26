@@ -831,6 +831,8 @@
   const typeLabel = t => ({ IN: T('ចូលស្តុក', 'Stock IN'), OUT: T('ចេញស្តុក', 'Stock OUT'), TRANSFER: T('ផ្ទេរ', 'Transfer'),
     'TRANSFER OUT': T('ផ្ទេរចេញ', 'Transfer out'), 'TRANSFER IN': T('ផ្ទេរចូល', 'Transfer in'), ADJUST: T('កែតម្រូវ', 'Adjustment'), REVERSAL: T('បញ្ច្រាស', 'Reversal') }[t] || t);
   const sameLine = (a, b) => [a.material, a.batch, a.sloc].join('|').toUpperCase() === [b.material, b.batch, b.sloc].join('|').toUpperCase();
+  // A line's history: rows written before the SLoc column was filled have no SLoc (Kim, 26 Dec 2026).
+  const sameHist = (r, l) => sameLine(Object.assign({}, r, { sloc: '' }), Object.assign({}, l, { sloc: '' })) && (!r.sloc || !l.sloc || String(r.sloc) === String(l.sloc));
   const round3 = n => Math.round(n * 1000) / 1000;
   // Keypad like a calculator (Kim, 20 Nov): + − × ÷ with normal order (× ÷ before + −).
   // The box keeps the result; the display shows "170 × 25 = 4,250".
@@ -1055,14 +1057,15 @@
   async function openCard(i) {
     const l = S.bin.lines[i];
     const kept = DEMO ? null : binHist(S.bin.bin);
-    S.lineIdx = i; S.cardUom = ''; S.card = { line: l, rows: kept ? kept.filter(r => sameLine(r, l)) : null, error: '' }; S.view = 'card'; route();
+    S.lineIdx = i; S.cardUom = ''; S.card = { line: l, rows: kept ? kept.filter(r => sameHist(r, l)) : null, error: '' }; S.view = 'card'; route();
     try {
       const c = DEMO ? { line: l, rows: DEMO_LEDGER.filter(r => r.bin === S.bin.bin && sameLine(r, l)).slice().reverse() }
-        : await api('card', { bin: S.bin.bin, material: l.material, batch: l.batch, sloc: l.sloc });
+        : await Promise.all([api('card', { bin: S.bin.bin, material: l.material, batch: l.batch, sloc: l.sloc }), api('binCards', { bin: S.bin.bin })])
+          .then(x => ({ line: x[0].line, rows: (x[1].rows || []).filter(r => sameHist(r, l)) }));
       l.book = c.line.book;
       if (S.card.line !== l) return;   // another card was opened meanwhile
       S.card = { line: l, rows: c.rows, error: '' };
-      if (!DEMO) { const all = (binHist(S.bin.bin) || []).filter(r => !sameLine(r, l)).concat(c.rows); all.sort((a, b) => (b.date + b.time + b.id).localeCompare(a.date + a.time + a.id)); saveBinHist(S.bin.bin, all); }
+      if (!DEMO) { const all = (binHist(S.bin.bin) || []).filter(r => !sameHist(r, l)).concat(c.rows); all.sort((a, b) => (b.date + b.time + b.id).localeCompare(a.date + a.time + a.id)); saveBinHist(S.bin.bin, all); }
     } catch (e) { if (e.code === 'AUTH') S.signedOut = true; if (S.card.line !== l) return; if (!S.card.rows) S.card.rows = []; S.card.error = kept ? '' : e.message; }
     // Kim, 30 Nov ("cannot click to edit"): the background refresh redrew the card and closed an open ⋮ fix box.
     if (S.view === 'card' && !document.querySelector('.fixbox')) route();
