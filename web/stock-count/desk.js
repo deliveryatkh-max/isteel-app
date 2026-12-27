@@ -3344,16 +3344,19 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const th = (label, i, cls) => `<th data-nosort data-crs="${i}" class="${cls || ''}" style="cursor:pointer">${label}${CR.sort && CR.sort.i === i ? (CR.sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`;
     // Kim, 27 Dec 2026: by material (+ batch) "why we compare by bin?": System = the stock list's total over ALL bins,
     // so a coil found in another bin is not a difference. Counted = the counted lines.
-    const lotKey = (mat, batch, uom) => [String(mat).toUpperCase(), CR.lv === 'mb' ? String(batch).toUpperCase().replace(/^0+(?=\d)/, '') : '', String(uom).toUpperCase()].join('|');
+    // Bin + material (Kim, 27 Dec 2026) compares inside the bin, over all its batches.
+    const lotKey = x => [CR.lv === 'bm' ? String(x.bin).toUpperCase() : '', String(x.material).toUpperCase(), CR.lv === 'mb' ? String(x.batch).toUpperCase().replace(/^0+(?=\d)/, '') : '', String(x.uom).toUpperCase()].join('|');
     const totals = () => { const g = {}, book = {};
       (S.stock || []).forEach(l => { const p = PMX[String(l.material).toUpperCase()] || {};
         if (!inSel(CR.wh, whs[String(l.bin).toUpperCase()] || '—') || !inSel(CR.sloc, l.sloc || '—') || !inSel(CR.g1, p.group1 || '—') || !inSel(CR.g2, p.group2 || '—')) return;
-        const k = lotKey(l.material, l.batch, l.uom); book[k] = (book[k] || 0) + (Number(l.book) || 0); });
-      all.filter(r => Object.keys(P).every(k => k === 'res' || P[k](r))).forEach(r => { const k = lotKey(r.material, r.batch, r.uom); (g[k] = g[k] || []).push(r); });
-      todo.forEach(r => { const k = lotKey(r.material, r.batch, r.uom); if (!g[k]) (g[k] = g[k] || []).push(r); else if (!isDone(g[k][0])) g[k].push(r); });
+        const k = lotKey(l); book[k] = (book[k] || 0) + (Number(l.book) || 0); });
+      const latest = {};
+      all.filter(r => Object.keys(P).every(k => k === 'res' || P[k](r))).forEach(r => { const k = lineKey(r.bin, r.material, r.batch), o = latest[k]; if (!o || r.date + r.time > o.date + o.time) latest[k] = r; });
+      Object.keys(latest).forEach(x => { const r = latest[x], k = lotKey(r); (g[k] = g[k] || []).push(r); });
+      todo.forEach(r => { const k = lotKey(r); if (!g[k]) (g[k] = g[k] || []).push(r); else if (!isDone(g[k][0])) g[k].push(r); });
       return Object.keys(g).map(k => { const a = g[k], full = a.every(r => r.cnt != null);   // counted in another unit: no difference
         const cnt = a.some(r => r.cnt != null) ? SC.round3(a.reduce((s, r) => s + (r.cnt || 0), 0)) : null, sys = SC.round3(book[k] || 0);
-        return { material: a[0].material, desc: a[0].desc, batch: a[0].batch, uom: a[0].uom, batches: new Set(a.map(r => r.batch)).size, bins: bins(a.filter(isDone)),
+        return { wh: a[0].wh, bin: a[0].bin, material: a[0].material, desc: a[0].desc, batch: a[0].batch, uom: a[0].uom, batches: new Set(a.map(r => r.batch)).size, bins: bins(a.filter(isDone)),
           sys: sys, cnt: cnt, diff: full ? SC.round3(cnt - sys) : null, res: isDone(a[0]) ? '' : 'todo' }; })
         .map(x => Object.assign(x, { res: x.res || (x.diff == null ? 'na' : x.diff === 0 ? 'match' : x.diff < 0 ? 'short' : 'over') })).filter(x => inSel(CR.res, x.res)); };
     let graded = rows, shown = CR.tab === 'list' ? rows.concat(todo) : rows;   // what the tiles count and Excel gets: the rows of the chosen view
@@ -3374,26 +3377,32 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const unitSum = (L, f, sign) => { const u = {}; L.forEach(r => { if (r[f] == null) return; const k = String(r.uom || '').toUpperCase(); u[k] = (u[k] || 0) + Number(r[f]); });
       return Object.keys(u).sort().map(k => { const v = SC.round3(u[k]); return `${sign && v > 0 ? '+' : ''}${fmtQty(v)} ${esc(k)}`; }).join('<br>'); };
     const sumCells = L => `<th class="num">${unitSum(L, 'sys')}</th><th class="num">${unitSum(L, 'cnt')}</th><th class="num">${unitSum(L, 'diff', true)}</th>`;
-    const lvChips = `<p>${[['bin', 'ទីតាំង + សម្ភារៈ + Batch', 'Bin + material + batch'], ['mb', 'សម្ភារៈ + Batch', 'Material + batch'], ['mat', 'សម្ភារៈ', 'Material']]
+    const lvChips = `<p>${[['bin', 'ទីតាំង + សម្ភារៈ + Batch', 'Bin + material + batch'], ['bm', 'ទីតាំង + សម្ភារៈ', 'Bin + material'], ['mb', 'សម្ភារៈ + Batch', 'Material + batch'], ['mat', 'សម្ភារៈ', 'Material']]
       .map(b => `<button type="button" class="chip${CR.lv === b[0] ? ' on' : ''}" data-crlv="${b[0]}">${T(b[1], b[2])}</button>`).join(' ')}</p>`;
     let body;
     if (CR.tab === 'list' && CR.lv !== 'bin') {
-      const mb = CR.lv === 'mb', keys = ['material', 'desc', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff'];
-      const full = CR.sort ? bySort(totals(), keys) : totals().sort((a, b) => String(a.material).localeCompare(String(b.material)) || String(a.batch).localeCompare(String(b.batch)));
+      const mb = CR.lv === 'mb', bm = CR.lv === 'bm';
+      const keys = bm ? ['wh', 'bin', 'material', 'desc', 'batches', 'sys', 'cnt', 'diff'] : ['material', 'desc', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff'];
+      const by = (a, b, k) => String(a[k]).localeCompare(String(b[k]), undefined, { numeric: true });
+      const full = CR.sort ? bySort(totals(), keys) : totals().sort(bm ? (a, b) => (a.res === 'todo') - (b.res === 'todo') || by(a, b, 'bin') || by(a, b, 'material') : (a, b) => by(a, b, 'material') || by(a, b, 'batch'));
       const L = full.filter(r => colPass(r, keys));
       offer(full, keys);
       graded = L;
-      if (L.length < full.length) { const left = new Set(L.map(x => lotKey(x.material, x.batch, x.uom))); shown = shown.filter(r => left.has(lotKey(r.material, r.batch, r.uom))); }
-      const heads = [T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), mb ? 'Batch' : T('ចំនួន Batch', 'Batches'), T('ទីតាំង', 'Bins'), T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
+      if (L.length < full.length) { const left = new Set(L.map(lotKey)); shown = shown.filter(r => left.has(lotKey(r))); }
+      const names = { wh: T('ឃ្លាំង', 'Warehouse'), bin: T('ទីតាំង', 'Bin'), material: T('សម្ភារៈ', 'Material'), desc: T('ការពិពណ៌នា', 'Description'), batch: 'Batch', batches: T('ចំនួន Batch', 'Batches'),
+        bins: T('ទីតាំង', 'Bins'), sys: T('ប្រព័ន្ធ', 'System'), cnt: T('រាប់បាន', 'Counted'), diff: T('ខុសគ្នា', 'Diff') };
+      const heads = keys.map(k => names[k]), isNum = k => ['batches', 'bins', 'sys', 'cnt', 'diff'].indexOf(k) >= 0;
       body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
-        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => fth(h, i, i > 2 || (!mb && i === 2) ? 'num' : '', keys[i])).join('')}</tr></thead><tbody>
-        ${L.slice(0, 300).map(r => `<tr class="go${tint(r.diff)}" data-crmat="${esc(r.material)}"><td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td><td class="num">${r.bins}</td>
+        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => fth(h, i, isNum(keys[i]) ? 'num' : '', keys[i])).join('')}</tr></thead><tbody>
+        ${L.slice(0, 300).map(r => `<tr class="go${tint(r.diff)}" ${bm ? `data-crbin="${esc(r.bin)}"` : `data-crmat="${esc(r.material)}"`}>${bm ? `<td>${esc(r.wh)}</td><td>${esc(r.bin)}</td>` : ''}<td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td>${bm ? '' : `<td class="num">${r.bins}</td>`}
           <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
-          || `<tr><td colspan="7" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody>
-        ${L.length ? `<tfoot><tr class="gtot"><th colspan="3">${T('សរុប', 'Total')} · ${L.length}</th><th class="num">${bins(shown.filter(isDone))}</th>${sumCells(L)}</tr></tfoot>` : ''}</table></section>
-        <p class="muted">${T('ប្រព័ន្ធ = ស្តុកសរុបគ្រប់ទីតាំង។ ទីតាំងមិនទាន់រាប់ បង្ហាញជាខ្វះ។ ចុចជួរ ដើម្បីមើលទីតាំង។', 'System = total stock in all bins, so bins not counted yet show as short. Tap a row to see its bins.')}</p>`;
-      countrep.csv = [['Material', 'Description', mb ? 'Batch' : 'Batches', 'Bins', 'UoM', 'System', 'Counted', 'Diff']]
-        .concat(L.map(r => [r.material, r.desc, mb ? r.batch : r.batches, r.bins, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff]));
+          || `<tr><td colspan="${keys.length}" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody>
+        ${L.length ? `<tfoot><tr class="gtot"><th colspan="${bm ? 4 : 3}">${T('សរុប', 'Total')} · ${L.length}</th><th class="num">${bm ? '' : bins(shown.filter(isDone))}</th>${sumCells(L)}</tr></tfoot>` : ''}</table></section>
+        <p class="muted">${bm ? T('ប្រព័ន្ធ = ស្តុកសម្ភារៈនេះក្នុងទីតាំង គ្រប់ Batch។ ចុចជួរ ដើម្បីបើកទីតាំង។', 'System = this material in this bin, all batches. Tap a row to open the bin.')
+          : T('ប្រព័ន្ធ = ស្តុកសរុបគ្រប់ទីតាំង។ ទីតាំងមិនទាន់រាប់ បង្ហាញជាខ្វះ។ ចុចជួរ ដើម្បីមើលទីតាំង។', 'System = total stock in all bins, so bins not counted yet show as short. Tap a row to see its bins.')}</p>`;
+      const out = bm ? ['wh', 'bin', 'material', 'desc', 'batches', 'uom', 'sys', 'cnt', 'diff'] : ['material', 'desc', mb ? 'batch' : 'batches', 'bins', 'uom', 'sys', 'cnt', 'diff'];
+      countrep.csv = [out.map(k => (k === 'uom' ? 'UoM' : { wh: 'Warehouse', bin: 'Bin', material: 'Material', desc: 'Description', batch: 'Batch', batches: 'Batches', bins: 'Bins', sys: 'System', cnt: 'Counted', diff: 'Diff' }[k]))]
+        .concat(L.map(r => out.map(k => (r[k] == null ? '' : r[k]))));
     } else if (CR.tab === 'list') {
       const keys = ['time', 'who', 'wh', 'bin', 'sloc', 'g1', 'material', 'desc', 'batch', 'sys', 'cnt', 'diff'];
       const every = rows.concat(todo);
