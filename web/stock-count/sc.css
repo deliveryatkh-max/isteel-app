@@ -1143,3 +1143,8 @@ html, body { overscroll-behavior-y: contain; }
 .apwrap tfoot th { top: auto; bottom: 0; font-weight: 700; border-top: 2px solid #dde3ee; }
 .apwrap tfoot th.n { text-align: right; }
 .apd.up { color: var(--ok, #16a34a); font-weight: 700; } .apd.down { color: var(--bad, #dc2626); font-weight: 700; }
+.cred { background: none; border: 0; padding: 0 6px; font-size: 14px; cursor: pointer; }
+.cretab { width: 100%; }
+.sheet.credpop .popft { position: sticky; bottom: -20px; background: var(--card); padding: 10px 0; margin-top: 0; }
+.cretab input { width: 110px; height: 36px; min-height: 0; margin: 0; font-size: 16px; padding: 6px 8px; text-align: right; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.cretab input.bad { border-color: var(--bad); }
