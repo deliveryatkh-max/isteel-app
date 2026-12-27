@@ -3533,7 +3533,11 @@ ${rptFoot(src, nowS)}`;
       const x = { wh: whs[String(l.bin).toUpperCase()] || '—', sloc: l.sloc || '—' }, k = lineKey(l.bin, l.material, l.batch), j = lot(l);
       (at[k] = at[k] || []).push(x); (home[j] = home[j] || []).push(x); });
     const places = r => { if (r.res === 'todo') return [r]; const h = at[lineKey(r.bin, r.material, r.batch)]; if (h) return h;
-      const l = home[lot(r)]; if (!l) return [r]; const same = l.filter(x => x.wh === r.wh); return same.length ? same : l; };
+      const l = home[lot(r)] || home[lot(sapLot(r))]; if (!l) return [r]; const same = l.filter(x => x.wh === r.wh); return same.length ? same : l; };
+    // A batch counted as the material code (no batch label) goes to the batch SAP has for that material, e.g. CHINA.
+    const code = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), lots = new Set(), main = {};
+    (S.stock || []).forEach(l => { if (!Number(l.book)) return; lots.add(lot(l)); const m = code(l.material); if (!main[m] || Number(l.book) > Number(main[m].book)) main[m] = l; });
+    const sapLot = r => { const l = main[code(r.material)], b = code(r.batch); return lots.has(lot(r)) || !l || (b && b !== code(r.material)) ? r : Object.assign({}, r, { batch: l.batch }); };
     // Kim, 27 Dec 2026: "keep the counted qty in the same rows of sap even it's not the same bin, ... Physical Bin next to Bin".
     // One row per stock line: the counts of its batch go on it, wherever they were made. A batch not in stock has no Bin.
     const bySap = () => {
@@ -3544,8 +3548,9 @@ ${rptFoot(src, nowS)}`;
         const r = Object.assign(stockRow(l), { src: [] }); line[k] = r; (batches[lot(l)] = batches[lot(l)] || []).push(r); out.push(r); });
       Object.keys(last).forEach(k => { if (line[k]) line[k].src.push(last[k]); else away.push(last[k]); });
       away.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).forEach(c => {
-        const L = batches[lot(c)];
-        if (!L) return out.push(Object.assign({}, c, { bin: '—', phys: c.bin, src: [c] }));
+        const L = batches[lot(sapLot(c))];
+        // Not in the stock list at all: System is 0 (the qty it had when counted is not added again, so totals stay = SAP).
+        if (!L) return out.push(Object.assign({}, c, { bin: '—', phys: c.bin, src: [c], sys: 0, diff: c.cnt, res: c.cnt == null ? 'na' : c.cnt === 0 ? 'match' : 'over' }));
         const free = L.filter(x => !x.src.length);   // the batch is in several SAP bins: same qty first, then same warehouse
         (free.find(x => x.sys === c.cnt) || free.find(x => x.wh === c.wh) || free[0] || L[0]).src.push(c);
       });
@@ -3589,13 +3594,13 @@ ${rptFoot(src, nowS)}`;
         bySap().filter(r => Object.keys(P).every(k => k === 'res' || P[k](r))).forEach(r => { const k = lotKey(r.bin === '—' ? { bin: '—' + r.phys, material: r.material, batch: r.batch, uom: r.uom } : r); (g[k] = g[k] || []).push(r); });
       } else {
         used.forEach(r => { const k = lineKey(r.bin, r.material, r.batch), o = latest[k]; if (!o || r.date + r.time > o.date + o.time) latest[k] = r; });
-        Object.keys(latest).forEach(x => { const r = latest[x], k = lotKey(r); (g[k] = g[k] || []).push(r); });
+        Object.keys(latest).forEach(x => { const r = latest[x], k = lotKey(sapLot(r)); (g[k] = g[k] || []).push(r); });
         todo.forEach(r => { const k = lotKey(r); if (!g[k]) (g[k] = g[k] || []).push(r); else if (!isDone(g[k][0])) g[k].push(r); });
       }
       return Object.keys(g).map(k => { const a = g[k], did = a.filter(isDone), full = did.length && did.every(r => r.cnt != null);   // counted in another unit: no difference
         const cnt = a.some(r => r.cnt != null) ? SC.round3(a.reduce((s, r) => s + (r.cnt || 0), 0)) : null, sys = SC.round3(book[k] || 0);
         const src = [].concat(...did.map(r => r.src || []));
-        return { wh: a[0].wh, sloc: Array.from(locs[k] || new Set(a.map(r => r.sloc).filter(v => v && v !== '—'))).sort().join(', '), bin: a[0].bin, phys: Array.from(new Set(src.map(c => c.bin))).join(', '), src: src, a: a, material: a[0].material, desc: a[0].desc, batch: a[0].batch, uom: a[0].uom, batches: new Set(a.map(r => r.batch)).size, bins: bins(did),
+        return { wh: a[0].wh, sloc: Array.from(locs[k] || new Set(a.map(r => r.sloc).filter(v => v && v !== '—'))).sort().join(', '), bin: a[0].bin, phys: Array.from(new Set(src.map(c => c.bin))).join(', '), src: src, a: a, material: a[0].material, desc: a[0].desc, batch: sapLot(a[0]).batch, uom: a[0].uom, batches: new Set(a.map(r => r.batch)).size, bins: bins(did),
           sys: sys, cnt: cnt, diff: full ? SC.round3(cnt - sys) : null, res: did.length ? '' : 'todo' }; })
         .map(x => Object.assign(x, { res: x.res || (x.diff == null ? 'na' : x.diff === 0 ? 'match' : x.diff < 0 ? 'short' : 'over') })).filter(x => inSel(CR.res, x.res)); };
     // Kim, 27 Dec 2026: "add edit for me". Admin / Supervisor / Reviewer type the right qty; it is saved as a new count
@@ -3668,9 +3673,9 @@ ${rptFoot(src, nowS)}`;
       offer(full, keys);
       graded = L; countrep.pdfRows = L;
       const spot = CR.lv !== 'bm';
-      if (spot) { const got = new Set(used.map(lot)); shown = used.concat(todo.filter(r => !got.has(lot(r)))); }
+      if (spot) { const got = new Set(used.map(r => lot(sapLot(r)))); shown = used.concat(todo.filter(r => !got.has(lot(r)))); }
       if (bm) shown = [].concat(...L.map(g => g.a));
-      else { const left = new Set(L.map(lotKey)); shown = shown.filter(r => left.has(lotKey(r))); }
+      else { const left = new Set(L.map(lotKey)); shown = shown.filter(r => left.has(lotKey(sapLot(r)))); }
       const names = { wh: T('ឃ្លាំង', 'Warehouse'), bin: T('ទីតាំង', 'Bin'), phys: T('ទីតាំងជាក់ស្តែង', 'Physical Bin'), material: T('សម្ភារៈ', 'Material'), desc: T('ការពិពណ៌នា', 'Description'), batch: 'Batch', batches: T('ចំនួន Batch', 'Batches'),
         bins: T('ទីតាំង', 'Bins'), sys: T('ប្រព័ន្ធ', 'System'), cnt: T('រាប់បាន', 'Counted'), diff: T('ខុសគ្នា', 'Diff'), remark: T('កំណត់សម្គាល់', 'Remark'), sloc: 'SLoc' };
       const heads = keys.map(k => names[k]), isNum = k => ['batches', 'bins', 'sys', 'cnt', 'diff'].indexOf(k) >= 0;
