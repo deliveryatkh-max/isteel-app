@@ -3252,6 +3252,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const bins = L => new Set(L.map(r => r.bin)).size, of = (L, k) => L.filter(r => r.res === k).length;
     const signed = v => (v == null ? '' : `<span class="${v < 0 ? 'out' : v > 0 ? 'in' : ''}">${v > 0 ? '+' : ''}${fmtQty(v)}</span>`);
     const sortVal = v => (v == null ? '' : v);
+    const tint = d => (d < 0 ? ' cr-short' : d > 0 ? ' cr-over' : '');   // Kim, 27 Dec 2026: "highlight row color"
     const bySort = (L, keys) => { const s = CR.sort; if (!s || !keys[s.i]) return L; const k = keys[s.i];
       return L.slice().sort((a, b) => { const x = sortVal(a[k]), y = sortVal(b[k]); return s.d * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })); }); };
     const th = (label, i, cls) => `<th data-nosort data-crs="${i}" class="${cls || ''}" style="cursor:pointer">${label}${CR.sort && CR.sort.i === i ? (CR.sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`;
@@ -3271,7 +3272,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const heads = [T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), mb ? 'Batch' : T('ចំនួន Batch', 'Batches'), T('ទីតាំង', 'Bins'), T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
       body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
         <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 2 || (!mb && i === 2) ? 'num' : '')).join('')}</tr></thead><tbody>
-        ${L.slice(0, 300).map(r => `<tr class="go" data-crmat="${esc(r.material)}"><td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td><td class="num">${r.bins}</td>
+        ${L.slice(0, 300).map(r => `<tr class="go${tint(r.diff)}" data-crmat="${esc(r.material)}"><td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td><td class="num">${r.bins}</td>
           <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
           || `<tr><td colspan="7" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody></table></section>
         <p class="muted">${T('បូកតែជួរដែលបានរាប់។ ចុចជួរ ដើម្បីមើលទីតាំង។', 'Totals include counted lines only. Tap a row to see its bins.')}</p>`;
@@ -3283,7 +3284,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const heads = [T('ម៉ោង', 'Time'), T('អ្នករាប់', 'Counter'), T('ឃ្លាំង', 'Warehouse'), T('ទីតាំង', 'Bin'), 'SLoc', T('ក្រុម L1', 'Group L1'), T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), 'Batch', T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
       body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
         <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 8 ? 'num' : '')).join('')}</tr></thead><tbody>
-        ${L.slice(0, 300).map(r => `<tr class="go" data-crbin="${esc(r.bin)}"><td>${esc(CR.date.length === 1 ? r.time : dm(r.date) + ' ' + r.time)}</td><td>${esc(r.who)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td>${esc(r.sloc)}</td><td>${esc(r.g1)}</td>
+        ${L.slice(0, 300).map(r => `<tr class="go${tint(r.diff)}" data-crbin="${esc(r.bin)}"><td>${esc(CR.date.length === 1 ? r.time : dm(r.date) + ' ' + r.time)}</td><td>${esc(r.who)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td>${esc(r.sloc)}</td><td>${esc(r.g1)}</td>
           <td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
           || `<tr><td colspan="12" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody></table></section>`;
     } else {

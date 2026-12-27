@@ -393,6 +393,8 @@ table.rep td { padding: 3px 8px; line-height: 1.15; border-bottom: 1px solid var
 table.rep td.num, table.rep th.num { text-align: right; }
 table.rep .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
 table.rep tr.go { cursor: pointer; }
+table.rep tbody tr.cr-short td { background: rgba(220, 38, 38, .14); }
+table.rep tbody tr.cr-over td { background: rgba(22, 163, 74, .16); }
 table.rep tbody tr:hover td { background: rgba(31, 111, 235, .05); }
 table.rep tfoot th { position: sticky; bottom: 0; z-index: 2; background: #dbe6f6; color: var(--ink); font-weight: 700; padding: 4px 8px; line-height: 1.15; text-align: left; border-top: 1px solid var(--line); white-space: nowrap; }
 table.rep tfoot th.num { text-align: right; }
