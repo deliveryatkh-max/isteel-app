@@ -2155,9 +2155,11 @@
         const fill = v => {
           let left = v === '' ? 0 : Number(v);
           order.slice().reverse().forEach((i, k) => {
-            const take = k === order.length - 1 ? left : Math.min(left, book(i));
-            const q = k === 0 ? round3(take + Math.max(0, v === '' ? 0 : Number(v) - g.total)) : round3(take);
-            left = round3(left - take - (k === 0 ? Math.max(0, Number(v) - g.total) : 0));
+            // The newest batch carries any extra. With one batch it is also the last one, which already takes everything.
+            const last = k === order.length - 1, extra = k === 0 && !last ? Math.max(0, round3(left - g.total)) : 0;
+            const take = last ? left : Math.min(left, book(i));
+            const q = round3(take + extra);
+            left = round3(left - take - extra);
             el(i).value = v === '' ? '' : String(q);
           });
         };
