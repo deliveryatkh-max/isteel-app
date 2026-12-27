@@ -85,6 +85,26 @@
     return L;
   };
   const picked = () => A.lines.filter(l => can(l) && !A.skip.has(l.id)).length;
+  // Kim, 27 Dec 2026: "add sum row". One cell per column, so hiding or moving a column keeps it under its heading.
+  // One line per unit; an EWM figure shared by several rows is counted once.
+  function totals(rows, cols) {
+    const E = A.ewm, byBin = !!(E && E.hasBin);
+    return cols.map(c => {
+      const k = c[0];
+      if (k === 'bin') return `<th>${T('សរុប', 'Total')} · ${rows.length}</th>`;
+      if (!c[4] || (k === 'dewm' && !byBin)) return '<th></th>';
+      const u = {}, seen = new Set();
+      rows.forEach(l => {
+        const v = c[2](l);
+        if (v == null) return;
+        if (k === 'ewm' || k === 'ewmAll') { const key = k === 'ewm' && byBin ? at(l.bin, l) : lot(l); if (seen.has(key)) return; seen.add(key); }
+        const m = String(l.uom || '').toUpperCase();
+        u[m] = (u[m] || 0) + Number(v);
+      });
+      const signed = k === 'diff' || k === 'dewm';
+      return `<th class="n">${Object.keys(u).sort().map(m => { const v = SC.round3(u[m]); return `${signed ? sg(v) : q(v)} ${esc(m)}`; }).join('<br>')}</th>`;
+    }).join('');
+  }
 
   function table() {
     const rows = shown(), cols = COLS(), wrap = box.querySelector('#apTable'), x = wrap.scrollLeft;
@@ -92,7 +112,7 @@
     wrap.innerHTML = `<p class="muted">${esc(note)} · ${T('ចុចក្បាលជួរ ដើម្បីតម្រៀប', 'Tap a heading to sort')}</p>
       <table data-nosort data-tcv="ewm"><thead><tr><th data-tcname="${T('ធីក', 'Tick')}"><input type="checkbox" id="apAll" title="${T('ធីកទាំងអស់', 'Tick or untick all')}"></th>${cols.map(c =>
         `<th data-sort="${c[0]}" class="${c[4] ? 'n' : ''}"${c[5] ? ' data-tcoff' : ''} data-tcname="${esc(c[1])}" style="cursor:pointer">${esc(c[1])}${A.sort && A.sort.k === c[0] ? (A.sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, MAX).map(l =>
-        `<tr><td><input type="checkbox" data-id="${esc(l.id)}" ${!can(l) ? 'disabled' : A.skip.has(l.id) ? '' : 'checked'}></td>${cols.map(c => `<td class="${c[4] ? 'n' : ''}">${c[3](l)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+        `<tr><td><input type="checkbox" data-id="${esc(l.id)}" ${!can(l) ? 'disabled' : A.skip.has(l.id) ? '' : 'checked'}></td>${cols.map(c => `<td class="${c[4] ? 'n' : ''}">${c[3](l)}</td>`).join('')}</tr>`).join('')}</tbody>${rows.length ? `<tfoot><tr><th></th>${totals(rows, cols)}</tr></tfoot>` : ''}</table>
       ${rows.length > MAX ? `<p class="muted">${T('បង្ហាញ ' + MAX + ' ក្នុងចំណោម ' + rows.length + '។ ស្វែងរក ឬជ្រើសតម្រង។', 'Showing ' + MAX + ' of ' + rows.length + '. Search or pick a filter to see the rest.')}</p>` : ''}${rows.length ? '' : `<p class="muted">${A.busy ? T('កំពុងផ្ទុក…', 'Loading…') : T('មិនមានជួរ', 'No lines.')}</p>`}`;
     wrap.scrollLeft = x;
     wrap.querySelectorAll('[data-sort]').forEach(h => { h.onclick = () => { const k = h.dataset.sort; A.sort = { k: k, d: A.sort && A.sort.k === k ? -A.sort.d : 1 }; table(); }; });
