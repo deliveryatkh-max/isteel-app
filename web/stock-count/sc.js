@@ -168,6 +168,10 @@
   // now waits a few seconds and tries again by itself (up to 4 times) instead of showing the error. BUSY means nothing was saved, so a retry is safe.
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   async function apiNet(action, payload) {
+    if (action !== 'binAdd' && newBins().length) {
+      const body = JSON.stringify(payload || {}).toUpperCase();
+      for (const c of newBins()) if (body.includes('"' + c + '"')) await saveNewBin(c);
+    }
     for (let i = 0; ; i++) {
       try { return await apiNet1(action, payload); }
       catch (e) { if (e.code !== 'BUSY' || i >= 3) throw e; await sleep(1500 + Math.random() * 3000); }
@@ -397,6 +401,7 @@
   function useBoot(b) {
     S.whSloc = b.whSloc || {}; S.user = b.user; S.settings = b.settings || {}; S.ms = b.ms || null; S.binSrc = b.binSrc || null; S.list = b.today || []; S.bins = b.bins || []; S.stock = b.stock || []; S.products = b.products || []; S.dash = b.dash || null;
     S.signedOut = false; S.blocked = ''; S.loadError = '';
+    newBins().forEach(c => { if (!S.bins.some(x => String(x.bin).toUpperCase() === c)) S.bins.push(blankBin(c)); });
   }
   // Bin from the booted data (no request). null when the bin is not in Bin Master.
   function localBin(key) {
@@ -432,6 +437,7 @@
     if (done.size) toast(T('បានផ្ញើការរាប់ដែលរក្សាទុកក្នុងទូរស័ព្ទ', 'Saved counts sent'));
   }
   setInterval(() => { if (navigator.onLine && S.user && queue().length) flush(); }, 30000);
+  setInterval(() => { if (navigator.onLine && S.user) newBins().forEach(c => saveNewBin(c).catch(() => {})); }, 30000);
   window.addEventListener('online', () => { flush().then(() => route()); });
   window.SC_REFRESH = () => { boot(); };
   // Kim, 16 Dec 2026: a new IN / OUT / transfer / count shows on other screens within ~10 s. Every 8 s a tiny 'ver' call asks
@@ -722,15 +728,31 @@
     ov.innerHTML = `<div style="background:#fff;color:#111;border-radius:16px;padding:20px;max-width:380px;width:100%;font:16px system-ui,sans-serif"><b style="font-size:18px">${T('រកមិនឃើញទីតាំង', 'Bin not found')}</b><p style="margin:10px 0 4px;font-size:22px;font-weight:800;word-break:break-all">${esc(code)}</p><p class="muted" style="margin:0 0 14px">${T('បន្ថែមទីតាំងនេះទៅក្នុងបញ្ជី?', 'Add this bin to the list?')}</p><button type="button" id="abYes" class="btn big ok" style="width:100%;margin-bottom:8px">${T('បន្ថែមទីតាំងនេះ', 'Add this bin')}</button><button type="button" id="abNo" class="btn ghost" style="width:100%">${T('បោះបង់', 'Cancel')}</button></div>`;
     document.body.appendChild(ov);
     ov.querySelector('#abNo').onclick = () => ov.remove();
-    ov.querySelector('#abYes').onclick = async () => {
-      const yes = ov.querySelector('#abYes'); yes.disabled = true; yes.textContent = '…';
-      try {
-        const r = DEMO ? { bin: { bin: code, warehouse: '', lastCount: '', lastStatus: '', active: true, accuracy: null, lines: 0 } } : await api('binAdd', { bin: code });
-        if (!S.bins.some(x => String(x.bin).toUpperCase() === code)) S.bins.push(r.bin);
-        ov.remove(); toast(T('បានបន្ថែមទីតាំង ' + code, 'Bin added: ' + code));
-        openBin(code);
-      } catch (e) { yes.disabled = false; yes.textContent = T('បន្ថែមទីតាំងនេះ', 'Add this bin'); toast(e.message); }
+    ov.querySelector('#abYes').onclick = () => {
+      // Kim, 27 Dec 2026 (during the count): "Adding new bin is stuck". The bin opens at once; the server save runs behind.
+      ov.remove();
+      if (!S.bins.some(x => String(x.bin).toUpperCase() === code)) S.bins.push(blankBin(code));
+      if (!DEMO) {
+        put(NEWBIN_KEY, JSON.stringify(newBins().filter(c => c !== code).concat([code])));
+        saveNewBin(code).catch(() => {});   // no signal or server busy: sent again later, and before anything saved to this bin
+      }
+      toast(T('បានបន្ថែមទីតាំង ' + code, 'Bin added: ' + code));
+      openBin(code);
     };
+  }
+
+  const NEWBIN_KEY = 'sc_newbins', binSaving = {};
+  const newBins = () => jget(NEWBIN_KEY, []);
+  const blankBin = code => ({ bin: code, warehouse: '', lastCount: '', lastStatus: '', active: true, accuracy: null, lines: 0 });
+  const dropNewBin = code => put(NEWBIN_KEY, JSON.stringify(newBins().filter(c => c !== code)));
+  function saveNewBin(code) {
+    if (!binSaving[code]) {
+      binSaving[code] = api('binAdd', { bin: code }).then(() => dropNewBin(code), e => {
+        if (REFUSED.test(e.code || '')) { dropNewBin(code); S.bins = S.bins.filter(x => String(x.bin).toUpperCase() !== code); toast(e.message); }
+        throw e;
+      }).finally(() => { delete binSaving[code]; });
+    }
+    return binSaving[code];
   }
 
   async function openBin(code) {
