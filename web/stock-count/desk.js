@@ -3276,6 +3276,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   function crRedraw() {
     const box = document.querySelector('.screp'), top = box ? box.scrollTop : 0, y = window.scrollY;
     if (!document.querySelector('[data-crtab]')) return;
+    CR.keep = countrep.shown || 0;   // as many rows as were on screen
     countrep();
     setTimeout(() => { const n = document.querySelector('.screp'); if (n) n.scrollTop = top; window.scrollTo(0, y); }, 10);
   }
@@ -3394,11 +3395,20 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       return { date: '', time: '', who: '', wh: whs[String(l.bin).toUpperCase()] || '—', bin: l.bin, material: l.material, desc: l.desc, batch: l.batch, sloc: l.sloc || '—',
         uom: l.uom, g1: p.group1 || '—', g2: p.group2 || '—', cnt: null, diff: null, sys: Number(l.book), res: 'todo' };
     });
-    const P = { date: r => r.res === 'todo' || inSel(CR.date, r.date), who: r => inSel(CR.who, r.who), wh: r => inSel(CR.wh, r.wh), sloc: r => inSel(CR.sloc, r.sloc), g1: r => inSel(CR.g1, r.g1),
+    // Kim, 27 Dec 2026: "i compare by whatever, the total qty in ewm should be listed": the Warehouse and SLoc filters pick
+    // the STOCK in every view. A count belongs to the stock line in its bin; found elsewhere, to where that batch is in stock.
+    const lot = x => lineKey('', x.material, x.batch), at = {}, home = {};
+    (S.stock || []).forEach(l => { if (!Number(l.book)) return;
+      const x = { wh: whs[String(l.bin).toUpperCase()] || '—', sloc: l.sloc || '—' }, k = lineKey(l.bin, l.material, l.batch), j = lot(l);
+      (at[k] = at[k] || []).push(x); (home[j] = home[j] || []).push(x); });
+    const places = r => { if (r.res === 'todo') return [r]; const h = at[lineKey(r.bin, r.material, r.batch)]; if (h) return h;
+      const l = home[lot(r)]; if (!l) return [r]; const same = l.filter(x => x.wh === r.wh); return same.length ? same : l; };
+    const P = { date: r => r.res === 'todo' || inSel(CR.date, r.date), who: r => inSel(CR.who, r.who), wh: r => !asArr(CR.wh).length || places(r).some(x => inSel(CR.wh, x.wh)),
+      sloc: r => !asArr(CR.sloc).length || places(r).some(x => inSel(CR.sloc, x.sloc)), g1: r => inSel(CR.g1, r.g1),
       g2: r => inSel(CR.g2, r.g2), res: r => inSel(CR.res, r.res), q: r => hit(CR.q, [r.bin, r.material, r.desc, r.batch]) };
     const pass = r => Object.keys(P).every(k => P[k](r));
     const rows = all.filter(pass), todo = open.filter(pass), isDone = r => r.res !== 'todo';
-    const opt = linked(all.concat(open), P), list = k => withSel(opt(k, r => r[k]), CR[k]).map(v => [v, v]);
+    const opt = linked(all.concat(open), P), list = k => withSel(opt(k, r => (k === 'wh' || k === 'sloc' ? places(r).map(x => x[k]) : r[k])), CR[k]).map(v => [v, v]);
     const resName = v => { const x = CR_RES.find(a => a[0] === v); return x ? T(x[1], x[2]) : v; };
     const FILTERS = [['date', T('ថ្ងៃរាប់', 'Count date'), withSel(new Set(dates), CR.date).reverse().map(v => [v, v])], ['who', T('អ្នករាប់', 'Counter'), list('who')], ['wh', T('ឃ្លាំង', 'Warehouse'), list('wh')], ['sloc', 'SLoc', list('sloc')],
       ['g1', T('ក្រុម L1', 'Group L1'), list('g1')], ['g2', T('ក្រុម L2', 'Group L2'), list('g2')], ['res', T('លទ្ធផល', 'Result'), CR_RES.map(a => [a[0], T(a[1], a[2])])]];
@@ -3413,19 +3423,13 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     // so a coil found in another bin is not a difference. Counted = the counted lines.
     // Bin + material (Kim, 27 Dec 2026) compares inside the bin, over all its batches.
     const lotKey = x => [CR.lv === 'bm' ? String(x.bin).toUpperCase() : '', String(x.material).toUpperCase(), CR.lv === 'mb' ? String(x.batch).toUpperCase().replace(/^0+(?=\d)/, '') : '', String(x.uom).toUpperCase()].join('|');
-    // Kim, 27 Dec 2026 (SLoc A131 showed coils moved to A2 racks as not counted): in the material views the Warehouse and
-    // SLoc filters pick the STOCK; a count of that material + batch is kept wherever it was found.
-    const spot = CR.lv !== 'bm', lot = x => String(x.material).toUpperCase() + '|' + String(x.batch).toUpperCase().replace(/^0+(?=\d)/, '');
     let used = [];
-    const totals = () => { const g = {}, book = {}, mine = new Set(), held = new Set();
+    const totals = () => { const g = {}, book = {};
       (S.stock || []).forEach(l => { const p = PMX[String(l.material).toUpperCase()] || {};
-        if (Number(l.book)) held.add(lot(l));
         if (!inSel(CR.wh, whs[String(l.bin).toUpperCase()] || '—') || !inSel(CR.sloc, l.sloc || '—') || !inSel(CR.g1, p.group1 || '—') || !inSel(CR.g2, p.group2 || '—')) return;
-        if (Number(l.book)) mine.add(lot(l));
         const k = lotKey(l); book[k] = (book[k] || 0) + (Number(l.book) || 0); });
       const latest = {};
-      used = all.filter(r => Object.keys(P).every(k => k === 'res' || (spot && (k === 'wh' || k === 'sloc')) || P[k](r)));
-      if (spot) used = used.filter(r => (held.has(lot(r)) ? mine.has(lot(r)) : P.wh(r) && P.sloc(r)));   // a batch with no stock anywhere goes by where it was found
+      used = all.filter(r => Object.keys(P).every(k => k === 'res' || P[k](r)));
       used.forEach(r => { const k = lineKey(r.bin, r.material, r.batch), o = latest[k]; if (!o || r.date + r.time > o.date + o.time) latest[k] = r; });
       Object.keys(latest).forEach(x => { const r = latest[x], k = lotKey(r); (g[k] = g[k] || []).push(r); });
       todo.forEach(r => { const k = lotKey(r); if (!g[k]) (g[k] = g[k] || []).push(r); else if (!isDone(g[k][0])) g[k].push(r); });
@@ -3459,18 +3463,24 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const values = Array.from(seen.keys()).sort((a, b) => { const x = seen.get(a), y = seen.get(b);
         return typeof x === 'number' && typeof y === 'number' ? x - y : a.localeCompare(b, undefined, { numeric: true }); });
       return { id: CR.lv + ':' + k, values: values }; }; };
-    // Kim, 27 Dec 2026: "add sum row": every filtered row (also those past the first 300), one line per unit.
-    const unitSum = (L, f, sign) => { const u = {}; L.forEach(r => { if (r[f] == null) return; const k = String(r.uom || '').toUpperCase(); u[k] = (u[k] || 0) + Number(r[f]); });
-      return Object.keys(u).sort().map(k => { const v = SC.round3(u[k]); return `${sign && v > 0 ? '+' : ''}${fmtQty(v)} ${esc(k)}`; }).join('<br>'); };
-    const sumCells = L => `<th class="num">${unitSum(L, 'sys')}</th><th class="num">${unitSum(L, 'cnt')}</th><th class="num">${unitSum(L, 'diff', true)}</th>`;
-    // Kim, 27 Dec 2026: "look like the report is not right": Counted - System must equal Diff, so the total columns
-    // add counted lines only; stock not counted yet is shown apart, under the label.
-    const totParts = L => { const done = L.filter(r => r.res !== 'todo'), left = L.filter(r => r.res === 'todo');
-      if (!done.length) return { label: `${T('មិនទាន់រាប់', 'Not counted')} · ${left.length}`, cells: sumCells(left) };
-      return { label: `${T('រាប់បាន', 'Counted')} · ${done.length}${left.length ? `<br><small class="muted">${T('មិនទាន់រាប់', 'Not counted')} · ${left.length}: ${unitSum(left, 'sys').replace(/<br>/g, ', ')}</small>` : ''}`, cells: sumCells(done) }; };
+    // Kim, 27 Dec 2026: "add sum row": every filtered row, one line per unit. Then "i expect the total in A131 = 1,040,122.20":
+    // System adds every listed line, counted or not, and Diff = Counted - System, so it matches EWM in every view.
+    const totParts = L => { let R = L;
+      if (CR.lv === 'bin') { const last = {}, rest = [];   // a line counted on two chosen days counts once
+        L.forEach(r => { if (r.res === 'todo') return rest.push(r); const k = lineKey(r.bin, r.material, r.batch), o = last[k]; if (!o || r.date + r.time >= o.date + o.time) last[k] = r; });
+        R = Object.values(last).concat(rest); }
+      const left = R.filter(r => r.res === 'todo'), done = R.length - left.length, sys = {}, cnt = {}, diff = {}, not = {};
+      const add = (o, r, v) => { const k = String(r.uom || '').toUpperCase(); if (v != null) o[k] = (o[k] || 0) + Number(v); };
+      R.forEach(r => { add(sys, r, r.sys); add(cnt, r, r.cnt); });
+      left.forEach(r => add(not, r, r.sys));
+      Object.keys(Object.assign({}, sys, cnt)).forEach(k => { diff[k] = (cnt[k] || 0) - (sys[k] || 0); });
+      const sum = (o, sign, gap) => Object.keys(o).sort().map(k => { const v = SC.round3(o[k]); return `${sign && v > 0 ? '+' : ''}${fmtQty(v)} ${esc(k)}`; }).join(gap || '<br>');
+      return { label: `${T('សរុប', 'Total')} · ${R.length}<br><small class="muted" style="white-space:normal">${T('រាប់បាន', 'Counted')} · ${done}${left.length ? ` · ${T('មិនទាន់រាប់', 'Not counted')} · ${left.length}: ${sum(not, false, ', ')}` : ''}</small>`,
+        cells: `<th class="num">${sum(sys)}</th><th class="num">${sum(cnt)}</th><th class="num">${done ? sum(diff, true) : ''}</th>` }; };
     const lvChips = `<p>${[['bin', 'ទីតាំង + សម្ភារៈ + Batch', 'Bin + material + batch'], ['bm', 'ទីតាំង + សម្ភារៈ', 'Bin + material'], ['mb', 'សម្ភារៈ + Batch', 'Material + batch'], ['mat', 'សម្ភារៈ', 'Material']]
       .map(b => `<button type="button" class="chip${CR.lv === b[0] ? ' on' : ''}" data-crlv="${b[0]}">${T(b[1], b[2])}</button>`).join(' ')}</p>`;
-    let body;
+    let body, more = null;
+    const first = CR.keep || 300; CR.keep = 0;
     if (CR.tab === 'list' && CR.lv !== 'bin') {
       const mb = CR.lv === 'mb', bm = CR.lv === 'bm';
       const keys = bm ? ['wh', 'bin', 'material', 'desc', 'batches', 'sys', 'cnt', 'diff'] : ['material', 'desc', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff'];
@@ -3479,15 +3489,18 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const L = full.filter(r => colPass(r, keys));
       offer(full, keys);
       graded = L;
+      const spot = CR.lv !== 'bm';
       if (spot) { const got = new Set(used.map(lot)); shown = used.concat(todo.filter(r => !got.has(lot(r)))); }
       if (spot || L.length < full.length) { const left = new Set(L.map(lotKey)); shown = shown.filter(r => left.has(lotKey(r))); }
       const names = { wh: T('ឃ្លាំង', 'Warehouse'), bin: T('ទីតាំង', 'Bin'), material: T('សម្ភារៈ', 'Material'), desc: T('ការពិពណ៌នា', 'Description'), batch: 'Batch', batches: T('ចំនួន Batch', 'Batches'),
         bins: T('ទីតាំង', 'Bins'), sys: T('ប្រព័ន្ធ', 'System'), cnt: T('រាប់បាន', 'Counted'), diff: T('ខុសគ្នា', 'Diff') };
       const heads = keys.map(k => names[k]), isNum = k => ['batches', 'bins', 'sys', 'cnt', 'diff'].indexOf(k) >= 0;
-      body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
+      const tr = (r, i) => `<tr class="go${tint(r.diff)}" ${bm ? `data-crbin="${esc(r.bin)}"` : `data-crmat="${esc(r.material)}"`}>${bm ? `<td>${esc(r.wh)}</td><td>${esc(r.bin)}</td>` : ''}<td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td>${bm ? '' : `<td class="num">${r.res === 'todo' ? '—' : r.bins}</td>`}
+          <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td>${bm ? edTd(i) : ''}</tr>`;
+      more = { L: L, tr: tr };
+      body = `${lvChips}
         <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => fth(h, i, isNum(keys[i]) ? 'num' : '', keys[i])).join('')}${bm ? edTh : ''}</tr></thead><tbody>
-        ${L.slice(0, 300).map((r, i) => `<tr class="go${tint(r.diff)}" ${bm ? `data-crbin="${esc(r.bin)}"` : `data-crmat="${esc(r.material)}"`}>${bm ? `<td>${esc(r.wh)}</td><td>${esc(r.bin)}</td>` : ''}<td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td>${bm ? '' : `<td class="num">${r.res === 'todo' ? '—' : r.bins}</td>`}
-          <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td>${bm ? edTd(i) : ''}</tr>`).join('')
+        ${L.slice(0, first).map(tr).join('')
           || `<tr><td colspan="${keys.length}" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody>
         ${L.length ? `<tfoot><tr class="gtot"><th colspan="${bm ? 4 : 3}">${totParts(L).label}</th><th class="num">${bm ? '' : bins(shown.filter(isDone))}</th>${totParts(L).cells}${bm && canEd ? '<th></th>' : ''}</tr></tfoot>` : ''}</table></section>
         <p class="muted">${bm ? T('ប្រព័ន្ធ = ស្តុកសម្ភារៈនេះក្នុងទីតាំង គ្រប់ Batch។ ចុចជួរ ដើម្បីបើកទីតាំង។', 'System = this material in this bin, all batches. Tap a row to open the bin.')
@@ -3504,10 +3517,12 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       offer(full, keys);
       graded = L; shown = L;
       const heads = [T('ម៉ោង', 'Time'), T('អ្នករាប់', 'Counter'), T('ឃ្លាំង', 'Warehouse'), T('ទីតាំង', 'Bin'), 'SLoc', T('ក្រុម L1', 'Group L1'), T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), 'Batch', T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
-      body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
+      const tr = (r, i) => `<tr class="go${tint(r.diff)}" data-crbin="${esc(r.bin)}"><td>${esc(when(r))}</td><td>${esc(r.who || '—')}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td>${esc(r.sloc)}</td><td>${esc(r.g1)}</td>
+          <td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td>${edTd(i)}</tr>`;
+      more = { L: L, tr: tr };
+      body = `${lvChips}
         <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => fth(h, i, i > 8 ? 'num' : '', keys[i])).join('')}${edTh}</tr></thead><tbody>
-        ${L.slice(0, 300).map((r, i) => `<tr class="go${tint(r.diff)}" data-crbin="${esc(r.bin)}"><td>${esc(when(r))}</td><td>${esc(r.who || '—')}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td>${esc(r.sloc)}</td><td>${esc(r.g1)}</td>
-          <td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td>${edTd(i)}</tr>`).join('')
+        ${L.slice(0, first).map(tr).join('')
           || `<tr><td colspan="12" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody>
         ${L.length ? `<tfoot><tr class="gtot"><th colspan="9">${totParts(L).label}</th>${totParts(L).cells}${canEd ? '<th></th>' : ''}</tr></tfoot>` : ''}</table></section>`;
       countrep.ed = L;
@@ -3551,11 +3566,25 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       crDrop(b, c.values, CR.col[c.id], set => { if (set) CR.col[c.id] = set; else delete CR.col[c.id]; countrep(); }, d => { CR.sort = { i: i, d: d }; countrep(); });
     }; });
     $$('[data-crlv]').forEach(b => { b.onclick = () => { CR.lv = b.dataset.crlv; CR.sort = null; CR.back = []; countrep(); }; });
-    $$('[data-crmat]').forEach(tr => { tr.onclick = () => { crMark(); CR.q = tr.dataset.crmat; CR.lv = 'bin'; CR.sort = null; countrep(); }; });
     $$('[data-crby]').forEach(b => { b.onclick = () => { CR.by = b.dataset.crby; CR.sort = null; countrep(); }; });
     $$('[data-crs]').forEach(h => { h.onclick = () => { const i = Number(h.dataset.crs); CR.sort = { i: i, d: CR.sort && CR.sort.i === i ? -CR.sort.d : 1 }; countrep(); }; });
-    $$('[data-crbin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.crbin); });
-    $$('[data-cred]').forEach(b => { b.onclick = e => { e.stopPropagation(); const g = countrep.ed[Number(b.dataset.cred)]; crEdit(g, edLines(g)); }; });
+    const wire = list => list.forEach(tr => {   // rows added on scroll work like the first ones
+      if (tr.dataset.crmat != null) tr.onclick = () => { crMark(); CR.q = tr.dataset.crmat; CR.lv = 'bin'; CR.sort = null; countrep(); };
+      if (tr.dataset.crbin != null) tr.onclick = () => openBin(tr.dataset.crbin);
+      const b = tr.querySelector('[data-cred]');
+      if (b) b.onclick = e => { e.stopPropagation(); const g = countrep.ed[Number(b.dataset.cred)]; crEdit(g, edLines(g)); };
+    });
+    const tb = document.querySelector('#view .screp tbody');
+    countrep.shown = 0;
+    if (tb && CR.tab === 'list') wire(Array.from(tb.rows));
+    if (tb && more) {   // Kim, 27 Dec 2026: "list down all the ewm stock": the next 300 rows come when the last one is in sight
+      let n = Math.min(first, more.L.length); countrep.shown = n;
+      const io = new IntersectionObserver(es => { if (!es.some(e => e.isIntersecting) || !tb.isConnected) return; io.disconnect();
+        const from = tb.rows.length; tb.insertAdjacentHTML('beforeend', more.L.slice(n, n + 300).map((r, i) => more.tr(r, n + i)).join(''));
+        n = Math.min(n + 300, more.L.length); countrep.shown = n; wire(Array.from(tb.rows).slice(from));
+        if (n < more.L.length) io.observe(tb.lastElementChild); });
+      if (n < more.L.length) io.observe(tb.lastElementChild);
+    }
     $$('[data-crg]').forEach(tr => { tr.onclick = () => { const k = CR.by + '|' + countrep.G[Number(tr.dataset.crg)].name; CR.open[k] = !CR.open[k]; countrep(); }; });
     $$('[data-crsub]').forEach(tr => { tr.onclick = () => {
       crMark();
