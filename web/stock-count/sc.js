@@ -377,11 +377,11 @@
   async function boot() {
     if (await versionGate()) return;
     updateWatch();
-    if (DEMO) { S.bins = demoBinList(); S.stock = DEMO_STOCK; S.products = DEMO_PRODUCTS; S.list = S.bins.slice(0, 5); S.user = { name: 'Demo' }; S.dash = demoDash(); return route(); }
+    if (DEMO) { S.bins = demoBinList(); S.stock = DEMO_STOCK; S.products = DEMO_PRODUCTS; S.list = S.bins.slice(0, 5); S.user = { name: 'Demo' }; S.dash = demoDash(); route(); return resumeCount(); }
     if (!signedIn()) { S.signedOut = true; return route(); }
     const cached = jget(CACHE_KEY, null);
     await rcReady;
-    if (cached && !S.user) { useBoot(cached); route(); }   // fast: last data at once, fresh data follows
+    if (cached && !S.user) { useBoot(cached); route(); resumeCount(); }   // fast: last data at once, fresh data follows
     const bar = document.createElement('div'), t0 = Date.now();   // Kim, 21 Dec 2026: show that fresh data is loading (first load can take a minute)
     bar.style.cssText = 'position:fixed;left:10px;bottom:72px;z-index:99999;background:rgba(30,41,59,.92);color:#fff;font:600 13px/1.3 system-ui,sans-serif;padding:7px 12px;border-radius:999px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.3)';   // Kim, 22 Dec: small chip that never blocks buttons (was a big red box in the middle)
     const tick = () => { bar.textContent = '⏳ ' + T('កំពុងទាញទិន្នន័យថ្មី… ', 'Loading fresh data… ') + Math.round((Date.now() - t0) / 1000) + 's'; };
@@ -396,6 +396,7 @@
       else { S.loadError = e.message; if (S.user) toast(T('មិនអាចទាញទិន្នន័យថ្មីបាន៖ ', 'Could not load fresh data: ') + e.message); }   // Kim, 21 Dec 2026: no silent fallback to the saved copy
     } finally { clearInterval(iv); bar.remove(); }
     route();
+    if (S.user) resumeCount();
   }
 
   function useBoot(b) {
@@ -543,7 +544,11 @@
     S.move = { type: 'IN', line: -1, requestId: newId(), short: [], qty: '', pick: null }; S.view = 'move'; route();
   }
   function route() {
-    try { route_(); histSave(); unsavedBar(); }
+    try {
+      route_(); histSave(); unsavedBar();
+      if (S.view === 'count' && S.bin) put(VIEW_KEY, JSON.stringify({ bin: S.bin.bin, at: Date.now() }));
+      else if (!resumeView) put(VIEW_KEY, 'null');
+    }
     catch (e) {   // a drawing error must never leave the loading bars on screen
       view(`<div class="card blocked"><div class="emoji">⚠️</div><h2>${T('មានបញ្ហាបង្ហាញទំព័រ', 'Could not show the page')}</h2><p class="muted">${esc(e && e.message || e)}</p>
         <button type="button" class="btn" onclick="location.reload()">${T('ផ្ទុកឡើងវិញ', 'Reload')}</button></div>`);
@@ -1783,6 +1788,26 @@
   }
 
   // Typed counts are kept on the phone until the bin is submitted (Kim, 25 Dec 2026), with the batches added as not listed.
+  // Kim, 27 Dec 2026 (during the count): "if app refresh make sure the data being scanned is not lost". Quantities are already
+  // kept per bin (below). Also kept: codes read by the open camera before Done, and which bin was being counted.
+  const SCAN_KEY = 'sc_cscan', VIEW_KEY = 'sc_cview';
+  const scanGet = () => { const d = jget(SCAN_KEY, null); return d && Date.now() - d.at < 43200000 ? d : null; };
+  function scanKeep(bin, codes, qty) {
+    let d = scanGet(); if (!d || d.bin !== bin) d = { bin: bin, codes: [], qty: {} };
+    codes.forEach(c => { if (d.codes.indexOf(c) < 0) d.codes.push(c); });
+    Object.assign(d.qty, qty || {}); d.at = Date.now(); put(SCAN_KEY, JSON.stringify(d));
+  }
+  function scanOnly(codes) { const d = scanGet(); if (d) { d.codes = d.codes.filter(c => codes.indexOf(c) >= 0); put(SCAN_KEY, JSON.stringify(d)); } }
+  function scanDrop(code) { const d = scanGet(); if (d) scanOnly(d.codes.filter(c => c !== code)); }
+  // Read once when the page opens: what was on screen before the reload.
+  let resumeView = jget(VIEW_KEY, null), leftScans = scanGet();
+  function resumeCount() {
+    const v = resumeView; resumeView = null;
+    if (!v || Date.now() - v.at > 7200000 || S.view !== 'home') return;
+    const b = localBin(String(v.bin).toUpperCase()); if (!b) return;
+    S.bin = b; S.view = 'bin'; route(); S.mode = 'count'; S.view = 'count'; route();
+  }
+
   const DRAFT_KEY = 'sc_cdraft';
   const draftKey = l => [l.material, l.batch, l.sloc].join('|').toUpperCase();
   const draftGet = bin => { const d = jget(DRAFT_KEY, {})[String(bin).toUpperCase()]; return d && Date.now() - d.at < 43200000 ? d : { at: Date.now(), lines: {}, extra: [] }; };
@@ -1859,7 +1884,7 @@
         e.preventDefault();
         const n = Number(pop.querySelector('input').value.replace(/,/g, '').trim());
         if (!(n > 0)) return pop.querySelector('input').focus();
-        qty[t] = n; row.insertAdjacentHTML('beforeend', ` · <b>${T('រាប់បាន', 'Counted')}: ${fmtQty(n)}</b>`); end();
+        qty[t] = n; scanKeep(S.bin.bin, [], qty); row.insertAdjacentHTML('beforeend', ` · <b>${T('រាប់បាន', 'Counted')}: ${fmtQty(n)}</b>`); end();
       };
       pop.querySelector('[data-skip]').onclick = e => { e.stopPropagation(); end(); };
       bg.appendChild(pop);
@@ -1869,7 +1894,7 @@
     const take = text => {
       const t = String(text).trim();
       if (!t || asking || skip(t.toUpperCase()) || got.some(x => x.toUpperCase() === t.toUpperCase())) return;
-      got.push(t); scanBeep();
+      got.push(t); scanBeep(); scanKeep(S.bin.bin, [t]);
       bg.querySelector('.smany').insertAdjacentHTML('afterbegin', `<p><b>${esc(t)}</b> <span class="muted">${esc(describe(t))}</span>${qtyOf && qtyOf(t) ? `<br><b>${esc(qtyOf(t))}</b>` : ''}</p>`);
       bg.querySelector('[data-done] span').textContent = got.length;
       if (qtyOf && /^SAP: 0( |$)/.test(qtyOf(t))) askQty(t, bg.querySelector('.smany p'));
@@ -1928,12 +1953,12 @@
       // Codes still waiting from the open camera are asked one after another, so none is lost.
       const left = S.askQ && S.askQ.bin === b.bin ? S.askQ.list.length : 0;
       if (left) q('.sheet-top b').insertAdjacentText('beforeend', ' · ' + T('នៅសល់ ' + left, left + ' more'));
-      bg.onclick = e => { if (!e.target.closest('[data-close]')) return; bg.remove(); if (S.askQ && S.askQ.bin === b.bin && S.askQ.list.length) addExtra(S.askQ.list.shift()); };
+      bg.onclick = e => { if (!e.target.closest('[data-close]')) return; bg.remove(); scanDrop(batch); if (S.askQ && S.askQ.bin === b.bin && S.askQ.list.length) addExtra(S.askQ.list.shift()); };
       q('#xAdd').onclick = () => {
         // Kim, 26 Dec 2026: no batch box. The scanned batch is kept; without one the material code is used, as SAP lists such items.
         const p = prod(), bv = String(batch || '').trim() || String(p.material);
         const at = (S.stock || []).filter(l => sameLot(l, p.material, bv) && Number(l.book) > 0);
-        bg.remove(); addFound(p, bv, at.length === 1 ? Number(at[0].book) : 0, at.length === 1 ? at[0].bin : '');
+        bg.remove(); scanDrop(batch); addFound(p, bv, at.length === 1 ? Number(at[0].book) : 0, at.length === 1 ? at[0].bin : '');
       };
     });
   }
@@ -2210,10 +2235,12 @@
       if (!f) return;
       try { S.photo = await shrink(f); } catch (err) { toast(T('មិនអាចប្រើរូបនេះបាន', 'Cannot use this photo')); return; }
       $('#photoPrev').src = S.photo; $('#photoPrev').hidden = false;
+      const pd = draftGet(b.bin); pd.photo = S.photo; draftPut(b.bin, pd);
       refresh();
     };
     if (isCount) {
       const d = draftGet(b.bin);
+      if (!S.photo && d.photo && $('#photoPrev')) { S.photo = d.photo; $('#photoPrev').src = S.photo; $('#photoPrev').hidden = false; }
       (b.lines || []).forEach((l, i) => {
         const x = d.lines[draftKey(l)]; if (!x) return;
         Object.keys(x.v || {}).forEach(f => { const el = document.querySelector(`[data-i="${i}"][data-f="${f}"]`); if (el) el.value = x.v[f]; });
@@ -2294,6 +2321,7 @@
           if (f) putFound(f.p, code, f.fill, f.from); else ask.push(code);
         });
         S.askQ = { bin: b.bin, list: ask };
+        scanOnly(codes.filter(c => ask.indexOf(canon(c)) >= 0));
         route();
       });
       // The label also has a material barcode: in the open camera it is passed over, only the batch counts.
@@ -2311,6 +2339,7 @@
       if (S.askQ && S.askQ.bin === b.bin && S.askQ.list.length && !document.querySelector('.sheet-bg')) addExtra(S.askQ.list.shift());
       const typed = () => { const el = $('#cFind'), v = el.value; if (way === 'gun') { el.value = ''; el.focus({ preventScroll: true }); } find(v); };
       $('#cFindGo').onclick = typed;
+      if (leftScans && leftScans.bin === b.bin) { const x = leftScans; leftScans = null; if (x.codes.length) setTimeout(() => takeMany(x.codes, x.qty), 0); }
       $('#cFind').onkeydown = e => { if (e.key === 'Enter') typed(); };
       if (S.gotoLine) { const j = (b.lines || []).findIndex(l => draftKey(l) === S.gotoLine); S.gotoLine = ''; if (j >= 0) setTimeout(() => jump(j), 0); }
     }
