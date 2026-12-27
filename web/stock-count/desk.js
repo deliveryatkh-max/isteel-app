@@ -65,13 +65,13 @@
   // ------------------------------------------------------------------ roles
   const PAGES = [
     ['home', '📷', 'ស្កេន', 'Scan'], ['dash', '📊', 'ផ្ទាំងគ្រប់គ្រង', 'Dashboard'], ['stock', '📦', 'បញ្ជីស្តុក', 'Stock list'],
-    ['moves', '🔁', 'ចលនាស្តុក', 'Movements'], ['binsum', '🗂️', 'សង្ខេបទីតាំង', 'Bin summary'], ['review', '✅', 'ពិនិត្យការរាប់', 'Count review'], ['sap', '🧮', 'ផ្ទៀងផ្ទាត់ SAP', 'SAP check'], ['varhist', '📉', 'ប្រវត្តិខុសគ្នា', 'Variance history'], ['roles', '👥', 'តួនាទី', 'Roles'],
+    ['moves', '🔁', 'ចលនាស្តុក', 'Movements'], ['binsum', '🗂️', 'សង្ខេបទីតាំង', 'Bin summary'], ['review', '✅', 'ពិនិត្យការរាប់', 'Count review'], ['countrep', '📋', 'របាយការណ៍រាប់', 'Count report'], ['sap', '🧮', 'ផ្ទៀងផ្ទាត់ SAP', 'SAP check'], ['varhist', '📉', 'ប្រវត្តិខុសគ្នា', 'Variance history'], ['roles', '👥', 'តួនាទី', 'Roles'],
   ];
   const ROLES = [
     { id: 'operator', km: 'បុគ្គលិកឃ្លាំង', en: 'Warehouse Operator', pages: ['home', 'stock'], can: [] },
-    { id: 'supervisor', km: 'ប្រធានក្រុមឃ្លាំង', en: 'Warehouse Supervisor', pages: ['home', 'dash', 'stock', 'moves', 'binsum', 'review'], can: ['approve', 'export'] },
-    { id: 'controller', km: 'អ្នកត្រួតពិនិត្យស្តុក', en: 'Inventory Controller', pages: ['home', 'dash', 'stock', 'moves', 'binsum', 'review', 'sap', 'varhist'], can: ['approve', 'export', 'adjust', 'sap'] },
-    { id: 'admin', km: 'អ្នកគ្រប់គ្រងប្រព័ន្ធ', en: 'Administrator', pages: ['home', 'dash', 'stock', 'moves', 'binsum', 'review', 'sap', 'varhist', 'roles'], can: ['approve', 'export', 'adjust', 'sap', 'users'] },
+    { id: 'supervisor', km: 'ប្រធានក្រុមឃ្លាំង', en: 'Warehouse Supervisor', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'review'], can: ['approve', 'export'] },
+    { id: 'controller', km: 'អ្នកត្រួតពិនិត្យស្តុក', en: 'Inventory Controller', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'review', 'sap', 'varhist'], can: ['approve', 'export', 'adjust', 'sap'] },
+    { id: 'admin', km: 'អ្នកគ្រប់គ្រងប្រព័ន្ធ', en: 'Administrator', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'review', 'sap', 'varhist', 'roles'], can: ['approve', 'export', 'adjust', 'sap', 'users'] },
   ];
   const RIGHTS = [
     ['scan', 'ស្កេន៖ ចូល / ចេញ / ផ្ទេរ / រាប់', 'Scan: IN / OUT / Transfer / Count'], ['stockv', 'មើលបញ្ជីស្តុក', 'See the stock list'],
@@ -81,7 +81,7 @@
   ];
   let roleId = 'admin';
   try { roleId = localStorage.getItem('sc_demo_role') || 'admin'; } catch (e) { /* private mode */ }
-  const LIVE_ROLE = { id: 'live', pages: ['home', 'dash', 'stock', 'moves', 'binsum', 'sap', 'varhist'], can: ['export', 'sap'] };
+  const LIVE_ROLE = { id: 'live', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'sap', 'varhist'], can: ['export', 'sap'] };
   const role = () => (!DEMO ? LIVE_ROLE : ROLES.find(r => r.id === roleId) || ROLES[3]);
   const can = what => role().can.indexOf(what) >= 0;
   const has = (r, right) => (right === 'scan' || right === 'stockv' ? true : right === 'dashv' ? r.pages.indexOf('dash') >= 0 : r.can.indexOf(right) >= 0);
@@ -3224,6 +3224,93 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     };
   }
 
-  window.SC_PAGES = { docscan: () => { DC.dup = null; docScanView(); }, varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)
+  // ------------------------------------------------------------------ count report
+  // Kim, 27 Dec 2026: "stock count report menu where i can filter by counter, by warehouse, product group" + "a and b with tab
+  // switch, A add filter by warehouse by sloc". Latest count of each line (Stock On Hand); a recount replaces the old one.
+  const CR = { tab: 'list', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], q: '', open: {}, sort: null };
+  const CR_RES = [['match', 'ត្រូវ', 'Match'], ['short', 'ខ្វះ', 'Short'], ['over', 'លើស', 'Over'], ['na', 'មិនប្រៀបធៀប', 'Not compared']];
+  function countrep() {
+    wide();
+    const PMX = {}; (S.products || []).forEach(p => { PMX[String(p.material).toUpperCase()] = p; });
+    const whs = {}; (S.bins || []).forEach(b => { whs[String(b.bin).toUpperCase()] = b.warehouse; });
+    const num = v => (v === '' || v == null ? null : Number(v));
+    const all = (S.stock || []).filter(l => l.countDate && (l.countedBy || num(l.counted) != null)).map(l => {
+      const p = PMX[String(l.material).toUpperCase()] || {}, cnt = num(l.counted), diff = num(l.diff);
+      return { date: String(l.countDate).slice(0, 10), time: String(l.countDate).slice(11, 16), who: l.countedBy || '—', wh: whs[String(l.bin).toUpperCase()] || '—', bin: l.bin,
+        material: l.material, desc: l.desc, batch: l.batch, sloc: l.sloc || '—', uom: l.uom, g1: p.group1 || '—', g2: p.group2 || '—', cnt: cnt, diff: diff,
+        sys: cnt != null && diff != null ? SC.round3(cnt - diff) : null, res: cnt == null || diff == null ? 'na' : diff === 0 ? 'match' : diff < 0 ? 'short' : 'over' };
+    });
+    const dates = Array.from(new Set(all.map(r => r.date))).sort().reverse();
+    if (CR.date === null) CR.date = dates.length ? [dates[0]] : [];   // opens on the latest count day
+    const P = { date: r => inSel(CR.date, r.date), who: r => inSel(CR.who, r.who), wh: r => inSel(CR.wh, r.wh), sloc: r => inSel(CR.sloc, r.sloc), g1: r => inSel(CR.g1, r.g1),
+      g2: r => inSel(CR.g2, r.g2), res: r => inSel(CR.res, r.res), q: r => hit(CR.q, [r.bin, r.material, r.desc, r.batch]) };
+    const rows = all.filter(r => Object.keys(P).every(k => P[k](r)));
+    const opt = linked(all, P), list = k => withSel(opt(k, r => r[k]), CR[k]).map(v => [v, v]);
+    const resName = v => { const x = CR_RES.find(a => a[0] === v); return x ? T(x[1], x[2]) : v; };
+    const FILTERS = [['date', T('ថ្ងៃរាប់', 'Count date'), list('date').reverse()], ['who', T('អ្នករាប់', 'Counter'), list('who')], ['wh', T('ឃ្លាំង', 'Warehouse'), list('wh')], ['sloc', 'SLoc', list('sloc')],
+      ['g1', T('ក្រុម L1', 'Group L1'), list('g1')], ['g2', T('ក្រុម L2', 'Group L2'), list('g2')], ['res', T('លទ្ធផល', 'Result'), CR_RES.map(a => [a[0], T(a[1], a[2])])]];
+    const bins = L => new Set(L.map(r => r.bin)).size, of = (L, k) => L.filter(r => r.res === k).length;
+    const signed = v => (v == null ? '' : `<span class="${v < 0 ? 'out' : v > 0 ? 'in' : ''}">${v > 0 ? '+' : ''}${fmtQty(v)}</span>`);
+    const sortVal = v => (v == null ? '' : v);
+    const bySort = (L, keys) => { const s = CR.sort; if (!s || !keys[s.i]) return L; const k = keys[s.i];
+      return L.slice().sort((a, b) => { const x = sortVal(a[k]), y = sortVal(b[k]); return s.d * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })); }); };
+    const th = (label, i, cls) => `<th data-nosort data-crs="${i}" class="${cls || ''}" style="cursor:pointer">${label}${CR.sort && CR.sort.i === i ? (CR.sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+    let body;
+    if (CR.tab === 'list') {
+      const keys = ['time', 'who', 'wh', 'bin', 'sloc', 'g1', 'material', 'batch', 'sys', 'cnt', 'diff'];
+      const L = CR.sort ? bySort(rows, keys) : rows.slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+      const heads = [T('ម៉ោង', 'Time'), T('អ្នករាប់', 'Counter'), T('ឃ្លាំង', 'Warehouse'), T('ទីតាំង', 'Bin'), 'SLoc', T('ក្រុម L1', 'Group L1'), T('សម្ភារៈ', 'Material'), 'Batch', T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
+      body = `${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
+        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 7 ? 'num' : '')).join('')}</tr></thead><tbody>
+        ${L.slice(0, 300).map(r => `<tr class="go" data-crbin="${esc(r.bin)}"><td>${esc(CR.date.length === 1 ? r.time : dm(r.date) + ' ' + r.time)}</td><td>${esc(r.who)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td>${esc(r.sloc)}</td><td>${esc(r.g1)}</td>
+          <td>${esc(r.material)} <span class="muted">${esc(r.desc)}</span></td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
+          || `<tr><td colspan="11" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody></table></section>`;
+    } else {
+      const BY = { counter: ['who', T('អ្នករាប់', 'Counter'), r => r.wh + ' · ' + r.g2], wh: ['wh', T('ឃ្លាំង', 'Warehouse'), r => r.g1 + ' · ' + r.g2], group: ['g2', T('ក្រុម L2', 'Product group L2'), r => r.wh + ' · ' + r.who] };
+      const by = BY[CR.by];
+      const sum = (name, L) => { const n = L.length, m = of(L, 'match'), c = n - of(L, 'na');
+        return { name: name, bins: bins(L), lines: n, match: m, short: of(L, 'short'), over: of(L, 'over'), acc: c ? Math.round(m / c * 100) : null, last: L.reduce((a, r) => (r.date + ' ' + r.time > a ? r.date + ' ' + r.time : a), '') }; };
+      const group = (L, f) => { const g = {}; L.forEach(r => { const k = f(r); (g[k] = g[k] || []).push(r); }); return Object.keys(g).map(k => Object.assign(sum(k, g[k]), { rows: g[k] })); };
+      const keys = ['name', 'bins', 'lines', 'match', 'short', 'over', 'acc', 'last'];
+      const G = CR.sort ? bySort(group(rows, r => r[by[0]]), keys) : group(rows, r => r[by[0]]).sort((a, b) => b.lines - a.lines);
+      const bar = v => (v == null ? '—' : `<span style="display:inline-block;vertical-align:middle;width:70px;height:8px;border-radius:8px;background:var(--line)"><span style="display:block;width:${v}%;height:8px;border-radius:8px;background:var(--ok)"></span></span> ${v}%`);
+      const last = v => (v ? (CR.date.length === 1 ? v.slice(11) : dm(v.slice(0, 10)) + v.slice(10)) : '');
+      const cells = g => `<td class="num">${g.bins}</td><td class="num">${g.lines}</td><td class="num">${g.match}</td><td class="num out">${g.short}</td><td class="num">${g.over}</td><td>${bar(g.acc)}</td><td>${esc(last(g.last))}</td>`;
+      const heads = [by[1], T('ទីតាំង', 'Bins'), T('ជួរ', 'Lines'), T('ត្រូវ', 'Match'), T('ខ្វះ', 'Short'), T('លើស', 'Over'), T('ភាពត្រឹមត្រូវ', 'Accuracy'), T('រាប់ចុងក្រោយ', 'Last count')];
+      body = `<p>${[['counter', 'តាមអ្នករាប់', 'By counter'], ['wh', 'តាមឃ្លាំង', 'By warehouse'], ['group', 'តាមក្រុមទំនិញ', 'By product group']].map(b => `<button type="button" class="chip${CR.by === b[0] ? ' on' : ''}" data-crby="${b[0]}">${T(b[1], b[2])}</button>`).join(' ')}</p>
+        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i && i < 6 ? 'num' : '')).join('')}</tr></thead><tbody>
+        ${G.map((g, i) => { const open = !!CR.open[CR.by + '|' + g.name];
+          return `<tr class="go" data-crg="${i}"><td><b>${open ? '▾' : '▸'} ${esc(g.name)}</b></td>${cells(g)}</tr>` + (open ? group(g.rows, by[2]).map((x, j) => `<tr class="go" data-crsub="${i}|${j}"><td style="padding-left:28px">${esc(x.name)}</td>${cells(x)}</tr>`).join('') : ''); }).join('')
+          || `<tr><td colspan="8" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}
+        ${G.length ? `<tr><td><b>${T('សរុប', 'Total')}</b></td>${cells(sum('', rows))}</tr>` : ''}</tbody></table></section>
+        <p class="muted">${T('ចុចជួរ ដើម្បីបើក។ ចុចជួររង ដើម្បីមើលបញ្ជី។', 'Tap a row to open it. Tap a row inside to see its lines.')}</p>`;
+      countrep.G = G; countrep.sub = i => group(G[i].rows, by[2]);
+    }
+    const tile = (v, t, cls) => `<div class="${cls || ''}"><b>${v}</b><span>${t}</span></div>`;
+    view(`${catNote()}
+      <div class="fb-wrap">${FB.head('crep', '📋 ' + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crCsv">⬇ Excel</button>`,
+        () => { CR.date = []; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.res = []; CR.q = ''; countrep(); })}
+        ${FB.panel('crep', FB.search('crq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), CR.q) + FILTERS.map(f => msel('cr_' + f[0], f[1], f[2], CR[f[0]], true)).join(''))}</div>
+      <div class="kpis">${tile(bins(rows), T('ទីតាំងបានរាប់', 'Bins counted'))}${tile(rows.length, T('ជួរបានរាប់', 'Lines counted'))}${tile(of(rows, 'match'), T('ត្រូវ', 'Match'), 'in')}${tile(of(rows, 'short'), T('ខ្វះ', 'Short'), 'out')}${tile(of(rows, 'over'), T('លើស', 'Over'))}</div>
+      <div class="svtabs" role="tablist">${[['list', '📄', 'បញ្ជី', 'List'], ['sum', '📊', 'សង្ខេប', 'Summary']].map(v => `<button type="button" role="tab" class="svtab${CR.tab === v[0] ? ' on' : ''}" data-crtab="${v[0]}">${v[1]} ${T(v[2], v[3])}</button>`).join('')}</div>
+      ${body}`);
+    FILTERS.forEach(f => mselWire('cr_' + f[0], v => { CR[f[0]] = v; countrep(); }));
+    keep('#crq', v => { CR.q = v; countrep(); });
+    $$('[data-crtab]').forEach(b => { b.onclick = () => { CR.tab = b.dataset.crtab; CR.sort = null; countrep(); }; });
+    $$('[data-crby]').forEach(b => { b.onclick = () => { CR.by = b.dataset.crby; CR.sort = null; countrep(); }; });
+    $$('[data-crs]').forEach(h => { h.onclick = () => { const i = Number(h.dataset.crs); CR.sort = { i: i, d: CR.sort && CR.sort.i === i ? -CR.sort.d : 1 }; countrep(); }; });
+    $$('[data-crbin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.crbin); });
+    $$('[data-crg]').forEach(tr => { tr.onclick = () => { const k = CR.by + '|' + countrep.G[Number(tr.dataset.crg)].name; CR.open[k] = !CR.open[k]; countrep(); }; });
+    $$('[data-crsub]').forEach(tr => { tr.onclick = () => {
+      const a = tr.dataset.crsub.split('|').map(Number), g = countrep.G[a[0]], x = countrep.sub(a[0])[a[1]], one = k => Array.from(new Set(x.rows.map(r => r[k])));
+      CR[{ counter: 'who', wh: 'wh', group: 'g2' }[CR.by]] = [g.name];
+      if (CR.by === 'counter') { CR.wh = one('wh'); CR.g2 = one('g2'); } else if (CR.by === 'wh') { CR.g1 = one('g1'); CR.g2 = one('g2'); } else { CR.wh = one('wh'); CR.who = one('who'); }
+      CR.tab = 'list'; CR.sort = null; countrep(); }; });
+    $('#crRe').onclick = () => { if (window.SC_REFRESH) window.SC_REFRESH(); };
+    $('#crCsv').onclick = () => download('Count report ' + (CR.date.length === 1 ? CR.date[0] : dAgo(0)) + '.csv', [['Date', 'Time', 'Counter', 'Warehouse', 'Bin', 'SLoc', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Counted', 'Diff', 'Result']]
+      .concat(rows.map(r => [r.date, r.time, r.who, r.wh, r.bin, r.sloc, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res)])));
+  }
+
+  window.SC_PAGES = { countrep: countrep, docscan: () => { DC.dup = null; docScanView(); }, varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)
   route();
 })();
