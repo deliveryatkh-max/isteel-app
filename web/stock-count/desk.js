@@ -3227,7 +3227,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // ------------------------------------------------------------------ count report
   // Kim, 27 Dec 2026: "stock count report menu where i can filter by counter, by warehouse, product group" + "a and b with tab
   // switch, A add filter by warehouse by sloc". Latest count of each line (Stock On Hand); a recount replaces the old one.
-  const CR = { tab: 'list', lv: 'bin', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], q: '', open: {}, sort: null, col: {} };
+  const CR = { tab: 'list', lv: 'bin', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], q: '', open: {}, sort: null, col: {}, back: [] };
   const CR_RES = [['match', 'ត្រូវ', 'Match'], ['short', 'ខ្វះ', 'Short'], ['over', 'លើស', 'Over'], ['na', 'មិនប្រៀបធៀប', 'Not compared']];
   // Every counted day comes from the Counts tab (Kim, 27 Dec 2026). Until the server has it, the stock list's latest counts show.
   function crLoad() {
@@ -3247,6 +3247,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       CR.busy = false; if (document.querySelector('[data-crtab]')) countrep();
     }).catch(e => { CR.busy = false; if (!CR.hist) { CR.hist = { off: true, dates: [], by: {} }; if (document.querySelector('[data-crtab]')) countrep(); } });
   }
+  // Kim, 27 Dec 2026: "there is no back button". A tap that drills into a row is remembered, so Back returns to it.
+  const crMark = () => { const m = {}; ['tab', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col); CR.back.push(m); };
   // The ▾ on a column heading (Kim, 27 Dec 2026: "filter dropdown like excel"): sort, search and tick the values to keep.
   function crDrop(btn, values, sel, done, sort) {
     const old = document.querySelector('.crpop'); if (old) old.crClose();
@@ -3407,27 +3409,29 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     }
     const tile = (v, t, cls) => `<div class="${cls || ''}"><b>${v}</b><span>${t}</span></div>`;
     view(`${catNote()}${H && H.off ? `<p class="muted">${T('ថ្ងៃចាស់ៗ នឹងបង្ហាញ បន្ទាប់ពីធ្វើបច្ចុប្បន្នភាព Stock.gs។', 'Older days will show after the Stock.gs update.')}</p>` : ''}
-      <div class="fb-wrap">${FB.head('crep', '📋 ' + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crCsv">⬇ Excel</button>`,
-        () => { CR.date = []; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.res = []; CR.q = ''; CR.col = {}; countrep(); })}
+      <div class="fb-wrap">${FB.head('crep', `<button type="button" class="fb-btn" id="crBack">← ${T('ត្រឡប់', 'Back')}</button> 📋 ` + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crCsv">⬇ Excel</button>`,
+        () => { CR.date = []; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.res = []; CR.q = ''; CR.col = {}; CR.back = []; countrep(); })}
         ${FB.panel('crep', FB.search('crq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), CR.q) + FILTERS.map(f => msel('cr_' + f[0], f[1], f[2], CR[f[0]], true)).join(''))}</div>
       <div class="kpis">${tile(bins(shown), T('ទីតាំងបានរាប់', 'Bins counted'))}${tile(shown.length, T('ជួរបានរាប់', 'Lines counted'))}${tile(of(graded, 'match'), T('ត្រូវ', 'Match'), 'in')}${tile(of(graded, 'short'), T('ខ្វះ', 'Short'), 'out')}${tile(of(graded, 'over'), T('លើស', 'Over'))}</div>
       <div class="svtabs" role="tablist">${[['list', '📄', 'បញ្ជី', 'List'], ['sum', '📊', 'សង្ខេប', 'Summary']].map(v => `<button type="button" role="tab" class="svtab${CR.tab === v[0] ? ' on' : ''}" data-crtab="${v[0]}">${v[1]} ${T(v[2], v[3])}</button>`).join('')}</div>
       ${body}`);
     FILTERS.forEach(f => mselWire('cr_' + f[0], v => { CR[f[0]] = v; countrep(); }));
     keep('#crq', v => { CR.q = v; countrep(); });
-    $$('[data-crtab]').forEach(b => { b.onclick = () => { CR.tab = b.dataset.crtab; CR.sort = null; countrep(); }; });
+    $$('[data-crtab]').forEach(b => { b.onclick = () => { CR.tab = b.dataset.crtab; CR.sort = null; CR.back = []; countrep(); }; });
+    $('#crBack').onclick = () => { const m = CR.back.pop(); if (m) { Object.assign(CR, m); countrep(); } else SC.back(); };
     $$('[data-crf]').forEach(b => { b.onclick = e => {
       e.stopPropagation();   // the heading itself still sorts
       const i = Number(b.dataset.crf), c = countrep.col(i);
       crDrop(b, c.values, CR.col[c.id], set => { if (set) CR.col[c.id] = set; else delete CR.col[c.id]; countrep(); }, d => { CR.sort = { i: i, d: d }; countrep(); });
     }; });
-    $$('[data-crlv]').forEach(b => { b.onclick = () => { CR.lv = b.dataset.crlv; CR.sort = null; countrep(); }; });
-    $$('[data-crmat]').forEach(tr => { tr.onclick = () => { CR.q = tr.dataset.crmat; CR.lv = 'bin'; CR.sort = null; countrep(); }; });
+    $$('[data-crlv]').forEach(b => { b.onclick = () => { CR.lv = b.dataset.crlv; CR.sort = null; CR.back = []; countrep(); }; });
+    $$('[data-crmat]').forEach(tr => { tr.onclick = () => { crMark(); CR.q = tr.dataset.crmat; CR.lv = 'bin'; CR.sort = null; countrep(); }; });
     $$('[data-crby]').forEach(b => { b.onclick = () => { CR.by = b.dataset.crby; CR.sort = null; countrep(); }; });
     $$('[data-crs]').forEach(h => { h.onclick = () => { const i = Number(h.dataset.crs); CR.sort = { i: i, d: CR.sort && CR.sort.i === i ? -CR.sort.d : 1 }; countrep(); }; });
     $$('[data-crbin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.crbin); });
     $$('[data-crg]').forEach(tr => { tr.onclick = () => { const k = CR.by + '|' + countrep.G[Number(tr.dataset.crg)].name; CR.open[k] = !CR.open[k]; countrep(); }; });
     $$('[data-crsub]').forEach(tr => { tr.onclick = () => {
+      crMark();
       const a = tr.dataset.crsub.split('|').map(Number), g = countrep.G[a[0]], x = countrep.sub(a[0])[a[1]], one = k => Array.from(new Set(x.rows.map(r => r[k])));
       CR[{ counter: 'who', wh: 'wh', group: 'g2' }[CR.by]] = [g.name];
       if (CR.by === 'counter') { CR.wh = one('wh'); CR.g2 = one('g2'); } else if (CR.by === 'wh') { CR.g1 = one('g1'); CR.g2 = one('g2'); } else { CR.wh = one('wh'); CR.who = one('who'); }

@@ -395,6 +395,7 @@ table.rep .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-si
 table.rep tr.go { cursor: pointer; }
 .crf { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; line-height: 1; padding: 2px 5px; margin-left: 3px; border-radius: 4px; cursor: pointer; }
 .crf:hover { background: rgba(37, 99, 235, .12); }
+#crBack { font: inherit; font-size: 14px; font-weight: 600; min-height: 38px; padding: 0 14px; margin-right: 8px; vertical-align: middle; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
 .crf.on { background: #2563eb; color: #fff; }
 .crpop { position: fixed; z-index: 1000; box-sizing: border-box; width: 260px; display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .22); font-size: 13px; }
 .crpop button { font: inherit; min-height: 30px; width: auto; margin: 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }

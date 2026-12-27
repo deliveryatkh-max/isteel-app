@@ -830,7 +830,12 @@
     if ($('#binQ')) $('#binQ').oninput = e => { const w = e.target.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
       document.querySelectorAll('.lwrap[data-q]').forEach(el => { el.hidden = !w.every(x => el.dataset.q.indexOf(x) >= 0); }); };
     undoWire();
-    $('#back').onclick = () => { S.view = 'home'; S.bin = null; route(); };
+    // Kim, 27 Dec 2026: a bin opened from a report goes back to that report, not to the Scan screen.
+    $('#back').onclick = () => {
+      const p = HIST[histAt - 1];
+      if (p && /^(dash|stock|countrep|moves|binsum|review|varhist|sap)$/.test(p.view)) { history.back(); return; }
+      S.view = 'home'; S.bin = null; route();
+    };
   }
 
   // ------------------------------------------------------------------ digital stock card: In / Out / Transfer / history
@@ -2480,7 +2485,8 @@
   }
 
   // Shared with desk.js (dashboard, stock list, movements, count review, SAP reconciliation).
-  window.SC = { refFix: refFix, refOk: refOk, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
+  const goBack = () => { if (histAt > 0) history.back(); else { S.view = 'home'; S.bin = null; route(); } };
+  window.SC = { back: goBack, refFix: refFix, refOk: refOk, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
     DEMO: DEMO, dAgo: dAgo, demo: DEMO ? { bins: DEMO_BINS, stock: DEMO_STOCK, ledger: DEMO_LEDGER, counts: DEMO_COUNTS, log: demoLog, binList: demoBinList } : null };
 
   // ------------------------------------------------------------------ start
