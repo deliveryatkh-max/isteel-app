@@ -1117,3 +1117,7 @@ body:has(.sheet-bg) #fbBtn { display: none; }
 
 /* Kim, 27 Dec 2026: no accidental pull-to-refresh during the count. */
 html, body { overscroll-behavior-y: contain; }
+/* Kim, 27 Dec 2026: Apply count table like a sheet: scrolls both ways, header stays. */
+.apwrap { overflow: auto; max-height: calc(100vh - 230px); }
+.apwrap th { position: sticky; top: 0; z-index: 2; background: var(--card, #fff); white-space: nowrap; }
+.apd.up { color: var(--ok, #16a34a); font-weight: 700; } .apd.down { color: var(--bad, #dc2626); font-weight: 700; }

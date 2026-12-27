@@ -71,7 +71,7 @@
 
   function apply(tb, lay) {
     const n = tb.__tcN;
-    const order = Array.isArray(lay) && lay.length && lay.every(i => i >= 0 && i < n) ? lay : [...Array(n).keys()];
+    const order = Array.isArray(lay) && lay.length && lay.every(i => i >= 0 && i < n) ? lay : tb.__tcDef || [...Array(n).keys()];
     rowsOf(tb).forEach(r => {
       if (r.children.length !== n || [...r.children].some(c => c.__tci == null)) return;
       const cells = [...r.children].sort((a, b) => a.__tci - b.__tci);
@@ -105,10 +105,11 @@
     const head = headRow(tb), n = tb.__tcN = head.children.length;
     const key = tb.__tcKey = route() + ':' + i + ':' + n + (tb.dataset.tcv ? ':v' + tb.dataset.tcv : '');   // data-tcv: bump it when a table's columns change, so an old saved layout is not applied to the new columns
     index(tb);
+    if ([...head.children].some(c => c.hasAttribute('data-tcoff'))) tb.__tcDef = [...head.children].filter(c => !c.hasAttribute('data-tcoff')).map(c => c.__tci);
     const lay = load()[key];
-    if (lay) apply(tb, lay);
+    if (lay || tb.__tcDef) apply(tb, lay);
     if (window.TC_STORE && !isAdmin()) return;   // a shared layout: admins only; the browser's own layout: anyone
-    const name = j => (([...head.children].find(c => c.__tci === j) || {}).textContent || '').replace(/[▲▼]/g, '').trim();
+    const name = j => { const c = [...tb.querySelectorAll('th')].find(x => x.__tci === j) || {}; return ((c.dataset && c.dataset.tcname) || c.textContent || '').replace(/[▲▼]/g, '').trim(); };
     let from = -1;
     [...head.children].forEach(th => {
       th.draggable = true; th.classList.add('tc-drag');
@@ -131,8 +132,8 @@
     if (slot) {
       slot.innerHTML = `<button type="button" class="tc-btn fb-btn" title="${t('ជួរឈរ', 'Columns')}" aria-label="${t('ជួរឈរ', 'Columns')}">⚙️<span class="tc-lab"> ${t('ជួរឈរ', 'Columns')}</span></button>`;
       slot.firstChild.onclick = () => {
-        const def = [...Array(n).keys()];
-        dialog(def.map(j => ({ k: j, h: name(j) || '#' + (j + 1) })), shown(tb), def, keys => save(key, keys.join(',') === def.join(',') ? null : keys));
+        const all = [...Array(n).keys()], def = tb.__tcDef || all;
+        dialog(all.map(j => ({ k: j, h: name(j) || '#' + (j + 1) })), shown(tb), def, keys => save(key, keys.join(',') === def.join(',') ? null : keys));
       };
       return;
     }
@@ -152,8 +153,8 @@
     bar.className = 'tc-bar';
     bar.innerHTML = `<button type="button" class="tc-btn">⚙️ ${t('ជួរឈរ', 'Columns')}</button>`;
     bar.firstChild.onclick = () => {
-      const def = [...Array(n).keys()];
-      dialog(def.map(j => ({ k: j, h: name(j) || '#' + (j + 1) })), shown(tb), def, keys => save(key, keys.join(',') === def.join(',') ? null : keys));
+      const all = [...Array(n).keys()], def = tb.__tcDef || all;
+      dialog(all.map(j => ({ k: j, h: name(j) || '#' + (j + 1) })), shown(tb), def, keys => save(key, keys.join(',') === def.join(',') ? null : keys));
     };
     box.parentNode.insertBefore(bar, box);
   }

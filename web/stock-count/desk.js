@@ -3311,6 +3311,14 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       .concat(rows.map(r => [r.date, r.time, r.who, r.wh, r.bin, r.sloc, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res)])));
   }
 
+  // Kim, 27 Dec 2026: "add EWM stock column". The newest uploaded EWM file, as a grid (used by Apply count).
+  window.SC_EWM = () => SC.api('sapFiles', { kind: 'ewm' }).then(r => {
+    const f = r && (r.file || r.ewm);
+    if (!f || !f.gz) return null;
+    const bin = Uint8Array.from(atob(f.gz), c => c.charCodeAt(0));
+    return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+      .then(t => ({ file: f.file, date: f.date || odDate(f), grid: mb52Norm(parseCsv(t.replace(/^\uFEFF/, ''))), num: numSap }));
+  });
   window.SC_PAGES = { countrep: countrep, docscan: () => { DC.dup = null; docScanView(); }, varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)
   route();
 })();
