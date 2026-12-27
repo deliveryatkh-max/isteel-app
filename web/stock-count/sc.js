@@ -2420,14 +2420,40 @@
     }
   }
 
+  // Kim, 27 Dec 2026: "a summary screen what the user submitted after they click submit". One row per material.
+  function countSum(b, lines) {
+    const all = S.countLines || b.lines || [], by = {};
+    const same = (x, y) => x.material === y.material && x.batch === y.batch && x.sloc === y.sloc;
+    lines.forEach(li => {
+      const l = all.find(x => same(x, li)) || li, byUom = comparable(li, l.uom);
+      const uom = byUom ? l.uom : 'KG', q = byUom ? countedQty(li, l.uom, l.pcsPerBundle) : Number(li.kg) || 0;
+      const g = by[li.material + '|' + uom] || (by[li.material + '|' + uom] = { material: li.material, desc: l.desc || '', uom: uom, sap: 0, counted: 0, cmp: byUom });
+      g.counted = round3(g.counted + q); g.sap = round3(g.sap + (Number(l.book) || 0));
+    });
+    const done = new Set(lines.map(l => l.material));
+    return { bin: b.bin, rows: Object.values(by), left: new Set(all.filter(l => !l.extra && !done.has(l.material)).map(l => l.material)).size };
+  }
+  function sumTable(m) {
+    const diff = (d, ok) => (ok ? `<span class="${d < 0 ? 'short' : d > 0 ? 'over' : ''}">${d > 0 ? '+' : ''}${fmtQty(d)}</span>` : '—');
+    const uoms = [...new Set(m.rows.map(r => r.uom))];
+    const tot = u => {
+      const L = m.rows.filter(r => r.uom === u), add = k => round3(L.reduce((a, r) => a + r[k], 0)), ok = L.every(r => r.cmp);
+      return `<tr><th>${T('សរុប', 'Total')} ${esc(u)}</th><th class="num">${ok ? fmtQty(add('sap')) : '—'}</th><th class="num">${fmtQty(add('counted'))}</th><th class="num">${diff(round3(add('counted') - add('sap')), ok)}</th></tr>`;
+    };
+    return `<table class="lines sum" data-nocols><tr><th>${T('សម្ភារៈ', 'Material')}</th><th class="num">SAP</th><th class="num">${T('រាប់បាន', 'Counted')}</th><th class="num">${T('ខុសគ្នា', 'Diff')}</th></tr>
+      ${m.rows.map(r => `<tr><td><b>${esc(r.desc)}</b><small>${esc(r.material)} · ${esc(r.uom)}</small></td><td class="num">${r.cmp ? fmtQty(r.sap) : '—'}</td><td class="num">${fmtQty(r.counted)}</td><td class="num">${diff(round3(r.counted - r.sap), r.cmp)}</td></tr>`).join('')}
+      <tfoot>${uoms.map(tot).join('')}</tfoot></table>${m.left ? `<p class="muted" style="margin:8px 4px 0">${T('មិនទាន់រាប់', 'Not counted')}: ${m.left}</p>` : ''}`;
+  }
+
   async function submitCount() {
     const b = S.bin;
     const lines = readLines(true);
     const note = '';
     const pl = { bin: b.bin, lines: lines, photo: S.photo, note: note, requestId: newId() };
-    if (DEMO) { draftClear(b.bin); demoCount(b, lines); S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: false, kind: 'saved' }; S.view = 'result'; S.photo = ''; route(); return; }
+    const sum = countSum(b, lines);
+    if (DEMO) { draftClear(b.bin); demoCount(b, lines); S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: false, kind: 'saved', sum: sum }; S.view = 'result'; S.photo = ''; route(); return; }
     // Instant save (Kim, 19 Dec 2026): show Saved at once, post in the background. A count never changes Book Qty, so nothing to roll back.
-    S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: false, kind: 'saved' };
+    S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: false, kind: 'saved', sum: sum };
     S.view = 'result'; S.photo = ''; route();
     const keep = draftGet(b.bin); draftClear(b.bin);
     try { await api('submit', { count: pl }); refreshQuiet(); }
@@ -2495,15 +2521,18 @@
       <section class="card hero" style="text-align:center">
         <div class="emoji" style="font-size:40px">${r.status === 'OUT' || r.status === 'MATCH' ? '✅' : r.status === 'SHORT' ? '⚠️' : '🔶'}</div>
         <div class="bin">${esc(r.title)}</div>
+        ${r.sum ? `<p style="margin:6px 0 0;font-size:17px">${esc(r.sum.bin)}</p>` : ''}
         ${r.kind === 'count' ? `<span class="badge ${r.status}">${statusLabel(r.status)}</span>` : ''}
         ${r.detail ? `<p style="margin:10px 0 0;font-size:17px">${esc(r.detail)}</p>` : ''}${r.docId ? `<p class="muted" style="margin:4px 0 0">${esc(r.docId)}</p>` : ''}
         ${r.offline ? `<p class="muted" style="margin-top:10px">${T('បានរក្សាទុកក្នុងទូរស័ព្ទ។ នឹងផ្ញើនៅពេលមានអ៊ីនធឺណិត។', 'Saved on this phone. It will be sent when you are online.')}</p>` : ''}
       </section>
-      <table class="lines" ${(r.lines || []).length ? '' : 'hidden'}>${r.kind === 'out' ? `<tr><th>Material</th><th>Out</th><th>After</th></tr>` : `<tr><th>Material</th><th>Book</th><th>Counted</th><th>Diff</th></tr>`}${rows}</table>
+      ${(r.lines || []).length ? `<table class="lines">${r.kind === 'out' ? `<tr><th>Material</th><th>Out</th><th>After</th></tr>` : `<tr><th>Material</th><th>Book</th><th>Counted</th><th>Diff</th></tr>`}${rows}</table>` : ''}
+      ${r.sum ? sumTable(r.sum) : ''}
       <div style="height:12px"></div>
       ${r.failedMsgs && r.failedMsgs.length ? `<div class="card" style="margin-top:10px"><b>${T('មិនបានរក្សាទុក', 'Not saved')}: ${r.failedMsgs.length}</b>${[...new Set(r.failedMsgs)].map(m => `<p class="muted" style="margin:4px 0 0">${esc(m || '—')}</p>`).join('')}<button type="button" class="btn big" id="toBasket" style="margin-top:10px">${T('ត្រឡប់ទៅកន្ត្រក', 'Back to the basket')}</button></div>` : ''}
       ${r.kind === 'move' ? undoBar() : ''}
       ${r.kind === 'move' && S.bin ? `<button type="button" class="btn big" id="toBin">${T('ត្រឡប់ទៅទីតាំង', 'Back to the bin')} ${esc(S.bin.bin)}</button>` : ''}
+      ${r.sum && S.bin ? `<button type="button" class="btn big ghost" id="toBin" style="margin-bottom:10px">${T('ត្រឡប់ទៅទីតាំង', 'Back to the bin')} ${esc(S.bin.bin)}</button>` : ''}
       <button type="button" class="btn big ${r.kind === 'move' ? 'ghost' : 'ok'}" id="next">${T('ត្រឡប់ទៅបញ្ជី', 'Back to list')}</button>`);
     if ($('#toBin')) $('#toBin').onclick = () => { S.view = 'bin'; S.result = null; route(); };
     if ($('#toBasket')) $('#toBasket').onclick = () => { S.result = null; S.view = 'move'; S.move = { type: 'IN', line: -1, requestId: newId(), short: [], qty: '', pick: null }; route(); };

@@ -1152,3 +1152,12 @@ html, body { overscroll-behavior-y: contain; }
 .sheet.credpop .popft { position: sticky; bottom: -20px; background: var(--card); padding: 10px 0; margin-top: 0; }
 .cretab input { width: 110px; height: 36px; min-height: 0; margin: 0; font-size: 16px; padding: 6px 8px; text-align: right; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
 .cretab input.bad { border-color: var(--bad); }
+
+/* Summary of a submitted count */
+table.sum th, table.sum td { padding: 6px 4px; }
+table.sum th.num, table.sum td.num { text-align: right; white-space: nowrap; }
+table.sum td small { display: block; color: var(--muted); }
+table.sum tr:first-child th { position: sticky; top: var(--barh, 56px); background: var(--bg); z-index: 1; }
+table.sum tfoot th { color: var(--ink); border-top: 2px solid var(--navy); }
+table.sum .short { color: #c0262d; font-weight: 700; }
+table.sum .over { color: #15803d; font-weight: 700; }
