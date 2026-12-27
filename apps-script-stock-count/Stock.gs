@@ -1241,7 +1241,7 @@ function settings_() {
 
 // Bin Master is the storage-bin master list: the bin code is the "STORAGE BIN" column (or "Bin"), Warehouse and Active.
 const binHead_ = h => ({ code: h.indexOf('STORAGE BIN') >= 0 ? h.indexOf('STORAGE BIN') : h.indexOf('Bin'), wh: h.indexOf('Warehouse'), active: h.indexOf('Active'),
-  last: h.indexOf('Last Count'), status: h.indexOf('Last Status') });
+  last: h.indexOf('Last Count'), status: h.indexOf('Last Status'), grp: h.indexOf('WH Group') });
 function binRows_() {
   const sh = sheet_(SH.BIN, BIN_COLS);
   if (sh.getLastRow() < 2) return { sh: sh, head: [], rows: [] };
@@ -1260,7 +1260,8 @@ function bins_() {
   if (c.code < 0) return [];
   return d.rows.filter(r => String(r[c.code]).trim() && (c.active < 0 || yes_(r[c.active]))).map(r => ({
     bin: String(r[c.code]).trim(), warehouse: c.wh >= 0 ? String(r[c.wh]).trim() : '',
-    lastCount: c.last >= 0 ? String(r[c.last]).trim() : '', lastStatus: c.status >= 0 ? String(r[c.status]).trim() : '', active: true }));
+    lastCount: c.last >= 0 ? String(r[c.last]).trim() : '', lastStatus: c.status >= 0 ? String(r[c.status]).trim() : '', active: true,
+    group: c.grp >= 0 ? String(r[c.grp]).trim() : '' }));
 }
 
 // Stock lines of one bin (or all, when bin is empty). Each line is one material + batch + SLOC.
@@ -1756,7 +1757,7 @@ function binAdd_(user, p) {
   set(['Added By'], who.Name || user.email); set(['Added On'], fmt_(new Date(), 'yyyy-MM-dd HH:mm'));
   sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]);
   cacheDelBig_('BOOTSH2');
-  return { bin: { bin: code, warehouse: '', lastCount: '', lastStatus: '', active: true, accuracy: null, lines: 0 }, added: true };
+  return { bin: { bin: code, warehouse: '', group: grp, lastCount: '', lastStatus: '', active: true, accuracy: null, lines: 0 }, added: true };
 }
 function binInfo_(user, code) {
   const see = seeFn_(counter_(user));

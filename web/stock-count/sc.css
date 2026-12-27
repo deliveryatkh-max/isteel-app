@@ -1174,3 +1174,6 @@ table.rep tbody tr.cr-conf td { background: rgba(37, 99, 235, .12); }
 .rep td .crphys { max-width: 260px; min-width: 190px; white-space: normal; }   /* many bins wrap, so Remark stays in sight */
 .rep td .crsl { max-width: 190px; white-space: normal; }
 .crmore { font-size: 12px; color: var(--muted); max-width: 240px; white-space: normal; }
+.crcols { columns: 2; margin: 8px 0; }
+.crcols label { display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px 0; break-inside: avoid; }
+.crcols input { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; }
