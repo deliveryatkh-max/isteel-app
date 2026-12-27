@@ -389,7 +389,7 @@
     try {
       const b = await api('boot');
       useBoot(b); put(CACHE_KEY, JSON.stringify(b)); S.freshAt = new Date();
-      await flush();
+      flush();   // in the background: the screen does not wait for the waiting counts
     } catch (e) {
       if (e.code === 'AUTH') S.signedOut = true;
       else if (e.code === 'NOACCESS') S.blocked = e.message;
@@ -415,27 +415,46 @@
   // Kim, 25 Dec 2026 (before the physical count): an item leaves the queue only when it is saved or really refused.
   const REFUSED = /^(BAD|NOLINE|NOBIN|NOACCESS|DENIED|OFF)$/;
   let queueBusy = false;
+  // Kim, 27 Dec 2026 (count day): "waiting to send is stuck". An item now leaves the queue as soon as it is saved, so closing
+  // or refreshing the app keeps the progress, and the number on screen goes down while it sends.
   async function flush() {
-    if (DEMO || queueBusy) return;
-    const q = queue();
-    if (!q.length) return;
-    queueBusy = true;
-    const done = new Set();
+    if (DEMO || queueBusy || !queue().length) return;
+    queueBusy = true; paintQueue();
+    let sent = 0, lost = 0;
+    const has = key => queue().some(x => JSON.stringify(x) === key);
+    const gone = key => { saveQueue(queue().filter(x => JSON.stringify(x) !== key)); sent++; paintQueue(); };
     try {
-      for (const item of q) {
+      for (const item of queue()) {
         const key = JSON.stringify(item);
-        try { await api(item.action, item.payload); done.add(key); }
+        if (!has(key)) continue;   // a newer count of the same lines replaced it meanwhile
+        try { await api(item.action, item.payload); gone(key); lost = 0; }
         catch (e) {
           if (e.code === 'DN_USED' && !item.payload.confirmDup) { item.payload.confirmDup = true;
-            try { await api(item.action, item.payload); done.add(key); toast('⚠️ ' + String(e.message || '').replace(/^DN_USED:\s*/, '')); } catch (e2) { toast(e2.message); }
-          } else if (REFUSED.test(e.code || '')) { done.add(key); toast(e.message); }
+            try { await api(item.action, item.payload); gone(key); toast('⚠️ ' + String(e.message || '').replace(/^DN_USED:\s*/, '')); } catch (e2) { toast(e2.message); }
+          } else if (REFUSED.test(e.code || '')) { gone(key); toast(e.message); }
+          else if (e.code === 'AUTH' || !navigator.onLine || (e.code === 'NET' && ++lost >= 3)) break;   // try again in 30 s
         }
       }
-    } finally {
-      saveQueue(queue().filter(x => !done.has(JSON.stringify(x))));   // keeps what was added while sending
-      queueBusy = false;
-    }
-    if (done.size) toast(T('បានផ្ញើការរាប់ដែលរក្សាទុកក្នុងទូរស័ព្ទ', 'Saved counts sent'));
+    } finally { queueBusy = false; paintQueue(); }
+    if (sent) toast(T('បានផ្ញើការរាប់ដែលរក្សាទុកក្នុងទូរស័ព្ទ', 'Saved counts sent'));
+  }
+  function paintQueue() {
+    const pill = $('#qPill'), btn = $('#sendQ'); if (!pill) return;
+    const n = queue().length;
+    pill.textContent = n + ' ' + T('រង់ចាំផ្ញើ', 'waiting to send');
+    pill.parentElement.hidden = !n;
+    if (btn) { btn.disabled = queueBusy; btn.textContent = queueBusy ? T('កំពុងផ្ញើ…', 'Sending…') : T('ផ្ញើឥឡូវ', 'Send now'); }
+  }
+  // A newer count of a line replaces one still waiting on this phone, so the old qty is not sent after it.
+  function dropWaiting(pl) {
+    const key = (c, l) => [c.bin, l.material, l.batch].join('|').toUpperCase(), mine = new Set(pl.lines.map(l => key(pl, l)));
+    saveQueue(queue().map(q => {
+      const c = q.payload && q.payload.count;
+      if (!c) return q;
+      const lines = c.lines.filter(l => !mine.has(key(c, l)));
+      if (lines.length === c.lines.length) return q;
+      return lines.length ? Object.assign({}, q, { payload: { count: Object.assign({}, c, { lines: lines }) } }) : null;
+    }).filter(Boolean));
   }
   setInterval(() => { if (navigator.onLine && S.user && queue().length) flush(); }, 30000);
   setInterval(() => { if (navigator.onLine && S.user) newBins().forEach(c => saveNewBin(c).catch(() => {})); }, 30000);
@@ -606,7 +625,7 @@
       <section class="card doc-home"><button type="button" class="btn big" id="docBtn">📑 ${T('ពិនិត្យឯកសារ (DN / GR)', 'Document check (DN / GR)')}</button>
         <p class="muted center">${T('ស្កេនក្រដាស DN / GR រួចប្រៀបធៀបជាមួយឯកសារយោងក្នុងកម្មវិធី', 'Scan the DN / GR papers and compare them with the references in the app')}</p></section>
       ${S.loadError ? `<div class="card err"><b>⚠️ ${T('ផ្ទុកទិន្នន័យមិនបាន', 'Could not load the data')}</b><p class="muted">${esc(S.loadError)}</p><button type="button" class="btn ghost" id="retry">${T('ព្យាយាមម្តងទៀត', 'Try again')}</button></div>` : ''}
-      ${q.length ? `<div class="card"><span class="pill">${q.length} ${T('រង់ចាំផ្ញើ', 'waiting to send')}</span> <button type="button" class="btn ghost" id="sendQ">${T('ផ្ញើឥឡូវ', 'Send now')}</button></div>` : ''}
+      ${q.length ? `<div class="card"><span class="pill" id="qPill">${q.length} ${T('រង់ចាំផ្ញើ', 'waiting to send')}</span> <button type="button" class="btn ghost" id="sendQ">${T('ផ្ញើឥឡូវ', 'Send now')}</button></div>` : ''}
       ${SHOW_TODAY_LIST ? `<h2>${T('បញ្ជីរាប់ថ្ងៃនេះ', "Today's count list")} (${S.list.length})</h2>
       ${list || `<p class="muted">${T('មិនទាន់មានទីតាំង។', 'No bins yet.')}</p>`}` : ''}
       ${SHOW_RECENT && S.dash && S.dash.recent && S.dash.recent.length ? `<h2>${T('សកម្មភាពថ្មីៗ', 'Recent activity')}</h2><section class="card scroll"><table class="lines hist"><tr><th>${T('ថ្ងៃ', 'Date')}</th><th>${T('ទីតាំង', 'Bin')}</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('ប្រភេទ', 'Type')}</th><th>${T('ចំនួន', 'Qty')}</th></tr>${
@@ -622,6 +641,7 @@
     if (window.SC_TASKS) window.SC_TASKS.home();   // pending stock counts assigned to me (Kim, 7 Dec)
     if ($('#photoBtn input')) $('#photoBtn input').onchange = scanPhoto;
     if ($('#sendQ')) $('#sendQ').onclick = () => flush().then(route);
+    paintQueue();
     if ($('#retry')) $('#retry').onclick = () => { view('<div class="loading"><div class="skel"></div><div class="skel short"></div></div>'); boot(); };
     document.querySelectorAll('[data-bin]').forEach(el => { el.onclick = () => openBin(el.dataset.bin); });
   }
@@ -2403,14 +2423,7 @@
   // A count sent behind the screen (Kim, 27 Dec 2026: "saving is slow"): no signal or a busy server keeps it on the
   // phone and sends it again. True = saved now, false = waiting. A refused count throws.
   async function sendCount(pl) {
-    // A newer edit of a line replaces an older one still waiting, so the old qty is not sent after it.
-    const key = (c, l) => [c.bin, l.material, l.batch].join('|').toUpperCase(), mine = new Set(pl.lines.map(l => key(pl, l)));
-    saveQueue(queue().map(q => {
-      const c = q.payload && q.payload.count;
-      if (!c || !/^cred-/.test(c.requestId || '')) return q;
-      const lines = c.lines.filter(l => !mine.has(key(c, l)));
-      return lines.length ? Object.assign({}, q, { payload: { count: Object.assign({}, c, { lines: lines }) } }) : null;
-    }).filter(Boolean));
+    dropWaiting(pl);
     try { await api('submit', { count: pl }); refreshQuiet(); return true; }
     catch (e) {
       if (REFUSED.test(e.code || '')) throw e;
@@ -2456,6 +2469,7 @@
     S.result = { title: T('បានរក្សាទុក', 'Saved'), status: 'MATCH', lines: [], offline: false, kind: 'saved', sum: sum };
     S.view = 'result'; S.photo = ''; route();
     const keep = draftGet(b.bin); draftClear(b.bin);
+    dropWaiting(pl);
     try { await api('submit', { count: pl }); refreshQuiet(); }
     catch (e) {
       if (!REFUSED.test(e.code || '')) {   // no signal, server busy or any other fault: keep it on the phone and send again
