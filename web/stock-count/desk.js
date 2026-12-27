@@ -3377,7 +3377,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const ae = document.activeElement;   // not redrawn under a finger: the next round brings it in
       if (document.querySelector('.sheet-bg, .crpop, #view .msel-pop:not([hidden])') || (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox')) { R.busy = false; return; }
       const m = {};
-      ((res && res.rows) || []).forEach(x => { if (String(x.Material).indexOf('|') >= 0) m[remId(x.Material, x.UoM)] = { t: x.Note || '', ok: x.Reason === 'Confirmed match', c: x.Counted, s: x.App }; });
+      ((res && res.rows) || []).forEach(x => { if (String(x.Material).indexOf('|') >= 0) m[remId(x.Material, x.UoM)] = { t: x.Note || '', ok: x.Reason === 'Confirmed match', c: x.Counted, s: x.App, at: x.At || '' }; });
       Object.assign(m, R.mine);   // typed here, not yet confirmed by the server
       Object.keys(m).forEach(k => { if (!m[k]) delete m[k]; });
       const changed = JSON.stringify(m) !== JSON.stringify(R.map);
@@ -3392,7 +3392,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const R = CR.rem, was = {};
     const put = (id, v) => { if (v) R.map[id] = v; else delete R.map[id]; };
     items.forEach(x => { was[x.id] = R.map[x.id] || null;
-      x.v = x.val.t || x.val.ok ? { t: x.val.t, ok: x.val.ok, c: x.cnt, s: x.sys } : null;
+      x.v = x.val.t || x.val.ok ? { t: x.val.t, ok: x.val.ok, c: x.cnt, s: x.sys, at: '~' + String(R.seq = (R.seq || 0) + 1).padStart(6, '0') } : null;   // '~' sorts after any saved time
       R.mine[x.id] = x.v; put(x.id, x.v); });
     crRedraw();
     const pending = x => x.id in R.mine && R.mine[x.id] === x.v, done = x => { if (pending(x)) delete R.mine[x.id]; };
@@ -3613,18 +3613,20 @@ ${rptFoot(src, nowS)}`;
     const near = (a, b) => (a === '' || a == null ? b == null || b === '' : b != null && b !== '' && Math.abs(Number(a) - Number(b)) < 0.01);
     const byMat = {};
     Object.keys(CR.rem.map).forEach(id => { const v = CR.rem.map[id], at = id.lastIndexOf('#'), key = id.slice(0, at), p = key.split('|');
-      if (v.t) (byMat[p[0]] = byMat[p[0]] || []).push({ id: id, batch: p[1] || '', bin: p[2] || '', uom: id.slice(at + 1), cut: key.length >= 40, t: v.t }); });
-    // Same material, and no clash of batch or bin (blank = the view added them up).
+      if (v.t) (byMat[p[0]] = byMat[p[0]] || []).push({ id: id, batch: p[1] || '', bin: p[2] || '', uom: id.slice(at + 1), cut: key.length >= 40, t: v.t, at: v.at || '' }); });
+    // Same material, and no clash of batch or bin (blank = the view added them up). Gives the newest one typed in another view.
     const others = (r, own) => { const p = remKey(CR.lv, r).split('|'), uom = String(r.uom || '').toUpperCase().slice(0, 10);
       const fit = (a, b, cut) => !a || !b || a === b || (cut && b.startsWith(a));
-      return Array.from(new Set((byMat[p[0]] || []).filter(x => x.id !== own && x.uom === uom && fit(x.batch, p[1], x.cut) && fit(x.bin, p[2], x.cut)).map(x => x.t))); };
+      return (byMat[p[0]] || []).filter(x => x.id !== own && x.uom === uom && fit(x.batch, p[1], x.cut) && fit(x.bin, p[2], x.cut)).reduce((a, x) => (!a || x.at > a.at ? x : a), null); };
     const rid = r => remId(remKey(CR.lv, r), r.uom), tag = L => { L.forEach(r => { const m = CR.rem.map[rid(r)];
       r.note = m ? m.t : ''; r.ok = !!(m && m.ok && near(m.c, r.cnt) && near(m.s, r.sys));
-      r.more = others(r, rid(r)).filter(t => t !== r.note);
-      r.remark = [r.ok ? '✓ ' + T('បានបញ្ជាក់', 'Confirmed') : '', r.note].concat(r.more).filter(Boolean).join(' · '); }); return L; };
+      // Kim, 27 Dec 2026: "keep only the latest remark". The row's own remark or confirmation, or a newer one from another view.
+      const o = others(r, rid(r)), newer = !!o && (!(r.note || r.ok) || o.at > (m.at || ''));
+      r.more = newer ? o.t : ''; r.badge = r.ok && !newer; if (newer) r.note = '';
+      r.remark = newer ? o.t : [r.ok ? '✓ ' + T('បានបញ្ជាក់', 'Confirmed') : '', r.note].filter(Boolean).join(' · '); }); return L; };
     const item = (r, t, ok) => ({ id: rid(r), material: remKey(CR.lv, r), uom: r.uom, desc: r.desc, cnt: r.cnt, sys: r.sys, val: { t: t, ok: ok } });
     const own = canEd ? crOwn() : [];
-    const rmTd = (r, i) => (canEd ? `<td class="crrm">${r.ok ? `<span class="crok">✓ ${T('បានបញ្ជាក់', 'Confirmed')}</span> ` : ''}<select data-crrm="${i}" aria-label="${T('កំណត់សម្គាល់', 'Remark')}"><option value="">—</option>${crOpts(r.note, own)}<option value="__other">✎ ${T('ផ្សេងៗ…', 'Other…')}</option></select>${r.more.length ? `<div class="crmore">${esc(r.more.join(' · '))}</div>` : ''}</td>` : `<td class="crrm">${esc(r.remark)}</td>`);
+    const rmTd = (r, i) => (canEd ? `<td class="crrm">${r.badge ? `<span class="crok">✓ ${T('បានបញ្ជាក់', 'Confirmed')}</span> ` : ''}<select data-crrm="${i}" aria-label="${T('កំណត់សម្គាល់', 'Remark')}"><option value="">—</option>${crOpts(r.note, own)}<option value="__other">✎ ${T('ផ្សេងៗ…', 'Other…')}</option></select>${r.more ? `<div class="crmore">${esc(r.more)}</div>` : ''}</td>` : `<td class="crrm">${esc(r.remark)}</td>`);
     const ckTh = canEd ? `<th data-nosort class="crck"><input type="checkbox" data-crall aria-label="${T('ជ្រើសទាំងអស់', 'Select all')}"></th>` : '';
     const ckTd = (r, i) => (canEd ? `<td class="crck"><input type="checkbox" data-crck="${i}"${CR.sel.has(rid(r)) ? ' checked' : ''}></td>` : ''), ck = canEd ? 1 : 0;
     let graded = rows, shown = CR.tab === 'list' ? rows.concat(todo) : rows;   // what the tiles count and Excel gets: the rows of the chosen view
@@ -3792,7 +3794,8 @@ ${rptFoot(src, nowS)}`;
       const C = L.filter(r => r.res !== 'todo'), skip = L.length - C.length;
       if (!C.length) return toast(T('ជួរទាំងនេះមិនទាន់រាប់', 'These lines are not counted yet, so there is nothing to confirm.'));
       const ok = !C.every(r => r.ok); CR.sel.clear();
-      remSave(C.map(r => item(r, r.note, ok)), skip ? T('បានរក្សាទុក។ ជួរមិនទាន់រាប់ត្រូវបានរំលង៖ ', 'Saved. Not counted lines skipped: ') + skip : '');
+      remSave(C.map(r => item(r, ok ? '' : r.note, ok)),   // a confirmation replaces the remark before it
+        skip ? T('បានរក្សាទុក។ ជួរមិនទាន់រាប់ត្រូវបានរំលង៖ ', 'Saved. Not counted lines skipped: ') + skip : '');
     };
     mark();
     $$('[data-crg]').forEach(tr => { tr.onclick = () => { const k = CR.by + '|' + countrep.G[Number(tr.dataset.crg)].name; CR.open[k] = !CR.open[k]; countrep(); }; });
