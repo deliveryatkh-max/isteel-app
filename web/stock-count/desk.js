@@ -3227,7 +3227,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // ------------------------------------------------------------------ count report
   // Kim, 27 Dec 2026: "stock count report menu where i can filter by counter, by warehouse, product group" + "a and b with tab
   // switch, A add filter by warehouse by sloc". Latest count of each line (Stock On Hand); a recount replaces the old one.
-  const CR = { tab: 'list', lv: 'bin', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], q: '', open: {}, sort: null };
+  const CR = { tab: 'list', lv: 'bin', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], q: '', open: {}, sort: null, col: {} };
   const CR_RES = [['match', 'ត្រូវ', 'Match'], ['short', 'ខ្វះ', 'Short'], ['over', 'លើស', 'Over'], ['na', 'មិនប្រៀបធៀប', 'Not compared']];
   // Every counted day comes from the Counts tab (Kim, 27 Dec 2026). Until the server has it, the stock list's latest counts show.
   function crLoad() {
@@ -3246,6 +3246,47 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       CR.hist = { at: stale ? Date.now() : CR.hist.at, dates: r.dates, by: by };
       CR.busy = false; if (document.querySelector('[data-crtab]')) countrep();
     }).catch(e => { CR.busy = false; if (!CR.hist) { CR.hist = { off: true, dates: [], by: {} }; if (document.querySelector('[data-crtab]')) countrep(); } });
+  }
+  // The ▾ on a column heading (Kim, 27 Dec 2026: "filter dropdown like excel"): sort, search and tick the values to keep.
+  function crDrop(btn, values, sel, done, sort) {
+    const old = document.querySelector('.crpop'); if (old) old.crClose();
+    const box = document.createElement('div'); box.className = 'crpop';
+    let on = new Set(values.filter(v => !sel || sel.has(v))), saved = on, match = values;
+    box.innerHTML = `<button type="button" data-s="1">▲ ${T('តម្រៀប A → Z', 'Sort A → Z')}</button><button type="button" data-s="-1">▼ ${T('តម្រៀប Z → A', 'Sort Z → A')}</button>
+      <input type="search" placeholder="${T('ស្វែងរក', 'Search')}" autocomplete="off">
+      <label><input type="checkbox" data-all> <b>${T('ជ្រើសទាំងអស់', '(Select all)')}</b></label>
+      <div class="crlist"></div>
+      <div class="cracts"><button type="button" data-a="clear">${T('លុបតម្រង', 'Clear filter')}</button><button type="button" data-a="cancel">${T('បោះបង់', 'Cancel')}</button><button type="button" data-a="ok">OK</button></div>`;
+    const list = box.querySelector('.crlist'), all = box.querySelector('[data-all]'), ok = box.querySelector('[data-a="ok"]');
+    const state = () => { const n = match.filter(v => on.has(v)).length; all.checked = !!n && n === match.length; all.indeterminate = !!n && n < match.length; ok.disabled = !n; };
+    const draw = () => {
+      list.innerHTML = match.slice(0, 500).map((v, i) => `<label><input type="checkbox" data-i="${i}" ${on.has(v) ? 'checked' : ''}> <span>${esc(v)}</span></label>`).join('')
+        + (match.length > 500 ? `<p class="muted">${T('វាយស្វែងរក ដើម្បីមើលបន្ថែម', 'Type to search the other ' + (match.length - 500))}</p>` : '');
+      state();
+    };
+    list.onchange = e => { const v = match[Number(e.target.dataset.i)]; if (e.target.checked) on.add(v); else on.delete(v); state(); };
+    all.onchange = () => { match.forEach(v => { if (all.checked) on.add(v); else on.delete(v); }); draw(); };
+    box.querySelector('input[type="search"]').oninput = e => {   // like Excel: a search ticks what it finds
+      const q = e.target.value.trim().toLowerCase();
+      if (q) { if (match === values) saved = on; match = values.filter(v => v.toLowerCase().includes(q)); on = new Set(match); }
+      else { match = values; on = saved; }
+      draw();
+    };
+    const out = e => { if (!box.contains(e.target)) box.crClose(); }, esck = e => { if (e.key === 'Escape') box.crClose(); };
+    box.crClose = () => { document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', esck); box.remove(); };
+    box.querySelectorAll('[data-s]').forEach(b => { b.onclick = () => { box.crClose(); sort(Number(b.dataset.s)); }; });
+    box.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => {
+      box.crClose();
+      if (b.dataset.a === 'clear') done(null);
+      else if (b.dataset.a === 'ok') { const r = match.filter(v => on.has(v)); done(r.length === values.length ? null : new Set(r)); }
+    }; });
+    draw();
+    document.body.appendChild(box);
+    const r = btn.getBoundingClientRect(), top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 420));
+    box.style.left = Math.max(8, Math.min(r.right - 220, window.innerWidth - box.offsetWidth - 8)) + 'px';
+    box.style.top = top + 'px';
+    box.style.maxHeight = (window.innerHeight - top - 8) + 'px';
+    document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', esck);
   }
   function countrep() {
     wide();
@@ -3300,17 +3341,31 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
         return { material: a[0].material, desc: a[0].desc, batch: a[0].batch, uom: a[0].uom, batches: new Set(a.map(r => r.batch)).size, bins: bins(a),
           sys: sys, cnt: cnt, diff: full ? SC.round3(cnt - sys) : null }; })
         .map(x => Object.assign(x, { res: x.diff == null ? 'na' : x.diff === 0 ? 'match' : x.diff < 0 ? 'short' : 'over' })).filter(x => inSel(CR.res, x.res)); };
-    let graded = rows;   // what the Match / Short / Over tiles count: the rows of the chosen view
+    let graded = rows, shown = rows;   // what the tiles count and Excel gets: the rows of the chosen view
+    // Column filters of the list: each view keeps its own. A column offers the values left by the other columns.
+    const cell = (r, k) => { if (k === 'time') return CR.date.length === 1 ? r.time : dm(r.date) + ' ' + r.time;
+      const v = r[k]; return v == null || v === '' ? '—' : typeof v === 'number' ? fmtQty(v) : String(v); };
+    const picked = k => CR.col[CR.lv + ':' + k];
+    const colPass = (r, keys, skip) => keys.every(k => k === skip || !picked(k) || picked(k).has(cell(r, k)));
+    const fth = (label, i, cls, k) => th(label, i, cls).replace('</th>', `<button type="button" class="crf${picked(k) ? ' on' : ''}" data-crf="${i}" aria-label="${T('តម្រង', 'Filter')}">▾</button></th>`);
+    const offer = (full, keys) => { countrep.col = i => { const k = keys[i], seen = new Map();
+      full.forEach(r => { if (colPass(r, keys, k)) seen.set(cell(r, k), r[k]); });
+      const values = Array.from(seen.keys()).sort((a, b) => { const x = seen.get(a), y = seen.get(b);
+        return typeof x === 'number' && typeof y === 'number' ? x - y : a.localeCompare(b, undefined, { numeric: true }); });
+      return { id: CR.lv + ':' + k, values: values }; }; };
     const lvChips = `<p>${[['bin', 'ទីតាំង + សម្ភារៈ + Batch', 'Bin + material + batch'], ['mb', 'សម្ភារៈ + Batch', 'Material + batch'], ['mat', 'សម្ភារៈ', 'Material']]
       .map(b => `<button type="button" class="chip${CR.lv === b[0] ? ' on' : ''}" data-crlv="${b[0]}">${T(b[1], b[2])}</button>`).join(' ')}</p>`;
     let body;
     if (CR.tab === 'list' && CR.lv !== 'bin') {
       const mb = CR.lv === 'mb', keys = ['material', 'desc', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff'];
-      const L = CR.sort ? bySort(totals(), keys) : totals().sort((a, b) => String(a.material).localeCompare(String(b.material)) || String(a.batch).localeCompare(String(b.batch)));
+      const full = CR.sort ? bySort(totals(), keys) : totals().sort((a, b) => String(a.material).localeCompare(String(b.material)) || String(a.batch).localeCompare(String(b.batch)));
+      const L = full.filter(r => colPass(r, keys));
+      offer(full, keys);
       graded = L;
+      if (L.length < full.length) { const left = new Set(L.map(x => lotKey(x.material, x.batch, x.uom))); shown = rows.filter(r => left.has(lotKey(r.material, r.batch, r.uom))); }
       const heads = [T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), mb ? 'Batch' : T('ចំនួន Batch', 'Batches'), T('ទីតាំង', 'Bins'), T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
       body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
-        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 2 || (!mb && i === 2) ? 'num' : '')).join('')}</tr></thead><tbody>
+        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => fth(h, i, i > 2 || (!mb && i === 2) ? 'num' : '', keys[i])).join('')}</tr></thead><tbody>
         ${L.slice(0, 300).map(r => `<tr class="go${tint(r.diff)}" data-crmat="${esc(r.material)}"><td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td><td class="num">${r.bins}</td>
           <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
           || `<tr><td colspan="7" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody></table></section>
@@ -3319,10 +3374,13 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
         .concat(L.map(r => [r.material, r.desc, mb ? r.batch : r.batches, r.bins, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff]));
     } else if (CR.tab === 'list') {
       const keys = ['time', 'who', 'wh', 'bin', 'sloc', 'g1', 'material', 'desc', 'batch', 'sys', 'cnt', 'diff'];
-      const L = CR.sort ? bySort(rows, keys) : rows.slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+      const full = CR.sort ? bySort(rows, keys) : rows.slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+      const L = full.filter(r => colPass(r, keys));
+      offer(full, keys);
+      graded = L; shown = L;
       const heads = [T('ម៉ោង', 'Time'), T('អ្នករាប់', 'Counter'), T('ឃ្លាំង', 'Warehouse'), T('ទីតាំង', 'Bin'), 'SLoc', T('ក្រុម L1', 'Group L1'), T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), 'Batch', T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
       body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
-        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 8 ? 'num' : '')).join('')}</tr></thead><tbody>
+        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => fth(h, i, i > 8 ? 'num' : '', keys[i])).join('')}</tr></thead><tbody>
         ${L.slice(0, 300).map(r => `<tr class="go${tint(r.diff)}" data-crbin="${esc(r.bin)}"><td>${esc(CR.date.length === 1 ? r.time : dm(r.date) + ' ' + r.time)}</td><td>${esc(r.who)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td>${esc(r.sloc)}</td><td>${esc(r.g1)}</td>
           <td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
           || `<tr><td colspan="12" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody></table></section>`;
@@ -3350,14 +3408,19 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const tile = (v, t, cls) => `<div class="${cls || ''}"><b>${v}</b><span>${t}</span></div>`;
     view(`${catNote()}${H && H.off ? `<p class="muted">${T('ថ្ងៃចាស់ៗ នឹងបង្ហាញ បន្ទាប់ពីធ្វើបច្ចុប្បន្នភាព Stock.gs។', 'Older days will show after the Stock.gs update.')}</p>` : ''}
       <div class="fb-wrap">${FB.head('crep', '📋 ' + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crCsv">⬇ Excel</button>`,
-        () => { CR.date = []; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.res = []; CR.q = ''; countrep(); })}
+        () => { CR.date = []; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.res = []; CR.q = ''; CR.col = {}; countrep(); })}
         ${FB.panel('crep', FB.search('crq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), CR.q) + FILTERS.map(f => msel('cr_' + f[0], f[1], f[2], CR[f[0]], true)).join(''))}</div>
-      <div class="kpis">${tile(bins(rows), T('ទីតាំងបានរាប់', 'Bins counted'))}${tile(rows.length, T('ជួរបានរាប់', 'Lines counted'))}${tile(of(graded, 'match'), T('ត្រូវ', 'Match'), 'in')}${tile(of(graded, 'short'), T('ខ្វះ', 'Short'), 'out')}${tile(of(graded, 'over'), T('លើស', 'Over'))}</div>
+      <div class="kpis">${tile(bins(shown), T('ទីតាំងបានរាប់', 'Bins counted'))}${tile(shown.length, T('ជួរបានរាប់', 'Lines counted'))}${tile(of(graded, 'match'), T('ត្រូវ', 'Match'), 'in')}${tile(of(graded, 'short'), T('ខ្វះ', 'Short'), 'out')}${tile(of(graded, 'over'), T('លើស', 'Over'))}</div>
       <div class="svtabs" role="tablist">${[['list', '📄', 'បញ្ជី', 'List'], ['sum', '📊', 'សង្ខេប', 'Summary']].map(v => `<button type="button" role="tab" class="svtab${CR.tab === v[0] ? ' on' : ''}" data-crtab="${v[0]}">${v[1]} ${T(v[2], v[3])}</button>`).join('')}</div>
       ${body}`);
     FILTERS.forEach(f => mselWire('cr_' + f[0], v => { CR[f[0]] = v; countrep(); }));
     keep('#crq', v => { CR.q = v; countrep(); });
     $$('[data-crtab]').forEach(b => { b.onclick = () => { CR.tab = b.dataset.crtab; CR.sort = null; countrep(); }; });
+    $$('[data-crf]').forEach(b => { b.onclick = e => {
+      e.stopPropagation();   // the heading itself still sorts
+      const i = Number(b.dataset.crf), c = countrep.col(i);
+      crDrop(b, c.values, CR.col[c.id], set => { if (set) CR.col[c.id] = set; else delete CR.col[c.id]; countrep(); }, d => { CR.sort = { i: i, d: d }; countrep(); });
+    }; });
     $$('[data-crlv]').forEach(b => { b.onclick = () => { CR.lv = b.dataset.crlv; CR.sort = null; countrep(); }; });
     $$('[data-crmat]').forEach(tr => { tr.onclick = () => { CR.q = tr.dataset.crmat; CR.lv = 'bin'; CR.sort = null; countrep(); }; });
     $$('[data-crby]').forEach(b => { b.onclick = () => { CR.by = b.dataset.crby; CR.sort = null; countrep(); }; });
@@ -3372,7 +3435,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     $('#crRe').onclick = () => { CR.hist = null; if (window.SC_REFRESH) window.SC_REFRESH(); };
     crLoad();
     $('#crCsv').onclick = () => download('Count report ' + (CR.date.length === 1 ? CR.date[0] : dAgo(0)) + '.csv', CR.tab === 'list' && CR.lv !== 'bin' ? countrep.csv : [['Date', 'Time', 'Counter', 'Warehouse', 'Bin', 'SLoc', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Counted', 'Diff', 'Result']]
-      .concat(rows.map(r => [r.date, r.time, r.who, r.wh, r.bin, r.sloc, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res)])));
+      .concat(shown.map(r => [r.date, r.time, r.who, r.wh, r.bin, r.sloc, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res)])));
   }
 
   // Kim, 27 Dec 2026: "add EWM stock column". The newest uploaded EWM file, as a grid (used by Apply count).

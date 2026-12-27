@@ -393,6 +393,21 @@ table.rep td { padding: 3px 8px; line-height: 1.15; border-bottom: 1px solid var
 table.rep td.num, table.rep th.num { text-align: right; }
 table.rep .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
 table.rep tr.go { cursor: pointer; }
+.crf { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; line-height: 1; padding: 2px 5px; margin-left: 3px; border-radius: 4px; cursor: pointer; }
+.crf:hover { background: rgba(37, 99, 235, .12); }
+.crf.on { background: #2563eb; color: #fff; }
+.crpop { position: fixed; z-index: 1000; box-sizing: border-box; width: 260px; display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .22); font-size: 13px; }
+.crpop button { font: inherit; min-height: 30px; width: auto; margin: 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
+.crpop > button { text-align: left; }
+.crpop button:disabled { opacity: .4; }
+.crpop input[type="search"] { font: inherit; width: 100%; box-sizing: border-box; min-height: 32px; margin: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.crpop label { display: flex; align-items: center; gap: 8px; margin: 0; padding: 3px 4px; font-weight: 400; cursor: pointer; }
+.crpop label input { width: 16px; height: 16px; min-height: 0; flex: 0 0 auto; margin: 0; padding: 0; }
+.crpop label span { overflow-wrap: anywhere; }
+.crlist { flex: 1 1 auto; min-height: 80px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+.cracts { display: flex; justify-content: flex-end; gap: 6px; }
+.cracts [data-a="clear"] { margin-right: auto; }
+.crpop .cracts [data-a="ok"] { background: #2563eb; border-color: #2563eb; color: #fff; }
 table.rep tbody tr.cr-short td { background: rgba(220, 38, 38, .14); }
 table.rep tbody tr.cr-over td { background: rgba(22, 163, 74, .16); }
 table.rep tbody tr:hover td { background: rgba(31, 111, 235, .05); }
