@@ -1172,3 +1172,5 @@ table.rep tbody tr.cr-conf td { background: rgba(37, 99, 235, .12); }
 .crok { color: #15803d; font-weight: 700; white-space: nowrap; }
 .sheet.credpop select { width: 100%; box-sizing: border-box; font: inherit; margin: 0 0 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
 .rep td .crphys { max-width: 260px; min-width: 190px; white-space: normal; }   /* many bins wrap, so Remark stays in sight */
+.rep td .crsl { max-width: 190px; white-space: normal; }
+.crmore { font-size: 12px; color: var(--muted); max-width: 240px; white-space: normal; }
