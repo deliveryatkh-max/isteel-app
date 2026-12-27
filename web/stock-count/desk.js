@@ -3227,7 +3227,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // ------------------------------------------------------------------ count report
   // Kim, 27 Dec 2026: "stock count report menu where i can filter by counter, by warehouse, product group" + "a and b with tab
   // switch, A add filter by warehouse by sloc". Latest count of each line (Stock On Hand); a recount replaces the old one.
-  const CR = { tab: 'list', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], q: '', open: {}, sort: null };
+  const CR = { tab: 'list', lv: 'bin', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], q: '', open: {}, sort: null };
   const CR_RES = [['match', 'ត្រូវ', 'Match'], ['short', 'ខ្វះ', 'Short'], ['over', 'លើស', 'Over'], ['na', 'មិនប្រៀបធៀប', 'Not compared']];
   function countrep() {
     wide();
@@ -3255,12 +3255,33 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const bySort = (L, keys) => { const s = CR.sort; if (!s || !keys[s.i]) return L; const k = keys[s.i];
       return L.slice().sort((a, b) => { const x = sortVal(a[k]), y = sortVal(b[k]); return s.d * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })); }); };
     const th = (label, i, cls) => `<th data-nosort data-crs="${i}" class="${cls || ''}" style="cursor:pointer">${label}${CR.sort && CR.sort.i === i ? (CR.sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+    // Kim, 27 Dec 2026: "count by material, by material + batch, by bin+material+batch". Totals add the counted lines only.
+    const totals = L => { const g = {};
+      L.forEach(r => { const k = [r.material, CR.lv === 'mb' ? String(r.batch).toUpperCase().replace(/^0+(?=\d)/, '') : '', r.uom].join('|'); (g[k] = g[k] || []).push(r); });
+      return Object.keys(g).map(k => { const a = g[k], add = f => SC.round3(a.reduce((s, r) => s + (r[f] || 0), 0));
+        const full = a.every(r => r.diff != null && r.cnt != null);   // a line without a comparison: no system total, no difference
+        return { material: a[0].material, desc: a[0].desc, batch: a[0].batch, uom: a[0].uom, batches: new Set(a.map(r => r.batch)).size, bins: bins(a),
+          sys: full ? add('sys') : null, cnt: a.some(r => r.cnt != null) ? add('cnt') : null, diff: full ? add('diff') : null }; }); };
+    const lvChips = `<p>${[['bin', 'ទីតាំង + សម្ភារៈ + Batch', 'Bin + material + batch'], ['mb', 'សម្ភារៈ + Batch', 'Material + batch'], ['mat', 'សម្ភារៈ', 'Material']]
+      .map(b => `<button type="button" class="chip${CR.lv === b[0] ? ' on' : ''}" data-crlv="${b[0]}">${T(b[1], b[2])}</button>`).join(' ')}</p>`;
     let body;
-    if (CR.tab === 'list') {
+    if (CR.tab === 'list' && CR.lv !== 'bin') {
+      const mb = CR.lv === 'mb', keys = ['material', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff'];
+      const L = CR.sort ? bySort(totals(rows), keys) : totals(rows).sort((a, b) => String(a.material).localeCompare(String(b.material)) || String(a.batch).localeCompare(String(b.batch)));
+      const heads = [T('សម្ភារៈ', 'Material'), mb ? 'Batch' : T('ចំនួន Batch', 'Batches'), T('ទីតាំង', 'Bins'), T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
+      body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
+        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 1 || (!mb && i) ? 'num' : '')).join('')}</tr></thead><tbody>
+        ${L.slice(0, 300).map(r => `<tr class="go" data-crmat="${esc(r.material)}"><td>${esc(r.material)} <span class="muted">${esc(r.desc)}</span></td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td><td class="num">${r.bins}</td>
+          <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
+          || `<tr><td colspan="6" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody></table></section>
+        <p class="muted">${T('បូកតែជួរដែលបានរាប់។ ចុចជួរ ដើម្បីមើលទីតាំង។', 'Totals include counted lines only. Tap a row to see its bins.')}</p>`;
+      countrep.csv = [['Material', 'Description', mb ? 'Batch' : 'Batches', 'Bins', 'UoM', 'System', 'Counted', 'Diff']]
+        .concat(L.map(r => [r.material, r.desc, mb ? r.batch : r.batches, r.bins, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff]));
+    } else if (CR.tab === 'list') {
       const keys = ['time', 'who', 'wh', 'bin', 'sloc', 'g1', 'material', 'batch', 'sys', 'cnt', 'diff'];
       const L = CR.sort ? bySort(rows, keys) : rows.slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
       const heads = [T('ម៉ោង', 'Time'), T('អ្នករាប់', 'Counter'), T('ឃ្លាំង', 'Warehouse'), T('ទីតាំង', 'Bin'), 'SLoc', T('ក្រុម L1', 'Group L1'), T('សម្ភារៈ', 'Material'), 'Batch', T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
-      body = `${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
+      body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
         <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 7 ? 'num' : '')).join('')}</tr></thead><tbody>
         ${L.slice(0, 300).map(r => `<tr class="go" data-crbin="${esc(r.bin)}"><td>${esc(CR.date.length === 1 ? r.time : dm(r.date) + ' ' + r.time)}</td><td>${esc(r.who)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td>${esc(r.sloc)}</td><td>${esc(r.g1)}</td>
           <td>${esc(r.material)} <span class="muted">${esc(r.desc)}</span></td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
@@ -3297,6 +3318,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     FILTERS.forEach(f => mselWire('cr_' + f[0], v => { CR[f[0]] = v; countrep(); }));
     keep('#crq', v => { CR.q = v; countrep(); });
     $$('[data-crtab]').forEach(b => { b.onclick = () => { CR.tab = b.dataset.crtab; CR.sort = null; countrep(); }; });
+    $$('[data-crlv]').forEach(b => { b.onclick = () => { CR.lv = b.dataset.crlv; CR.sort = null; countrep(); }; });
+    $$('[data-crmat]').forEach(tr => { tr.onclick = () => { CR.q = tr.dataset.crmat; CR.lv = 'bin'; CR.sort = null; countrep(); }; });
     $$('[data-crby]').forEach(b => { b.onclick = () => { CR.by = b.dataset.crby; CR.sort = null; countrep(); }; });
     $$('[data-crs]').forEach(h => { h.onclick = () => { const i = Number(h.dataset.crs); CR.sort = { i: i, d: CR.sort && CR.sort.i === i ? -CR.sort.d : 1 }; countrep(); }; });
     $$('[data-crbin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.crbin); });
@@ -3307,7 +3330,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       if (CR.by === 'counter') { CR.wh = one('wh'); CR.g2 = one('g2'); } else if (CR.by === 'wh') { CR.g1 = one('g1'); CR.g2 = one('g2'); } else { CR.wh = one('wh'); CR.who = one('who'); }
       CR.tab = 'list'; CR.sort = null; countrep(); }; });
     $('#crRe').onclick = () => { if (window.SC_REFRESH) window.SC_REFRESH(); };
-    $('#crCsv').onclick = () => download('Count report ' + (CR.date.length === 1 ? CR.date[0] : dAgo(0)) + '.csv', [['Date', 'Time', 'Counter', 'Warehouse', 'Bin', 'SLoc', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Counted', 'Diff', 'Result']]
+    $('#crCsv').onclick = () => download('Count report ' + (CR.date.length === 1 ? CR.date[0] : dAgo(0)) + '.csv', CR.tab === 'list' && CR.lv !== 'bin' ? countrep.csv : [['Date', 'Time', 'Counter', 'Warehouse', 'Bin', 'SLoc', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Counted', 'Diff', 'Result']]
       .concat(rows.map(r => [r.date, r.time, r.who, r.wh, r.bin, r.sloc, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res)])));
   }
 
