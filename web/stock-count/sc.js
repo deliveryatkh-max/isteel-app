@@ -2164,7 +2164,7 @@
         const box = document.createElement('div');
         box.className = 'mgrp'; box.dataset.g = n;
         box.style.setProperty('--lc', LINE_CLR[n % LINE_CLR.length]);
-        box.innerHTML = `<div class="mghead"><b>${esc(g.l.desc)}</b><small>${esc(g.l.material)}</small></div>
+        box.innerHTML = `<div class="mghead"><span class="mgsap">SAP ${fmtQty(g.total)} ${esc(g.l.uom)}</span><b>${esc(g.l.desc)}</b><small>${esc(g.l.material)}</small></div>
           <label class="mgqty"><button type="button" class="calcb" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><input type="text" inputmode="${kg ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="${T('ចំនួនរាប់បាន', 'Counted quantity')}"><span>${esc(g.l.uom)}</span></label>`;
         $('#cLines').appendChild(box);
         g.ix.forEach(i => { box.appendChild(document.querySelector(`.cline[data-line="${i}"]`)); });
