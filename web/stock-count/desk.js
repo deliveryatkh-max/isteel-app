@@ -3266,26 +3266,26 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       .map(b => `<button type="button" class="chip${CR.lv === b[0] ? ' on' : ''}" data-crlv="${b[0]}">${T(b[1], b[2])}</button>`).join(' ')}</p>`;
     let body;
     if (CR.tab === 'list' && CR.lv !== 'bin') {
-      const mb = CR.lv === 'mb', keys = ['material', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff'];
+      const mb = CR.lv === 'mb', keys = ['material', 'desc', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff'];
       const L = CR.sort ? bySort(totals(rows), keys) : totals(rows).sort((a, b) => String(a.material).localeCompare(String(b.material)) || String(a.batch).localeCompare(String(b.batch)));
-      const heads = [T('សម្ភារៈ', 'Material'), mb ? 'Batch' : T('ចំនួន Batch', 'Batches'), T('ទីតាំង', 'Bins'), T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
+      const heads = [T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), mb ? 'Batch' : T('ចំនួន Batch', 'Batches'), T('ទីតាំង', 'Bins'), T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
       body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
-        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 1 || (!mb && i) ? 'num' : '')).join('')}</tr></thead><tbody>
-        ${L.slice(0, 300).map(r => `<tr class="go" data-crmat="${esc(r.material)}"><td>${esc(r.material)} <span class="muted">${esc(r.desc)}</span></td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td><td class="num">${r.bins}</td>
+        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 2 || (!mb && i === 2) ? 'num' : '')).join('')}</tr></thead><tbody>
+        ${L.slice(0, 300).map(r => `<tr class="go" data-crmat="${esc(r.material)}"><td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td><td class="num">${r.bins}</td>
           <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
-          || `<tr><td colspan="6" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody></table></section>
+          || `<tr><td colspan="7" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody></table></section>
         <p class="muted">${T('បូកតែជួរដែលបានរាប់។ ចុចជួរ ដើម្បីមើលទីតាំង។', 'Totals include counted lines only. Tap a row to see its bins.')}</p>`;
       countrep.csv = [['Material', 'Description', mb ? 'Batch' : 'Batches', 'Bins', 'UoM', 'System', 'Counted', 'Diff']]
         .concat(L.map(r => [r.material, r.desc, mb ? r.batch : r.batches, r.bins, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff]));
     } else if (CR.tab === 'list') {
-      const keys = ['time', 'who', 'wh', 'bin', 'sloc', 'g1', 'material', 'batch', 'sys', 'cnt', 'diff'];
+      const keys = ['time', 'who', 'wh', 'bin', 'sloc', 'g1', 'material', 'desc', 'batch', 'sys', 'cnt', 'diff'];
       const L = CR.sort ? bySort(rows, keys) : rows.slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-      const heads = [T('ម៉ោង', 'Time'), T('អ្នករាប់', 'Counter'), T('ឃ្លាំង', 'Warehouse'), T('ទីតាំង', 'Bin'), 'SLoc', T('ក្រុម L1', 'Group L1'), T('សម្ភារៈ', 'Material'), 'Batch', T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
+      const heads = [T('ម៉ោង', 'Time'), T('អ្នករាប់', 'Counter'), T('ឃ្លាំង', 'Warehouse'), T('ទីតាំង', 'Bin'), 'SLoc', T('ក្រុម L1', 'Group L1'), T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), 'Batch', T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff')];
       body = `${lvChips}${L.length > 300 ? `<p class="muted">${T('បង្ហាញ 300 ជួរដំបូង។ ប្រើតម្រង ឬ Excel ដើម្បីមើលទាំងអស់។', 'Showing the first 300 lines. Filter, or export to see all ' + L.length + '.')}</p>` : ''}
-        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 7 ? 'num' : '')).join('')}</tr></thead><tbody>
+        <section class="screp"><table class="rep" data-nosort data-nocols><thead><tr>${heads.map((h, i) => th(h, i, i > 8 ? 'num' : '')).join('')}</tr></thead><tbody>
         ${L.slice(0, 300).map(r => `<tr class="go" data-crbin="${esc(r.bin)}"><td>${esc(CR.date.length === 1 ? r.time : dm(r.date) + ' ' + r.time)}</td><td>${esc(r.who)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td>${esc(r.sloc)}</td><td>${esc(r.g1)}</td>
-          <td>${esc(r.material)} <span class="muted">${esc(r.desc)}</span></td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
-          || `<tr><td colspan="11" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody></table></section>`;
+          <td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td></tr>`).join('')
+          || `<tr><td colspan="12" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody></table></section>`;
     } else {
       const BY = { counter: ['who', T('អ្នករាប់', 'Counter'), r => r.wh + ' · ' + r.g2], wh: ['wh', T('ឃ្លាំង', 'Warehouse'), r => r.g1 + ' · ' + r.g2], group: ['g2', T('ក្រុម L2', 'Product group L2'), r => r.wh + ' · ' + r.who] };
       const by = BY[CR.by];
