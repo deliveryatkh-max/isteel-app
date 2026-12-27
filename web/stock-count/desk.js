@@ -3478,7 +3478,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const days = o.date.slice().sort(), dayS = !days.length ? T('គ្រប់ថ្ងៃ', 'All days') : days.length === 1 ? dd(days[0]) : dd(days[0]) + ' – ' + dd(days[days.length - 1]);
     const pick = v => (v.length ? v.join(', ') : T('ទាំងអស់', 'All')), lvName = { bin: 'Bin + material + batch', bm: 'Bin + material', mb: 'Material + batch', mat: 'Material' }[o.lv];
     const byBin = o.lv === 'bin' || o.lv === 'bm', byBatch = o.lv === 'bin' || o.lv === 'mb';
-    const head = (byBin ? [[T('ទីតាំង', 'Bin'), r => r.bin], [T('ទីតាំងជាក់ស្តែង', 'Physical Bin'), r => r.phys || '—']] : []).concat(byBatch ? [['Batch', r => r.batch]] : []);
+    const head = (byBin ? [[T('ទីតាំង SAP', 'SAP Bin'), r => r.bin]] : []).concat(byBatch ? [['Batch', r => r.batch]] : []);
     const rows = L.map(r => Object.assign({ g: grpOf(r) }, r)).sort((a, b) => a.g.localeCompare(b.g) || String(a.uom).localeCompare(String(b.uom)) || String(a.material).localeCompare(String(b.material)) || String(a.bin).localeCompare(String(b.bin), undefined, { numeric: true }));
     const ncol = head.length + 10, RES = { match: ['ok', 'ត្រូវ', 'Match'], short: ['bad', 'ខ្វះ', 'Short'], over: ['bad', 'លើស', 'Over'], na: ['mu', 'ឯកតាផ្សេង', 'Other unit'], todo: ['mu', 'មិនទាន់រាប់', 'Not counted'] };
     const sum = R => { const t = {}; R.forEach(r => { const u = U(r.uom), z = t[u] || (t[u] = { a: 0, s: 0, ok: 0, bad: 0, todo: 0, n: 0 }); z.a += Number(r.cnt) || 0; z.s += Number(r.sys) || 0; z.n++;
