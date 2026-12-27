@@ -3229,7 +3229,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // ------------------------------------------------------------------ count report
   // Kim, 27 Dec 2026: "stock count report menu where i can filter by counter, by warehouse, product group" + "a and b with tab
   // switch, A add filter by warehouse by sloc". Latest count of each line (Stock On Hand); a recount replaces the old one.
-  const CR = { tab: 'list', lv: 'bin', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], q: '', open: {}, sort: null, col: {}, back: [], sel: new Set(), selLv: '', rem: null };
+  const CR = { tab: 'list', lv: 'bin', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], rmk: [], q: '', open: {}, sort: null, col: {}, back: [], sel: new Set(), selLv: '', rem: null };
   const CR_RES = [['match', 'ត្រូវ', 'Match'], ['short', 'ខ្វះ', 'Short'], ['over', 'លើស', 'Over'], ['na', 'មិនប្រៀបធៀប', 'Not compared'], ['todo', 'មិនទាន់រាប់', 'Not counted']];
   // The ✏️ popup: one box per batch, filled with what was counted. Only the boxes that changed are saved.
   function crEdit(g, L) {
@@ -3321,7 +3321,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     }).catch(e => { CR.busy = false; if (!CR.hist) { CR.hist = { off: true, dates: [], by: {} }; if (document.querySelector('[data-crtab]')) countrep(); } });
   }
   // Kim, 27 Dec 2026: "there is no back button". A tap that drills into a row is remembered, so Back returns to it.
-  const crMark = () => { const m = {}; ['tab', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col); CR.back.push(m); };
+  const crMark = () => { const m = {}; ['tab', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'rmk', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col); CR.back.push(m); };
   // The ▾ on a column heading (Kim, 27 Dec 2026: "filter dropdown like excel"): sort, search and tick the values to keep.
   function crDrop(btn, values, sel, done, sort) {
     const old = document.querySelector('.crpop'); if (old) old.crClose();
@@ -3493,7 +3493,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const att = [vars.length ? `<li>${T('ជួរខុសគ្នា', 'Lines with a variance')}: <b>${vars.length}</b></li>` : '', todo.length ? `<li>${T('ជួរមិនទាន់រាប់', 'Lines not counted yet')}: <b>${todo.length}</b></li>` : '',
       big ? `<li>${T('ធំបំផុត', 'Biggest')}: ${esc(big.material)} ${esc(big.desc)} (${sg(big.diff)} ${esc(big.uom)})</li>` : ''].join('');
     const title = 'Stock Count Report ' + (days.length === 1 ? days[0] : dAgo(0)), src = 'Physical Stock Count › Count report';
-    const report = rptHead('STOCK COUNT REPORT', `<b>${T('ថ្ងៃរាប់', 'Count Date')}:</b> ${esc(dayS)} | <b>${T('ឃ្លាំង', 'Warehouse')}:</b> ${esc(pick(o.wh))} | <b>SLoc:</b> ${esc(pick(o.sloc))} · ${T('តាម', 'By')} ${esc(lvName)}`, '__LOGO__')
+    const report = rptHead('STOCK COUNT REPORT', `<b>${T('ថ្ងៃរាប់', 'Count Date')}:</b> ${esc(dayS)} | <b>${T('ឃ្លាំង', 'Warehouse')}:</b> ${esc(pick(o.wh))} | <b>SLoc:</b> ${esc(pick(o.sloc))}${o.rmk && o.rmk.length ? ` | <b>${T('កំណត់សម្គាល់', 'Remark')}:</b> ${esc(o.rmk.join(', '))}` : ''} · ${T('តាម', 'By')} ${esc(lvName)}`, '__LOGO__')
       + `<table class="rp"><thead>${th}</thead><tfoot class="sgsp"><tr><td colspan="20"></td></tr></tfoot><tbody>${body}${tot(sum(rows), T('សរុបរួម', 'Grand total'), 'gt')}</tbody></table>
 <h2>⚠ ${T('ត្រូវពិនិត្យ', 'Needs attention')}</h2>${att ? `<ul class="att">${att}</ul>` : `<p class="ok">✓ ${T('គ្មានបញ្ហា — ទាំងអស់ត្រូវគ្នា', 'Nothing to check: everything matches')}</p>`}
 <table class="sg"><tr>${rptSign(T('រៀបចំដោយ', 'Prepared by'))}${rptSign(T('ពិនិត្យដោយ', 'Checked by'))}${rptSign(T('អនុម័តដោយ', 'Approved by'))}</tr></table>
@@ -3652,6 +3652,13 @@ ${rptFoot(src, nowS)}`;
     const ckTh = canEd ? `<th data-nosort class="crck"><input type="checkbox" data-crall aria-label="${T('ជ្រើសទាំងអស់', 'Select all')}"></th>` : '';
     const ckTd = (r, i) => (canEd ? `<td class="crck"><input type="checkbox" data-crck="${i}"${CR.sel.has(rid(r)) ? ' checked' : ''}></td>` : ''), ck = canEd ? 1 : 0;
     let graded = rows, shown = CR.tab === 'list' ? rows.concat(todo) : rows;   // what the tiles count and Excel gets: the rows of the chosen view
+    // Kim, 27 Dec 2026: "add filter remark". A row's remark is known only after the view adds its lines up, so it is picked here.
+    const byRemark = L => { const keysOf = r => { const a = (r.badge ? ['__ok'] : []).concat(r.more || r.note || []); return a.length ? a : ['__none']; };
+      const name = v => { if (v === '__ok') return '✓ ' + T('បានបញ្ជាក់', 'Confirmed'); if (v === '__none') return T('គ្មានកំណត់សម្គាល់', 'No remark');
+        const x = CR_WHY.find(a => a[0] === v); return x ? T(x[1], x[0]) : v; };
+      const opts = withSel(new Set([].concat(...L.map(keysOf))), CR.rmk).map(v => [v, name(v)]);
+      FILTERS.push(['rmk', T('កំណត់សម្គាល់', 'Remark'), opts]);
+      return asArr(CR.rmk).length ? L.filter(r => keysOf(r).some(k => inSel(CR.rmk, k))) : L; };
     // Column filters of the list: each view keeps its own. A column offers the values left by the other columns.
     const when = r => (!isDone(r) ? '—' : CR.date.length === 1 ? r.time : dm(r.date) + ' ' + r.time);
     const notYet = `<span class="muted">${T('មិនទាន់រាប់', 'Not counted')}</span>`;
@@ -3690,7 +3697,7 @@ ${rptFoot(src, nowS)}`;
       const mb = CR.lv === 'mb', bm = CR.lv === 'bm';
       const keys = bm ? ['whg', 'wh', 'bin', 'phys', 'material', 'desc', 'sloc', 'batches', 'sys', 'cnt', 'diff', 'remark'] : ['material', 'desc', 'sloc', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff', 'remark'];
       const by = (a, b, k) => String(a[k]).localeCompare(String(b[k]), undefined, { numeric: true });
-      const sums = tag(totals());
+      const sums = byRemark(tag(totals()));
       const full = CR.sort ? bySort(sums, keys) : sums.sort(bm ? (a, b) => (a.res === 'todo') - (b.res === 'todo') || by(a, b, 'bin') || by(a, b, 'material') : (a, b) => by(a, b, 'material') || by(a, b, 'batch'));
       const L = full.filter(r => colPass(r, keys));
       offer(full, keys);
@@ -3718,7 +3725,7 @@ ${rptFoot(src, nowS)}`;
         .concat(L.map(r => out.map(k => (r[k] == null ? '' : r[k]))));
     } else if (CR.tab === 'list') {
       const keys = ['time', 'who', 'whg', 'wh', 'bin', 'phys', 'sloc', 'g1', 'material', 'desc', 'batch', 'sys', 'cnt', 'diff', 'remark'];
-      const every = tag(bySap().filter(pass));
+      const every = byRemark(tag(bySap().filter(pass)));
       const full = CR.sort ? bySort(every, keys) : every.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || String(a.bin).localeCompare(String(b.bin), undefined, { numeric: true }));
       const L = full.filter(r => colPass(r, keys));
       offer(full, keys);
@@ -3758,7 +3765,7 @@ ${rptFoot(src, nowS)}`;
     const tile = (v, t, cls) => `<div class="${cls || ''}"><b>${v}</b><span>${t}</span></div>`;
     view(`${catNote()}${H && H.off ? `<p class="muted">${T('ថ្ងៃចាស់ៗ នឹងបង្ហាញ បន្ទាប់ពីធ្វើបច្ចុប្បន្នភាព Stock.gs។', 'Older days will show after the Stock.gs update.')}</p>` : ''}
       <div class="fb-wrap">${FB.head('crep', `<button type="button" class="fb-btn" id="crBack">← ${T('ត្រឡប់', 'Back')}</button> 📋 ` + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crPdf">📄 PDF</button><button type="button" class="fb-btn" id="crCsv">⬇ Excel</button>${CR.tab === 'list' ? `<button type="button" class="fb-btn" id="crCols">⚙️ ${T('ជួរឈរ', 'Columns')}</button>` : ''}${canEd && CR.tab === 'list' ? '<button type="button" class="fb-btn" id="crRmk"></button>' : ''}`,
-        () => { CR.date = []; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.res = []; CR.q = ''; CR.col = {}; CR.back = []; countrep(); })}
+        () => { CR.date = []; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.res = []; CR.rmk = []; CR.q = ''; CR.col = {}; CR.back = []; countrep(); })}
         ${FB.panel('crep', FB.search('crq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), CR.q) + FILTERS.map(f => msel('cr_' + f[0], f[1], f[2], CR[f[0]], true)).join(''))}</div>
       <div class="kpis${CR.tab === 'list' ? ' six' : ''}">${tile(bins(shown.filter(isDone)), T('ទីតាំងបានរាប់', 'Bins counted'))}${tile(shown.filter(isDone).length, T('ជួរបានរាប់', 'Lines counted'))}${CR.tab === 'list' ? tile(shown.filter(r => !isDone(r)).length, T('មិនទាន់រាប់', 'Not counted')) : ''}${tile(graded.filter(r => r.ok || r.res === 'match').length, T('ត្រូវ', 'Match'), 'in')}${tile(graded.filter(r => !r.ok && r.res === 'short').length, T('ខ្វះ', 'Short'), 'out')}${tile(graded.filter(r => !r.ok && r.res === 'over').length, T('លើស', 'Over'))}</div>
       <div class="svtabs" role="tablist">${[['list', '📄', 'បញ្ជី', 'List'], ['sum', '📊', 'សង្ខេប', 'Summary']].map(v => `<button type="button" role="tab" class="svtab${CR.tab === v[0] ? ' on' : ''}" data-crtab="${v[0]}">${v[1]} ${T(v[2], v[3])}</button>`).join('')}</div>
@@ -3844,7 +3851,7 @@ ${rptFoot(src, nowS)}`;
       CR.tab = 'list'; CR.sort = null; countrep(); }; });
     $('#crRe').onclick = () => { CR.hist = null; if (CR.rem) CR.rem.at = 0; if (window.SC_REFRESH) window.SC_REFRESH(); };
     crLoad();
-    $('#crPdf').onclick = () => countPdf(countrep.pdfRows || [], { lv: CR.tab === 'list' ? CR.lv : 'bin', date: asArr(CR.date), wh: asArr(CR.wh), sloc: asArr(CR.sloc) });
+    $('#crPdf').onclick = () => countPdf(countrep.pdfRows || [], { lv: CR.tab === 'list' ? CR.lv : 'bin', date: asArr(CR.date), wh: asArr(CR.wh), sloc: asArr(CR.sloc), rmk: CR.tab === 'list' ? asArr(CR.rmk).map(v => (v === '__ok' ? 'Confirmed' : v === '__none' ? 'No remark' : v)) : [] });
     $('#crCsv').onclick = () => download('Count report ' + (CR.date.length === 1 ? CR.date[0] : dAgo(0)) + '.csv', CR.tab === 'list' && CR.lv !== 'bin' ? countrep.csv : [['Date', 'Time', 'Counter', 'WH Group', 'Warehouse', 'Bin', 'Physical Bin', 'SLoc', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Counted', 'Diff', 'Result', 'Remark']]
       .concat(shown.map(r => [r.date, r.time, r.who, r.whg, r.wh, r.bin, r.phys || (r.res === 'todo' || r.src ? '' : r.bin), r.sloc, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res), r.remark || ''])));
   }
