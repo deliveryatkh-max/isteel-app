@@ -1166,3 +1166,9 @@ table.sum .over { color: #15803d; font-weight: 700; }
 .crck input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; vertical-align: middle; cursor: pointer; }
 .rep td.crrm { white-space: normal; min-width: 130px; max-width: 280px; }
 .sheet.credpop textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+table.rep tbody tr.cr-conf td { background: rgba(37, 99, 235, .12); }
+.chip.crgo { background: #16a34a; border-color: #16a34a; color: #fff; margin-left: 14px; }
+.crrm select { font: inherit; font-size: 12px; min-height: 0; width: 130px; margin: 0; padding: 1px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); vertical-align: middle; }
+.crok { color: #15803d; font-weight: 700; white-space: nowrap; }
+.sheet.credpop select { width: 100%; box-sizing: border-box; font: inherit; margin: 0 0 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.rep td .crphys { max-width: 260px; min-width: 190px; white-space: normal; }   /* many bins wrap, so Remark stays in sight */
