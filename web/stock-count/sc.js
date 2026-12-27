@@ -1864,7 +1864,10 @@
   function putFound(p, bv, fill, from) {
     const b = S.bin, lot = (S.stock || []).find(l => sameLot(l, p.material, bv)) || (b.lines || [])[0] || {};
     const code = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), sameMat = (S.stock || []).find(l => !l.extra && code(l.material) === code(p.material) && l.uom && Number(l.book) > 0);   // unit as the stock list has it (coils are KG; the product list often has none)
-    const line = { bin: b.bin, material: p.material, desc: p.desc, batch: bv, sloc: lot.sloc || '1021', uom: (sameMat && sameMat.uom) || p.uom || (S.uomOf || {})[String(p.material).toUpperCase()] || 'PC',
+    // Kim, 27 Dec 2026: "the sloc should be I111": where SAP has stock in this bin, else where it has most of this batch or material.
+    const mainSloc = L => { const q = {}; L.forEach(l => { if (l.sloc && Number(l.book) > 0) q[l.sloc] = (q[l.sloc] || 0) + Number(l.book); }); return Object.keys(q).sort((x, y) => q[y] - q[x])[0]; };
+    const sloc = mainSloc(b.lines || []) || mainSloc((S.stock || []).filter(l => sameLot(l, p.material, bv))) || mainSloc((S.stock || []).filter(l => code(l.material) === code(p.material))) || lot.sloc || '1021';
+    const line = { bin: b.bin, material: p.material, desc: p.desc, batch: bv, sloc: sloc, uom: (sameMat && sameMat.uom) || p.uom || (S.uomOf || {})[String(p.material).toUpperCase()] || 'PC',
       pcsPerBundle: Number(p.ppb) || 1, kgPerPc: Number(p.kg) || 0, book: 0, extra: true };
     if (fill > 0) { line.fill = fill; line.from = from; }
     const d = draftGet(b.bin);
