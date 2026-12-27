@@ -83,6 +83,7 @@ function route_(action, p, user) {
     case 'transfer': return withLock_(() => transfer_(user, p));
     case 'card': return card_(user, p);
     case 'binCards': return binCards_(user, p);
+    case 'countHist': return countHist_(user, p);
     case 'editLine': return withLock_(() => editLine_(user, p));
     case 'products': return productTable_(user);
     case 'varSave': return withLock_(() => varSave_(user, p));
@@ -2312,6 +2313,26 @@ function lineCounts_(bin, s) {
     const text = [bd && bd + ' bd', kg && kg + ' kg', pc && pc + ' pcs'].filter(Boolean).join(' ');
     return { date: r.Date, time: r.Time, by: r['Counted By'] || '', qty: qty, text: text, book: r['On Hand'] === '' ? '' : num_(r['On Hand']), uom: uom };
   });
+}
+
+// Kim, 27 Dec 2026: the Count report lets the user pick any counted day. Returns every counted day and the rows of the
+// asked days (none asked: the newest day; all: every day). A line counted again the same day keeps only the latest count.
+// Row: [date, time, counter, bin, material, desc, batch, sloc, uom, on hand, bundles, kg, pcs]
+function countHist_(user, p) {
+  const see = seeFn_(counter_(user));
+  const all = objs_(SH.CNT, CNT_COLS).filter(r => r.Type === 'Count' && r.Date);
+  const dates = [...new Set(all.map(r => r.Date))].sort().reverse();
+  const want = {};
+  (p.all ? dates : (Array.isArray(p.dates) && p.dates.length ? p.dates : dates.slice(0, 1))).forEach(d => { want[d] = 1; });
+  const last = {};
+  all.forEach(r => {
+    if (!want[r.Date]) return;
+    const bin = r['Actual Bin'] || r.Bin || '', mat = r.SKU || r.Material || '', batch = r['Batch No'] || r.Batch || '';
+    if (see && !see(mat, bin, r.Sloc)) return;
+    last[[r.Date, bin, mat, batch].join('|').toUpperCase()] = [r.Date, r.Time, r['Counted By'], bin, mat, r.Description, batch, r.Sloc, r['OH UoM'],
+      r['On Hand'], r['Counted Qty Bundle'], r['Counted Qty Kg'], r['Counted Qty Pcs']];
+  });
+  return { dates: dates, got: Object.keys(want), rows: Object.keys(last).map(k => last[k]) };
 }
 
 // History of every line in one bin in one call (Kim, 28 Nov: "history takes much time"). The phone asks for it as soon as
