@@ -2165,7 +2165,7 @@
         box.className = 'mgrp'; box.dataset.g = n;
         box.style.setProperty('--lc', LINE_CLR[n % LINE_CLR.length]);
         box.innerHTML = `<div class="mghead"><span class="mgsap">SAP ${fmtQty(g.total)} ${esc(g.l.uom)}</span><b>${esc(g.l.desc)}</b><small>${esc(g.l.material)}</small></div>
-          <label class="mgqty"><button type="button" class="calcb" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><input type="text" inputmode="${kg ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="${T('ចំនួនរាប់បាន', 'Counted quantity')}"><span>${esc(g.l.uom)}</span></label>`;
+          <label class="mgqty"><button type="button" class="calcb" aria-label="${T('ម៉ាស៊ីនគិតលេខ', 'Calculator')}">🧮</button><input type="text" inputmode="${kg ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="${T('ចំនួនរាប់បាន', 'Counted quantity')}"><span>${esc(g.l.uom)}</span></label><div class="mgdiff" hidden></div>`;
         $('#cLines').appendChild(box);
         g.ix.forEach(i => { box.appendChild(document.querySelector(`.cline[data-line="${i}"]`)); });
         g.box = box; g.f = f;
@@ -2183,6 +2183,11 @@
       const has = g.ix.map(i => fv(i, g.f)).filter(v => v !== ''), sum = round3(has.reduce((a, v) => a + Number(v), 0));
       const inp = g.box.querySelector('input');
       if (document.activeElement !== inp) inp.value = has.length ? String(sum) : '';
+      // Kim, 27 Dec 2026: "show the difference too when input qty is not matched".
+      const d = g.box.querySelector('.mgdiff'), diff = round3(sum - g.total);
+      d.hidden = !has.length || !diff;
+      d.className = 'mgdiff ' + (diff < 0 ? 'short' : 'over');
+      d.textContent = d.hidden ? '' : T('ខុសគ្នា', 'Difference') + ' ' + (diff > 0 ? '+' : '') + fmtQty(diff) + ' ' + g.l.uom;
     });
     const goLine = j => { if (!cAct || j < 0 || j >= (b.lines || []).length) return; cAct = { i: j, f: isKg(b.lines[j].uom) ? 'kg' : 'pieces' }; cMove(); mbCount(); };
     if ($('#cPrev')) { $('#cPrev').onclick = () => goLine(cAct.i - 1); $('#cNext').onclick = () => goLine(cAct.i + 1); $('#cOne').onclick = () => { oneSet(!oneGet()); applyOne(); mbCount(); }; }
