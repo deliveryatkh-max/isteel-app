@@ -2393,6 +2393,26 @@
     }).filter(x => !isCount || !(x.bundles === '' && x.kg === '' && x.pieces === ''));   // a count sends only the lines that were counted
   }
 
+  // A count sent behind the screen (Kim, 27 Dec 2026: "saving is slow"): no signal or a busy server keeps it on the
+  // phone and sends it again. True = saved now, false = waiting. A refused count throws.
+  async function sendCount(pl) {
+    // A newer edit of a line replaces an older one still waiting, so the old qty is not sent after it.
+    const key = (c, l) => [c.bin, l.material, l.batch].join('|').toUpperCase(), mine = new Set(pl.lines.map(l => key(pl, l)));
+    saveQueue(queue().map(q => {
+      const c = q.payload && q.payload.count;
+      if (!c || !/^cred-/.test(c.requestId || '')) return q;
+      const lines = c.lines.filter(l => !mine.has(key(c, l)));
+      return lines.length ? Object.assign({}, q, { payload: { count: Object.assign({}, c, { lines: lines }) } }) : null;
+    }).filter(Boolean));
+    try { await api('submit', { count: pl }); refreshQuiet(); return true; }
+    catch (e) {
+      if (REFUSED.test(e.code || '')) throw e;
+      saveQueue(queue().concat([{ action: 'submit', payload: { count: pl } }]));
+      if (e.code === 'AUTH') { S.signedOut = true; route(); }
+      return false;
+    }
+  }
+
   async function submitCount() {
     const b = S.bin;
     const lines = readLines(true);
@@ -2486,7 +2506,7 @@
 
   // Shared with desk.js (dashboard, stock list, movements, count review, SAP reconciliation).
   const goBack = () => { if (histAt > 0) history.back(); else { S.view = 'home'; S.bin = null; route(); } };
-  window.SC = { back: goBack, refFix: refFix, refOk: refOk, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
+  window.SC = { sendCount: sendCount, back: goBack, refFix: refFix, refOk: refOk, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
     DEMO: DEMO, dAgo: dAgo, demo: DEMO ? { bins: DEMO_BINS, stock: DEMO_STOCK, ledger: DEMO_LEDGER, counts: DEMO_COUNTS, log: demoLog, binList: demoBinList } : null };
 
   // ------------------------------------------------------------------ start

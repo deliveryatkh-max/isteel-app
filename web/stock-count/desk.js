@@ -3246,8 +3246,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     document.body.appendChild(bg);
     const shut = () => bg.remove(), ok = bg.querySelector('[data-ok]');
     bg.querySelectorAll('[data-x]').forEach(b => { b.onclick = shut; });
-    let sent = '', rid = '';
-    ok.onclick = async () => {
+    ok.onclick = () => {
       const done = [];
       for (const inp of bg.querySelectorAll('[data-q]')) {
         const r = L[Number(inp.dataset.q)], v = inp.value.replace(/,/g, '').trim();
@@ -3262,14 +3261,23 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const lines = done.map(x => Object.assign(x.s ? { material: x.s.material, batch: x.s.batch, sloc: x.s.sloc }
         : { material: x.r.material, batch: x.r.batch, sloc: x.r.sloc === '—' ? '' : x.r.sloc, extra: true, uom: x.r.uom },
         { bundles: '', kg: SC.isKg(x.r.uom) ? x.q : '', pieces: SC.isKg(x.r.uom) ? '' : x.q, remark: 'Edited in Count report' }));
-      if (JSON.stringify(lines) !== sent) { sent = JSON.stringify(lines); rid = 'cred-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8); }   // Save again after a lost reply is not written twice
-      ok.disabled = true; ok.textContent = T('កំពុងរក្សាទុក…', 'Saving…');
-      try {
-        if (!DEMO) await SC.api('submit', { count: { bin: done[0].r.bin, lines: lines, photo: '', note: '', requestId: rid } });
-        crSaved(done); shut(); toast(T('បានរក្សាទុក', 'Saved'));
-        if (document.querySelector('[data-crtab]')) countrep();
-      } catch (e) { ok.disabled = false; ok.textContent = '✓ ' + T('រក្សាទុក', 'Save'); toast(e.message); }
+      // Kim, 27 Dec 2026: "saving is slow". The popup closes and the report shows the new qty at once; it is sent behind.
+      const pl = { bin: done[0].r.bin, lines: lines, photo: '', note: '', requestId: 'cred-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) };
+      crSaved(done); shut(); crRedraw(); toast(T('បានរក្សាទុក', 'Saved'));
+      if (DEMO) return;
+      SC.sendCount(pl).then(now => {
+        if (!now) return toast(T('មិនទាន់ផ្ញើបាន នឹងផ្ញើម្តងទៀត', 'Not sent yet. It will be sent again.'));
+        if (CR.hist) CR.hist.at = 0;   // read the history again, now that the server has it
+        crRedraw();
+      }, e => { toast(T('មិនបានរក្សាទុក៖ ', 'Not saved: ') + e.message); CR.hist = null; if (window.SC_REFRESH) window.SC_REFRESH(); });
     };
+  }
+  // Draw the report again without losing the place in the list.
+  function crRedraw() {
+    const box = document.querySelector('.screp'), top = box ? box.scrollTop : 0, y = window.scrollY;
+    if (!document.querySelector('[data-crtab]')) return;
+    countrep();
+    setTimeout(() => { const n = document.querySelector('.screp'); if (n) n.scrollTop = top; window.scrollTo(0, y); }, 10);
   }
   // Show a saved edit at once; the history is read again behind it.
   function crSaved(done) {
@@ -3285,7 +3293,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const id = a => [a[3], a[4], a[6]].join('|').toUpperCase(), mine = new Set(rows.map(id));
       if (H.by[today]) H.by[today] = H.by[today].filter(a => !mine.has(id(a))).concat(rows);
       else if (H.dates.indexOf(today) < 0) { H.by[today] = rows; H.dates.unshift(today); }
-      H.at = 0;
+      H.at = Date.now();   // not read again until the server has the edit
     }
     if (CR.date && CR.date.length && CR.date.indexOf(today) < 0) CR.date = CR.date.concat([today]);
   }
@@ -3305,7 +3313,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       (all ? r.dates : CR.date || []).concat(r.got).forEach(d => { by[d] = []; });   // an asked day with no rows is not asked again
       r.rows.forEach(x => { if (by[x[0]]) by[x[0]].push(x); });
       CR.hist = { at: stale ? Date.now() : CR.hist.at, dates: r.dates, by: by };
-      CR.busy = false; if (document.querySelector('[data-crtab]')) countrep();
+      CR.busy = false; crRedraw();
     }).catch(e => { CR.busy = false; if (!CR.hist) { CR.hist = { off: true, dates: [], by: {} }; if (document.querySelector('[data-crtab]')) countrep(); } });
   }
   // Kim, 27 Dec 2026: "there is no back button". A tap that drills into a row is remembered, so Back returns to it.
