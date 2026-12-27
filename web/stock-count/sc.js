@@ -1083,18 +1083,25 @@
     catch (e) { return ''; }
   }
 
+  // The latest count of a line as the stock list keeps it (shown at once, and until the server sends every count).
+  function lastCount(l) {
+    if (!l || !l.countDate || l.counted === '' || l.counted == null) return [];
+    const d = String(l.countDate), qty = Number(l.counted);
+    return [{ date: d.slice(0, 10), time: d.slice(11, 16), by: l.countedBy || '', qty: qty, book: l.diff === '' || l.diff == null ? '' : round3(qty - Number(l.diff)), uom: l.uom }];
+  }
+
   // Stock card of one line: header, balance and every movement (newest first).
   async function openCard(i) {
     const l = S.bin.lines[i];
     const kept = DEMO ? null : binHist(S.bin.bin);
-    S.lineIdx = i; S.cardUom = ''; S.card = { line: l, rows: kept ? kept.filter(r => sameHist(r, l)) : null, error: '' }; S.view = 'card'; route();
+    S.lineIdx = i; S.cardUom = ''; S.card = { line: l, rows: kept ? kept.filter(r => sameHist(r, l)) : null, counts: lastCount(l), error: '' }; S.view = 'card'; route();
     try {
       const c = DEMO ? { line: l, rows: DEMO_LEDGER.filter(r => r.bin === S.bin.bin && sameLine(r, l)).slice().reverse() }
         : await Promise.all([api('card', { bin: S.bin.bin, material: l.material, batch: l.batch, sloc: l.sloc }), api('binCards', { bin: S.bin.bin })])
-          .then(x => ({ line: x[0].line, rows: (x[1].rows || []).filter(r => sameHist(r, l)) }));
+          .then(x => ({ line: x[0].line, counts: x[0].counts, rows: (x[1].rows || []).filter(r => sameHist(r, l)) }));
       l.book = c.line.book;
       if (S.card.line !== l) return;   // another card was opened meanwhile
-      S.card = { line: l, rows: c.rows, error: '' };
+      S.card = { line: l, rows: c.rows, counts: c.counts || lastCount(c.line), error: '' };
       if (!DEMO) { const all = (binHist(S.bin.bin) || []).filter(r => !sameHist(r, l)).concat(c.rows); all.sort((a, b) => (b.date + b.time + b.id).localeCompare(a.date + a.time + a.id)); saveBinHist(S.bin.bin, all); }
     } catch (e) { if (e.code === 'AUTH') S.signedOut = true; if (S.card.line !== l) return; if (!S.card.rows) S.card.rows = []; S.card.error = kept ? '' : e.message; }
     // Kim, 30 Nov ("cannot click to edit"): the background refresh redrew the card and closed an open ⋮ fix box.
@@ -1113,13 +1120,20 @@
     const icon = t => (t === 'OUT' ? ['i-out', '⬆'] : t === 'TRANSFER OUT' || t === 'TRANSFER IN' ? ['i-tr', '⇄'] : t === 'ADJUST' ? ['i-tr', '✎'] : t === 'REVERSAL' ? ['i-tr', '↶'] : ['i-in', '⬇']);
     const revd = new Set((c.rows || []).map(r => r.reverses).filter(Boolean)), boss = DEMO || !!(S.user && (S.user.admin || S.user.supervisor));
     const fixable = r => /^(IN|OUT|TRANSFER IN|TRANSFER OUT)$/.test(r.type) && !revd.has(r.id) && (boss || r.date === dAgo(0));
-    const rows = (c.rows || []).map((r, ri) => { const ic = icon(r.type), out = Number(r.qtyOut) || 0; return `<div class="lrow${revd.has(r.id) ? ' rev' : ''}">
+    const moves = (c.rows || []).map((r, ri) => { const ic = icon(r.type), out = Number(r.qtyOut) || 0; return { at: (r.date || '') + ' ' + (r.time || ''), html: `<div class="lrow${revd.has(r.id) ? ' rev' : ''}">
       <div class="ic ${ic[0]}" aria-hidden="true">${ic[1]}</div>
       <div class="lmid"><b>${esc(typeLabel(r.type))}</b>
         <div>${esc(r.reference || r.id || '')}${r.otherBin ? ` ${r.type === 'TRANSFER IN' ? '←' : '→'} ${esc(r.otherBin)}` : ''}${r.user ? ' · ' + esc(String(r.user).split('@')[0]) : ''}</div>
         <div>${esc((r.date || '').slice(5))} ${esc(r.time || '')}${revd.has(r.id) ? ` <span class="revtag">↶ ${T('បានបញ្ច្រាស', 'reversed')}</span>` : ''}</div></div>
       <div class="lqty"><b class="${out ? 'out' : 'in'}">${out ? '-' + fmtQty(cv(out)) : '+' + fmtQty(cv(r.qtyIn))}</b>
-        <div>${T('នៅសល់', 'left')} ${fmtQty(cv(r.balance))}</div></div>${fixable(r) ? `<button type="button" class="lfix" data-fix="${ri}" aria-label="${T('កែ', 'Fix')}">⋮</button>` : ''}</div>`; }).join('');
+        <div>${T('នៅសល់', 'left')} ${fmtQty(cv(r.balance))}</div></div>${fixable(r) ? `<button type="button" class="lfix" data-fix="${ri}" aria-label="${T('កែ', 'Fix')}">⋮</button>` : ''}</div>` }; });
+    // Kim, 27 Dec 2026: "stock count history should be displayed here too". Counts sit in the same timeline by date and time.
+    const counts = (c.counts || []).map(n => { const has = n.qty !== '' && n.qty != null, df = has && n.book !== '' && n.book != null ? round3(n.qty - n.book) : null;
+      return { at: (n.date || '') + ' ' + (n.time || ''), html: `<div class="lrow">
+      <div class="ic i-tr" aria-hidden="true">📋</div>
+      <div class="lmid"><b>${T('រាប់ស្តុក', 'Stock count')}</b><div>${esc(n.by || '')}</div><div>${esc(String(n.date || '').slice(5))} ${esc(n.time || '')}</div></div>
+      <div class="lqty"><b>${has ? fmtQty(cv(n.qty)) : esc(n.text || '')}</b><div>${df == null ? '' : df === 0 ? T('ត្រូវ', 'match') : T('ខុស', 'diff') + ' ' + (df > 0 ? '+' : '') + fmtQty(cv(df))}</div></div></div>` }; });
+    const rows = moves.concat(counts).sort((a, b) => b.at.localeCompare(a.at)).map(x => x.html).join('');
     view(`
       <section class="card hero chero">${binQr(b.bin)}
         <div class="muted">${esc(b.bin)} · ${esc(b.warehouse || '')}</div>

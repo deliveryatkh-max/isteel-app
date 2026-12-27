@@ -2300,7 +2300,18 @@ function card_(user, p) {
   const s = findLine_(stock_(b.bin), b.bin, p);
   if (!s) fail_('NOLINE', 'This material and batch is not in this bin.');
   const rows = objs_(SH.LED, LED_COLS).filter(r => ledSame_(r, s));
-  return { line: s, rows: rows.slice(-200).reverse().map(ledRow_) };
+  return { line: s, rows: rows.slice(-200).reverse().map(ledRow_), counts: lineCounts_(b.bin, s) };
+}
+// Kim, 27 Dec 2026: the stock card also shows every count of the line (Counts tab), newest first.
+function lineCounts_(bin, s) {
+  const norm = v => String(v == null ? '' : v).trim().toUpperCase().replace(/^0+(?=\d)/, ''), at = String(bin).toUpperCase();
+  return objsTail_(SH.CNT, CNT_COLS, 20000).filter(r => r.Type === 'Count' && String(r['Actual Bin'] || r.Bin).toUpperCase() === at
+    && norm(r.SKU || r.Material) === norm(s.material) && norm(r['Batch No'] || r.Batch) === norm(s.batch)).slice(-50).reverse().map(r => {
+    const bd = r['Counted Qty Bundle'], kg = r['Counted Qty Kg'], pc = r['Counted Qty Pcs'], uom = r['OH UoM'] || s.uom;
+    const qty = /^KG$/i.test(uom) ? (kg === '' || kg == null ? '' : num_(kg)) : (bd || pc ? num_(bd) * (s.pcsPerBundle || 1) + num_(pc) : '');
+    const text = [bd && bd + ' bd', kg && kg + ' kg', pc && pc + ' pcs'].filter(Boolean).join(' ');
+    return { date: r.Date, time: r.Time, by: r['Counted By'] || '', qty: qty, text: text, book: r['On Hand'] === '' ? '' : num_(r['On Hand']), uom: uom };
+  });
 }
 
 // History of every line in one bin in one call (Kim, 28 Nov: "history takes much time"). The phone asks for it as soon as
