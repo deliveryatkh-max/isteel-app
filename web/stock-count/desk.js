@@ -3413,12 +3413,20 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     // so a coil found in another bin is not a difference. Counted = the counted lines.
     // Bin + material (Kim, 27 Dec 2026) compares inside the bin, over all its batches.
     const lotKey = x => [CR.lv === 'bm' ? String(x.bin).toUpperCase() : '', String(x.material).toUpperCase(), CR.lv === 'mb' ? String(x.batch).toUpperCase().replace(/^0+(?=\d)/, '') : '', String(x.uom).toUpperCase()].join('|');
-    const totals = () => { const g = {}, book = {};
+    // Kim, 27 Dec 2026 (SLoc A131 showed coils moved to A2 racks as not counted): in the material views the Warehouse and
+    // SLoc filters pick the STOCK; a count of that material + batch is kept wherever it was found.
+    const spot = CR.lv !== 'bm', lot = x => String(x.material).toUpperCase() + '|' + String(x.batch).toUpperCase().replace(/^0+(?=\d)/, '');
+    let used = [];
+    const totals = () => { const g = {}, book = {}, mine = new Set(), held = new Set();
       (S.stock || []).forEach(l => { const p = PMX[String(l.material).toUpperCase()] || {};
+        if (Number(l.book)) held.add(lot(l));
         if (!inSel(CR.wh, whs[String(l.bin).toUpperCase()] || '—') || !inSel(CR.sloc, l.sloc || '—') || !inSel(CR.g1, p.group1 || '—') || !inSel(CR.g2, p.group2 || '—')) return;
+        if (Number(l.book)) mine.add(lot(l));
         const k = lotKey(l); book[k] = (book[k] || 0) + (Number(l.book) || 0); });
       const latest = {};
-      all.filter(r => Object.keys(P).every(k => k === 'res' || P[k](r))).forEach(r => { const k = lineKey(r.bin, r.material, r.batch), o = latest[k]; if (!o || r.date + r.time > o.date + o.time) latest[k] = r; });
+      used = all.filter(r => Object.keys(P).every(k => k === 'res' || (spot && (k === 'wh' || k === 'sloc')) || P[k](r)));
+      if (spot) used = used.filter(r => (held.has(lot(r)) ? mine.has(lot(r)) : P.wh(r) && P.sloc(r)));   // a batch with no stock anywhere goes by where it was found
+      used.forEach(r => { const k = lineKey(r.bin, r.material, r.batch), o = latest[k]; if (!o || r.date + r.time > o.date + o.time) latest[k] = r; });
       Object.keys(latest).forEach(x => { const r = latest[x], k = lotKey(r); (g[k] = g[k] || []).push(r); });
       todo.forEach(r => { const k = lotKey(r); if (!g[k]) (g[k] = g[k] || []).push(r); else if (!isDone(g[k][0])) g[k].push(r); });
       return Object.keys(g).map(k => { const a = g[k], full = a.every(r => r.cnt != null);   // counted in another unit: no difference
@@ -3471,7 +3479,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       const L = full.filter(r => colPass(r, keys));
       offer(full, keys);
       graded = L;
-      if (L.length < full.length) { const left = new Set(L.map(lotKey)); shown = shown.filter(r => left.has(lotKey(r))); }
+      if (spot) { const got = new Set(used.map(lot)); shown = used.concat(todo.filter(r => !got.has(lot(r)))); }
+      if (spot || L.length < full.length) { const left = new Set(L.map(lotKey)); shown = shown.filter(r => left.has(lotKey(r))); }
       const names = { wh: T('ឃ្លាំង', 'Warehouse'), bin: T('ទីតាំង', 'Bin'), material: T('សម្ភារៈ', 'Material'), desc: T('ការពិពណ៌នា', 'Description'), batch: 'Batch', batches: T('ចំនួន Batch', 'Batches'),
         bins: T('ទីតាំង', 'Bins'), sys: T('ប្រព័ន្ធ', 'System'), cnt: T('រាប់បាន', 'Counted'), diff: T('ខុសគ្នា', 'Diff') };
       const heads = keys.map(k => names[k]), isNum = k => ['batches', 'bins', 'sys', 'cnt', 'diff'].indexOf(k) >= 0;
