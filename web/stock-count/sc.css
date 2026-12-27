@@ -145,6 +145,8 @@ td.num.out { color: var(--bad); font-weight: 700; }
 .kpis b { display: block; font-size: 20px; }
 .kpis span { font-size: 11px; color: var(--muted); }
 .kpis .in b { color: var(--ok); } .kpis .out b { color: var(--bad); }
+.kpis.six { grid-template-columns: repeat(3, 1fr); }
+@media (min-width: 700px) { .kpis.six { grid-template-columns: repeat(6, 1fr); } }
 @media (max-width: 420px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
 .sheet-bg { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 560px; background: var(--card); color: var(--ink); border-radius: 18px 18px 0 0; padding: 12px 14px 20px; }
