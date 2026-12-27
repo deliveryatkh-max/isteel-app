@@ -451,7 +451,7 @@
       const r = await apiNet('ver', {}), v = r && r.v;
       const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox';
       const form = Array.from(document.querySelectorAll('.sheet')).some(x => x.offsetParent !== null && !x.hidden);
-      const calm = /^(home|dash|stock|moves|binsum|review|varhist|tasks)$/.test(String(S.view || '')) && !typing && !form;
+      const calm = /^(home|dash|stock|countrep|moves|binsum|review|varhist|tasks)$/.test(String(S.view || '')) && !typing && !form;
       if (v && liveVer !== null && v !== liveVer && calm && Date.now() - liveAt > 180000) {
         liveAt = Date.now();
         const y = window.scrollY;
