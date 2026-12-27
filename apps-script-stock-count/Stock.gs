@@ -1484,19 +1484,17 @@ function stkCmtList_(user, p) {
 function stkCmtSave_(user, p) {
   const who = counter_(user);
   if (!cmtOk_(who)) fail_('NOACCESS', 'Only supervisors, reviewers and admins can add comments.', 'មានតែប្រធានក្រុម អ្នកត្រួតពិនិត្យ និងអ្នកគ្រប់គ្រងទេ ដែលអាចបញ្ចូលមតិ។');
-  const d = clip_(p.date, 10), mat = clip_(p.material, 40), uom = clip_(p.uom, 10);
-  if (!/^\d{4}-\d\d-\d\d$/.test(d) || !mat) fail_('BAD', 'Date and material are needed.', 'ត្រូវការថ្ងៃ និងសម្ភារៈ។');
-  const list = objs_(SH.CMT, CMT_COLS), same = r => r.Date === d && r.Material.toUpperCase() === mat.toUpperCase() && r.UoM.toUpperCase() === uom.toUpperCase();
-  const keep = list.filter(r => !same(r)), reason = clip_(p.reason, 60);
-  let row = null;
-  if (reason) {
-    const nv = v => (v == null || v === '' ? '' : String(num_(v)));
-    row = { Date: d, Material: mat, UoM: uom, Description: clip_(p.desc, 120), Reason: reason, Note: clip_(p.note, 300), App: nv(p.app), Counted: nv(p.counted), SAP: nv(p.sap),
-      By: name_(who, user), At: fmt_(new Date(), 'yyyy-MM-dd HH:mm') };
-    keep.push(row);
-  }
-  writeObjs_(SH.CMT, CMT_COLS, keep.slice(-20000));
-  return { row: row };
+  // p.rows = many lines with the same reason and note (Count report remarks, Kim, 27 Dec 2026).
+  const d = clip_(p.date, 10), many = Array.isArray(p.rows), items = (many ? p.rows.slice(0, 20000) : [p])
+    .map(x => ({ x: x, mat: clip_(x.material, 40), uom: clip_(x.uom, 10) }));
+  if (!/^\d{4}-\d\d-\d\d$/.test(d) || !items.length || items.some(i => !i.mat)) fail_('BAD', 'Date and material are needed.', 'ត្រូវការថ្ងៃ និងសម្ភារៈ។');
+  const key = (mat, uom) => String(mat).toUpperCase() + '\n' + String(uom).toUpperCase(), mine = new Set(items.map(i => key(i.mat, i.uom)));
+  const keep = objs_(SH.CMT, CMT_COLS).filter(r => !(r.Date === d && mine.has(key(r.Material, r.UoM)))), reason = clip_(p.reason, 60);
+  const nv = v => (v == null || v === '' ? '' : String(num_(v))), by = name_(who, user), at = fmt_(new Date(), 'yyyy-MM-dd HH:mm');
+  const added = reason ? items.map(i => ({ Date: d, Material: i.mat, UoM: i.uom, Description: clip_(i.x.desc, 120), Reason: reason, Note: clip_(p.note, 300),
+    App: nv(i.x.app), Counted: nv(i.x.counted), SAP: nv(i.x.sap), By: by, At: at })) : [];
+  writeObjs_(SH.CMT, CMT_COLS, keep.concat(added).slice(-20000));
+  return many ? { row: added[0] || null, rows: added.length } : { row: added[0] || null };
 }
 function varList_(user) {
   const see = seeFn_(counter_(user));

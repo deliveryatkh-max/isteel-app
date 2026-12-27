@@ -1161,3 +1161,8 @@ table.sum tr:first-child th { position: sticky; top: var(--barh, 56px); backgrou
 table.sum tfoot th { color: var(--ink); border-top: 2px solid var(--navy); }
 table.sum .short { color: #c0262d; font-weight: 700; }
 table.sum .over { color: #15803d; font-weight: 700; }
+/* Count report: tick boxes and remarks (Kim, 27 Dec 2026) */
+.rep th.crck, .rep td.crck { width: 30px; text-align: center; cursor: pointer; }
+.crck input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; vertical-align: middle; cursor: pointer; }
+.rep td.crrm { white-space: normal; min-width: 130px; max-width: 280px; }
+.sheet.credpop textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
