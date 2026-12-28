@@ -3330,7 +3330,10 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     }).catch(e => { CR.busy = false; if (!CR.hist) { CR.hist = { off: true, dates: [], by: {} }; if (document.querySelector('[data-crtab]')) countrep(); } });
   }
   // Kim, 27 Dec 2026: "there is no back button". A tap that drills into a row is remembered, so Back returns to it.
-  const crMark = () => { const m = {}; ['tab', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'rmk', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col); CR.back.push(m); };
+  const crMark = () => { const m = {}; ['tab', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'rmk', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col); m.spot = crSpot(); CR.back.push(m); };
+  // Kim, 28 Dec 2026: "the back button doesn't work correctly". Back returns to the view before, at the same place in the list.
+  const crSpot = () => { const b = document.querySelector('#view .screp'); return { top: b ? b.scrollTop : 0, left: b ? b.scrollLeft : 0, y: window.scrollY, shown: countrep.shown || 0 }; };
+  const crGo = p => setTimeout(() => { const n = document.querySelector('#view .screp'); if (n) { n.scrollTop = p.top; n.scrollLeft = p.left; } window.scrollTo(0, p.y); }, 30);
   // The ▾ on a column heading (Kim, 27 Dec 2026: "filter dropdown like excel"): sort, search and tick the values to keep.
   function crDrop(btn, values, sel, done, sort) {
     const old = document.querySelector('.crpop'); if (old) old.crClose();
@@ -3725,6 +3728,8 @@ ${rptFoot(src, nowS)}`;
     const lvChips = `<p>${[['bin', 'ទីតាំង + សម្ភារៈ + Batch', 'Bin + material + batch'], ['bm', 'ទីតាំង + សម្ភារៈ', 'Bin + material'], ['mb', 'សម្ភារៈ + Batch', 'Material + batch'], ['mat', 'សម្ភារៈ', 'Material']]
       .map(b => `<button type="button" class="chip${CR.lv === b[0] ? ' on' : ''}" data-crlv="${b[0]}">${T(b[1], b[2])}</button>`).join(' ')}${canEd ? ' <button type="button" class="chip crgo" id="crOk"></button>' : ''}</p>`;
     let body, more = null, cols = null;
+    const again = !document.querySelector('#view [data-crtab]') && CR.pos;   // back from a bin opened here
+    if (again) { CR.keep = again.shown; crGo(again); CR.pos = null; }
     const first = CR.keep || 300; CR.keep = 0;
     // Kim, 27 Dec 2026: "add Column setting button to hide or show column". Saved on this device; Material always shows.
     // Hidden by CSS, so sort, filters and rows added on scroll keep working. span = columns under the Total label.
@@ -3820,15 +3825,16 @@ ${rptFoot(src, nowS)}`;
       Object.keys(CR.col).forEach(id => { if (next.has(id.split(':')[1])) delete CR.col[id]; });   // a hidden column filters nothing
       CR.sort = null; countrep(); });
     keep('#crq', v => { CR.q = v; countrep(); });
-    $$('[data-crtab]').forEach(b => { b.onclick = () => { CR.tab = b.dataset.crtab; CR.sort = null; CR.back = []; countrep(); }; });
-    $('#crBack').onclick = () => { const m = CR.back.pop(); if (m) { Object.assign(CR, m); countrep(); } else SC.back(); };
+    $$('[data-crtab]').forEach(b => { b.onclick = () => { if (CR.tab === b.dataset.crtab) return; crMark(); CR.tab = b.dataset.crtab; CR.sort = null; countrep(); }; });
+    $('#crBack').onclick = () => { const m = CR.back.pop(); if (!m) return SC.back();
+      Object.assign(CR, m); CR.keep = m.spot.shown; countrep(); crGo(m.spot); };
     setTimeout(fitRep, 0);   // the box ends at the window bottom, so the total row stays in sight
     $$('[data-crf]').forEach(b => { b.onclick = e => {
       e.stopPropagation();   // the heading itself still sorts
       const i = Number(b.dataset.crf), c = countrep.col(i);
       crDrop(b, c.values, CR.col[c.id], set => { if (set) CR.col[c.id] = set; else delete CR.col[c.id]; countrep(); }, d => { CR.sort = { i: i, d: d }; countrep(); });
     }; });
-    $$('[data-crlv]').forEach(b => { b.onclick = () => { CR.lv = b.dataset.crlv; CR.sort = null; CR.back = []; countrep(); }; });
+    $$('[data-crlv]').forEach(b => { b.onclick = () => { if (CR.lv === b.dataset.crlv) return; crMark(); CR.lv = b.dataset.crlv; CR.sort = null; countrep(); }; });
     $$('[data-crby]').forEach(b => { b.onclick = () => { CR.by = b.dataset.crby; CR.sort = null; countrep(); }; });
     $$('[data-crs]').forEach(h => { h.onclick = () => { const i = Number(h.dataset.crs); CR.sort = { i: i, d: CR.sort && CR.sort.i === i ? -CR.sort.d : 1 }; countrep(); }; });
     const ticked = () => (countrep.ed || []).filter(r => CR.sel.has(rid(r)));
@@ -3860,7 +3866,7 @@ ${rptFoot(src, nowS)}`;
           if (why.value !== '__other') return remSave([item(r, why.value, r.ok)]);
           why.value = r.note; typeRemark(why, r); }; }
       if (tr.dataset.crmat != null) tr.onclick = () => { crMark(); CR.q = tr.dataset.crmat; CR.lv = 'bin'; CR.sort = null; countrep(); };
-      if (tr.dataset.crbin != null) tr.onclick = () => openBin(tr.dataset.crbin);
+      if (tr.dataset.crbin != null) tr.onclick = () => { CR.pos = crSpot(); openBin(tr.dataset.crbin); };   // Back from the bin lands on this row again
       const b = tr.querySelector('[data-cred]');
       if (b) b.onclick = e => { e.stopPropagation(); const g = countrep.ed[Number(b.dataset.cred)]; crEdit(g, edLines(g)); };
     });
