@@ -1166,6 +1166,8 @@ table.sum .over { color: #15803d; font-weight: 700; }
 .crck input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; vertical-align: middle; cursor: pointer; }
 .crck.done input:not(:checked) { appearance: none; -webkit-appearance: none; background: #cbd5e1; border: 1px solid #94a3b8; border-radius: 3px; }
 .crck.done input:checked { accent-color: #94a3b8; }
+.crck.done input:disabled { opacity: .6; cursor: default; }
+.crrm select:disabled, button.cred:disabled { opacity: .4; filter: grayscale(1); cursor: default; }
 .rep td.crrm { white-space: normal; min-width: 130px; max-width: 280px; }
 .sheet.credpop textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
 table.rep tbody tr.cr-conf td { background: rgba(37, 99, 235, .12); }
