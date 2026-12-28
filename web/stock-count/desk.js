@@ -3407,7 +3407,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const R = CR.rem;
     if (DEMO || R.busy || Date.now() - R.at < 25000) return;
     R.busy = true;
-    SC.api('stkCmtList', { date: d }).then(res => {
+    SC.api('stkCmtList', { date: d, lite: 1 }).then(res => {
       const ae = document.activeElement;   // not redrawn under a finger: the next round brings it in
       if (document.querySelector('.sheet-bg, .crpop, #view .msel-pop:not([hidden])') || (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox')) { R.busy = false; return; }
       const m = {};
