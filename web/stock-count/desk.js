@@ -3678,10 +3678,11 @@ ${rptFoot(src, nowS)}`;
     // Bin + material (Kim, 27 Dec 2026) compares inside the bin, over all its batches.
     const lotKey = x => [CR.lv === 'bm' ? String(x.bin).toUpperCase() : '', String(x.material).toUpperCase(), CR.lv === 'mb' ? String(x.batch).toUpperCase().replace(/^0+(?=\d)/, '') : '', String(x.uom).toUpperCase()].join('|');
     let used = [];
-    const totals = () => { const g = {}, book = {}, locs = {};
+    const totals = () => { const g = {}, book = {}, locs = {}, grps = {};
       STOCK.forEach(l => { const p = PMX[String(l.material).toUpperCase()] || {};
         if (!inSel(CR.wh, whs[String(l.bin).toUpperCase()] || '—') || !inSel(CR.sloc, l.sloc || '—') || !inSel(CR.g1, p.group1 || '—') || !inSel(CR.g2, p.group2 || '—')) return;
-        const k = lotKey(l); book[k] = (book[k] || 0) + (Number(l.book) || 0); if (Number(l.book) && l.sloc) (locs[k] = locs[k] || new Set()).add(String(l.sloc)); });
+        const k = lotKey(l); book[k] = (book[k] || 0) + (Number(l.book) || 0); if (Number(l.book) && l.sloc) (locs[k] = locs[k] || new Set()).add(String(l.sloc));
+        if (Number(l.book) && whg(l.bin) !== '—') (grps[k] = grps[k] || new Set()).add(whg(l.bin)); });
       const latest = {};
       used = all.filter(r => Object.keys(P).every(k => k === 'res' || P[k](r)));
       if (CR.lv === 'bm') {   // by SAP's bin: a coil counted elsewhere stays on its own bin
@@ -3694,7 +3695,7 @@ ${rptFoot(src, nowS)}`;
       return Object.keys(g).map(k => { const a = g[k], did = a.filter(isDone), full = did.length && did.every(r => r.cnt != null);   // counted in another unit: no difference
         const cnt = a.some(r => r.cnt != null) ? SC.round3(a.reduce((s, r) => s + (r.cnt || 0), 0)) : null, sys = SC.round3(book[k] || 0);
         const src = [].concat(...did.map(r => r.src || []));
-        return { wh: a[0].wh, whg: a[0].whg, sloc: Array.from(locs[k] || new Set(a.map(r => r.sloc).filter(v => v && v !== '—'))).sort().join(', '), bin: a[0].bin, phys: Array.from(new Set(src.map(c => c.bin))).join(', '), src: src, a: a, material: a[0].material, desc: a[0].desc, batch: sapLot(a[0]).batch, uom: a[0].uom, batches: new Set(a.map(r => r.batch)).size, bins: bins(did),
+        return { wh: a[0].wh, whg: Array.from(grps[k] || new Set(a.map(r => r.whg).filter(v => v && v !== '—'))).sort().join(', ') || '—', sloc: Array.from(locs[k] || new Set(a.map(r => r.sloc).filter(v => v && v !== '—'))).sort().join(', '), bin: a[0].bin, phys: Array.from(new Set(src.map(c => c.bin))).join(', '), src: src, a: a, material: a[0].material, desc: a[0].desc, batch: sapLot(a[0]).batch, uom: a[0].uom, batches: new Set(a.map(r => r.batch)).size, bins: bins(did),
           sys: sys, cnt: cnt, diff: full ? SC.round3(cnt - sys) : null, res: did.length ? '' : 'todo' }; })
         .map(x => Object.assign(x, { res: x.res || (x.diff == null ? 'na' : x.diff === 0 ? 'match' : x.diff < 0 ? 'short' : 'over') })).filter(x => inSel(CR.res, x.res)); };
     // Kim, 27 Dec 2026: "add edit for me". Admin / Supervisor / Reviewer type the right qty; it is saved as a new count
@@ -3779,7 +3780,7 @@ ${rptFoot(src, nowS)}`;
       return sel.length ? `<style>${sel.join(',')}{display:none}</style>` : ''; };
     if (CR.tab === 'list' && CR.lv !== 'bin') {
       const mb = CR.lv === 'mb', bm = CR.lv === 'bm';
-      const keys = bm ? ['whg', 'wh', 'bin', 'phys', 'material', 'desc', 'sloc', 'batches', 'sys', 'cnt', 'diff', 'status', 'remark'] : ['material', 'desc', 'sloc', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff', 'status', 'remark'];
+      const keys = bm ? ['whg', 'wh', 'bin', 'phys', 'sloc', 'material', 'desc', 'batches', 'sys', 'cnt', 'diff', 'status', 'remark'] : ['whg', 'sloc', 'material', 'desc', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff', 'status', 'remark'];
       const by = (a, b, k) => String(a[k]).localeCompare(String(b[k]), undefined, { numeric: true });
       const sums = byRemark(tag(totals()));
       const full = CR.sort ? bySort(sums, keys) : sums.sort(bm ? (a, b) => (a.res === 'todo') - (b.res === 'todo') || by(a, b, 'bin') || by(a, b, 'material') : (a, b) => by(a, b, 'material') || by(a, b, 'batch'));
@@ -3793,18 +3794,18 @@ ${rptFoot(src, nowS)}`;
       const names = { whg: 'WH Group', wh: T('ឃ្លាំង', 'Warehouse'), bin: T('ទីតាំង', 'Bin'), phys: T('ទីតាំងជាក់ស្តែង', 'Physical Bin'), material: T('សម្ភារៈ', 'Material'), desc: T('ការពិពណ៌នា', 'Description'), batch: 'Batch', batches: T('ចំនួន Batch', 'Batches'),
         bins: T('ទីតាំង', 'Bins'), sys: T('ប្រព័ន្ធ', 'System'), cnt: T('រាប់បាន', 'Counted'), diff: T('ខុសគ្នា', 'Diff'), status: T('ស្ថានភាព', 'Status'), remark: T('កំណត់សម្គាល់', 'Remark'), sloc: 'SLoc' };
       const heads = keys.map(k => names[k]), isNum = k => ['batches', 'bins', 'sys', 'cnt', 'diff'].indexOf(k) >= 0;
-      const tr = (r, i) => `<tr class="go${tint(r.diff, r.ok)}" ${bm ? `data-crbin="${esc(goBin(r))}"` : `data-crmat="${esc(r.material)}"`}>${ckTd(r, i)}${bm ? `<td>${esc(r.whg)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td><div class="crphys">${esc(r.phys || '—')}</div></td>` : ''}<td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td><div class="crsl">${esc(r.sloc || '—')}</div></td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td>${bm ? '' : `<td class="num">${r.res === 'todo' ? '—' : r.bins}</td>`}
+      const tr = (r, i) => `<tr class="go${tint(r.diff, r.ok)}" ${bm ? `data-crbin="${esc(goBin(r))}"` : `data-crmat="${esc(r.material)}"`}>${ckTd(r, i)}${bm ? `<td>${esc(r.whg)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td><div class="crphys">${esc(r.phys || '—')}</div></td>` : `<td><div class="crsl">${esc(r.whg)}</div></td>`}<td><div class="crsl">${esc(r.sloc || '—')}</div></td><td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td>${bm ? '' : `<td class="num">${r.res === 'todo' ? '—' : r.bins}</td>`}
           <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td>${stTd(r)}${rmTd(r, i)}${bm ? edTd(i, r) : ''}</tr>`;
       more = { L: L, tr: tr };
       body = `${lvChips}
-        <section class="screp">${colCss(keys, heads, 7 * bm + 4 * !bm)}<table class="rep crtab" data-nosort data-nocols><thead><tr>${ckTh}${heads.map((h, i) => fth(h, i, isNum(keys[i]) ? 'num' : '', keys[i])).join('')}${bm ? edTh : ''}</tr></thead><tbody>
+        <section class="screp">${colCss(keys, heads, 7 * bm + 5 * !bm)}<table class="rep crtab" data-nosort data-nocols><thead><tr>${ckTh}${heads.map((h, i) => fth(h, i, isNum(keys[i]) ? 'num' : '', keys[i])).join('')}${bm ? edTh : ''}</tr></thead><tbody>
         ${L.slice(0, first).map(tr).join('')
           || `<tr><td colspan="${keys.length + ck}" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody>
-        ${L.length ? `<tfoot><tr class="gtot"><th colspan="${(bm ? 7 : 4) + ck}">${totParts(L).label}</th><th class="num">${bm ? '' : bins(shown.filter(isDone))}</th>${totParts(L).cells}<th></th><th></th>${bm && canEd ? '<th></th>' : ''}</tr></tfoot>` : ''}</table></section>
+        ${L.length ? `<tfoot><tr class="gtot"><th colspan="${(bm ? 7 : 5) + ck}">${totParts(L).label}</th><th class="num">${bm ? '' : bins(shown.filter(isDone))}</th>${totParts(L).cells}<th></th><th></th>${bm && canEd ? '<th></th>' : ''}</tr></tfoot>` : ''}</table></section>
         <p class="muted">${bm ? T('ប្រព័ន្ធ = ស្តុកសម្ភារៈនេះក្នុងទីតាំង គ្រប់ Batch។ ចុចជួរ ដើម្បីបើកទីតាំង។', 'System = this material in this bin, all batches. Tap a row to open the bin.')
           : T('ប្រព័ន្ធ = ស្តុកសរុបគ្រប់ទីតាំង។ ទីតាំងមិនទាន់រាប់ បង្ហាញជាខ្វះ។ ចុចជួរ ដើម្បីមើលទីតាំង។', 'System = total stock in all bins, so bins not counted yet show as short. Tap a row to see its bins.')}</p>`;
       countrep.ed = L;
-      const out = bm ? ['whg', 'wh', 'bin', 'phys', 'material', 'desc', 'sloc', 'batches', 'uom', 'sys', 'cnt', 'diff', 'status', 'remark'] : ['material', 'desc', 'sloc', mb ? 'batch' : 'batches', 'bins', 'uom', 'sys', 'cnt', 'diff', 'status', 'remark'];
+      const out = bm ? ['whg', 'wh', 'bin', 'phys', 'sloc', 'material', 'desc', 'batches', 'uom', 'sys', 'cnt', 'diff', 'status', 'remark'] : ['whg', 'sloc', 'material', 'desc', mb ? 'batch' : 'batches', 'bins', 'uom', 'sys', 'cnt', 'diff', 'status', 'remark'];
       countrep.csv = [out.map(k => (k === 'uom' ? 'UoM' : { whg: 'WH Group', wh: 'Warehouse', bin: 'Bin', phys: 'Physical Bin', material: 'Material', desc: 'Description', batch: 'Batch', batches: 'Batches', bins: 'Bins', sys: 'System', cnt: 'Counted', diff: 'Diff', status: 'Status', remark: 'Remark', sloc: 'SLoc' }[k]))]
         .concat(L.map(r => out.map(k => (r[k] == null ? '' : r[k]))));
     } else if (CR.tab === 'list') {
