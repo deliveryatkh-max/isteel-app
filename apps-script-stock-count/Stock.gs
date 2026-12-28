@@ -1494,7 +1494,8 @@ const cmtOk_ = who => !!who && (!!who.admin || /supervis|review/i.test(String(wh
 function stkCmtList_(user, p) {
   counter_(user);
   const d = clip_(p.date, 10);
-  return { rows: objs_(SH.CMT, CMT_COLS).filter(r => r.Date === d) };
+  const rows = objs_(SH.CMT, CMT_COLS).filter(r => r.Date === d);
+  return { rows: p.lite ? rows.map(r => ({ Material: r.Material, UoM: r.UoM, Reason: r.Reason, Note: r.Note, App: r.App, Counted: r.Counted, At: r.At })) : rows };
 }
 function stkCmtSave_(user, p) {
   const who = counter_(user);
@@ -1504,18 +1505,38 @@ function stkCmtSave_(user, p) {
     .map(x => ({ x: x, mat: clip_(x.material, 40), uom: clip_(x.uom, 10) }));
   if (!/^\d{4}-\d\d-\d\d$/.test(d) || !items.length || items.some(i => !i.mat)) fail_('BAD', 'Date and material are needed.', 'ត្រូវការថ្ងៃ និងសម្ភារៈ។');
   const key = (mat, uom) => String(mat).toUpperCase() + '\n' + String(uom).toUpperCase(), mine = new Set(items.map(i => key(i.mat, i.uom)));
-  const keep = objs_(SH.CMT, CMT_COLS).filter(r => !(r.Date === d && mine.has(key(r.Material, r.UoM)))), reason = clip_(p.reason, 60);
+  const all = objs_(SH.CMT, CMT_COLS), hit = [], reason = clip_(p.reason, 60);
+  all.forEach((r, i) => { if (r.Date === d && mine.has(key(r.Material, r.UoM))) hit.push(i); });
   const nv = v => (v == null || v === '' ? '' : String(num_(v))), by = name_(who, user), at = fmt_(new Date(), 'yyyy-MM-dd HH:mm');
   // Kim, 28 Dec 2026: a confirmed line is changed by an admin only, while the qty that was confirmed is still the same.
   if (!who.admin) {
-    const held = {}; objs_(SH.CMT, CMT_COLS).forEach(r => { if (r.Date === d && /^Confirmed (match|over|short)$/.test(r.Reason)) held[key(r.Material, r.UoM)] = r; });
+    const held = {}; hit.forEach(i => { const r = all[i]; if (/^Confirmed (match|over|short)$/.test(r.Reason)) held[key(r.Material, r.UoM)] = r; });
     const same = (a, b) => b == null || b === '' || nv(a) === nv(b);
     if (items.some(i => { const r = held[key(i.mat, i.uom)]; return r && same(r.Counted, i.x.counted) && same(r.App, i.x.app); })) fail_('DENIED', 'A confirmed line can only be changed by an admin.', 'ជួរដែលបានបញ្ជាក់ហើយ មានតែអ្នកគ្រប់គ្រងទេដែលអាចកែ។');
   }
   const added = reason ? items.map(i => ({ Date: d, Material: i.mat, UoM: i.uom, Description: clip_(i.x.desc, 120), Reason: reason, Note: clip_(i.x.note != null ? i.x.note : p.note, 300),
     App: nv(i.x.app), Counted: nv(i.x.counted), SAP: nv(i.x.sap), By: by, At: at })) : [];
-  writeObjs_(SH.CMT, CMT_COLS, keep.concat(added).slice(-20000));
+  stkCmtWrite_(all, hit, added, key);
   return many ? { row: added[0] || null, rows: added.length, perRow: true } : { row: added[0] || null };
+}
+// Kim, 28 Dec 2026: "my confirmed items always reset including remark": only 20,000 rows were kept, so a big confirm
+// pushed out the older ones. A few lines are now written on their own rows; a big save rewrites the tab.
+const CMT_MAX = 100000;
+function stkCmtWrite_(all, hit, added, key) {
+  const next = {}; added.forEach(o => { next[key(o.Material, o.UoM)] = o; });
+  // In place: every old row has its new one, and there are few of them.
+  if (added.length && added.length <= 50 && hit.every(i => next[key(all[i].Material, all[i].UoM)]) && new Set(hit.map(i => key(all[i].Material, all[i].UoM))).size === hit.length && all.length + added.length <= CMT_MAX) {
+    const sh = sheet_(SH.CMT, CMT_COLS), head = sh.getLastColumn() ? sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim()) : [];
+    if (CMT_COLS.every(c => head.indexOf(c) >= 0)) {
+      const row = o => head.map(h => (o[h] == null ? '' : String(o[h]))), put = (at, list) => sh.getRange(at, 1, list.length, head.length).setNumberFormat('@').setValues(list);
+      hit.forEach(i => { const k = key(all[i].Material, all[i].UoM); put(i + 2, [row(next[k])]); delete next[k]; });
+      const fresh = Object.keys(next).map(k => row(next[k]));
+      if (fresh.length) put(all.length + 2, fresh);
+      return;
+    }
+  }
+  const gone = new Set(hit);
+  writeObjs_(SH.CMT, CMT_COLS, all.filter((r, i) => !gone.has(i)).concat(added).slice(-CMT_MAX));
 }
 function varList_(user) {
   const see = seeFn_(counter_(user));
