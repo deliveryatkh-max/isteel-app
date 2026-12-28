@@ -3615,6 +3615,24 @@ ${rptFoot(src, nowS)}`;
       const t = countedAt[k] ? (countedAt[k] > (cut || BASE) ? countedAt[k] : cut || BASE) : cut; if (!t) return l;
       const d = moved[k].reduce((n, x) => (x[0] > t ? n + x[1] : n), 0); delete moved[k];   // one line takes it
       return d ? Object.assign({}, l, { book: SC.round3((Number(l.book) || 0) - d) }) : l; });
+    // Kim, 28 Dec 2026: "double counting, the app should take only the last count". One batch counted in two bins was added
+    // twice. Only the last count is used when every count is about the whole stock of the batch, or, for a coil (kg), when
+    // together they are more than the stock. Parts that add up to the stock (pipes in two bins, two coils) stay.
+    (() => {
+      const bare = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), when = r => r.date + ' ' + r.time;
+      const stockOf = {}, line = {}, batch = {}, gone = new Set();
+      STOCK.forEach(l => { const k = lineKey('', l.material, l.batch); stockOf[k] = (stockOf[k] || 0) + (Number(l.book) || 0); });
+      all.forEach(r => { if (!inSel(CR.date, r.date) || !bare(r.batch) || bare(r.batch) === bare(r.material)) return;
+        const k = lineKey(r.bin, r.material, r.batch); if (!line[k] || when(r) >= when(line[k])) line[k] = r; });
+      Object.keys(line).forEach(k => { const r = line[k]; if (r.cnt > 0) { const b = lineKey('', r.material, r.batch); (batch[b] = batch[b] || []).push(r); } });
+      Object.keys(batch).forEach(b => { const L = batch[b], sys = stockOf[b];
+        if (L.length < 2 || !(sys > 0)) return;
+        const whole = L.every(r => Math.abs(r.cnt - sys) <= sys * 0.02), coil = /^kg$/i.test(L[0].uom) && L.reduce((n, r) => n + r.cnt, 0) > sys * 1.01;
+        if (!whole && !coil) return;
+        const last = L.reduce((a, r) => (when(r) >= when(a) ? r : a));
+        L.forEach(r => { if (r !== last) gone.add(lineKey(r.bin, r.material, r.batch)); }); });
+      if (gone.size) all = all.filter(r => !(inSel(CR.date, r.date) && gone.has(lineKey(r.bin, r.material, r.batch))));
+    })();
     const done = new Set(all.filter(r => inSel(CR.date, r.date)).map(r => lineKey(r.bin, r.material, r.batch)));
     const stockRow = l => { const p = PMX[String(l.material).toUpperCase()] || {};
       return { date: '', time: '', who: '', wh: whs[String(l.bin).toUpperCase()] || '—', whg: whg(l.bin), bin: l.bin, material: l.material, desc: l.desc, batch: l.batch, sloc: l.sloc || '—',
