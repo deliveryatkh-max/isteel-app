@@ -3694,28 +3694,30 @@ ${rptFoot(src, nowS)}`;
     // Kim, 27 Dec 2026: by material (+ batch) "why we compare by bin?": System = the stock list's total over ALL bins,
     // so a coil found in another bin is not a difference. Counted = the counted lines.
     // Bin + material (Kim, 27 Dec 2026) compares inside the bin, over all its batches.
-    const lotKey = x => [CR.lv === 'bm' ? String(x.bin).toUpperCase() : '', String(x.material).toUpperCase(), CR.lv === 'mb' ? String(x.batch).toUpperCase().replace(/^0+(?=\d)/, '') : '', String(x.uom).toUpperCase()].join('|');
+    const lotKey = (x, lv = CR.lv) => [lv === 'bm' ? String(x.bin).toUpperCase() : '', String(x.material).toUpperCase(), lv === 'mb' ? String(x.batch).toUpperCase().replace(/^0+(?=\d)/, '') : '', String(x.uom).toUpperCase()].join('|');
     let used = [];
-    const totals = () => { const g = {}, book = {}, locs = {}, grps = {};
+    // pass = another choice of filters, used to read the confirmations of the other views.
+    const noRes = F => r => Object.keys(F).every(k => k === 'res' || F[k](r));
+    const totals = (lv = CR.lv, pass) => { const g = {}, book = {}, locs = {}, grps = {}, F = pass ? pass.F : P, sel = pass ? pass.sel : CR, td = pass ? pass.td : todo;
       STOCK.forEach(l => { const p = PMX[String(l.material).toUpperCase()] || {};
-        if (!inSel(CR.wh, whs[String(l.bin).toUpperCase()] || '—') || !inSel(CR.sloc, l.sloc || '—') || !inSel(CR.g1, p.group1 || '—') || !inSel(CR.g2, p.group2 || '—')) return;
-        const k = lotKey(l); book[k] = (book[k] || 0) + (Number(l.book) || 0); if (Number(l.book) && l.sloc) (locs[k] = locs[k] || new Set()).add(String(l.sloc));
+        if (!inSel(sel.wh, whs[String(l.bin).toUpperCase()] || '—') || !inSel(sel.sloc, l.sloc || '—') || !inSel(sel.g1, p.group1 || '—') || !inSel(sel.g2, p.group2 || '—')) return;
+        const k = lotKey(l, lv); book[k] = (book[k] || 0) + (Number(l.book) || 0); if (Number(l.book) && l.sloc) (locs[k] = locs[k] || new Set()).add(String(l.sloc));
         if (Number(l.book) && whg(l.bin) !== '—') (grps[k] = grps[k] || new Set()).add(whg(l.bin)); });
       const latest = {};
-      used = all.filter(r => Object.keys(P).every(k => k === 'res' || P[k](r)));
-      if (CR.lv === 'bm') {   // by SAP's bin: a coil counted elsewhere stays on its own bin
-        bySap().filter(r => Object.keys(P).every(k => k === 'res' || P[k](r))).forEach(r => { const k = lotKey(r.bin === '—' ? { bin: '—' + r.phys, material: r.material, batch: r.batch, uom: r.uom } : r); (g[k] = g[k] || []).push(r); });
+      const u = all.filter(noRes(F)); if (!pass) used = u;
+      if (lv === 'bm') {   // by SAP's bin: a coil counted elsewhere stays on its own bin
+        bySap().filter(noRes(F)).forEach(r => { const k = lotKey(r.bin === '—' ? { bin: '—' + r.phys, material: r.material, batch: r.batch, uom: r.uom } : r, lv); (g[k] = g[k] || []).push(r); });
       } else {
-        used.forEach(r => { const k = lineKey(r.bin, r.material, r.batch), o = latest[k]; if (!o || r.date + r.time > o.date + o.time) latest[k] = r; });
-        Object.keys(latest).forEach(x => { const r = latest[x], k = lotKey(sapLot(r)); (g[k] = g[k] || []).push(r); });
-        todo.forEach(r => { const k = lotKey(r); if (!g[k]) (g[k] = g[k] || []).push(r); else if (!isDone(g[k][0])) g[k].push(r); });
+        u.forEach(r => { const k = lineKey(r.bin, r.material, r.batch), o = latest[k]; if (!o || r.date + r.time > o.date + o.time) latest[k] = r; });
+        Object.keys(latest).forEach(x => { const r = latest[x], k = lotKey(sapLot(r), lv); (g[k] = g[k] || []).push(r); });
+        td.forEach(r => { const k = lotKey(r, lv); if (!g[k]) (g[k] = g[k] || []).push(r); else if (!isDone(g[k][0])) g[k].push(r); });
       }
       return Object.keys(g).map(k => { const a = g[k], did = a.filter(isDone), full = did.length && did.every(r => r.cnt != null);   // counted in another unit: no difference
         const cnt = a.some(r => r.cnt != null) ? SC.round3(a.reduce((s, r) => s + (r.cnt || 0), 0)) : null, sys = SC.round3(book[k] || 0);
         const src = [].concat(...did.map(r => r.src || []));
         return { wh: a[0].wh, whg: Array.from(grps[k] || new Set(a.map(r => r.whg).filter(v => v && v !== '—'))).sort().join(', ') || '—', sloc: Array.from(locs[k] || new Set(a.map(r => r.sloc).filter(v => v && v !== '—'))).sort().join(', '), bin: a[0].bin, phys: Array.from(new Set(src.map(c => c.bin))).join(', '), src: src, a: a, material: a[0].material, desc: a[0].desc, batch: sapLot(a[0]).batch, uom: a[0].uom, batches: new Set(a.map(r => r.batch)).size, bins: bins(did),
           sys: sys, cnt: cnt, diff: full ? SC.round3(cnt - sys) : null, res: did.length ? '' : 'todo' }; })
-        .map(x => Object.assign(x, { res: x.res || (x.diff == null ? 'na' : x.diff === 0 ? 'match' : x.diff < 0 ? 'short' : 'over') })).filter(x => inSel(CR.res, x.res)); };
+        .map(x => Object.assign(x, { res: x.res || (x.diff == null ? 'na' : x.diff === 0 ? 'match' : x.diff < 0 ? 'short' : 'over') })).filter(x => pass || inSel(CR.res, x.res)); };
     // Kim, 27 Dec 2026: "add edit for me". Admin / Supervisor / Reviewer type the right qty; it is saved as a new count
     // of that line (the latest count replaces the old one, both stay in the Counts tab), so the server needs no change.
     const canEd = DEMO || !!(S.user && (S.user.admin || S.user.supervisor || S.user.cmtOk));
@@ -3739,14 +3741,44 @@ ${rptFoot(src, nowS)}`;
     const others = (r, own) => { const p = remKey(CR.lv, r).split('|'), uom = String(r.uom || '').toUpperCase().slice(0, 10);
       const fit = (a, b, cut) => !a || !b || a === b || (cut && b.startsWith(a));
       return (byMat[p[0]] || []).filter(x => x.id !== own && x.uom === uom && fit(x.batch, p[1], x.cut) && fit(x.bin, p[2], x.cut)).reduce((a, x) => (!a || x.at > a.at ? x : a), null); };
-    const rid = r => remId(remKey(CR.lv, r), r.uom), tag = L => { L.forEach(r => { const m = CR.rem.map[rid(r)];
-      r.conf = m && m.k && near(m.c, r.cnt) && near(m.s, r.sys) ? m.k : ''; r.ok = r.conf === 'match';
-      r.note = !m ? '' : r.conf ? m.t : unauto(m.t);   // the automatic text goes when the confirmation lapses
+    const rid = (r, lv = CR.lv) => remId(remKey(lv, r), r.uom);
+    // Kim, 28 Dec 2026: "these 4 comparison sync together once the user confirmed?". A confirmation covers the stock lines
+    // under its row (bin + material + batch), and a row of any view is confirmed once all its lines are covered.
+    const held = (r, lv) => { const m = CR.rem.map[rid(r, lv)]; return m && m.k && near(m.c, r.cnt) && near(m.s, r.sys) ? m.k : ''; };
+    const lineSet = (lv, r) => [lv === 'bin' || lv === 'bm' ? String(r.bin === '—' ? '—' + r.phys : r.bin).toUpperCase() : '', String(r.material).toUpperCase(),
+      lv === 'bin' || lv === 'mb' ? String(sapLot(r).batch).toUpperCase().replace(/^0+(?=\d)/, '') : '', String(r.uom).toUpperCase()].join('|');
+    const under = (kids, lv, r) => (kids && kids[lineSet(lv, lv === 'bm' && r.a ? r.a[0] : r)]) || [];
+    let SY = null;
+    const sync = () => { if (SY) return SY;
+      const Y = { direct: [], covered: new Set(), atom: {}, kids: {} };
+      if (!Object.keys(CR.rem.map).some(id => CR.rem.map[id].k)) return (SY = Y);
+      // A search or a filter changes a total, so both the filtered and the whole-stock confirmations are read.
+      const cur = { F: P, sel: CR, td: open.filter(noRes(P)) };
+      const narrow = CR.q || ['who', 'wh', 'sloc', 'g1', 'g2'].some(k => asArr(CR[k]).length);
+      (narrow ? [cur, { F: { date: P.date }, sel: {}, td: open }] : [cur]).forEach(pass => {
+        const atoms = bySap().filter(noRes(pass.F));
+        atoms.forEach(a => { const k = lineSet('bin', a); if (!Y.atom[k]) Y.atom[k] = a; });
+        ['bin', 'bm', 'mb', 'mat'].forEach(lv => { const kids = {};
+          atoms.forEach(a => { const k = lineSet(lv, a); (kids[k] = kids[k] || []).push(lineSet('bin', a)); });
+          if (pass === cur) Y.kids[lv] = kids;
+          (lv === 'bin' ? atoms : totals(lv, pass)).forEach(r => { if (!held(r, lv)) return;
+            const u = under(kids, lv, r); u.forEach(x => Y.covered.add(x)); Y.direct.push({ lv: lv, r: r, under: u }); });
+        });
+      });
+      return (SY = Y); };
+    const kindOf = r => (r.res === 'over' ? 'over' : r.res === 'short' || (r.res === 'todo' && Number(r.sys) > 0) ? 'short' : 'match');
+    const tag = L => { L.forEach(r => { const m = CR.rem.map[rid(r)];
+      r.conf = held(r, CR.lv);
+      let via = false;   // confirmed in another view
+      if (!r.conf) { const Y = sync(), u = under(Y.kids[CR.lv], CR.lv, r); if (u.length && u.every(x => Y.covered.has(x))) { r.conf = kindOf(r); via = true; } }
+      r.ok = r.conf === 'match';
+      r.note = !m ? '' : r.conf && !via ? m.t : unauto(m.t);   // the automatic text goes when the confirmation lapses
       // Kim, 27 Dec 2026: "keep only the latest remark". The row's own remark or confirmation, or a newer one from another view.
-      const o = others(r, rid(r)), newer = !!o && (!(r.note || r.conf) || o.at > (m.at || ''));
+      const o = others(r, rid(r)), newer = !!o && (!(r.note || (r.conf && !via)) || o.at > ((m && m.at) || ''));
       r.more = newer ? o.t : ''; if (newer) r.note = '';
+      if (via) r.note = [autoText(r, r.conf), r.note].filter(Boolean).join(' · ');
       r.status = r.conf ? '✓ ' + T('បានបញ្ជាក់', 'Confirmed') + (r.conf === 'over' ? ' ' + T('លើស', 'Over') : r.conf === 'short' ? ' ' + T('ខ្វះ', 'Short') : '') : ''; r.remark = r.more || r.note; }); return L; };
-    const item = (r, t, k) => ({ id: rid(r), material: remKey(CR.lv, r), uom: r.uom, desc: r.desc, cnt: r.cnt, sys: r.sys, val: { t: t, k: k } });
+    const item = (r, t, k, lv = CR.lv) => ({ id: rid(r, lv), material: remKey(lv, r), uom: r.uom, desc: r.desc, cnt: r.cnt, sys: r.sys, val: { t: t, k: k } });
     const own = canEd ? crOwn() : [];
     const rmTd = (r, i) => (canEd ? `<td class="crrm"><select data-crrm="${i}"${lk(r)} aria-label="${T('កំណត់សម្គាល់', 'Remark')}"><option value="">—</option><option value="__other">✎ ${T('វាយថ្មី…', 'Type new…')}</option>${crOpts(r.note, own)}</select>${r.more ? `<div class="crmore">${esc(r.more)}</div>` : ''}</td>` : `<td class="crrm">${esc(r.remark)}</td>`);
     const stTd = r => `<td class="crst">${r.status ? `<span class="crok ${r.conf}">${esc(r.status)}</span>` : '—'}</td>`;
@@ -3808,7 +3840,7 @@ ${rptFoot(src, nowS)}`;
       const spot = CR.lv !== 'bm';
       if (spot) { const got = new Set(used.map(r => lot(sapLot(r)))); shown = used.concat(todo.filter(r => !got.has(lot(r)))); }
       if (bm) shown = [].concat(...L.map(g => g.a));
-      else { const left = new Set(L.map(lotKey)); shown = shown.filter(r => left.has(lotKey(sapLot(r)))); }
+      else { const left = new Set(L.map(r => lotKey(r))); shown = shown.filter(r => left.has(lotKey(sapLot(r)))); }
       const names = { whg: 'WH Group', wh: T('ឃ្លាំង', 'Warehouse'), bin: T('ទីតាំង', 'Bin'), phys: T('ទីតាំងជាក់ស្តែង', 'Physical Bin'), material: T('សម្ភារៈ', 'Material'), desc: T('ការពិពណ៌នា', 'Description'), batch: 'Batch', batches: T('ចំនួន Batch', 'Batches'),
         bins: T('ទីតាំង', 'Bins'), sys: T('ប្រព័ន្ធ', 'System'), cnt: T('រាប់បាន', 'Counted'), diff: T('ខុសគ្នា', 'Diff'), status: T('ស្ថានភាព', 'Status'), remark: T('កំណត់សម្គាល់', 'Remark'), sloc: 'SLoc' };
       const heads = keys.map(k => names[k]), isNum = k => ['batches', 'bins', 'sys', 'cnt', 'diff'].indexOf(k) >= 0;
@@ -3909,6 +3941,17 @@ ${rptFoot(src, nowS)}`;
         const C = L.filter(takes), undo = !!C.length && C.every(r => r.conf === k);
         c.textContent = (undo ? '↺ ' + T('ដក៖ ', 'Undo: ') : '✓ ') + label + (C.length ? ` (${C.length})` : ''); });
       if (a) { a.checked = !!n && allLines().every(r => CR.sel.has(rid(r))); a.indeterminate = !!n && !a.checked; } };
+    // Undo: every view's confirmation over these lines is removed. Other lines it covered keep theirs, line by line.
+    const unconfirm = (C, own) => { const Y = sync(), out = {}, put = x => { out[x.id] = x; };
+      const U = new Set([].concat(...C.map(r => under(Y.kids[CR.lv], CR.lv, r))));
+      const gone = Y.direct.filter(d => d.under.some(x => U.has(x))), off = new Set(gone.map(d => rid(d.r, d.lv))), still = new Set();
+      Y.direct.forEach(d => { if (!off.has(rid(d.r, d.lv))) d.under.forEach(x => still.add(x)); });
+      gone.forEach(d => put(item(d.r, unauto(CR.rem.map[rid(d.r, d.lv)].t), '', d.lv)));
+      gone.forEach(d => d.under.forEach(x => { if (U.has(x) || still.has(x)) return; still.add(x);
+        const a = Y.atom[x], k = kindOf(a), m = CR.rem.map[rid(a, 'bin')];
+        put(item(a, [autoText(a, k), unauto(m && m.t)].filter(Boolean).join(' · '), k, 'bin')); }));
+      own.forEach(put);
+      return Object.keys(out).map(id => out[id]); };
     // Kim, 28 Dec 2026: "user manually input and put it as dropdown for next use": typed in the cell, then offered in every list.
     const typeRemark = (why, r) => { const inp = document.createElement('input'); let over = false;
       inp.type = 'text'; inp.maxLength = 300; inp.className = 'crtype'; inp.value = r.remark || ''; inp.placeholder = T('វាយ ហើយចុច Enter', 'Type, then Enter');
@@ -3961,8 +4004,8 @@ ${rptFoot(src, nowS)}`;
       if (!C.length) return toast(k === 'match' ? T('ជួរទាំងនេះមិនទាន់រាប់', 'These lines are not counted yet, so there is nothing to confirm.')
         : k === 'over' ? T('គ្មានជួរលើសត្រូវបានគូស', 'None of the ticked lines is over.') : T('គ្មានជួរខ្វះត្រូវបានគូស', 'None of the ticked lines is short.'));
       const undo = C.every(r => r.conf === k); CR.sel.clear();
-      remSave(C.map(r => { const rest = unauto(r.remark); return item(r, undo ? rest : [autoText(r, k), rest].filter(Boolean).join(' · '), undo ? '' : k); }),   // the remark stays when the status changes
-        skip ? T('បានរក្សាទុក។ ជួរត្រូវបានរំលង៖ ', 'Saved. Lines skipped: ') + skip : '');
+      const own = C.map(r => { const rest = unauto(r.remark); return item(r, undo ? rest : [autoText(r, k), rest].filter(Boolean).join(' · '), undo ? '' : k); });   // the remark stays when the status changes
+      remSave(undo ? unconfirm(C, own) : own, skip ? T('បានរក្សាទុក។ ជួរត្រូវបានរំលង៖ ', 'Saved. Lines skipped: ') + skip : '');
     }; });
     mark();
     $$('[data-crg]').forEach(tr => { tr.onclick = () => { const k = CR.by + '|' + countrep.G[Number(tr.dataset.crg)].name; CR.open[k] = !CR.open[k]; countrep(); }; });
