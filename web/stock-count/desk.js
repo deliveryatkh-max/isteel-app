@@ -3239,23 +3239,38 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   function crEdit(g, L) {
     const bg = document.createElement('div'); bg.className = 'sheet-bg';
     const was = r => (r.cnt == null ? '' : String(r.cnt));
+    // Only a server with the newer Stock.gs can save another day, so the box shows only then.
+    const backDays = DEMO ? 7 : S.settings && S.settings.backDays != null ? Number(S.settings.backDays) : null;
+    const last = L.map(r => r.date || '').sort().pop() || '';
     bg.innerHTML = `<div class="sheet sappop credpop" role="dialog" aria-modal="true">
       <div class="sheet-top"><b>✏️ ${esc(g.phys || g.bin)}</b><button type="button" class="icon-btn dark" data-x aria-label="${T('បិទ', 'Close')}">✕</button></div>
       <p>${esc(g.material)} · ${esc(g.desc || '')}</p>
       <table class="rep cretab" data-nosort data-nocols><thead><tr><th data-nosort>Batch</th><th data-nosort class="num">${T('ប្រព័ន្ធ', 'System')}</th><th data-nosort class="num">${T('រាប់បាន', 'Counted')} (${esc(g.uom)})</th></tr></thead><tbody>
       ${L.map((r, i) => `<tr><td>${esc(r.batch || '—')}${L.some(x => x.bin !== L[0].bin) ? '<br><small class="muted">' + esc(r.bin) + '</small>' : ''}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys)}</td><td class="num"><input type="text" inputmode="${SC.isKg(r.uom) ? 'decimal' : 'numeric'}" autocomplete="off" data-q="${i}" value="${esc(was(r))}"></td></tr>`).join('')}
       </tbody></table>
+      ${backDays == null ? '' : `<div class="crback"><label>📅 ${T('ថ្ងៃរាប់', 'Count date')} <input type="date" data-day value="${dAgo(0)}" min="${dAgo(backDays)}" max="${dAgo(0)}"${backDays ? '' : ' disabled'}></label>
+        ${S.user && S.user.admin ? `<label>${T('អនុញ្ញាតថយក្រោយ (ថ្ងៃ)', 'Days back allowed')} <input type="number" data-days min="0" max="60" value="${backDays}"></label>` : ''}</div>
+      <p class="muted" data-newer hidden></p>`}
       <p class="muted">${T('បើមិនមានទេ វាយ 0។ ឈ្មោះអ្នកនឹងបង្ហាញជាអ្នករាប់។', 'Type 0 if it is not there. Your name will show as the counter.')}</p>
       <div class="popft"><button type="button" class="btn ghost" data-x>${T('បោះបង់', 'Cancel')}</button><button type="button" class="btn ok" data-ok>✓ ${T('រក្សាទុក', 'Save')}</button></div></div>`;
     document.body.appendChild(bg);
     const shut = () => bg.remove(), ok = bg.querySelector('[data-ok]');
     bg.querySelectorAll('[data-x]').forEach(b => { b.onclick = shut; });
+    const day = bg.querySelector('[data-day]'), days = bg.querySelector('[data-days]');
+    if (day) day.onchange = () => { const n = bg.querySelector('[data-newer]'); n.hidden = !(day.value && day.value < last);
+      n.textContent = T('ការរាប់ថ្មីជាងនៅថ្ងៃ ', 'The newer count on ') + last + T(' នៅតែជាការរាប់បច្ចុប្បន្ន។', ' stays as the current one.'); };
+    // An admin's new limit is saved at once and moves the calendar.
+    if (days) days.onchange = () => { const n = Math.max(0, Math.min(60, Math.floor(Number(days.value) || 0))); days.value = n;
+      const was = S.settings && S.settings.backDays; if (S.settings) S.settings.backDays = n; day.min = dAgo(n); day.disabled = !n; if (!n || day.value < day.min) { day.value = dAgo(0); day.onchange(); }
+      if (!DEMO) SC.api('countBackSave', { days: n }).then(() => toast(T('បានរក្សាទុក', 'Saved')), e => { if (S.settings) S.settings.backDays = was; toast(T('មិនបានរក្សាទុក៖ ', 'Not saved: ') + e.message); }); };
     ok.onclick = () => {
-      const done = [];
+      const done = [], date = (day && day.value) || dAgo(0), back = date !== dAgo(0);
+      if (back && date < day.min) return toast(T('ថ្ងៃនេះហួសកំណត់', 'That date is too far back.'));
+      const typed = Array.from(bg.querySelectorAll('[data-q]')).some(inp => inp.value.replace(/,/g, '').trim() !== was(L[Number(inp.dataset.q)]));
       for (const inp of bg.querySelectorAll('[data-q]')) {
         const r = L[Number(inp.dataset.q)], v = inp.value.replace(/,/g, '').trim();
         inp.classList.remove('bad');
-        if (v === was(r)) continue;
+        if (v === was(r) && (typed || !back || v === '')) continue;   // a new date alone saves the shown qty on that day
         if (!(SC.isKg(r.uom) ? /^\d+(\.\d*)?$/ : /^\d+$/).test(v)) { inp.classList.add('bad'); inp.focus(); return toast(T('វាយចំនួន (0 បើមិនមាន)', 'Type a number (0 if not there).')); }
         const lot = x => String(x).toUpperCase().replace(/^0+(?=\d)/, '');
         const hits = (S.stock || []).filter(l => String(l.bin).toUpperCase() === String(r.bin).toUpperCase() && String(l.material).toUpperCase() === String(r.material).toUpperCase() && lot(l.batch) === lot(r.batch));
@@ -3264,12 +3279,12 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       if (!done.length) return shut();
       const line = x => Object.assign(x.s ? { material: x.s.material, batch: x.s.batch, sloc: x.s.sloc }
         : { material: x.r.material, batch: x.r.batch, sloc: x.r.sloc === '—' ? '' : x.r.sloc, extra: true, uom: x.r.uom },
-        { bundles: '', kg: SC.isKg(x.r.uom) ? x.q : '', pieces: SC.isKg(x.r.uom) ? '' : x.q, remark: 'Edited in Count report' });
+        { bundles: '', kg: SC.isKg(x.r.uom) ? x.q : '', pieces: SC.isKg(x.r.uom) ? '' : x.q, remark: 'Edited in Count report' }, back && x.r.sys != null ? { sys: x.r.sys } : null);
       // Kim, 27 Dec 2026: "saving is slow". The popup closes and the report shows the new qty at once; it is sent behind.
       // One send per bin: a row can hold coils counted in more than one place.
-      const pls = Array.from(new Set(done.map(x => x.r.bin))).map(bin => ({ bin: bin, lines: done.filter(x => x.r.bin === bin).map(line), photo: '', note: '',
+      const pls = Array.from(new Set(done.map(x => x.r.bin))).map(bin => Object.assign(back ? { countDate: date } : {}, { bin: bin, lines: done.filter(x => x.r.bin === bin).map(line), photo: '', note: '',
         requestId: 'cred-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) }));
-      crSaved(done); shut(); crRedraw(); toast(T('បានរក្សាទុក', 'Saved'));
+      crSaved(done, date); shut(); crRedraw(); toast(T('បានរក្សាទុក', 'Saved'));
       if (DEMO) return;
       pls.forEach(pl => SC.sendCount(pl).then(now => {
         if (!now) return toast(T('មិនទាន់ផ្ញើបាន នឹងផ្ញើម្តងទៀត', 'Not sent yet. It will be sent again.'));
@@ -3288,19 +3303,19 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     setTimeout(() => { const n = document.querySelector('.screp'); if (n) { n.scrollTop = top; n.scrollLeft = left; } window.scrollTo(0, y); }, 10);
   }
   // Show a saved edit at once; the history is read again behind it.
-  function crSaved(done) {
-    const today = dAgo(0), time = new Date().toTimeString().slice(0, 5), who = (S.user && (S.user.fullName || S.user.name)) || '', H = CR.hist;
+  function crSaved(done, date) {
+    const today = date || dAgo(0), time = today === dAgo(0) ? new Date().toTimeString().slice(0, 5) : '23:59', who = (S.user && (S.user.fullName || S.user.name)) || '', H = CR.hist;
     const rows = done.map(x => {
       let s = x.s;
       if (!s) { s = { bin: x.r.bin, material: x.r.material, desc: x.r.desc, batch: x.r.batch, sloc: x.r.sloc === '—' ? '' : x.r.sloc, uom: x.r.uom, book: 0, extra: true }; if (S.stock) S.stock.push(s); }
       const book = Number(s.book) || 0;
-      Object.assign(s, { counted: x.q, diff: SC.round3(x.q - book), countDate: today + ' ' + time, countedBy: who });
-      return [today, time, who, x.r.bin, x.r.material, x.r.desc, s.batch, s.sloc, x.r.uom, book, '', SC.isKg(x.r.uom) ? x.q : '', SC.isKg(x.r.uom) ? '' : x.q];
+      if (!s.countDate || String(s.countDate).slice(0, 10) <= today) Object.assign(s, { counted: x.q, diff: SC.round3(x.q - book), countDate: today + ' ' + time, countedBy: who });   // an older day does not replace a newer count
+      return [today, time, who, x.r.bin, x.r.material, x.r.desc, s.batch, s.sloc, x.r.uom, today !== dAgo(0) && x.r.sys != null ? x.r.sys : book, '', SC.isKg(x.r.uom) ? x.q : '', SC.isKg(x.r.uom) ? '' : x.q];
     });
     if (H && !H.off) {
       const id = a => [a[3], a[4], a[6]].join('|').toUpperCase(), mine = new Set(rows.map(id));
       if (H.by[today]) H.by[today] = H.by[today].filter(a => !mine.has(id(a))).concat(rows);
-      else if (H.dates.indexOf(today) < 0) { H.by[today] = rows; H.dates.unshift(today); }
+      else if (H.dates.indexOf(today) < 0) { H.by[today] = rows; H.dates.push(today); H.dates.sort().reverse(); }
       H.at = Date.now();   // not read again until the server has the edit
     }
     if (CR.date && CR.date.length && CR.date.indexOf(today) < 0) CR.date = CR.date.concat([today]);
@@ -3408,6 +3423,12 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // Shown at once, sent behind. A server with the older Stock.gs saves one line per send, so it takes 100 at most.
   // items = lines with val { t: remark, k: '' | 'match' | 'over' | 'short' = what was confirmed } (both empty removes the line's row).
   const CR_CONF = { 'Confirmed match': 'match', 'Confirmed over': 'over', 'Confirmed short': 'short' };
+  // Kim, 28 Dec 2026: "auto comment when user click confirm any button": "Confirmed short -5", "Confirmed over 1970".
+  // It goes in front of a remark already there, which stays.
+  const AUTO = /^Confirmed (?:match|short -[\d.]+|over [\d.]+)(?: · |$)/;
+  const unauto = t => String(t || '').replace(AUTO, '');
+  const autoText = (r, k) => (k === 'match' ? 'Confirmed match' : k === 'over' ? 'Confirmed over ' + SC.round3(Math.abs(Number(r.diff)))
+    : 'Confirmed short -' + SC.round3(Math.abs(Number(r.res === 'todo' ? r.sys : r.diff))));
   function remSave(items, msg, quiet) {
     const R = CR.rem, was = {};
     const put = (id, v) => { if (v) R.map[id] = v; else delete R.map[id]; };
@@ -3420,14 +3441,21 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const saved = () => toast(msg || T('បានរក្សាទុក', 'Saved'));
     if (DEMO) return saved();
     const row = x => ({ material: x.material, uom: x.uom, desc: x.desc, counted: x.v && x.v.c != null ? x.v.c : '', app: x.v && x.v.s != null ? x.v.s : '' });
-    const groups = new Map();   // one send for all lines that get the same flag and text
-    items.forEach(x => { const reason = x.v ? (x.v.k ? 'Confirmed ' + x.v.k : 'Count report') : '', note = x.v ? x.v.t : '', k = reason + '\n' + note;
-      if (!groups.has(k)) groups.set(k, { reason: reason, note: note, L: [] });
-      groups.get(k).L.push(x); });
+    const noteOf = x => (x.v ? x.v.t : ''), byReason = new Map();
+    items.forEach(x => { const reason = x.v ? (x.v.k ? 'Confirmed ' + x.v.k : 'Count report') : ''; if (!byReason.has(reason)) byReason.set(reason, []); byReason.get(reason).push(x); });
     (async () => {
       let old = false, singles = 0, fail = null;
       try {
-        for (const g of groups.values()) {
+        const groups = [];
+        for (const [reason, L] of byReason) {
+          const notes = new Map(); L.forEach(x => { const t = noteOf(x); if (!notes.has(t)) notes.set(t, []); notes.get(t).push(x); });
+          if (notes.size > 1) {
+            const res = await SC.api('stkCmtSave', Object.assign({ date: R.d, reason: reason, note: '', rows: L.map(x => Object.assign(row(x), { note: noteOf(x) })) }, row(L[0])));
+            if (res && res.perRow) { L.forEach(done); continue; }
+          }
+          notes.forEach((list, note) => groups.push({ reason: reason, note: note, L: list }));
+        }
+        for (const g of groups) {
           const base = { date: R.d, reason: g.reason, note: g.note };
           let i = 0;
           if (!old) {
@@ -3452,8 +3480,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // Kim, 27 Dec 2026: "dropdown reason or remark, user can manual input other text". Stored in English so everyone reads the same.
   const CR_WHY = [['Re-count', 'រាប់ឡើងវិញ'], ['Investigate', 'ត្រូវពិនិត្យបន្ថែម'], ['Work Center', 'នៅ Work Center'], ['Wrong bin', 'ខុសទីតាំង'], ['Wrong batch', 'ខុស Batch'], ['Input error', 'វាយខុស'], ['SAP not posted', 'SAP មិនទាន់ Post']];
   const crTyped = () => { try { return asArr(JSON.parse(localStorage.getItem('sc_cr_typed') || '[]')); } catch (e) { return []; } };
-  const crKeep = list => { const t = list.filter(x => x && !CR_WHY.some(a => a[0] === x)); if (t.length) localStorage.setItem('sc_cr_typed', JSON.stringify(Array.from(new Set(t.concat(crTyped()))).slice(0, 30))); };
-  const crOwn = () => Array.from(new Set(crTyped().concat(Object.values((CR.rem && CR.rem.map) || {}).map(v => v.t)))).filter(t => t && !CR_WHY.some(a => a[0] === t)).slice(0, 30).sort();
+  const crKeep = list => { const t = list.filter(x => x && !AUTO.test(x) && !CR_WHY.some(a => a[0] === x)); if (t.length) localStorage.setItem('sc_cr_typed', JSON.stringify(Array.from(new Set(t.concat(crTyped()))).slice(0, 30))); };
+  const crOwn = () => Array.from(new Set(crTyped().concat(Object.values((CR.rem && CR.rem.map) || {}).map(v => v.t)))).filter(t => t && !AUTO.test(t) && !CR_WHY.some(a => a[0] === t)).slice(0, 30).sort();
   const crOpts = (val, own) => CR_WHY.map(a => [a[0], T(a[1], a[0])]).concat((val && !own.includes(val) && !CR_WHY.some(a => a[0] === val) ? own.concat(val) : own).map(v => [v, v]))
     .map(o => `<option value="${esc(o[0])}"${o[0] === val ? ' selected' : ''}>${esc(o[1])}</option>`).join('');
   const crHidden = () => { try { return new Set(JSON.parse(localStorage.getItem('sc_cr_hide') || '[]')); } catch (e) { return new Set(); } };
@@ -3683,14 +3711,15 @@ ${rptFoot(src, nowS)}`;
     // A confirmation holds only while the counted and system qty are the ones that were confirmed.
     const near = (a, b) => (a === '' || a == null ? b == null || b === '' : b != null && b !== '' && Math.abs(Number(a) - Number(b)) < 0.01);
     const byMat = {};
-    Object.keys(CR.rem.map).forEach(id => { const v = CR.rem.map[id], at = id.lastIndexOf('#'), key = id.slice(0, at), p = key.split('|');
-      if (v.t) (byMat[p[0]] = byMat[p[0]] || []).push({ id: id, batch: p[1] || '', bin: p[2] || '', uom: id.slice(at + 1), cut: key.length >= 40, t: v.t, at: v.at || '' }); });
+    Object.keys(CR.rem.map).forEach(id => { const v = CR.rem.map[id], at = id.lastIndexOf('#'), key = id.slice(0, at), p = key.split('|'), t = unauto(v.t);
+      if (t) (byMat[p[0]] = byMat[p[0]] || []).push({ id: id, batch: p[1] || '', bin: p[2] || '', uom: id.slice(at + 1), cut: key.length >= 40, t: t, at: v.at || '' }); });
     // Same material, and no clash of batch or bin (blank = the view added them up). Gives the newest one typed in another view.
     const others = (r, own) => { const p = remKey(CR.lv, r).split('|'), uom = String(r.uom || '').toUpperCase().slice(0, 10);
       const fit = (a, b, cut) => !a || !b || a === b || (cut && b.startsWith(a));
       return (byMat[p[0]] || []).filter(x => x.id !== own && x.uom === uom && fit(x.batch, p[1], x.cut) && fit(x.bin, p[2], x.cut)).reduce((a, x) => (!a || x.at > a.at ? x : a), null); };
     const rid = r => remId(remKey(CR.lv, r), r.uom), tag = L => { L.forEach(r => { const m = CR.rem.map[rid(r)];
-      r.note = m ? m.t : ''; r.conf = m && m.k && near(m.c, r.cnt) && near(m.s, r.sys) ? m.k : ''; r.ok = r.conf === 'match';
+      r.conf = m && m.k && near(m.c, r.cnt) && near(m.s, r.sys) ? m.k : ''; r.ok = r.conf === 'match';
+      r.note = !m ? '' : r.conf ? m.t : unauto(m.t);   // the automatic text goes when the confirmation lapses
       // Kim, 27 Dec 2026: "keep only the latest remark". The row's own remark or confirmation, or a newer one from another view.
       const o = others(r, rid(r)), newer = !!o && (!(r.note || r.conf) || o.at > (m.at || ''));
       r.more = newer ? o.t : ''; if (newer) r.note = '';
@@ -3703,8 +3732,8 @@ ${rptFoot(src, nowS)}`;
     const ckTd = (r, i) => (canEd ? `<td class="crck"><input type="checkbox" data-crck="${i}"${CR.sel.has(rid(r)) ? ' checked' : ''}></td>` : ''), ck = canEd ? 1 : 0;
     let graded = rows, shown = CR.tab === 'list' ? rows.concat(todo) : rows;   // what the tiles count and Excel gets: the rows of the chosen view
     // Kim, 27 Dec 2026: "add filter remark". A row's remark is known only after the view adds its lines up, so it is picked here.
-    const byRemark = L => { const keysOf = r => { const a = (r.ok ? ['__ok'] : []).concat(r.more || r.note || []); return a.length ? a : ['__none']; };
-      const name = v => { if (v === '__ok') return '✓ ' + T('បានបញ្ជាក់', 'Confirmed'); if (v === '__none') return T('គ្មានកំណត់សម្គាល់', 'No remark');
+    const byRemark = L => { const keysOf = r => { const a = (r.conf ? [r.ok ? '__ok' : '__' + r.conf] : []).concat(unauto(r.more || r.note) || []); return a.length ? a : ['__none']; };
+      const name = v => { if (v === '__ok') return '✓ ' + T('បានបញ្ជាក់', 'Confirmed'); if (v === '__over') return '✓ ' + T('បានបញ្ជាក់ថាលើស', 'Confirmed Over'); if (v === '__short') return '✓ ' + T('បានបញ្ជាក់ថាខ្វះ', 'Confirmed Short'); if (v === '__none') return T('គ្មានកំណត់សម្គាល់', 'No remark');
         const x = CR_WHY.find(a => a[0] === v); return x ? T(x[1], x[0]) : v; };
       const opts = withSel(new Set([].concat(...L.map(keysOf))), CR.rmk).map(v => [v, name(v)]);
       FILTERS.push(['rmk', T('កំណត់សម្គាល់', 'Remark'), opts]);
@@ -3907,7 +3936,7 @@ ${rptFoot(src, nowS)}`;
       if (!C.length) return toast(k === 'match' ? T('ជួរទាំងនេះមិនទាន់រាប់', 'These lines are not counted yet, so there is nothing to confirm.')
         : k === 'over' ? T('គ្មានជួរលើសត្រូវបានគូស', 'None of the ticked lines is over.') : T('គ្មានជួរខ្វះត្រូវបានគូស', 'None of the ticked lines is short.'));
       const undo = C.every(r => r.conf === k); CR.sel.clear();
-      remSave(C.map(r => item(r, r.remark || '', undo ? '' : k)),   // Kim, 28 Dec 2026: the remark stays when the status changes
+      remSave(C.map(r => { const rest = unauto(r.remark); return item(r, undo ? rest : [autoText(r, k), rest].filter(Boolean).join(' · '), undo ? '' : k); }),   // the remark stays when the status changes
         skip ? T('បានរក្សាទុក។ ជួរត្រូវបានរំលង៖ ', 'Saved. Lines skipped: ') + skip : '');
     }; });
     mark();
@@ -3920,7 +3949,7 @@ ${rptFoot(src, nowS)}`;
       CR.tab = 'list'; CR.sort = null; countrep(); }; });
     $('#crRe').onclick = () => { CR.hist = null; CR.led = null; if (CR.rem) CR.rem.at = 0; if (window.SC_REFRESH) window.SC_REFRESH(); };
     crLoad(); crMoves();
-    $('#crPdf').onclick = () => countPdf(countrep.pdfRows || [], { lv: CR.tab === 'list' ? CR.lv : 'bin', date: asArr(CR.date), wh: asArr(CR.wh), sloc: asArr(CR.sloc), rmk: CR.tab === 'list' ? asArr(CR.rmk).map(v => (v === '__ok' ? 'Confirmed' : v === '__none' ? 'No remark' : v)) : [] });
+    $('#crPdf').onclick = () => countPdf(countrep.pdfRows || [], { lv: CR.tab === 'list' ? CR.lv : 'bin', date: asArr(CR.date), wh: asArr(CR.wh), sloc: asArr(CR.sloc), rmk: CR.tab === 'list' ? asArr(CR.rmk).map(v => (v === '__ok' ? 'Confirmed' : v === '__over' ? 'Confirmed Over' : v === '__short' ? 'Confirmed Short' : v === '__none' ? 'No remark' : v)) : [] });
     $('#crCsv').onclick = () => download('Count report ' + (CR.date.length === 1 ? CR.date[0] : dAgo(0)) + '.csv', CR.tab === 'list' && CR.lv !== 'bin' ? countrep.csv : [['Date', 'Time', 'Counter', 'WH Group', 'Warehouse', 'Bin', 'Physical Bin', 'SLoc', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Counted', 'Diff', 'Result', 'Status', 'Remark']]
       .concat(shown.map(r => [r.date, r.time, r.who, r.whg, r.wh, r.bin, r.phys || (r.res === 'todo' || r.src ? '' : r.bin), r.sloc, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res), r.status || '', r.remark || ''])));
   }

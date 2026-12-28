@@ -92,6 +92,7 @@ function route_(action, p, user) {
     case 'varList': return varList_(user);
     case 'stkCmtList': return stkCmtList_(user, p);
     case 'stkCmtSave': return withLock_(() => stkCmtSave_(user, p));
+    case 'countBackSave': return withLock_(() => countBackSave_(user, p));
     case 'varUpdate': return withLock_(() => varUpdate_(user, p));
     case 'applyPlan': return applyPlan_(user, p);
     case 'applyDo': return withLock_(() => applyDo_(user, p));
@@ -1236,7 +1237,19 @@ function whMap_() {
 function settings_() {
   const m = {};
   objs_(SH.SET, SET_COLS).forEach(r => { m[r.Setting] = r.Value; });
-  return { tol: Number(m.TOLERANCE_PCS) || 0, listSize: Number(m.DAILY_LIST_SIZE) || 20, win: Number(m.ACCURACY_WINDOW) || 10, addBin: !/^(no|n|false|0|off)$/i.test(String(m.ADD_BIN_ENABLED == null ? 'Yes' : m.ADD_BIN_ENABLED).trim()), hasAddBin: m.ADD_BIN_ENABLED != null };
+  return { tol: Number(m.TOLERANCE_PCS) || 0, listSize: Number(m.DAILY_LIST_SIZE) || 20, win: Number(m.ACCURACY_WINDOW) || 10, addBin: !/^(no|n|false|0|off)$/i.test(String(m.ADD_BIN_ENABLED == null ? 'Yes' : m.ADD_BIN_ENABLED).trim()), hasAddBin: m.ADD_BIN_ENABLED != null,
+    backDays: m.COUNT_BACK_DAYS == null || m.COUNT_BACK_DAYS === '' ? 7 : backDays_(m.COUNT_BACK_DAYS) };
+}
+
+// Kim, 28 Dec 2026: an edited count may be dated up to this many days back (setting COUNT_BACK_DAYS, set by an admin).
+function backDays_(v) { return Math.max(0, Math.min(60, Math.floor(Number(v) || 0))); }
+function countBackSave_(user, p) {
+  if (!counter_(user).admin) fail_('AUTH', 'Only admins can change this.', 'មានតែអ្នកគ្រប់គ្រងទេ ដែលអាចកែបាន។');
+  const days = backDays_(p.days);
+  const list = objs_(SH.SET, SET_COLS).filter(r => r.Setting !== 'COUNT_BACK_DAYS');
+  list.push({ Setting: 'COUNT_BACK_DAYS', Value: String(days), Note: 'How many days back a count may be dated in the Count report.' });
+  writeObjs_(SH.SET, SET_COLS, list);
+  return { days: days };
 }
 
 // Bin Master is the storage-bin master list: the bin code is the "STORAGE BIN" column (or "Bin"), Warehouse and Active.
@@ -1492,10 +1505,10 @@ function stkCmtSave_(user, p) {
   const key = (mat, uom) => String(mat).toUpperCase() + '\n' + String(uom).toUpperCase(), mine = new Set(items.map(i => key(i.mat, i.uom)));
   const keep = objs_(SH.CMT, CMT_COLS).filter(r => !(r.Date === d && mine.has(key(r.Material, r.UoM)))), reason = clip_(p.reason, 60);
   const nv = v => (v == null || v === '' ? '' : String(num_(v))), by = name_(who, user), at = fmt_(new Date(), 'yyyy-MM-dd HH:mm');
-  const added = reason ? items.map(i => ({ Date: d, Material: i.mat, UoM: i.uom, Description: clip_(i.x.desc, 120), Reason: reason, Note: clip_(p.note, 300),
+  const added = reason ? items.map(i => ({ Date: d, Material: i.mat, UoM: i.uom, Description: clip_(i.x.desc, 120), Reason: reason, Note: clip_(i.x.note != null ? i.x.note : p.note, 300),
     App: nv(i.x.app), Counted: nv(i.x.counted), SAP: nv(i.x.sap), By: by, At: at })) : [];
   writeObjs_(SH.CMT, CMT_COLS, keep.concat(added).slice(-20000));
-  return many ? { row: added[0] || null, rows: added.length } : { row: added[0] || null };
+  return many ? { row: added[0] || null, rows: added.length, perRow: true } : { row: added[0] || null };
 }
 function varList_(user) {
   const see = seeFn_(counter_(user));
@@ -1662,7 +1675,7 @@ function boot_(user) {
   }
   const stock = sh.stock, list = sh.list, products = sh.products, dash = sh.dash;
   return { whSloc: whMap_().sloc, user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who),
-      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin, countExtra: true },
+      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin, countExtra: true, backDays: st.backDays },
     today: sh.today, bins: list, stock: stock, products: products, binCount: list.length, binSrc: sh.binSrc, dash: dash, ms: tm };
 }
 
@@ -1806,8 +1819,16 @@ function submit_(user, c) {
   });
   // No photo rule for now: Kim's Counts tab has no Diff / Status / Photo columns (13 Nov). A photo is still saved when one is sent.
 
-  const now = new Date();
-  const id = 'SC' + fmt_(now, 'yyMMddHHmmss') + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
+  const real = new Date(), today = fmt_(real, 'yyyy-MM-dd');
+  // A count dated back (edited in the Count report) is stamped 23:59 of that day, so it is the latest count of the day.
+  const back = String(c.countDate || '').trim() === today ? '' : String(c.countDate || '').trim();
+  if (back) {
+    if (!(who.admin || /supervisor/i.test(String(who.role || '')) || cmtOk_(who))) fail_('DENIED', 'Only supervisors, reviewers and admins can date a count back.');
+    const first = fmt_(new Date(real.getTime() - st.backDays * 864e5), 'yyyy-MM-dd');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(back) || back > today || back < first) fail_('BAD', 'A count can be dated at most ' + st.backDays + ' days back.', 'ការរាប់អាចថយក្រោយបានត្រឹម ' + st.backDays + ' ថ្ងៃ។');
+  }
+  const now = back ? Utilities.parseDate(back + ' 23:59', Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : real;
+  const id = 'SC' + fmt_(real, 'yyMMddHHmmss') + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
   const photo = c.photo ? savePhoto_(id, c.photo) : '';
   const cnt = sheet_(SH.CNT, CNT_COLS);
   const stk = sheet_(SH.STK, STK_COLS);
@@ -1816,13 +1837,14 @@ function submit_(user, c) {
   // Kim, 25 Dec 2026: Actual Bin = where it was counted; SAP Bin = where the stock list has it (another bin when found here).
   const code = v => String(v).replace(/^0+(?=\d)/, '').toUpperCase();
   const sapBin = x => (x.book ? b.bin : [...new Set(all.filter(y => y.book > 0 && x.batch && y.bin.toUpperCase() !== b.bin.toUpperCase() && code(y.material) === code(x.material) && String(y.batch).toUpperCase() === String(x.batch).toUpperCase()).map(y => y.bin))].join(', '));
-  appendCounts_(cnt, rows.map((r, i) => { const l = lines[i]; return { id: id, type: 'Count', now: now, bin: b.bin, sapBin: sapBin(r.s), s: r.s, bundles: num(l.bundles), kg: num(l.kg), pieces: num(l.pieces),
-    counted: r.counted, diff: r.diff, status: r.status, photo: photo, by: by, remark: clip_(l.remark, 200), note: clip_(c.note, 200),
+  appendCounts_(cnt, rows.map((r, i) => { const l = lines[i]; return { id: id, type: 'Count', now: now, bin: b.bin, sapBin: sapBin(r.s), s: back && l.sys != null && l.sys !== '' ? Object.assign({}, r.s, { book: num_(l.sys) }) : r.s, bundles: num(l.bundles), kg: num(l.kg), pieces: num(l.pieces),
+    counted: r.counted, diff: r.diff, status: r.status, photo: photo, by: by, remark: clip_(l.remark, 200) + (back ? ' · entered ' + fmt_(real, 'yyyy-MM-dd HH:mm') : ''), note: clip_(c.note, 200),
     dmgQty: r.dmg ? r.dmg.qty : '', dmgType: r.dmg ? r.dmg.type : '' }; }));
   const ix = stockIndex_(stk);
-  rows.forEach((r, i) => addCounted_(stk, r.s, lines[i], now, by, ix));   // latest count replaces the old one in Stock On Hand; Book Qty is not changed by a count
-  markBin_(b.bin, fmt_(now, 'yyyy-MM-dd HH:mm'), rows.some(r => r.cmp) ? worst : '');
-  try { taskDoneBin_(user, b.bin, now); } catch (e) { console.error('task done: ' + e); }   // a saved count closes this person's task for the bin
+  // latest count replaces the old one in Stock On Hand; Book Qty is not changed by a count; an older day never replaces a newer count
+  rows.forEach((r, i) => { if (!back || String(r.s.countDate || '').slice(0, 10) <= back) addCounted_(stk, r.s, lines[i], now, by, ix); });
+  if (!back) markBin_(b.bin, fmt_(now, 'yyyy-MM-dd HH:mm'), rows.some(r => r.cmp) ? worst : '');
+  if (!back) try { taskDoneBin_(user, b.bin, now); } catch (e) { console.error('task done: ' + e); }   // a saved count closes this person's task for the bin
   const res = { id: id, status: worst, lines: rows.map(r => ({ material: r.s.material, desc: r.s.desc, uom: r.s.uom, book: r.s.book, counted: r.cmp ? r.counted : null, diff: r.cmp ? r.diff : null, status: r.status })) };
   if (rk) CacheService.getScriptCache().put(rk, JSON.stringify(res), 21600);
   return res;
