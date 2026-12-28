@@ -3492,19 +3492,33 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const big = vars.reduce((a, r) => (!a || Math.abs(r.diff) > Math.abs(a.diff) ? r : a), null);
     const att = [vars.length ? `<li>${T('ជួរខុសគ្នា', 'Lines with a variance')}: <b>${vars.length}</b></li>` : '', todo.length ? `<li>${T('ជួរមិនទាន់រាប់', 'Lines not counted yet')}: <b>${todo.length}</b></li>` : '',
       big ? `<li>${T('ធំបំផុត', 'Biggest')}: ${esc(big.material)} ${esc(big.desc)} (${sg(big.diff)} ${esc(big.uom)})</li>` : ''].join('');
-    const title = 'Stock Count Report ' + (days.length === 1 ? days[0] : dAgo(0)), src = 'Physical Stock Count › Count report';
-    const report = rptHead('STOCK COUNT REPORT', `<b>${T('ថ្ងៃរាប់', 'Count Date')}:</b> ${esc(dayS)} | <b>${T('ឃ្លាំង', 'Warehouse')}:</b> ${esc(pick(o.wh))} | <b>SLoc:</b> ${esc(pick(o.sloc))}${o.rmk && o.rmk.length ? ` | <b>${T('កំណត់សម្គាល់', 'Remark')}:</b> ${esc(o.rmk.join(', '))}` : ''} · ${T('តាម', 'By')} ${esc(lvName)}`, '__LOGO__')
-      + `<table class="rp"><thead>${th}</thead><tfoot class="sgsp"><tr><td colspan="20"></td></tr></tfoot><tbody>${body}${tot(sum(rows), T('សរុបរួម', 'Grand total'), 'gt')}</tbody></table>
+    const src = 'Physical Stock Count › Count report';
+    const sub = `<b>${T('ថ្ងៃរាប់', 'Count Date')}:</b> ${esc(dayS)} | <b>${T('ឃ្លាំង', 'Warehouse')}:</b> ${esc(pick(o.wh))} | <b>SLoc:</b> ${esc(pick(o.sloc))}${o.rmk && o.rmk.length ? ` | <b>${T('កំណត់សម្គាល់', 'Remark')}:</b> ${esc(o.rmk.join(', '))}` : ''} · ${T('តាម', 'By')} ${esc(lvName)}`;
+    const rest = `<table class="rp"><thead>${th}</thead><tfoot class="sgsp"><tr><td colspan="20"></td></tr></tfoot><tbody>${body}${tot(sum(rows), T('សរុបរួម', 'Grand total'), 'gt')}</tbody></table>
 <h2>⚠ ${T('ត្រូវពិនិត្យ', 'Needs attention')}</h2>${att ? `<ul class="att">${att}</ul>` : `<p class="ok">✓ ${T('គ្មានបញ្ហា — ទាំងអស់ត្រូវគ្នា', 'Nothing to check: everything matches')}</p>`}
 <table class="sg"><tr>${rptSign(T('រៀបចំដោយ', 'Prepared by'))}${rptSign(T('ពិនិត្យដោយ', 'Checked by'))}${rptSign(T('អនុម័តដោយ', 'Approved by'))}</tr></table>
 ${rptFoot(src, nowS)}`;
-    const t = sum(rows), subj = `Stock Count Report · ${dayS} · SLoc ${pick(o.sloc)}`;
-    const bodyTxt = ['Dear Colleagues,', '', `Please find attached the **Stock Count Report** for **${dayS}** (Warehouse ${pick(o.wh)}, SLoc ${pick(o.sloc)}, by ${lvName}).`, '', 'Summary',
+    const t = sum(rows);
+    const bodyTxt = ['Dear Colleagues,', '', `Please find attached the **__NAME__** for **${dayS}** (Warehouse ${pick(o.wh)}, SLoc ${pick(o.sloc)}, by ${lvName}).`, '', 'Summary',
       `- Lines: ${rows.length} (${match.length} match, ${vars.length} variance, ${todo.length} not counted)`].concat(Object.keys(t).sort().map(u => `- ${u}: counted ${n(t[u].a)} vs system ${n(t[u].s)}, variance ${sg(r3(t[u].a - t[u].s))} (${pc(r3(t[u].a - t[u].s), t[u].s)})`))
       .concat(['', 'Best regards,', 'Inventory Controller']).join('\n');
     const logo = new URL('../icons/isi-steel-logo.png', location.href).href;
-    fetch(logo).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(logo); fr.readAsDataURL(b); }), () => logo)
-      .then(src2 => rptWrite(w, { title: title, css: RPT_CSS, report: report.replace('__LOGO__', src2), subj: subj, body: bodyTxt, bar: 'Stock Count Report · ' + dayS, foot: [src, T('បោះពុម្ព', 'Printed') + ': ' + nowS] }));
+    // Kim, 28 Dec 2026: "how can i rename the report on my own?": ✏️ Rename on the report page, kept on this device.
+    let name = ''; try { name = (localStorage.getItem('sc_cr_title') || '').trim(); } catch (e) { /* private window */ }
+    const show = img => {
+      const nm = name || 'Stock Count Report';
+      rptWrite(w, { title: nm + ' ' + (days.length === 1 ? days[0] : dAgo(0)), css: RPT_CSS, report: rptHead(name ? esc(name) : 'STOCK COUNT REPORT', sub, img) + rest,
+        subj: `${nm} · ${dayS} · SLoc ${pick(o.sloc)}`, body: bodyTxt.replace('__NAME__', () => nm), bar: nm + ' · ' + dayS, foot: [src, T('បោះពុម្ព', 'Printed') + ': ' + nowS] });
+      const b = w.document.createElement('button'), tools = w.document.querySelector('.bar span');
+      b.type = 'button'; b.id = 'ren'; b.textContent = '✏️ ' + T('ប្តូរឈ្មោះ', 'Rename');
+      b.onclick = () => { const v = w.prompt(T('ឈ្មោះរបាយការណ៍ (ទុកទទេ = ឈ្មោះដើម)', 'Report title (leave empty for the usual one)'), name || 'Stock Count Report');
+        if (v === null) return;
+        name = v.trim().slice(0, 80); if (name.toUpperCase() === 'STOCK COUNT REPORT') name = '';
+        try { localStorage.setItem('sc_cr_title', name); } catch (e) { /* private window */ }
+        show(img); };
+      if (tools) tools.prepend(b);
+    };
+    fetch(logo).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(logo); fr.readAsDataURL(b); }), () => logo).then(show);
   }
 
   function countrep() {
