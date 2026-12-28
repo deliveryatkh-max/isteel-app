@@ -42,7 +42,7 @@ const cache = { 'who_op@isi': JSON.stringify({ Name: 'Operator', admin: false })
 let uuid = 0;
 const ctx = {
   console: console,
-  SpreadsheetApp: { getActive: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = fakeSheet(n, [])), getSheets: () => Object.values(sheets) }) },
+  SpreadsheetApp: { flush() {}, getActive: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = fakeSheet(n, [])), getSheets: () => Object.values(sheets) }) },
   CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'x', setProperty: () => {} }) },
