@@ -3303,6 +3303,15 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   }
 
   // Every counted day comes from the Counts tab (Kim, 27 Dec 2026). Until the server has it, the stock list's latest counts show.
+  // The movements since the count stock was loaded, read again every minute while the report is open.
+  const STOCK_BASE = '2026-12-26';
+  function crMoves() {
+    if (DEMO || CR.ledBusy || (CR.led && Date.now() - CR.led.at < 60000)) return;
+    CR.ledBusy = true;
+    SC.api('ledger', { from: '2026-12-27' }).then(r => { const rows = (r && r.rows) || [], same = !!CR.led && JSON.stringify(rows) === JSON.stringify(CR.led.rows);
+      CR.led = { at: Date.now(), rows: rows }; CR.ledBusy = false; if (!same && (rows.length || CR.led)) crRedraw();
+    }, () => { CR.ledBusy = false; CR.led = { at: Date.now(), rows: (CR.led && CR.led.rows) || [] }; });
+  }
   function crLoad() {
     const H = CR.hist;
     if (DEMO || CR.busy || (H && H.off)) return;
@@ -3552,29 +3561,41 @@ ${rptFoot(src, nowS)}`;
     // Kim, 27 Dec 2026: "list down all the stock in system even it's not yet counted": every stock line (not zero)
     // with no count on the chosen day(s). The list shows them; the counter summary stays counted lines only.
     const lineKey = (bin, mat, batch) => [bin, mat, String(batch).replace(/^0+(?=\d)/, '')].join('|').toUpperCase();
+    // Kim, 28 Dec 2026: "it's out on 28th, why it show here 27th?": System is the stock of the count day, not today's.
+    // Stock in/out made after it is taken back out (a counted line: after it was counted). The count stock was loaded
+    // on 27 Dec, so movements up to the 26th are already in it.
+    const BASE = STOCK_BASE + ' 99', day1 = (asArr(CR.date).length ? asArr(CR.date) : dates).slice().sort()[0] || '';
+    const cut = day1 && day1 < dAgo(0) ? (day1 + ' 99' > BASE ? day1 + ' 99' : BASE) : '', countedAt = {}, moved = {};
+    all.forEach(r => { if (!inSel(CR.date, r.date)) return; const k = lineKey(r.bin, r.material, r.batch), t = r.date + ' ' + (r.time || '99'); if (!countedAt[k] || t > countedAt[k]) countedAt[k] = t; });
+    ((CR.led && CR.led.rows) || []).forEach(m => { const d = (Number(m.qtyIn) || 0) - (Number(m.qtyOut) || 0); if (!d) return;
+      const k = lineKey(m.bin, m.material, m.batch); (moved[k] = moved[k] || []).push([m.date + ' ' + m.time, d]); });
+    const STOCK = (S.stock || []).map(l => { const k = lineKey(l.bin, l.material, l.batch); if (!moved[k]) return l;
+      const t = countedAt[k] ? (countedAt[k] > (cut || BASE) ? countedAt[k] : cut || BASE) : cut; if (!t) return l;
+      const d = moved[k].reduce((n, x) => (x[0] > t ? n + x[1] : n), 0); delete moved[k];   // one line takes it
+      return d ? Object.assign({}, l, { book: SC.round3((Number(l.book) || 0) - d) }) : l; });
     const done = new Set(all.filter(r => inSel(CR.date, r.date)).map(r => lineKey(r.bin, r.material, r.batch)));
     const stockRow = l => { const p = PMX[String(l.material).toUpperCase()] || {};
       return { date: '', time: '', who: '', wh: whs[String(l.bin).toUpperCase()] || '—', whg: whg(l.bin), bin: l.bin, material: l.material, desc: l.desc, batch: l.batch, sloc: l.sloc || '—',
         uom: l.uom, g1: p.group1 || '—', g2: p.group2 || '—', cnt: null, diff: null, sys: Number(l.book), res: 'todo' }; };
-    const open = (S.stock || []).filter(l => Number(l.book) && !done.has(lineKey(l.bin, l.material, l.batch))).map(stockRow);
+    const open = STOCK.filter(l => Number(l.book) && !done.has(lineKey(l.bin, l.material, l.batch))).map(stockRow);
     // Kim, 27 Dec 2026: "i compare by whatever, the total qty in ewm should be listed": the Warehouse and SLoc filters pick
     // the STOCK in every view. A count belongs to the stock line in its bin; found elsewhere, to where that batch is in stock.
     const lot = x => lineKey('', x.material, x.batch), at = {}, home = {};
-    (S.stock || []).forEach(l => { if (!Number(l.book)) return;
+    STOCK.forEach(l => { if (!Number(l.book)) return;
       const x = { wh: whs[String(l.bin).toUpperCase()] || '—', sloc: l.sloc || '—' }, k = lineKey(l.bin, l.material, l.batch), j = lot(l);
       (at[k] = at[k] || []).push(x); (home[j] = home[j] || []).push(x); });
     const places = r => { if (r.res === 'todo') return [r]; const h = at[lineKey(r.bin, r.material, r.batch)]; if (h) return h;
       const l = home[lot(r)] || home[lot(sapLot(r))]; if (!l) return [r]; const same = l.filter(x => x.wh === r.wh); return same.length ? same : l; };
     // A batch counted as the material code (no batch label) goes to the batch SAP has for that material, e.g. CHINA.
     const code = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), lots = new Set(), main = {};
-    (S.stock || []).forEach(l => { if (!Number(l.book)) return; lots.add(lot(l)); const m = code(l.material); if (!main[m] || Number(l.book) > Number(main[m].book)) main[m] = l; });
+    STOCK.forEach(l => { if (!Number(l.book)) return; lots.add(lot(l)); const m = code(l.material); if (!main[m] || Number(l.book) > Number(main[m].book)) main[m] = l; });
     const sapLot = r => { const l = main[code(r.material)], b = code(r.batch); return lots.has(lot(r)) || !l || (b && b !== code(r.material)) ? r : Object.assign({}, r, { batch: l.batch }); };
     // Kim, 27 Dec 2026: "keep the counted qty in the same rows of sap even it's not the same bin, ... Physical Bin next to Bin".
     // One row per stock line: the counts of its batch go on it, wherever they were made. A batch not in stock has no Bin.
     const bySap = () => {
       const last = {}, line = {}, batches = {}, out = [], away = [];
       all.forEach(r => { if (!inSel(CR.date, r.date)) return; const k = lineKey(r.bin, r.material, r.batch), o = last[k]; if (!o || r.date + r.time >= o.date + o.time) last[k] = r; });
-      (S.stock || []).forEach(l => { if (!Number(l.book)) return; const k = lineKey(l.bin, l.material, l.batch);
+      STOCK.forEach(l => { if (!Number(l.book)) return; const k = lineKey(l.bin, l.material, l.batch);
         if (line[k]) { line[k].sys = SC.round3(line[k].sys + Number(l.book)); return; }
         const r = Object.assign(stockRow(l), { src: [] }); line[k] = r; (batches[lot(l)] = batches[lot(l)] || []).push(r); out.push(r); });
       Object.keys(last).forEach(k => { if (line[k]) line[k].src.push(last[k]); else away.push(last[k]); });
@@ -3616,7 +3637,7 @@ ${rptFoot(src, nowS)}`;
     const lotKey = x => [CR.lv === 'bm' ? String(x.bin).toUpperCase() : '', String(x.material).toUpperCase(), CR.lv === 'mb' ? String(x.batch).toUpperCase().replace(/^0+(?=\d)/, '') : '', String(x.uom).toUpperCase()].join('|');
     let used = [];
     const totals = () => { const g = {}, book = {}, locs = {};
-      (S.stock || []).forEach(l => { const p = PMX[String(l.material).toUpperCase()] || {};
+      STOCK.forEach(l => { const p = PMX[String(l.material).toUpperCase()] || {};
         if (!inSel(CR.wh, whs[String(l.bin).toUpperCase()] || '—') || !inSel(CR.sloc, l.sloc || '—') || !inSel(CR.g1, p.group1 || '—') || !inSel(CR.g2, p.group2 || '—')) return;
         const k = lotKey(l); book[k] = (book[k] || 0) + (Number(l.book) || 0); if (Number(l.book) && l.sloc) (locs[k] = locs[k] || new Set()).add(String(l.sloc)); });
       const latest = {};
@@ -3863,8 +3884,8 @@ ${rptFoot(src, nowS)}`;
       CR[{ counter: 'who', wh: 'wh', group: 'g2' }[CR.by]] = [g.name];
       if (CR.by === 'counter') { CR.wh = one('wh'); CR.g2 = one('g2'); } else if (CR.by === 'wh') { CR.g1 = one('g1'); CR.g2 = one('g2'); } else { CR.wh = one('wh'); CR.who = one('who'); }
       CR.tab = 'list'; CR.sort = null; countrep(); }; });
-    $('#crRe').onclick = () => { CR.hist = null; if (CR.rem) CR.rem.at = 0; if (window.SC_REFRESH) window.SC_REFRESH(); };
-    crLoad();
+    $('#crRe').onclick = () => { CR.hist = null; CR.led = null; if (CR.rem) CR.rem.at = 0; if (window.SC_REFRESH) window.SC_REFRESH(); };
+    crLoad(); crMoves();
     $('#crPdf').onclick = () => countPdf(countrep.pdfRows || [], { lv: CR.tab === 'list' ? CR.lv : 'bin', date: asArr(CR.date), wh: asArr(CR.wh), sloc: asArr(CR.sloc), rmk: CR.tab === 'list' ? asArr(CR.rmk).map(v => (v === '__ok' ? 'Confirmed' : v === '__none' ? 'No remark' : v)) : [] });
     $('#crCsv').onclick = () => download('Count report ' + (CR.date.length === 1 ? CR.date[0] : dAgo(0)) + '.csv', CR.tab === 'list' && CR.lv !== 'bin' ? countrep.csv : [['Date', 'Time', 'Counter', 'WH Group', 'Warehouse', 'Bin', 'Physical Bin', 'SLoc', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Counted', 'Diff', 'Result', 'Remark']]
       .concat(shown.map(r => [r.date, r.time, r.who, r.whg, r.wh, r.bin, r.phys || (r.res === 'todo' || r.src ? '' : r.bin), r.sloc, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res), r.remark || ''])));
