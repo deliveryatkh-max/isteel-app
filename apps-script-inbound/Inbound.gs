@@ -1003,7 +1003,9 @@ function arrivals_(recs) {
   const from = fmt_(new Date(Date.now() - 2 * 86400000), 'yyyy-MM-dd'), linked = {};
   (recs || []).forEach(r => { if (r.scaleNo) linked[r.scaleNo] = 1; });
   return sh.getRange(2, 1, sh.getLastRow() - 1, ARR_COLS.length).getDisplayValues()
-    .filter(r => r[0] && !r[9] && !linked[r[0]] && r[1] >= from)
+    // An Inbound (unload) truck stays on the waiting list until it is received, however many days it waits (Kim, 28 Dec 2026);
+    // Outbound / Scrap trucks are never received here, so they drop off after 2 days.
+    .filter(r => r[0] && !r[9] && !linked[r[0]] && ((r[10] || 'Inbound') === 'Inbound' || r[1] >= from))
     .map(r => ({ no: r[0], date: r[1], time: r[2], truck: r[3], company: r[4], vessel: r[5], pos: r[6] ? r[6].split(',').map(x => x.trim()) : [], kg: num_(r[7]) || 0, remark: r[10] || 'Inbound' }));
 }
 function arrivalDone_(no, id) {
