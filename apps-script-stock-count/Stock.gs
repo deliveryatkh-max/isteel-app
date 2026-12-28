@@ -1506,6 +1506,12 @@ function stkCmtSave_(user, p) {
   const key = (mat, uom) => String(mat).toUpperCase() + '\n' + String(uom).toUpperCase(), mine = new Set(items.map(i => key(i.mat, i.uom)));
   const keep = objs_(SH.CMT, CMT_COLS).filter(r => !(r.Date === d && mine.has(key(r.Material, r.UoM)))), reason = clip_(p.reason, 60);
   const nv = v => (v == null || v === '' ? '' : String(num_(v))), by = name_(who, user), at = fmt_(new Date(), 'yyyy-MM-dd HH:mm');
+  // Kim, 28 Dec 2026: a confirmed line is changed by an admin only, while the qty that was confirmed is still the same.
+  if (!who.admin) {
+    const held = {}; objs_(SH.CMT, CMT_COLS).forEach(r => { if (r.Date === d && /^Confirmed (match|over|short)$/.test(r.Reason)) held[key(r.Material, r.UoM)] = r; });
+    const same = (a, b) => b == null || b === '' || nv(a) === nv(b);
+    if (items.some(i => { const r = held[key(i.mat, i.uom)]; return r && same(r.Counted, i.x.counted) && same(r.App, i.x.app); })) fail_('DENIED', 'A confirmed line can only be changed by an admin.', 'ជួរដែលបានបញ្ជាក់ហើយ មានតែអ្នកគ្រប់គ្រងទេដែលអាចកែ។');
+  }
   const added = reason ? items.map(i => ({ Date: d, Material: i.mat, UoM: i.uom, Description: clip_(i.x.desc, 120), Reason: reason, Note: clip_(i.x.note != null ? i.x.note : p.note, 300),
     App: nv(i.x.app), Counted: nv(i.x.counted), SAP: nv(i.x.sap), By: by, At: at })) : [];
   writeObjs_(SH.CMT, CMT_COLS, keep.concat(added).slice(-20000));

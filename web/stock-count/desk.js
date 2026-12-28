@@ -3440,7 +3440,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     const pending = x => x.id in R.mine && R.mine[x.id] === x.v, done = x => { if (pending(x)) delete R.mine[x.id]; };
     const saved = () => toast(msg || T('បានរក្សាទុក', 'Saved'));
     if (DEMO) return saved();
-    const row = x => ({ material: x.material, uom: x.uom, desc: x.desc, counted: x.v && x.v.c != null ? x.v.c : '', app: x.v && x.v.s != null ? x.v.s : '' });
+    const row = x => ({ material: x.material, uom: x.uom, desc: x.desc, counted: x.cnt != null ? x.cnt : '', app: x.sys != null ? x.sys : '' });   // sent on a removal too: the server checks a confirmation against them
     const noteOf = x => (x.v ? x.v.t : ''), byReason = new Map();
     items.forEach(x => { const reason = x.v ? (x.v.k ? 'Confirmed ' + x.v.k : 'Count report') : ''; if (!byReason.has(reason)) byReason.set(reason, []); byReason.get(reason).push(x); });
     (async () => {
@@ -3700,8 +3700,11 @@ ${rptFoot(src, nowS)}`;
     // Kim, 27 Dec 2026: "add edit for me". Admin / Supervisor / Reviewer type the right qty; it is saved as a new count
     // of that line (the latest count replaces the old one, both stay in the Counts tab), so the server needs no change.
     const canEd = DEMO || !!(S.user && (S.user.admin || S.user.supervisor || S.user.cmtOk));
+    // Kim, 28 Dec 2026: "grey out and not able to change it, except admin".
+    const isAdmin = DEMO || !!(S.user && S.user.admin), locked = r => !!r.conf && !isAdmin;
+    const lk = r => (locked(r) ? ` disabled title="${T('បានបញ្ជាក់ហើយ៖ មានតែអ្នកគ្រប់គ្រងទេដែលអាចកែ', 'Confirmed: only an admin can change it')}"` : '');
     const edTh = canEd ? '<th data-nosort></th>' : '';
-    const edTd = i => (canEd ? `<td class="num"><button type="button" class="cred" data-cred="${i}" aria-label="${T('កែ', 'Edit')}" title="${T('កែ', 'Edit')}">✏️</button></td>` : '');
+    const edTd = (i, r) => (canEd ? `<td class="num"><button type="button" class="cred" data-cred="${i}"${lk(r)} aria-label="${T('កែ', 'Edit')}" title="${T('កែ', 'Edit')}">✏️</button></td>` : '');
     // The line(s) behind a row: the counts where they were made, or the stock line itself when not counted.
     const edOf = r => (!r.src || !r.src.length ? [r] : r.src.length === 1 ? [Object.assign({}, r.src[0], { sys: r.sys })] : r.src);
     const edLines = g => (g.a ? [].concat(...g.a.map(edOf)) : edOf(g)).slice().sort((a, b) => String(a.batch).localeCompare(String(b.batch), undefined, { numeric: true }));
@@ -3726,10 +3729,10 @@ ${rptFoot(src, nowS)}`;
       r.status = r.conf ? '✓ ' + T('បានបញ្ជាក់', 'Confirmed') + (r.conf === 'over' ? ' ' + T('លើស', 'Over') : r.conf === 'short' ? ' ' + T('ខ្វះ', 'Short') : '') : ''; r.remark = r.more || r.note; }); return L; };
     const item = (r, t, k) => ({ id: rid(r), material: remKey(CR.lv, r), uom: r.uom, desc: r.desc, cnt: r.cnt, sys: r.sys, val: { t: t, k: k } });
     const own = canEd ? crOwn() : [];
-    const rmTd = (r, i) => (canEd ? `<td class="crrm"><select data-crrm="${i}" aria-label="${T('កំណត់សម្គាល់', 'Remark')}"><option value="">—</option><option value="__other">✎ ${T('វាយថ្មី…', 'Type new…')}</option>${crOpts(r.note, own)}</select>${r.more ? `<div class="crmore">${esc(r.more)}</div>` : ''}</td>` : `<td class="crrm">${esc(r.remark)}</td>`);
+    const rmTd = (r, i) => (canEd ? `<td class="crrm"><select data-crrm="${i}"${lk(r)} aria-label="${T('កំណត់សម្គាល់', 'Remark')}"><option value="">—</option><option value="__other">✎ ${T('វាយថ្មី…', 'Type new…')}</option>${crOpts(r.note, own)}</select>${r.more ? `<div class="crmore">${esc(r.more)}</div>` : ''}</td>` : `<td class="crrm">${esc(r.remark)}</td>`);
     const stTd = r => `<td class="crst">${r.status ? `<span class="crok ${r.conf}">${esc(r.status)}</span>` : '—'}</td>`;
     const ckTh = canEd ? `<th data-nosort class="crck"><input type="checkbox" data-crall aria-label="${T('ជ្រើសទាំងអស់', 'Select all')}"></th>` : '';
-    const ckTd = (r, i) => (canEd ? `<td class="crck${r.conf ? ' done' : ''}"><input type="checkbox" data-crck="${i}"${CR.sel.has(rid(r)) ? ' checked' : ''}></td>` : ''), ck = canEd ? 1 : 0;
+    const ckTd = (r, i) => (canEd ? `<td class="crck${r.conf ? ' done' : ''}"><input type="checkbox" data-crck="${i}"${lk(r)}${CR.sel.has(rid(r)) ? ' checked' : ''}></td>` : ''), ck = canEd ? 1 : 0;
     let graded = rows, shown = CR.tab === 'list' ? rows.concat(todo) : rows;   // what the tiles count and Excel gets: the rows of the chosen view
     // Kim, 27 Dec 2026: "add filter remark". A row's remark is known only after the view adds its lines up, so it is picked here.
     const byRemark = L => { const keysOf = r => { const a = (r.conf ? [r.ok ? '__ok' : '__' + r.conf] : []).concat(unauto(r.more || r.note) || []); return a.length ? a : ['__none']; };
@@ -3791,7 +3794,7 @@ ${rptFoot(src, nowS)}`;
         bins: T('ទីតាំង', 'Bins'), sys: T('ប្រព័ន្ធ', 'System'), cnt: T('រាប់បាន', 'Counted'), diff: T('ខុសគ្នា', 'Diff'), status: T('ស្ថានភាព', 'Status'), remark: T('កំណត់សម្គាល់', 'Remark'), sloc: 'SLoc' };
       const heads = keys.map(k => names[k]), isNum = k => ['batches', 'bins', 'sys', 'cnt', 'diff'].indexOf(k) >= 0;
       const tr = (r, i) => `<tr class="go${tint(r.diff, r.ok)}" ${bm ? `data-crbin="${esc(goBin(r))}"` : `data-crmat="${esc(r.material)}"`}>${ckTd(r, i)}${bm ? `<td>${esc(r.whg)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td><div class="crphys">${esc(r.phys || '—')}</div></td>` : ''}<td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td><div class="crsl">${esc(r.sloc || '—')}</div></td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td>${bm ? '' : `<td class="num">${r.res === 'todo' ? '—' : r.bins}</td>`}
-          <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td>${stTd(r)}${rmTd(r, i)}${bm ? edTd(i) : ''}</tr>`;
+          <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td>${stTd(r)}${rmTd(r, i)}${bm ? edTd(i, r) : ''}</tr>`;
       more = { L: L, tr: tr };
       body = `${lvChips}
         <section class="screp">${colCss(keys, heads, 7 * bm + 4 * !bm)}<table class="rep crtab" data-nosort data-nocols><thead><tr>${ckTh}${heads.map((h, i) => fth(h, i, isNum(keys[i]) ? 'num' : '', keys[i])).join('')}${bm ? edTh : ''}</tr></thead><tbody>
@@ -3813,7 +3816,7 @@ ${rptFoot(src, nowS)}`;
       graded = L; shown = L; countrep.pdfRows = L;
       const heads = [T('ម៉ោង', 'Time'), T('អ្នករាប់', 'Counter'), 'WH Group', T('ឃ្លាំង', 'Warehouse'), T('ទីតាំង', 'Bin'), T('ទីតាំងជាក់ស្តែង', 'Physical Bin'), 'SLoc', T('ក្រុម L1', 'Group L1'), T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), 'Batch', T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff'), T('ស្ថានភាព', 'Status'), T('កំណត់សម្គាល់', 'Remark')];
       const tr = (r, i) => `<tr class="go${tint(r.diff, r.ok)}" data-crbin="${esc(goBin(r))}">${ckTd(r, i)}<td>${esc(when(r))}</td><td>${esc(r.who || '—')}</td><td>${esc(r.whg)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td><div class="crphys">${r.phys && r.phys !== r.bin ? '<b>' + esc(r.phys) + '</b>' : esc(r.phys || '—')}</div></td><td>${esc(r.sloc)}</td><td>${esc(r.g1)}</td>
-          <td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td>${stTd(r)}${rmTd(r, i)}${edTd(i)}</tr>`;
+          <td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td>${stTd(r)}${rmTd(r, i)}${edTd(i, r)}</tr>`;
       more = { L: L, tr: tr };
       body = `${lvChips}
         <section class="screp">${colCss(keys, heads, 11)}<table class="rep crtab" data-nosort data-nocols><thead><tr>${ckTh}${heads.map((h, i) => fth(h, i, ['sys', 'cnt', 'diff'].indexOf(keys[i]) >= 0 ? 'num' : '', keys[i])).join('')}${edTh}</tr></thead><tbody>
@@ -3872,14 +3875,14 @@ ${rptFoot(src, nowS)}`;
     $$('[data-crlv]').forEach(b => { b.onclick = () => { if (CR.lv === b.dataset.crlv) return; crMark(); CR.lv = b.dataset.crlv; CR.sort = null; countrep(); }; });
     $$('[data-crby]').forEach(b => { b.onclick = () => { CR.by = b.dataset.crby; CR.sort = null; countrep(); }; });
     $$('[data-crs]').forEach(h => { h.onclick = () => { const i = Number(h.dataset.crs); CR.sort = { i: i, d: CR.sort && CR.sort.i === i ? -CR.sort.d : 1 }; countrep(); }; });
-    const ticked = () => (countrep.ed || []).filter(r => CR.sel.has(rid(r)));
+    const ticked = () => (countrep.ed || []).filter(r => CR.sel.has(rid(r)) && !locked(r));
     // Kim, 28 Dec 2026: "add button confirmed Over / confirmed Short".
     const CONF = [['crOk', 'match', T('បញ្ជាក់ថាត្រូវ', 'Confirm Match Count'), r => r.res !== 'todo'],
       ['crOver', 'over', T('បញ្ជាក់ថាលើស', 'Confirm Over'), r => r.res === 'over'],
       ['crShort', 'short', T('បញ្ជាក់ថាខ្វះ', 'Confirm Short'), r => r.res === 'short' || (r.res === 'todo' && Number(r.sys) > 0)]];
     // Kim, 28 Dec 2026: "once confirmed, let's make the box grey out": select all passes over confirmed lines,
-    // unless every line is confirmed (to undo them all).
-    const allLines = () => { const L = countrep.ed.filter(r => !r.conf); return L.length ? L : countrep.ed; };
+    // unless every line is confirmed (an admin, to undo them all).
+    const allLines = () => { const L = countrep.ed.filter(r => !r.conf); return L.length || !isAdmin ? L : countrep.ed; };
     const mark = () => { const b = $('#crRmk'); if (!b) return;
       const L = ticked(), n = L.length, a = document.querySelector('#view [data-crall]');
       b.textContent = '📝 ' + T('កំណត់សម្គាល់', 'Remark') + (n ? ` (${n})` : '');
