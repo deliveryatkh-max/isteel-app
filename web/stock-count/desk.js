@@ -355,7 +355,12 @@
     setTimeout(() => { const off = e => { if (!pop.contains(e.target) && e.target !== btn) { pop.remove(); const a = CAL.a; CAL.a = ''; if (a) onPick(a + '..' + a); document.removeEventListener('click', off, true); } }; document.addEventListener('click', off, true); }, 0);
     draw();
   }
-  let STK_BACK = null;   // Kim, 3 Dec: Back button after tapping a material row (it fills the Bin + Material filters).
+  // Kim, 3 Dec: Back after tapping a material row (it fills the Bin + Material filters).
+  const stkGet = () => { const v = SV.v, mat = asArr(F.mat).slice(), bin = asArr(F.bin).slice();
+    return () => { SV.v = v; F.mat = mat; F.bin = bin; try { localStorage.setItem('sc_stk_sv', v); } catch (e) { /* private mode */ } }; };
+  // Table / Pivot / MB51 / Doc check of one screen.
+  const pvGet = id => () => { const k = 'sc_view_' + id; let m = null; try { m = localStorage.getItem(k); } catch (e) { /* private mode */ }
+    return () => { try { if (m == null) localStorage.removeItem(k); else localStorage.setItem(k, m); } catch (e) { /* private mode */ } }; };
   // Kim, 14 Dec 2026 (mockup TkecSaCze5J3LV1rw5UwzA): Stock list by material = App stock on the picked date vs Last counted
   // vs SAP stock (MB52 / MB5B / EWM file of that same date from the SAP Inbox). Loaded once per date, kept here.
   // Kim, 14 Dec: SAP compare and comments stay in 🧮 SAP check only; the Stock list keeps App stock / Last counted / Count − App.
@@ -635,7 +640,7 @@
         () => { FILTERS.forEach(f => { F[f[2]] = f[4] ? [] : ''; }); F.mat = []; F.bin = []; F.qty = 'pos'; F.grp = ''; F.q = ''; F.asof = ''; stock(); })}
       ${FB.panel('stock', asOfField('fasof', F.asof) + FILTERS.map(f => (f[0] === 'fcd' ? `<div class="fb-field">${f[1]}<button type="button" class="msel-btn calbtn${F.cd ? ' on' : ''}" id="fcd">${esc(cdLabel(F.cd))}</button></div>` : f[4] ? msel(f[0], f[1], f[3], F[f[2]]) : FB.field(f[1], `<select id="${f[0]}">${f[3].map(o => `<option value="${esc(o[0])}"${o[0] === F[f[2]] ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`))).join('')
         )}</div>
-      <div class="sumline">${STK_BACK && byBin ? `<button type="button" class="fb-btn" id="stkBack">‹ ${T('ត្រឡប់ទៅបញ្ជីសម្ភារៈ', 'Back to material list')}</button> ` : ''}${asOfNote(F.asof, F.asof ? stockAt(F.asof, 'stock') : 1)} ${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
+      <div class="sumline">${asOfNote(F.asof, F.asof ? stockAt(F.asof, 'stock') : 1)} ${byBin ? '' : `<b>${mrows.length}</b> ${T('សម្ភារៈ', 'materials')} · `}<b>${rows.length}</b> ${T('ជួរ', 'lines')} · <b>${new Set(rows.map(l => l.bin)).size}</b> ${T('ទីតាំង', 'bins')} · ${T('ស្តុក', 'On hand')} <b>${fmtQty(tot(false))}</b> PC · <b>${fmtQty(tot(true))}</b> KG · ${T('បានរាប់', 'Counted')} <b>${nCounted}</b> · ${T('មិនទាន់រាប់', 'Never')} <b>${rows.length - nCounted}</b>
         · <span class="muted">${byBin ? T('តាមទីតាំង', 'By bin') : T('សរុបតាមសម្ភារៈ (ចុចជួរ ដើម្បីមើលតាមទីតាំង)', 'Totals by material (tap a row to see each bin)')}</span>
         <select id="fqty" class="stk-qty" title="${esc(T('ស្តុក', 'Stock'))}" aria-label="${esc(T('ស្តុក', 'Stock'))}">${QTY_OPT.map(o => `<option value="${esc(o[0])}"${o[0] === F.qty ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></div>
       ${byBin ? '' : `<div class="svtabs" role="tablist">${SVS.map(v => `<button type="button" role="tab" class="svtab${v[0] === svOn ? ' on' : ''}" data-sv="${v[0]}">${v[1]} ${T(v[2], v[3])}</button>`).join('')}</div>`}
@@ -654,12 +659,10 @@
     const ccount = {}; Object.keys(cdays).forEach(k => { ccount[k] = cdays[k].size; });
     $('#fcd').onclick = e => { e.stopPropagation(); calPop($('#fcd'), ccount, (v, keepOpen) => { F.cd = v; if (keepOpen) { const b = $('#fcd'); b.textContent = cdLabel(v); return; } stock(); }); };
     $$('tr.go[data-bin]').forEach(tr => { tr.onclick = () => openBin(tr.dataset.bin); });
-    $$('[data-sv]').forEach(b => { b.onclick = () => { SV.v = b.dataset.sv; try { localStorage.setItem('sc_stk_sv', SV.v); } catch (e) { /* private mode */ } stock(); }; });
+    $$('[data-sv]').forEach(b => { b.onclick = () => { if (SV.v === b.dataset.sv) return; SC.step(stkGet); SV.v = b.dataset.sv; try { localStorage.setItem('sc_stk_sv', SV.v); } catch (e) { /* private mode */ } stock(); }; });
     $$('[data-svb]').forEach(b => { b.onclick = () => { SV.b[svOn] = b.dataset.svb; stock(); }; });
     if ($('#svrf')) $('#svrf').onchange = e => { SV.rf = e.target.value; stock(); };
     $$('tr.go[data-svg2]').forEach(tr => { tr.onclick = () => { F.g2 = tr.dataset.svg2 ? [tr.dataset.svg2] : []; SV.v = ''; try { localStorage.setItem('sc_stk_sv', ''); } catch (e) { /* private mode */ } stock(); }; });
-    if ($('#stkBack')) $('#stkBack').onclick = () => { F.mat = STK_BACK.mat; F.bin = STK_BACK.bin; STK_BACK = null; stock(); };
-    if (!byBin) STK_BACK = null;
     $$('[data-cmadd],.gapbtn').forEach(el => { el.addEventListener('click', e => e.stopPropagation()); });
     // Kim, 14 Dec: "Add comment" opens a box with the reason list (same as the movement reason box) + remark.
     const cmPop = i => {
@@ -696,7 +699,7 @@
     $$('.gapbtn').forEach(b => { b.onclick = e => { e.stopPropagation(); const g = mrows[Number(b.dataset.gap)];
       try { localStorage.setItem('sc_view_moves', 'mb51'); } catch (err) { /* private mode */ }
       OD.mbl = 1; MB.F.q = g.material; S.view = 'moves'; route(); window.scrollTo(0, 0); mbRange(skD, skD); }; });
-    $$('tr.go[data-mi]').forEach(tr => { tr.onclick = () => { const g = mrows[Number(tr.dataset.mi)]; STK_BACK = { mat: asArr(F.mat).slice(), bin: asArr(F.bin).slice() }; F.mat = [g.material]; F.bin = Array.from(g.bins).sort(); stock(); }; });
+    $$('tr.go[data-mi]').forEach(tr => { tr.onclick = () => { const g = mrows[Number(tr.dataset.mi)]; SC.step(stkGet); F.mat = [g.material]; F.bin = Array.from(g.bins).sort(); stock(); }; });
     // Kim, 13 Dec: file name = [Warehouse] Stock Report [Stock as of date], e.g. "GCS Stock Report 2026-12-12".
     const whs = Array.from(new Set(rows.map(l => l.wh).filter(Boolean))).sort();
     const xname = ((whs.length && whs.length <= 3 ? whs.join('+') : 'All') + ' Stock Report ' + (F.asof || dAgo(0))).replace(/[\\/:*?"<>|]/g, '-') + '.xlsx';
@@ -787,7 +790,7 @@
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tcopen]'); if (!b) return; const sr = document.querySelector('.screp'); let c = sr && sr.previousElementSibling; c = c && c.classList.contains('tc-bar') ? c.querySelector('.tc-btn') : sr && sr.querySelector(':scope > .tc-bar .tc-btn'); if (c) c.click(); });
   const pvToggle = id => `<span class="seg pvseg"><button type="button" data-pv="${id}" data-m="table" class="${pvMode(id) ? '' : 'on'}">▤ ${T('តារាង', 'Table')}</button><button type="button" data-pv="${id}" data-m="pivot" class="${pvMode(id) ? 'on' : ''}">⊞ Pivot</button></span>`;
   function pvWire(id, redraw) {
-    $$(`[data-pv="${id}"]`).forEach(b => { b.onclick = () => { try { localStorage.setItem('sc_view_' + id, b.dataset.m); } catch (e) { /* private mode */ } redraw(); }; });
+    $$(`[data-pv="${id}"]`).forEach(b => { b.onclick = () => { if (b.classList.contains('on')) return; SC.step(pvGet(id)); try { localStorage.setItem('sc_view_' + id, b.dataset.m); } catch (e) { /* private mode */ } redraw(); }; });
   }
   function pivotScreen(id, title, data, fields, def, redraw) {
     view(`<div class="fb-wrap">${repHead(id, title, '', null, true)}</div><div class="sumline"><b>${data.length}</b> ${T('ជួរ', 'rows')}</div>${oldNote()}<div id="pvBox"></div>`);
@@ -1194,8 +1197,9 @@
   // Auto-check tabs stay hidden; admins reach Setup (SLocs kept, hour, compare by) from a button (Kim, 8 Dec).
   const sapTabs = () => (1 ? (AC.mode === 'auto' ? `<div class="mbchips sapmode"><button type="button" class="mbchip" data-sapmode="file">← ${T('ពិនិត្យ SAP', 'SAP check')}</button></div>`
     : '') : `<div class="mbchips sapmode"><button type="button" class="mbchip${AC.mode === 'auto' ? ' on' : ''}" data-sapmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${AC.mode === 'file' ? ' on' : ''}" data-sapmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
-  const sapTabsBind = () => { $$('[data-sapmode]').forEach(b => { b.onclick = () => { AC.mode = b.dataset.sapmode; sap(); }; });
-    $$('[data-sapset]').forEach(b => { b.onclick = () => { AC.mode = 'auto'; AC.setup = true; sap(); }; }); };
+  const sapGet = () => { const mode = AC.mode, setup = AC.setup; return () => { AC.mode = mode; AC.setup = setup; }; };
+  const sapTabsBind = () => { $$('[data-sapmode]').forEach(b => { b.onclick = () => { if (AC.mode === b.dataset.sapmode) return; SC.step(sapGet); AC.mode = b.dataset.sapmode; sap(); }; });
+    $$('[data-sapset]').forEach(b => { b.onclick = () => { SC.step(sapGet); AC.mode = 'auto'; AC.setup = true; sap(); }; }); };
   const dm2 = d => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '');
   function sapAuto() {
     wide();
@@ -2850,7 +2854,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   }
   const DST = { ok: ['ត្រូវគ្នា', 'Matched', 'st-match'], paper: ['មានតែក្រដាស', 'Paper only', 'st-var'], app: ['មានតែក្នុងកម្មវិធី', 'App only', 'st-var'], typo: ['វាយខុស?', 'Typo?', 'st-var'],
     day: ['ថ្ងៃខុសគ្នា', 'Other day', 'st-var'], rep: ['ស្កេនម្តងទៀត', 'Repeat scan', 'st-rep'] };
-  function docOpenMove(ref) { Object.assign(F, { mq: ref, mfrom: '', mto: '' }); try { localStorage.setItem('sc_view_moves', 'table'); } catch (e) { /* private */ } stopDocCam(); moves(); }
+  function docOpenMove(ref) { Object.assign(F, { mq: ref, mfrom: '', mto: '' }); SC.step(pvGet('moves')); try { localStorage.setItem('sc_view_moves', 'table'); } catch (e) { /* private */ } stopDocCam(); moves(); }
   function stopDocCam() { const c = DC.cam; c.on = false; clearTimeout(c.timer); if (c.stream) c.stream.getTracks().forEach(t => t.stop()); c.stream = null; }
   async function startDocCam() {
     const c = DC.cam; c.on = true; docRedraw();
@@ -3229,7 +3233,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // ------------------------------------------------------------------ count report
   // Kim, 27 Dec 2026: "stock count report menu where i can filter by counter, by warehouse, product group" + "a and b with tab
   // switch, A add filter by warehouse by sloc". Latest count of each line (Stock On Hand); a recount replaces the old one.
-  const CR = { tab: 'list', lv: 'bin', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], rmk: [], q: '', open: {}, sort: null, col: {}, back: [], sel: new Set(), selLv: '', rem: null };
+  const CR = { tab: 'list', lv: 'bin', by: 'counter', date: null, who: [], wh: [], sloc: [], g1: [], g2: [], res: [], rmk: [], q: '', open: {}, sort: null, col: {}, sel: new Set(), selLv: '', rem: null };
   const CR_RES = [['match', 'ត្រូវ', 'Match'], ['short', 'ខ្វះ', 'Short'], ['over', 'លើស', 'Over'], ['na', 'មិនប្រៀបធៀប', 'Not compared'], ['todo', 'មិនទាន់រាប់', 'Not counted']];
   // The ✏️ popup: one box per batch, filled with what was counted. Only the boxes that changed are saved.
   function crEdit(g, L) {
@@ -3330,7 +3334,10 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     }).catch(e => { CR.busy = false; if (!CR.hist) { CR.hist = { off: true, dates: [], by: {} }; if (document.querySelector('[data-crtab]')) countrep(); } });
   }
   // Kim, 27 Dec 2026: "there is no back button". A tap that drills into a row is remembered, so Back returns to it.
-  const crMark = () => { const m = {}; ['tab', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'rmk', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col); m.spot = crSpot(); CR.back.push(m); };
+  const crGet = () => { const m = {}; ['tab', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'rmk', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col);
+    const spot = document.querySelector('#view [data-crtab]') ? crSpot() : null;
+    return () => { Object.assign(CR, m, { col: Object.assign({}, m.col) }); if (spot) { CR.keep = spot.shown; crGo(spot); } }; };
+  const crMark = () => SC.step(crGet);
   // Kim, 28 Dec 2026: "the back button doesn't work correctly". Back returns to the view before, at the same place in the list.
   const crSpot = () => { const b = document.querySelector('#view .screp'); return { top: b ? b.scrollTop : 0, left: b ? b.scrollLeft : 0, y: window.scrollY, shown: countrep.shown || 0 }; };
   const crGo = p => setTimeout(() => { const n = document.querySelector('#view .screp'); if (n) { n.scrollTop = p.top; n.scrollLeft = p.left; } window.scrollTo(0, p.y); }, 30);
@@ -3809,8 +3816,8 @@ ${rptFoot(src, nowS)}`;
     }
     const tile = (v, t, cls) => `<div class="${cls || ''}"><b>${v}</b><span>${t}</span></div>`;
     view(`${catNote()}${H && H.off ? `<p class="muted">${T('ថ្ងៃចាស់ៗ នឹងបង្ហាញ បន្ទាប់ពីធ្វើបច្ចុប្បន្នភាព Stock.gs។', 'Older days will show after the Stock.gs update.')}</p>` : ''}
-      <div class="fb-wrap">${FB.head('crep', `<button type="button" class="fb-btn" id="crBack">← ${T('ត្រឡប់', 'Back')}</button> 📋 ` + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crPdf">📄 PDF</button><button type="button" class="fb-btn" id="crCsv">⬇ Excel</button>${CR.tab === 'list' ? `<button type="button" class="fb-btn" id="crCols">⚙️ ${T('ជួរឈរ', 'Columns')}</button>` : ''}${canEd && CR.tab === 'list' ? '<button type="button" class="fb-btn" id="crRmk"></button>' : ''}`,
-        () => { CR.date = []; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.res = []; CR.rmk = []; CR.q = ''; CR.col = {}; CR.back = []; countrep(); })}
+      <div class="fb-wrap">${FB.head('crep', `📋 ` + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crPdf">📄 PDF</button><button type="button" class="fb-btn" id="crCsv">⬇ Excel</button>${CR.tab === 'list' ? `<button type="button" class="fb-btn" id="crCols">⚙️ ${T('ជួរឈរ', 'Columns')}</button>` : ''}${canEd && CR.tab === 'list' ? '<button type="button" class="fb-btn" id="crRmk"></button>' : ''}`,
+        () => { CR.date = []; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.res = []; CR.rmk = []; CR.q = ''; CR.col = {}; countrep(); })}
         ${FB.panel('crep', FB.search('crq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), CR.q) + FILTERS.map(f => msel('cr_' + f[0], f[1], f[2], CR[f[0]], true)).join(''))}</div>
       <div class="kpis${CR.tab === 'list' ? ' six' : ''}">${tile(bins(shown.filter(isDone)), T('ទីតាំងបានរាប់', 'Bins counted'))}${tile(shown.filter(isDone).length, T('ជួរបានរាប់', 'Lines counted'))}${CR.tab === 'list' ? tile(shown.filter(r => !isDone(r)).length, T('មិនទាន់រាប់', 'Not counted')) : ''}${tile(graded.filter(r => r.ok || r.res === 'match').length, T('ត្រូវ', 'Match'), 'in')}${tile(graded.filter(r => !r.ok && r.res === 'short').length, T('ខ្វះ', 'Short'), 'out')}${tile(graded.filter(r => !r.ok && r.res === 'over').length, T('លើស', 'Over'))}</div>
       <div class="svtabs" role="tablist">${[['list', '📄', 'បញ្ជី', 'List'], ['sum', '📊', 'សង្ខេប', 'Summary']].map(v => `<button type="button" role="tab" class="svtab${CR.tab === v[0] ? ' on' : ''}" data-crtab="${v[0]}">${v[1]} ${T(v[2], v[3])}</button>`).join('')}</div>
@@ -3827,8 +3834,6 @@ ${rptFoot(src, nowS)}`;
       CR.sort = null; countrep(); });
     keep('#crq', v => { CR.q = v; countrep(); });
     $$('[data-crtab]').forEach(b => { b.onclick = () => { if (CR.tab === b.dataset.crtab) return; crMark(); CR.tab = b.dataset.crtab; CR.sort = null; countrep(); }; });
-    $('#crBack').onclick = () => { const m = CR.back.pop(); if (!m) return SC.back();
-      Object.assign(CR, m); CR.keep = m.spot.shown; countrep(); crGo(m.spot); };
     setTimeout(fitRep, 0);   // the box ends at the window bottom, so the total row stays in sight
     $$('[data-crf]').forEach(b => { b.onclick = e => {
       e.stopPropagation();   // the heading itself still sorts

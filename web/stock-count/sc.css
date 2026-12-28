@@ -1182,3 +1182,8 @@ table.rep tbody tr.cr-conf td { background: rgba(37, 99, 235, .12); }
 .crcols { columns: 2; margin: 8px 0; }
 .crcols label { display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px 0; break-inside: avoid; }
 .crcols input { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; }
+
+/* Kim, 28 Dec 2026: a Back button on every screen. */
+.scbackbar { margin: 0 0 8px; }
+button.scback { width: auto; min-height: 38px; margin: 0; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 600; background: var(--card, #fff); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; vertical-align: middle; }
+@media print { .scbackbar, button.scback { display: none; } }

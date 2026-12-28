@@ -237,7 +237,13 @@
     });
   }
   window.addEventListener('resize', fitBins);
-  const view = html => { $('#view').innerHTML = html; addCalc($('#view')); fitBins(); };
+  const view = html => { $('#view').innerHTML = html; addBack($('#view')); addCalc($('#view')); fitBins(); };
+  // Kim, 28 Dec 2026: "always put the back button in all screen and always go to previous page".
+  function addBack(v) {
+    if (v.querySelector('[data-scback]')) return;
+    const b = `<button type="button" class="scback" data-scback>← ${T('ត្រឡប់', 'Back')}</button>`, h = v.querySelector('.fb-head h2');
+    if (h) h.insertAdjacentHTML('afterbegin', b + ' '); else v.insertAdjacentHTML('afterbegin', `<div class="scbackbar">${b}</div>`);
+  }
   // Header item info in 2 lines max (Kim, 1 Dec): code · batch, then the description.
   const heroItem = (mat, desc, batch) => `<b>${esc(mat)}${batch ? ` <small>· Batch ${esc(batch)}</small>` : ''}</b>${desc ? `<span>${esc(desc)}</span>` : ''}`;
   // 🧮 on every qty box, same as the Inbound app (Kim, 19 Nov): add several numbers (e.g. each coil's weight), put the total in.
@@ -487,17 +493,31 @@
   // Screens go into the browser history (Kim, 19 Nov): the ‹ button and the phone's back gesture return to the previous
   // screen instead of leaving the app. A result replaces its form, so Back from a result goes to the bin, not the form.
   const HIST = [];
-  let histAt = -1, histPop = false, histSkip = false;
+  let histAt = -1, histPop = false, histSkip = false, histFwd = false;
+  // A tap on a menu is always a new page, even when it is the page just before (Back must return to where the tap was made).
+  document.addEventListener('click', e => { const t = e.target.closest ? e.target : e.target.parentNode;
+    if (t.closest('[data-scback]')) { e.preventDefault(); goBack(); return; }
+    if (t.closest('#scTabs [data-tab], #scTabBar button, [data-go], [data-att], [data-kpi]')) histFwd = true; }, true);
+  // A step inside one screen (another view of a report, a drill into a row) is a page too. get() returns a function that
+  // puts the screen back as it is now.
+  function step(get) {
+    if (histAt < 0) return;
+    const cur = HIST[histAt]; cur.get = get; cur.put = get();
+    HIST.length = histAt + 1; HIST.push(Object.assign({}, cur, { put: null })); histAt++;
+    try { history.pushState({ scAt: histAt }, ''); } catch (e) { /* history not available */ }
+  }
   const histKey = () => S.view + '|' + (S.bin ? S.bin.bin : '') + '|' + (S.view === 'card' ? S.lineIdx : '');
   function histSave() {
+    const fwd = histFwd; histFwd = false;
     if (histPop) { histPop = false; return; }
     const snap = { key: histKey(), view: S.view, bin: S.bin, card: S.card, move: S.move, edit: S.edit, result: S.result, lineIdx: S.lineIdx, mode: S.mode };
     try {
       if (histAt < 0) { HIST.length = 0; HIST.push(snap); histAt = 0; history.replaceState({ scAt: 0 }, ''); return; }
-      if (HIST[histAt] && HIST[histAt].key === snap.key) { HIST[histAt] = snap; return; }
+      if (HIST[histAt] && HIST[histAt].key === snap.key) { snap.get = HIST[histAt].get; HIST[histAt] = snap; return; }
       const prev = HIST[histAt];
       // An in-app Back to the screen just before: step the history back too, so ‹ never bounces forward.
-      if (histAt > 0 && HIST[histAt - 1].key === snap.key) { histAt--; HIST[histAt] = snap; histSkip = true; history.back(); return; }
+      if (prev && prev.get) prev.put = prev.get();
+      if (!fwd && histAt > 0 && HIST[histAt - 1].key === snap.key) { histAt--; snap.get = HIST[histAt].get; HIST[histAt] = snap; histSkip = true; history.back(); return; }
       if (S.view === 'result' && prev && /^(move|edit|count)$/.test(prev.view)) { HIST[histAt] = snap; history.replaceState({ scAt: histAt }, ''); return; }
       HIST.length = histAt + 1; HIST.push(snap); histAt++;
       history.pushState({ scAt: histAt }, '');
@@ -507,12 +527,14 @@
     if (histSkip) { histSkip = false; return; }
     const i = e.state && typeof e.state.scAt === 'number' ? e.state.scAt : -1, h = HIST[i];
     if (!h) return;
+    const from = HIST[histAt]; if (from && from.get && from !== h) from.put = from.get();
     histAt = i; histPop = true;
     Object.assign(S, { view: h.view, bin: h.bin, card: h.card, move: h.move, edit: h.edit, result: h.result, lineIdx: h.lineIdx, mode: h.mode });
     if (S.move && S.view === 'move') S.move = Object.assign({}, S.move, { requestId: newId() });   // a new post, never a repeat
     if (S.edit && S.view === 'edit') S.edit = Object.assign({}, S.edit, { requestId: newId(), confirm: false });
     if (S.bin && !DEMO) { const nb = localBin(S.bin.bin.toUpperCase()); if (nb) S.bin = nb; }
-    route(); window.scrollTo(0, 0);
+    if (h.put) h.put();
+    window.scrollTo(0, 0); route();
   });
   // Kim, 19 Dec: a red bar on every screen while lines are not saved. Tap it to open them on the Stock IN screen.
   function unsavedBar() {
@@ -796,7 +818,7 @@
       return;
     }
     stopScan();
-    S.bin = b; S.view = 'bin'; S.photo = '';
+    S.bin = b; S.view = 'bin'; S.photo = ''; histFwd = true;
     route();
     loadBinHist(b.bin);
   }
@@ -850,12 +872,7 @@
     if ($('#binQ')) $('#binQ').oninput = e => { const w = e.target.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
       document.querySelectorAll('.lwrap[data-q]').forEach(el => { el.hidden = !w.every(x => el.dataset.q.indexOf(x) >= 0); }); };
     undoWire();
-    // Kim, 27 Dec 2026: a bin opened from a report goes back to that report, not to the Scan screen.
-    $('#back').onclick = () => {
-      const p = HIST[histAt - 1];
-      if (p && /^(dash|stock|countrep|moves|binsum|review|varhist|sap)$/.test(p.view)) { history.back(); return; }
-      S.view = 'home'; S.bin = null; route();
-    };
+    $('#back').onclick = goBack;   // the page before: a report, the Scan screen, …
   }
 
   // ------------------------------------------------------------------ digital stock card: In / Out / Transfer / history
@@ -2558,8 +2575,8 @@
   }
 
   // Shared with desk.js (dashboard, stock list, movements, count review, SAP reconciliation).
-  const goBack = () => { if (histAt > 0) history.back(); else { S.view = 'home'; S.bin = null; route(); } };
-  window.SC = { sendCount: sendCount, back: goBack, refFix: refFix, refOk: refOk, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
+  function goBack() { if (histAt > 0) history.back(); else if (S.view !== 'home') { S.view = 'home'; S.bin = null; route(); } else location.href = '../'; }
+  window.SC = { sendCount: sendCount, back: goBack, step: step, refFix: refFix, refOk: refOk, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
     DEMO: DEMO, dAgo: dAgo, demo: DEMO ? { bins: DEMO_BINS, stock: DEMO_STOCK, ledger: DEMO_LEDGER, counts: DEMO_COUNTS, log: demoLog, binList: demoBinList } : null };
 
   // ------------------------------------------------------------------ start
