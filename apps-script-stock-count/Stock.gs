@@ -988,7 +988,8 @@ function withCheckLock_(fn) {
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(28000)) fail_('BUSY', 'Many people are saving at once. Please try again.', 'មានអ្នករក្សាទុកច្រើនពេក។ សូមព្យាយាមម្តងទៀត។');
-  try { return fn(); } finally { lock.releaseLock(); }
+  // The writes are committed before the next person's save starts, so two saves cannot land on the same rows.
+  try { return fn(); } finally { try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } }
 }
 
 // ---- One master file for every app (Kim, 23 Nov 2026): Google Sheet "Master Data - All - For Apps" ----

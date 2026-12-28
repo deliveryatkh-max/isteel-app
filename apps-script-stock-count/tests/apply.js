@@ -25,7 +25,7 @@ sheets['Stock On Hand'] = mk('Stock On Hand', [head,
   row('A', '3', 'P1', 'PC', 0, '2026-12-27', 10),      // pipes found: other bins keep theirs
   row('B', '3', 'P1', 'PC', 40),
   row('C', '4', 'X1', 'KG', 70)]);                     // bin not counted: untouched
-const ctx = { console, SpreadsheetApp: { getActive: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = mk(n, [])), getSheets: () => Object.values(sheets), deleteSheet() {} }), openById: () => { throw new Error('no master'); } },
+const ctx = { console, SpreadsheetApp: { flush() {}, getActive: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = mk(n, [])), getSheets: () => Object.values(sheets), deleteSheet() {} }), openById: () => { throw new Error('no master'); } },
   CacheService: { getScriptCache: () => ({ get: k => (String(k).startsWith('who_') ? JSON.stringify({ Name: 'Kim', admin: true }) : null), put() {} }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: () => null, setProperty() {} }) },
   Utilities: { formatDate: (d, z, f) => (f === 'yyyy-MM-dd' ? '2026-12-27' : f === 'HH:mm' ? '18:00' : f === 'yyyy-MM-dd HH:mm' ? '2026-12-27 18:00' : '261227180000'), getUuid: () => 'abcd1234',

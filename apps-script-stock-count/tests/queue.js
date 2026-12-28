@@ -10,7 +10,7 @@ const sh = { getLastRow: () => grid.length, getLastColumn: () => 7, getMaxRows: 
     setValue: v => { grid[r - 1][c - 1] = v; }, setValues: vs => vs.forEach((row, i) => row.forEach((v, j) => { grid[r - 1 + i][c - 1 + j] = v; })),
     setFontWeight: () => rg, setBackground: () => rg, setFontColor: () => rg, setNumberFormat: () => rg }; return rg; } };
 grid.push(['Request ID', 'Queued At', 'User', 'Payload', 'Status', 'Result', 'Tries']);
-const ctx = { console, SpreadsheetApp: { getActive: () => ({ getSheetByName: () => sh, insertSheet: () => sh }) },
+const ctx = { console, SpreadsheetApp: { flush() {}, getActive: () => ({ getSheetByName: () => sh, insertSheet: () => sh }) },
   CacheService: { getScriptCache: () => ({ get: () => JSON.stringify({ Name: 'Op' }), put() {} }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'x', setProperty() {} }) },
