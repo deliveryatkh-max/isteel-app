@@ -3729,7 +3729,7 @@ ${rptFoot(src, nowS)}`;
     const rmTd = (r, i) => (canEd ? `<td class="crrm"><select data-crrm="${i}" aria-label="${T('កំណត់សម្គាល់', 'Remark')}"><option value="">—</option><option value="__other">✎ ${T('វាយថ្មី…', 'Type new…')}</option>${crOpts(r.note, own)}</select>${r.more ? `<div class="crmore">${esc(r.more)}</div>` : ''}</td>` : `<td class="crrm">${esc(r.remark)}</td>`);
     const stTd = r => `<td class="crst">${r.status ? `<span class="crok ${r.conf}">${esc(r.status)}</span>` : '—'}</td>`;
     const ckTh = canEd ? `<th data-nosort class="crck"><input type="checkbox" data-crall aria-label="${T('ជ្រើសទាំងអស់', 'Select all')}"></th>` : '';
-    const ckTd = (r, i) => (canEd ? `<td class="crck"><input type="checkbox" data-crck="${i}"${CR.sel.has(rid(r)) ? ' checked' : ''}></td>` : ''), ck = canEd ? 1 : 0;
+    const ckTd = (r, i) => (canEd ? `<td class="crck${r.conf ? ' done' : ''}"><input type="checkbox" data-crck="${i}"${CR.sel.has(rid(r)) ? ' checked' : ''}></td>` : ''), ck = canEd ? 1 : 0;
     let graded = rows, shown = CR.tab === 'list' ? rows.concat(todo) : rows;   // what the tiles count and Excel gets: the rows of the chosen view
     // Kim, 27 Dec 2026: "add filter remark". A row's remark is known only after the view adds its lines up, so it is picked here.
     const byRemark = L => { const keysOf = r => { const a = (r.conf ? [r.ok ? '__ok' : '__' + r.conf] : []).concat(unauto(r.more || r.note) || []); return a.length ? a : ['__none']; };
@@ -3877,13 +3877,16 @@ ${rptFoot(src, nowS)}`;
     const CONF = [['crOk', 'match', T('បញ្ជាក់ថាត្រូវ', 'Confirm Match Count'), r => r.res !== 'todo'],
       ['crOver', 'over', T('បញ្ជាក់ថាលើស', 'Confirm Over'), r => r.res === 'over'],
       ['crShort', 'short', T('បញ្ជាក់ថាខ្វះ', 'Confirm Short'), r => r.res === 'short' || (r.res === 'todo' && Number(r.sys) > 0)]];
+    // Kim, 28 Dec 2026: "once confirmed, let's make the box grey out": select all passes over confirmed lines,
+    // unless every line is confirmed (to undo them all).
+    const allLines = () => { const L = countrep.ed.filter(r => !r.conf); return L.length ? L : countrep.ed; };
     const mark = () => { const b = $('#crRmk'); if (!b) return;
       const L = ticked(), n = L.length, a = document.querySelector('#view [data-crall]');
       b.textContent = '📝 ' + T('កំណត់សម្គាល់', 'Remark') + (n ? ` (${n})` : '');
       CONF.forEach(([id, k, label, takes]) => { const c = $('#' + id); if (!c) return;
         const C = L.filter(takes), undo = !!C.length && C.every(r => r.conf === k);
         c.textContent = (undo ? '↺ ' + T('ដក៖ ', 'Undo: ') : '✓ ') + label + (C.length ? ` (${C.length})` : ''); });
-      if (a) { a.checked = !!n && n === countrep.ed.length; a.indeterminate = !!n && n < countrep.ed.length; } };
+      if (a) { a.checked = !!n && allLines().every(r => CR.sel.has(rid(r))); a.indeterminate = !!n && !a.checked; } };
     // Kim, 28 Dec 2026: "user manually input and put it as dropdown for next use": typed in the cell, then offered in every list.
     const typeRemark = (why, r) => { const inp = document.createElement('input'); let over = false;
       inp.type = 'text'; inp.maxLength = 300; inp.className = 'crtype'; inp.value = r.remark || ''; inp.placeholder = T('វាយ ហើយចុច Enter', 'Type, then Enter');
@@ -3923,8 +3926,8 @@ ${rptFoot(src, nowS)}`;
     }
     const ckAll = document.querySelector('#view [data-crall]');
     if (ckAll) ckAll.onchange = () => {   // every filtered line, also the ones not drawn yet
-      countrep.ed.forEach(r => { if (ckAll.checked) CR.sel.add(rid(r)); else CR.sel.delete(rid(r)); });
-      $$('#view [data-crck]').forEach(c => { c.checked = ckAll.checked; }); mark();
+      (ckAll.checked ? allLines() : countrep.ed).forEach(r => { if (ckAll.checked) CR.sel.add(rid(r)); else CR.sel.delete(rid(r)); });
+      $$('#view [data-crck]').forEach(c => { c.checked = CR.sel.has(rid(countrep.ed[Number(c.dataset.crck)])); }); mark();
     };
     if ($('#crRmk')) $('#crRmk').onclick = () => { const L = ticked();
       if (!L.length) return toast(T('សូមគូសជួរជាមុន', 'Tick the lines first.'));
