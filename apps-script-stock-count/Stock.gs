@@ -76,6 +76,7 @@ function route_(action, p, user) {
     case 'labelSave': return withLock_(() => labelSave_(user, p));
     case 'submit': return withLock_(() => submit_(user, p.count || {}));
     case 'out': return withLock_(() => out_(user, p.out || {}));
+    case 'countUndo': return withLock_(() => countUndo_(user, p));
     case 'ledger': return ledger_(user, p);
     case 'move': if (p.q) { const r = mqRun_(user, [p])[0]; if (!r.ok) fail_(r.code, r.message); return r.res; } return withLock_(() => move_(user, p));
     case 'moveBatch': if (p.q) return { results: mqRun_(user, Array.isArray(p.lines) ? p.lines.slice(0, 80) : []) }; return moveBatch_(user, p);
@@ -1861,7 +1862,8 @@ function submit_(user, c) {
   const cnt = sheet_(SH.CNT, CNT_COLS);
   const stk = sheet_(SH.STK, STK_COLS);
   // Kim, 25 Dec 2026: the stock tab holds 12,000+ lines, so it is read once and the Counts rows are written in one go.
-  const num = v => (v === '' || v == null ? '' : Number(v)), by = name_(who, user);
+  // A paper count uploaded by an admin keeps the name of who counted it (Kim, 28 Dec 2026).
+  const num = v => (v === '' || v == null ? '' : Number(v)), by = c.paper && who.admin ? clip_(c.paper, 60) + (c.paper === 'Paper' ? '' : ' (paper)') : name_(who, user);
   // Kim, 25 Dec 2026: Actual Bin = where it was counted; SAP Bin = where the stock list has it (another bin when found here).
   const code = v => String(v).replace(/^0+(?=\d)/, '').toUpperCase();
   const sapBin = x => (x.book ? b.bin : [...new Set(all.filter(y => y.book > 0 && x.batch && y.bin.toUpperCase() !== b.bin.toUpperCase() && code(y.material) === code(x.material) && String(y.batch).toUpperCase() === String(x.batch).toUpperCase()).map(y => y.bin))].join(', '));
@@ -2058,6 +2060,52 @@ function appendCounts_(sh, list) {
     return head.map(h => (v[h] == null ? '' : v[h]));
   });
   sh.getRange(sh.getLastRow() + 1, 1, out.length, head.length).setValues(out);
+}
+
+/**
+ * Takes one paper upload back (Kim, 28 Dec 2026): its Counts rows are removed (Remark "Paper P..."), and each of those
+ * lines in Stock On Hand gets its latest remaining count again, or none. Admin only.
+ */
+function countUndo_(user, p) {
+  const who = counter_(user);
+  if (!who.admin) fail_('DENIED', 'Only an admin can undo an upload.', 'មានតែ Admin ទេដែលអាចដកការបញ្ចូលបាន។');
+  const tag = String(p.tag || '');
+  if (!/^P\d{12}$/.test(tag)) fail_('BAD', 'Unknown upload.');
+  const sh = sheet_(SH.CNT, CNT_COLS), v = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), Math.max(sh.getLastColumn(), 1)).getDisplayValues();
+  const head = v[0].map(h => String(h).trim().toLowerCase()), col = names => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+  const C = { date: col(['date']), time: col(['time']), bin: col(['actual bin', 'bin']), mat: col(['sku', 'material']), batch: col(['batch no', 'batch']), sloc: col(['sloc']),
+    bundles: col(['counted qty bundle', 'bundle']), kg: col(['counted qty kg', 'kg']), pieces: col(['counted qty pcs', 'pcs']), remark: col(['remark']), by: col(['counted by']) };
+  if (C.remark < 0 || C.bin < 0) fail_('BAD', 'The Counts tab has no Remark or Bin column.');
+  const cell = (r, k) => (C[k] < 0 ? '' : r[C[k]]), key = r => lineKey_({ bin: cell(r, 'bin'), material: cell(r, 'mat'), batch: cell(r, 'batch'), sloc: cell(r, 'sloc') });
+  const mine = [], keys = {};
+  for (let i = 1; i < v.length; i++) if (cell(v[i], 'remark').indexOf('Paper ' + tag) >= 0) { mine.push(i); keys[key(v[i])] = 1; }
+  if (!mine.length) return { rows: 0 };
+  const gone = new Set(mine), last = {};
+  for (let i = 1; i < v.length; i++) {
+    if (gone.has(i)) continue;
+    const k = key(v[i]), at = cell(v[i], 'date') + ' ' + cell(v[i], 'time');
+    if (keys[k] && (!last[k] || at >= last[k].at)) last[k] = { at: at, r: v[i] };
+  }
+  // Removed from the bottom up, rows that stand together in one go.
+  for (let j = mine.length - 1; j >= 0;) {
+    let n = 1; while (j - n >= 0 && mine[j - n] === mine[j] - n) n++;
+    sh.deleteRows(mine[j] - n + 2, n); j -= n;
+  }
+  scBump_();
+  const stk = sheet_(SH.STK, STK_COLS), ix = stockIndex_(stk), lines = {};
+  stock_('').forEach(x => { const k = lineKey_(x); if (keys[k] && !lines[k]) lines[k] = x; });
+  const top = stk.getRange(1, 1, 1, stk.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim().toLowerCase());
+  const COUNT_COLS = ['counted qty bundle', 'counted qty kg', 'counted qty pcs', 'total counted qty kg', 'difference', 'count date', 'count time', 'counted qty', 'counted by'];
+  Object.keys(keys).forEach(k => {
+    const row = ix[k];
+    if (!row) return;
+    COUNT_COLS.forEach(n => { const c = top.indexOf(n); if (c >= 0) stk.getRange(row, c + 1).setValue(''); });
+    const prev = last[k], line = lines[k];
+    if (!prev || !line) return;
+    const at = Utilities.parseDate(prev.at, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+    addCounted_(stk, line, { bundles: cell(prev.r, 'bundles'), kg: cell(prev.r, 'kg'), pieces: cell(prev.r, 'pieces') }, at, cell(prev.r, 'by'), ix);
+  });
+  return { rows: mine.length };
 }
 
 // ---------------------------------------------------------------- digital stock card: In / Out / Transfer + history

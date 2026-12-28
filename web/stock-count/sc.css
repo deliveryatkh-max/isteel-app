@@ -1195,3 +1195,27 @@ button.scback { width: auto; min-height: 38px; margin: 0; padding: 0 14px; font:
 .crback label { display: flex; align-items: center; gap: 6px; margin: 0; }
 .sheet.credpop .crback input { width: auto; min-height: 36px; margin: 0; padding: 4px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
 .sheet.credpop .crback input[type="number"] { width: 72px; }
+
+/* Count report: Reconcile, Side by side, Upload paper (admin) */
+.rcchips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.rcchip{flex:1 1 110px;min-height:56px;border:1px solid var(--line);border-radius:12px;background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px}
+.rcchip b{font-size:20px}.rcchip span{font-size:12px;opacity:.75}
+.rcchip.on{border:2px solid currentColor}
+.rcbar{display:flex;align-items:center;gap:12px;margin:8px 0}.rcbar>div{flex:1;height:10px;border-radius:10px;background:var(--line);overflow:hidden}.rcbar i{display:block;height:10px;background:var(--ok)}
+.rctools,.rcpick{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+.rcpick input,.rcpick select,.rccard input[type="date"]{width:auto;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font:inherit;background:var(--card,#fff);color:inherit}
+#rcPick{width:min(520px,80vw)}table.rc input.rcfix{width:140px;min-height:30px;margin:0;padding:3px 8px;font:inherit;border:1px solid #b91c1c;border-radius:6px;background:var(--card,#fff);color:inherit}
+.rcbtn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:var(--card,#fff);color:inherit;font:600 13px inherit;cursor:pointer}
+.rcbtn.navy{background:#061d40;border-color:#061d40;color:#fff}.rcbtn:disabled{opacity:.4}
+td.rcact{white-space:nowrap}td.rcact .rcbtn{margin-right:6px}
+td.rcwhy small{display:block;opacity:.75;white-space:normal}
+.rctag{display:inline-block;padding:3px 9px;border-radius:999px;font-weight:700;font-size:12px;white-space:nowrap}
+.rctag.red{background:#fde4e4;color:#a31212}.rctag.grn{background:#dcf3e4;color:#14603a}.rctag.amb{background:#fdf0d2;color:#7a4a00}.rctag.blu{background:#e2ecff;color:#1647a8}.rctag.gry{background:#eef2f7;color:#475569}
+.rccards{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
+.rccard{flex:1 1 300px;border:1px solid var(--line);border-radius:12px;background:var(--card,#fff);padding:12px 16px}
+.rccard h3{margin:0 0 6px;font-size:15px}.rclist{max-height:38vh;overflow:auto}
+.rcline{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}.rcline small{display:block;opacity:.65}
+.rcsug{border:2px solid #b7791f;border-radius:12px;background:#fdf6e3;color:#3d2c00;padding:14px 16px;margin:8px 0;display:flex;flex-direction:column;gap:8px}.rcsug p{margin:0}
+.rcsug .rcbtn:not(.navy){background:#fff;color:#0f1e3d}
+.rclinked{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+h2.rch{font-size:18px;margin:10px 0 4px}
