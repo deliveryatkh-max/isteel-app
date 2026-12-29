@@ -3619,7 +3619,7 @@ ${rptFoot(src, nowS)}`;
       const d = moved[k].reduce((n, x) => (x[0] > t ? n + x[1] : n), 0); delete moved[k];   // one line takes it
       return d ? Object.assign({}, l, { book: SC.round3((Number(l.book) || 0) - d) }) : l; });
     // Kim, 28 Dec 2026: "double counting, the app should take only the last count". One batch counted in two bins was added
-    // twice. Only the last count is used when every count is about the whole stock of the batch, or, for a coil (kg), when
+    // twice. Only the last count is used when every count alone is about the whole stock of the batch or more, or, for a coil (kg), when
     // together they are more than the stock. Parts that add up to the stock (pipes in two bins, two coils) stay.
     (() => {
       const bare = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase(), when = r => r.date + ' ' + r.time;
@@ -3630,7 +3630,7 @@ ${rptFoot(src, nowS)}`;
       Object.keys(line).forEach(k => { const r = line[k]; if (r.cnt > 0) { const b = lineKey('', r.material, r.batch); (batch[b] = batch[b] || []).push(r); } });
       Object.keys(batch).forEach(b => { const L = batch[b], sys = stockOf[b];
         if (L.length < 2 || !(sys > 0)) return;
-        const whole = L.every(r => Math.abs(r.cnt - sys) <= sys * 0.02), coil = /^kg$/i.test(L[0].uom) && L.reduce((n, r) => n + r.cnt, 0) > sys * 1.01;
+        const whole = L.every(r => r.cnt >= sys * 0.9), coil = /^kg$/i.test(L[0].uom) && L.reduce((n, r) => n + r.cnt, 0) > sys * 1.01;
         if (!whole && !coil) return;
         const last = L.reduce((a, r) => (when(r) >= when(a) ? r : a));
         L.forEach(r => { if (r !== last) gone.add(lineKey(r.bin, r.material, r.batch)); }); });
