@@ -3293,6 +3293,62 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       }, e => { toast(T('មិនបានរក្សាទុក៖ ', 'Not saved: ') + e.message); CR.hist = null; if (window.SC_REFRESH) window.SC_REFRESH(); }));
     };
   }
+  // Kim, 29 Dec 2026: "tick the box then click bulk count 0", "with date change": the ticked lines not counted yet are
+  // saved as 0 on the picked date. taken(date) tells which lines already have a count that day; those are left alone.
+  function crZero(L, taken) {
+    if (CR.zeroBusy) return toast(T('កំពុងរក្សាទុក សូមរង់ចាំ', 'Still saving the last ones. Please wait.'));
+    const backDays = DEMO ? 7 : S.settings && S.settings.backDays != null ? Number(S.settings.backDays) : 0;
+    let first = asArr(CR.date).slice().sort().pop() || dAgo(0);
+    if (first < dAgo(backDays)) first = dAgo(0);
+    const bins = new Set(L.map(r => r.bin)).size;
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet sappop credpop" role="dialog" aria-modal="true">
+      <div class="sheet-top"><b>${T('រាប់ 0', 'Count 0')}</b><button type="button" class="icon-btn dark" data-x aria-label="${T('បិទ', 'Close')}">✕</button></div>
+      <p>${T('ជួរ', 'Lines')}: <b>${fmtQty(L.length)}</b> · ${T('ទីតាំង', 'Bins')}: <b>${fmtQty(bins)}</b></p>
+      <div class="crback"><label>📅 ${T('ថ្ងៃរាប់', 'Count date')} <input type="date" data-day value="${first}" min="${dAgo(backDays)}" max="${dAgo(0)}"${backDays ? '' : ' disabled'}></label></div>
+      <p class="muted">${T('ជួរទាំងនេះនឹងរក្សាទុកថារាប់បាន 0។', 'These lines will be saved as counted 0.')}</p>
+      <div class="popft"><button type="button" class="btn ghost" data-x>${T('បោះបង់', 'Cancel')}</button><button type="button" class="btn ok" data-ok>✓ ${T('រក្សាទុក 0', 'Save 0')}</button></div></div>`;
+    document.body.appendChild(bg);
+    const shut = () => bg.remove(), day = bg.querySelector('[data-day]'), ok = bg.querySelector('[data-ok]');
+    bg.querySelectorAll('[data-x]').forEach(b => { b.onclick = shut; });
+    ok.onclick = async () => {
+      const date = day.value, back = date !== dAgo(0);
+      if (!date || date < day.min || date > day.max) return toast(T('ថ្ងៃនេះហួសកំណត់', 'That date is not allowed.'));
+      ok.disabled = true;
+      let had;
+      try { had = await taken(date); } catch (e) { ok.disabled = false; return toast(T('មិនបានរក្សាទុក៖ ', 'Not saved: ') + e.message); }
+      if (!bg.isConnected) return;   // cancelled while the day was being read
+      const lot = x => String(x).toUpperCase().replace(/^0+(?=\d)/, '');
+      const done = L.filter(r => !had(r)).map(r => {
+        const hits = (S.stock || []).filter(l => String(l.bin).toUpperCase() === String(r.bin).toUpperCase() && String(l.material).toUpperCase() === String(r.material).toUpperCase() && lot(l.batch) === lot(r.batch));
+        return { r: r, q: 0, s: hits.find(l => String(l.sloc || '—') === String(r.sloc)) || hits[0] };
+      }).filter(x => !(x.s && String(x.s.countDate || '').slice(0, 10) === date));
+      if (!done.length) { shut(); return toast(T('បានរាប់ហើយនៅថ្ងៃនោះ', 'Already counted on that day. Nothing changed.')); }
+      const line = x => Object.assign(x.s ? { material: x.s.material, batch: x.s.batch, sloc: x.s.sloc }
+        : { material: x.r.material, batch: x.r.batch, sloc: x.r.sloc === '—' ? '' : x.r.sloc, extra: true, uom: x.r.uom },
+        { bundles: '', kg: SC.isKg(x.r.uom) ? 0 : '', pieces: SC.isKg(x.r.uom) ? '' : 0, remark: 'Bulk count 0' }, back && x.r.sys != null ? { sys: x.r.sys } : null);
+      const pls = Array.from(new Set(done.map(x => x.r.bin))).map(bin => Object.assign(back ? { countDate: date } : {}, { bin: bin, lines: done.filter(x => x.r.bin === bin).map(line), photo: '', note: '',
+        requestId: 'zero-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) }));
+      const skip = L.length - done.length, said = T('បានរក្សាទុក 0 ជួរ៖ ', 'Saved 0. Lines: ') + done.length + (skip ? T(' · រំលង៖ ', ' · already counted: ') + skip : '');
+      CR.sel.clear(); crSaved(done, date); shut(); crRedraw();
+      if (DEMO) return toast(said);
+      // Sent behind, one bin at a time.
+      CR.zeroBusy = true;
+      const leave = e => { e.preventDefault(); e.returnValue = ''; };
+      window.addEventListener('beforeunload', leave);
+      let waiting = 0, bad = '';
+      for (let i = 0; i < pls.length; i++) {
+        if (pls.length > 1) toast(T('កំពុងផ្ញើទីតាំង ', 'Sending bin ') + (i + 1) + ' / ' + pls.length + T(' កុំបិទទំព័រ', '. Keep this page open.'));
+        try { if (!await SC.sendCount(pls[i])) waiting++; } catch (e) { bad = e.message; }
+        if (CR.hist) CR.hist.at = Date.now();   // not read again while bins are still going
+      }
+      CR.zeroBusy = false; window.removeEventListener('beforeunload', leave);
+      if (bad) { toast(T('មិនបានរក្សាទុក៖ ', 'Some lines not saved: ') + bad); CR.hist = null; if (window.SC_REFRESH) window.SC_REFRESH(); return; }
+      toast(waiting ? T('មិនទាន់ផ្ញើបាន នឹងផ្ញើម្តងទៀត', 'Not all sent yet. They will be sent again.') : said);
+      if (CR.hist) CR.hist.at = 0;
+      crRedraw();
+    };
+  }
   // Draw the report again without losing the place in the list.
   function crRedraw() {
     const box = document.querySelector('.screp'), top = box ? box.scrollTop : 0, y = window.scrollY;
@@ -3773,7 +3829,7 @@ ${rptFoot(src, nowS)}`;
     const rid = (r, lv = CR.lv) => remId(remKey(lv, r), r.uom);
     // Kim, 28 Dec 2026: "these 4 comparison sync together once the user confirmed?". A confirmation covers the stock lines
     // under its row (bin + material + batch), and a row of any view is confirmed once all its lines are covered.
-    const held = (r, lv) => { const m = CR.rem.map[rid(r, lv)]; return m && m.k && near(m.c, r.cnt) && near(m.s, r.sys) ? m.k : ''; };
+    const held = (r, lv) => { const m = CR.rem.map[rid(r, lv)]; return m && m.k && (near(m.c, r.cnt) || (m.k === 'short' && (m.c == null || m.c === '') && r.cnt === 0)) && near(m.s, r.sys) ? m.k : ''; };
     const lineSet = (lv, r) => [lv === 'bin' || lv === 'bm' ? String(r.bin === '—' ? '—' + r.phys : r.bin).toUpperCase() : '', String(r.material).toUpperCase(),
       lv === 'mb' ? bare(alias(r.material, sapLot(r).batch, r.uom)) : lv === 'bin' ? bare(sapLot(r).batch) : '', String(r.uom).toUpperCase()].join('|');
     const under = (kids, lv, r) => (kids && kids[lineSet(lv, lv === 'bm' && r.a ? r.a[0] : r)]) || [];
@@ -3857,7 +3913,7 @@ ${rptFoot(src, nowS)}`;
       return { label: `${T('សរុប', 'Total')} · ${R.length}<br><small class="muted" style="white-space:normal">${T('រាប់បាន', 'Counted')} · ${done}${left.length ? ` · ${T('មិនទាន់រាប់', 'Not counted')} · ${left.length}: ${sum(not, false, ', ')}` : ''}</small>`,
         cells: `<th class="num">${sum(sys)}</th><th class="num">${sum(lq, true)}</th><th class="num">${sum(cnt)}</th><th class="num">${done ? sum(diff, true) : ''}</th>` }; };
     const lvChips = `<p>${[['bin', 'ទីតាំង + សម្ភារៈ + Batch', 'Bin + material + batch'], ['bm', 'ទីតាំង + សម្ភារៈ', 'Bin + material'], ['mb', 'សម្ភារៈ + Batch', 'Material + batch'], ['mat', 'សម្ភារៈ', 'Material']]
-      .map(b => `<button type="button" class="chip${CR.lv === b[0] ? ' on' : ''}" data-crlv="${b[0]}">${T(b[1], b[2])}</button>`).join(' ')}${canEd ? ' <button type="button" class="chip crgo" id="crOk"></button> <button type="button" class="chip crgo over" id="crOver"></button> <button type="button" class="chip crgo short" id="crShort"></button>' : ''}</p>`;
+      .map(b => `<button type="button" class="chip${CR.lv === b[0] ? ' on' : ''}" data-crlv="${b[0]}">${T(b[1], b[2])}</button>`).join(' ')}${canEd ? ' <button type="button" class="chip crgo" id="crOk"></button> <button type="button" class="chip crgo over" id="crOver"></button> <button type="button" class="chip crgo short" id="crShort"></button> <button type="button" class="chip crgo zero" id="crZero"></button>' : ''}</p>`;
     let body, more = null, cols = null;
     const again = !document.querySelector('#view [data-crtab]') && CR.pos;   // back from a bin opened here
     if (again) { CR.keep = again.shown; crGo(again); CR.pos = null; }
@@ -3994,8 +4050,12 @@ ${rptFoot(src, nowS)}`;
     // Kim, 28 Dec 2026: "once confirmed, let's make the box grey out": select all passes over confirmed lines,
     // unless every line is confirmed (an admin, to undo them all).
     const allLines = () => { const L = countrep.ed.filter(r => !r.conf); return L.length || !isAdmin ? L : countrep.ed; };
+    // The stock lines under the ticked rows that have no count yet.
+    const todoLines = L => { const by = {}; [].concat(...L.map(edLines)).forEach(r => { if (r.res === 'todo') by[[r.bin, r.material, r.batch, r.sloc].join('|')] = r; }); return Object.keys(by).map(k => by[k]); };
     const mark = () => { const b = $('#crRmk'); if (!b) return;
       const L = ticked(), n = L.length, a = document.querySelector('#view [data-crall]');
+      const z = $('#crZero'), nz = z ? todoLines(L).length : 0;
+      if (z) z.textContent = T('រាប់ 0', 'Count 0') + (nz ? ` (${nz})` : '');
       b.textContent = '📝 ' + T('កំណត់សម្គាល់', 'Remark') + (n ? ` (${n})` : '');
       CONF.forEach(([id, k, label, takes]) => { const c = $('#' + id); if (!c) return;
         const C = L.filter(takes), undo = !!C.length && C.every(r => r.conf === k);
@@ -4067,6 +4127,18 @@ ${rptFoot(src, nowS)}`;
       const own = C.map(r => { const rest = unauto(r.remark); return item(r, undo ? rest : [autoText(r, k), rest].filter(Boolean).join(' · '), undo ? '' : k); });   // the remark stays when the status changes
       remSave(undo ? unconfirm(C, own) : own, skip ? T('បានរក្សាទុក។ ជួរត្រូវបានរំលង៖ ', 'Saved. Lines skipped: ') + skip : '');
     }; });
+    // Which lines already have a count on a day; a day not read yet is asked from the server.
+    const taken = async d => {
+      let rows = all.filter(r => r.date === d);
+      if (!DEMO && H && !H.off && H.dates.indexOf(d) >= 0 && !H.by[d]) rows = (await SC.api('countHist', { dates: [d] })).rows.filter(a => a[0] === d).map(a => ({ bin: a[3], material: a[4], batch: a[6] }));
+      const has = new Set(rows.map(r => lineKey(r.bin, r.material, r.batch)));
+      return r => has.has(lineKey(r.bin, r.material, r.batch)); };
+    if ($('#crZero')) $('#crZero').onclick = () => { const L = ticked();
+      if (!L.length) return toast(T('សូមគូសជួរជាមុន', 'Tick the lines first.'));
+      const Z = todoLines(L);
+      if (!Z.length) return toast(T('ជួរទាំងនេះបានរាប់ហើយ', 'These lines are already counted. Use ✏️ to change one.'));
+      crZero(Z, taken);
+    };
     mark();
     if (extra) extra.wire();
     $$('[data-crg]').forEach(tr => { tr.onclick = () => { const k = CR.by + '|' + countrep.G[Number(tr.dataset.crg)].name; CR.open[k] = !CR.open[k]; countrep(); }; });

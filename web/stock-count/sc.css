@@ -1174,6 +1174,7 @@ table.rep tbody tr.cr-conf td { background: rgba(37, 99, 235, .12); }
 .chip.crgo { background: #16a34a; border-color: #16a34a; color: #fff; margin-left: 14px; }
 .chip.crgo.over { background: #2563eb; border-color: #2563eb; margin-left: 0; }
 .chip.crgo.short { background: #dc2626; border-color: #dc2626; margin-left: 0; }
+.chip.crgo.zero { background: #475569; border-color: #475569; margin-left: 0; }
 .crrm select { font: inherit; font-size: 12px; min-height: 0; width: 130px; margin: 0; padding: 1px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); vertical-align: middle; }
 .crok { color: #15803d; font-weight: 700; white-space: nowrap; }
 .crok.over { color: #1d4ed8; }
