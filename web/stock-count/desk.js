@@ -3366,7 +3366,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     }).catch(e => { CR.busy = false; if (!CR.hist) { CR.hist = { off: true, dates: [], by: {} }; if (document.querySelector('[data-crtab]')) countrep(); } });
   }
   // Kim, 27 Dec 2026: "there is no back button". A tap that drills into a row is remembered, so Back returns to it.
-  const crGet = () => { const m = {}; ['tab', 'rec', 'side', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'g3', 'rmk', 'lqf', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col);
+  const crGet = () => { const m = {}; ['tab', 'rec', 'side', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'g3', 'rmk', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col);
     const spot = document.querySelector('#view [data-crtab]') ? crSpot() : null;
     return () => { Object.assign(CR, m, { col: Object.assign({}, m.col) }); if (spot) { CR.keep = spot.shown; crGo(spot); } }; };
   const crMark = () => SC.step(crGet);
@@ -3828,8 +3828,7 @@ ${rptFoot(src, nowS)}`;
       L.forEach(r => { const k = lqKey(lv, r.material, r.batch, r.bin === '—' ? r.phys : r.bin, r.uom), o = by[k];
         r.lqk = k; r.lq = o ? o.d : null; r.lqw = o ? Array.from(o.why).join(' · ') : '';
         r.lqs = !o ? 'none' : r.diff == null ? 'todo' : Math.abs(r.diff - o.d) < 0.01 ? 'same' : 'diff'; });
-      FILTERS.push(['lqf', T('ធៀបត្រីមាសមុន', 'Against last Q'), [['same', T('ខុសដូចមុន', 'Same variance')], ['diff', T('ខុសប្លែកពីមុន', 'Changed')], ['todo', T('មិនទាន់រាប់', 'Not counted')], ['none', T('គ្មានខុសត្រីមាសមុន', 'No last Q variance')]]]);
-      return asArr(CR.lqf).length ? L.filter(r => inSel(CR.lqf, r.lqs)) : L; };
+      return L; };   // Kim, 29 Dec 2026: no "Against last Q" filter box
     const lqTd = r => `<td class="num crlq"${r.lqw ? ` title="${esc(r.lqw)}"` : ''}>${r.lq == null ? '—' : signed(r.lq) + (r.lqs === 'same' ? ` <span class="crsame">${T('ដដែល', 'Same')}</span>` : '')}</td>`;
     // Column filters of the list: each view keeps its own. A column offers the values left by the other columns.
     const when = r => (!isDone(r) ? '—' : CR.date.length === 1 ? r.time : dm(r.date) + ' ' + r.time);
@@ -3961,7 +3960,7 @@ ${rptFoot(src, nowS)}`;
     const tile = (v, t, cls) => `<div class="${cls || ''}"><b>${v}</b><span>${t}</span></div>`;
     view(`${catNote()}${H && H.off ? `<p class="muted">${T('ថ្ងៃចាស់ៗ នឹងបង្ហាញ បន្ទាប់ពីធ្វើបច្ចុប្បន្នភាព Stock.gs។', 'Older days will show after the Stock.gs update.')}</p>` : ''}
       <div class="fb-wrap">${FB.head('crep', `📋 ` + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crPdf"${extra ? ' style="display:none"' : ''}>📄 PDF</button><button type="button" class="fb-btn" id="crCsv"${extra ? ' style="display:none"' : ''}>⬇ Excel</button>${CR.tab === 'list' ? `<button type="button" class="fb-btn" id="crCols">⚙️ ${T('ជួរឈរ', 'Columns')}</button>` : ''}${canEd && CR.tab === 'list' ? '<button type="button" class="fb-btn" id="crRmk"></button>' : ''}`,
-        () => { CR.date = []; CR.dateAuto = false; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.g3 = []; CR.res = []; CR.rmk = []; CR.lqf = []; CR.q = ''; CR.col = {}; countrep(); })}
+        () => { CR.date = []; CR.dateAuto = false; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.g3 = []; CR.res = []; CR.rmk = []; CR.q = ''; CR.col = {}; countrep(); })}
         ${FB.panel('crep', FB.search('crq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), CR.q) + FILTERS.map(f => msel('cr_' + f[0], f[1], f[2], CR[f[0]], true)).join(''))}</div>
       ${extra ? '' : `<div class="kpis${CR.tab === 'list' ? ' six' : ''}">${tile(bins(shown.filter(isDone)), T('ទីតាំងបានរាប់', 'Bins counted'))}${tile(shown.filter(isDone).length, T('ជួរបានរាប់', 'Lines counted'))}${CR.tab === 'list' ? tile(shown.filter(r => !isDone(r)).length, T('មិនទាន់រាប់', 'Not counted')) : ''}${tile(graded.filter(r => r.ok || r.res === 'match').length, T('ត្រូវ', 'Match'), 'in')}${tile(graded.filter(r => !r.ok && r.res === 'short').length, T('ខ្វះ', 'Short'), 'out')}${tile(graded.filter(r => !r.ok && r.res === 'over').length, T('លើស', 'Over'))}</div>`}
       <div class="svtabs" role="tablist">${[['list', '📄', 'បញ្ជី', 'List'], ['sum', '📊', 'សង្ខេប', 'Summary']].concat(isAdmin ? [['rec', '🧮', 'ផ្ទៀងផ្ទាត់', 'Reconcile'], ['side', '⇄', 'ប្រៀបធៀប', 'Side by side'], ['up', '⬆', 'ការរាប់លើក្រដាស', 'Upload paper']] : []).map(v => `<button type="button" role="tab" class="svtab${CR.tab === v[0] ? ' on' : ''}" data-crtab="${v[0]}">${v[1]} ${T(v[2], v[3])}</button>`).join('')}</div>
