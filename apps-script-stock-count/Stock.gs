@@ -33,7 +33,7 @@ const STK_COLS = ['Bin', 'Material', 'Description', 'Batch', 'SLOC', 'UoM', 'Pcs
 // Counts tab as Kim set it on 13 Nov. Rows are written by header name (appendCount_), so columns can be moved,
 // renamed back to the old names, or added (Out Qty, Counted Qty, Diff, Status, Photo, Note) without changing the code.
 const CNT_COLS = ['Count ID', 'Type', 'Date', 'Time', 'Actual Bin', 'SAP Bin', 'SKU', 'Description', 'Batch No', 'Sloc', 'On Hand', 'OH UoM',
-  'Counted Qty Bundle', 'Counted Qty Kg', 'Counted Qty Pcs', 'Remark', 'Counted By'];
+  'Counted Qty', 'Remark', 'Counted By'];
 const SET_COLS = ['Setting', 'Value', 'Note'];
 const SET_SEED = [
   ['TOLERANCE_PCS', '0', 'Difference allowed without a photo (pcs). 0 = must match exactly.'],
@@ -2040,6 +2040,20 @@ function out_(user, c) {
 
 // Adds rows to Counts, matching each value to its column by header name (new names and the old ones).
 // A value whose column is not in the sheet is simply not saved. Without a Note column, the note goes into Remark.
+// Kim, 29 Dec 2026: the Counts tab has one Counted Qty column, in the OH UoM. A unit with no Kg per piece (M, ROL ...)
+// that was typed in the Kg box is that quantity too.
+function isKg_(uom) { return /^(kg|kgs|ton|t)$/i.test(String(uom || '').trim()); }
+function oneQty_(r) {
+  if (r.counted !== '' && r.counted != null) return r.counted;
+  const x = r.s || {};
+  return r.kg !== '' && r.kg != null && !isKg_(x.uom) && !Number(x.kgPerPc) ? r.kg : '';
+}
+// Bundle / Kg / Pcs of a Counts row: from Counted Qty when it is filled, else from the three older columns.
+function boxes_(q, uom, bd, kg, pc) {
+  if (q === '' || q == null) return [bd || '', kg || '', pc || ''];
+  const v = String(num_(q));
+  return isKg_(uom) ? ['', v, ''] : ['', '', v];
+}
 function appendCount_(sh, r) { appendCounts_(sh, [r]); }
 function appendCounts_(sh, list) {
   if (!list.length) return;
@@ -2053,7 +2067,7 @@ function appendCounts_(sh, list) {
     'sku': r.s.material, 'material': r.s.material, 'description': r.s.desc, 'batch no': r.s.batch, 'batch': r.s.batch, 'sloc': r.s.sloc,
     'on hand': r.s.book, 'book qty': r.s.book, 'oh uom': r.s.uom,
     'counted qty bundle': r.bundles, 'bundle': r.bundles, 'counted qty kg': r.kg, 'kg': r.kg, 'counted qty pcs': r.pieces, 'pcs': r.pieces,
-    'counted qty': r.counted, 'out qty': r.out, 'diff': r.diff, 'status': r.status, 'photo': r.photo,
+    'counted qty': oneQty_(r), 'out qty': r.out, 'diff': r.diff, 'status': r.status, 'photo': r.photo,
     'remark': hasNote ? r.remark : [r.remark, r.note].filter(Boolean).join(' | '), 'note': r.note, 'counted by': r.by,
     'damaged qty': r.dmgQty, 'damage type': r.dmgType,
   };
@@ -2074,7 +2088,7 @@ function countUndo_(user, p) {
   const sh = sheet_(SH.CNT, CNT_COLS), v = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), Math.max(sh.getLastColumn(), 1)).getDisplayValues();
   const head = v[0].map(h => String(h).trim().toLowerCase()), col = names => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
   const C = { date: col(['date']), time: col(['time']), bin: col(['actual bin', 'bin']), mat: col(['sku', 'material']), batch: col(['batch no', 'batch']), sloc: col(['sloc']),
-    bundles: col(['counted qty bundle', 'bundle']), kg: col(['counted qty kg', 'kg']), pieces: col(['counted qty pcs', 'pcs']), remark: col(['remark']), by: col(['counted by']) };
+    bundles: col(['counted qty bundle', 'bundle']), kg: col(['counted qty kg', 'kg']), pieces: col(['counted qty pcs', 'pcs']), remark: col(['remark']), by: col(['counted by']), one: col(['counted qty']), uom: col(['oh uom', 'uom']) };
   if (C.remark < 0 || C.bin < 0) fail_('BAD', 'The Counts tab has no Remark or Bin column.');
   const cell = (r, k) => (C[k] < 0 ? '' : r[C[k]]), key = r => lineKey_({ bin: cell(r, 'bin'), material: cell(r, 'mat'), batch: cell(r, 'batch'), sloc: cell(r, 'sloc') });
   const mine = [], keys = {};
@@ -2103,7 +2117,8 @@ function countUndo_(user, p) {
     const prev = last[k], line = lines[k];
     if (!prev || !line) return;
     const at = Utilities.parseDate(prev.at, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
-    addCounted_(stk, line, { bundles: cell(prev.r, 'bundles'), kg: cell(prev.r, 'kg'), pieces: cell(prev.r, 'pieces') }, at, cell(prev.r, 'by'), ix);
+    const [bd, kg, pc] = boxes_(cell(prev.r, 'one'), cell(prev.r, 'uom') || line.uom, cell(prev.r, 'bundles'), cell(prev.r, 'kg'), cell(prev.r, 'pieces'));
+    addCounted_(stk, line, { bundles: bd, kg: kg, pieces: pc }, at, cell(prev.r, 'by'), ix);
   });
   return { rows: mine.length };
 }
@@ -2405,9 +2420,9 @@ function lineCounts_(bin, s) {
   const norm = v => String(v == null ? '' : v).trim().toUpperCase().replace(/^0+(?=\d)/, ''), at = String(bin).toUpperCase();
   return objsTail_(SH.CNT, CNT_COLS, 20000).filter(r => r.Type === 'Count' && String(r['Actual Bin'] || r.Bin).toUpperCase() === at
     && norm(r.SKU || r.Material) === norm(s.material) && norm(r['Batch No'] || r.Batch) === norm(s.batch)).slice(-50).reverse().map(r => {
-    const bd = r['Counted Qty Bundle'], kg = r['Counted Qty Kg'], pc = r['Counted Qty Pcs'], uom = r['OH UoM'] || s.uom;
+    const uom = r['OH UoM'] || s.uom, one = r['Counted Qty'] || '', [bd, kg, pc] = boxes_(one, uom, r['Counted Qty Bundle'], r['Counted Qty Kg'], r['Counted Qty Pcs']);
     const qty = /^KG$/i.test(uom) ? (kg === '' || kg == null ? '' : num_(kg)) : (bd || pc ? num_(bd) * (s.pcsPerBundle || 1) + num_(pc) : '');
-    const text = [bd && bd + ' bd', kg && kg + ' kg', pc && pc + ' pcs'].filter(Boolean).join(' ');
+    const text = one !== '' ? one + ' ' + uom : [bd && bd + ' bd', kg && kg + ' kg', pc && pc + ' pcs'].filter(Boolean).join(' ');
     return { date: r.Date, time: r.Time, by: r['Counted By'] || '', qty: qty, text: text, book: r['On Hand'] === '' ? '' : num_(r['On Hand']), uom: uom };
   });
 }
@@ -2427,7 +2442,7 @@ function countHist_(user, p) {
     const bin = r['Actual Bin'] || r.Bin || '', mat = r.SKU || r.Material || '', batch = r['Batch No'] || r.Batch || '';
     if (see && !see(mat, bin, r.Sloc)) return;
     last[[r.Date, bin, mat, batch].join('|').toUpperCase()] = [r.Date, r.Time, r['Counted By'], bin, mat, r.Description, batch, r.Sloc, r['OH UoM'],
-      r['On Hand'], r['Counted Qty Bundle'], r['Counted Qty Kg'], r['Counted Qty Pcs']];
+      r['On Hand']].concat(boxes_(r['Counted Qty'], r['OH UoM'], r['Counted Qty Bundle'], r['Counted Qty Kg'], r['Counted Qty Pcs']));
   });
   return { dates: dates, got: Object.keys(want), rows: Object.keys(last).map(k => last[k]) };
 }
