@@ -3719,7 +3719,7 @@ ${rptFoot(src, nowS)}`;
       if (lv === 'bm') {   // by SAP's bin: a coil counted elsewhere stays on its own bin
         bySap().filter(noRes(F)).forEach(r => { const k = lotKey(r.bin === '—' ? { bin: '—' + r.phys, material: r.material, batch: r.batch, uom: r.uom } : r, lv); (g[k] = g[k] || []).push(r); });
       } else {
-        u.forEach(r => { const k = lineKey(r.bin, r.material, r.batch), o = latest[k]; if (!o || r.date + r.time > o.date + o.time) latest[k] = r; });
+        u.forEach(r => { const k = lineKey(r.bin, r.material, r.batch), o = latest[k]; if (!o || r.date + r.time >= o.date + o.time) latest[k] = r; });
         Object.keys(latest).forEach(x => { const r = latest[x], k = lotKey(sapLot(r), lv); (g[k] = g[k] || []).push(r); });
         td.forEach(r => { const k = lotKey(r, lv); if (!g[k]) (g[k] = g[k] || []).push(r); else if (!isDone(g[k][0])) g[k].push(r); });
       }
