@@ -3714,13 +3714,31 @@ ${rptFoot(src, nowS)}`;
     const stockRow = l => { const p = PMX[String(l.material).toUpperCase()] || {};
       return { date: '', time: '', who: '', wh: whs[String(l.bin).toUpperCase()] || '—', whg: whg(l.bin), bin: l.bin, material: l.material, desc: l.desc, batch: l.batch, sloc: l.sloc || '—',
         uom: l.uom, g1: p.group1 || '—', g2: p.group2 || '—', g3: crGroup(p, l.material, l.desc), cnt: null, diff: null, sys: Number(l.book), res: 'todo' }; };
-    const open = STOCK.filter(l => Number(l.book) && !done.has(lineKey(l.bin, l.material, l.batch))).map(stockRow);
+    // Kim, 29 Dec 2026: "user count as lumpsum and input one row in total, but the app show not counted for other same sku".
+    // A SKU of a bin with several batches is one total when a count has no batch (the material code), or when a piece
+    // count is more than the batches it was typed on hold. All its batches are then one row, batch "ALL".
+    const num0 = v => String(v == null ? '' : v).trim().replace(/^0+(?=\d)/, '').toUpperCase(), sku = (bin, mat) => (bin + '|' + num0(mat)).toUpperCase();
+    const total = new Set(), totMat = new Set();
+    (() => {
+      const have = {}, last = {}, got = {};
+      STOCK.forEach(l => { if (!Number(l.book)) return; const k = sku(l.bin, l.material), m = have[k] || (have[k] = {}), b = num0(l.batch); m[b] = (m[b] || 0) + Number(l.book); });
+      all.forEach(r => { if (!inSel(CR.date, r.date) || r.cnt == null) return; const k = lineKey(r.bin, r.material, r.batch), o = last[k]; if (!o || r.date + r.time >= o.date + o.time) last[k] = r; });
+      Object.keys(last).forEach(k => { const r = last[k], j = sku(r.bin, r.material); (got[j] = got[j] || []).push(r); });
+      Object.keys(got).forEach(k => { const m = have[k], L = got[k]; if (!m || Object.keys(m).length < 2) return;
+        const seen = new Set(L.map(r => num0(r.batch)));
+        if (Object.keys(m).every(b => seen.has(b))) return;
+        const noBatch = L.some(r => !(num0(r.batch) in m) && (!num0(r.batch) || num0(r.batch) === num0(r.material)));
+        const sum = L.reduce((n, r) => n + r.cnt, 0), own = Array.from(seen).reduce((n, b) => n + (m[b] || 0), 0);
+        if (noBatch || (!/^kg$/i.test(L[0].uom) && sum > own + 0.001)) { total.add(k); totMat.add(num0(L[0].material)); } });
+    })();
+    const lineOf = x => lineKey(x.bin, x.material, total.has(sku(x.bin, x.material)) ? 'ALL' : x.batch);
+    const open = STOCK.filter(l => Number(l.book) && !total.has(sku(l.bin, l.material)) && !done.has(lineKey(l.bin, l.material, l.batch))).map(stockRow);
     // Kim, 27 Dec 2026: "i compare by whatever, the total qty in ewm should be listed": the Warehouse and SLoc filters pick
     // the STOCK in every view. A count belongs to the stock line in its bin; found elsewhere, to where that batch is in stock.
     const lot = x => lineKey('', x.material, x.batch), at = {}, home = {};
     STOCK.forEach(l => { if (!Number(l.book)) return;
       const x = { wh: whs[String(l.bin).toUpperCase()] || '—', sloc: l.sloc || '—' }, k = lineKey(l.bin, l.material, l.batch), j = lot(l);
-      (at[k] = at[k] || []).push(x); (home[j] = home[j] || []).push(x); });
+      (at[k] = at[k] || []).push(x); (home[j] = home[j] || []).push(x); if (total.has(sku(l.bin, l.material))) (at[lineOf(l)] = at[lineOf(l)] || []).push(x); });
     const places = r => { if (r.res === 'todo') return [r]; const h = at[lineKey(r.bin, r.material, r.batch)]; if (h) return h;
       const l = home[lot(r)] || home[lot(sapLot(r))]; if (!l) return [r]; const same = l.filter(x => x.wh === r.wh); return same.length ? same : l; };
     // A batch counted as the material code (no batch label) goes to the batch SAP has for that material, e.g. CHINA.
@@ -3732,10 +3750,13 @@ ${rptFoot(src, nowS)}`;
     const bySap = () => {
       const last = {}, line = {}, batches = {}, out = [], away = [];
       all.forEach(r => { if (!inSel(CR.date, r.date)) return; const k = lineKey(r.bin, r.material, r.batch), o = last[k]; if (!o || r.date + r.time >= o.date + o.time) last[k] = r; });
-      STOCK.forEach(l => { if (!Number(l.book)) return; const k = lineKey(l.bin, l.material, l.batch);
-        if (line[k]) { line[k].sys = SC.round3(line[k].sys + Number(l.book)); return; }
-        const r = Object.assign(stockRow(l), { src: [] }); line[k] = r; (batches[lot(l)] = batches[lot(l)] || []).push(r); out.push(r); });
-      Object.keys(last).forEach(k => { if (line[k]) line[k].src.push(last[k]); else away.push(last[k]); });
+      STOCK.forEach(l => { if (!Number(l.book)) return; const k = lineOf(l);
+        let r = line[k];
+        if (r) { r.sys = SC.round3(r.sys + Number(l.book)); if (!r.total) return;
+          r.lots.push(l.batch); r.nb = new Set(r.lots).size; if (l.sloc && r.sloc.split(', ').indexOf(l.sloc) < 0) r.sloc += ', ' + l.sloc; }
+        else { r = line[k] = Object.assign(stockRow(l), { src: [] }); if (total.has(sku(l.bin, l.material))) Object.assign(r, { total: true, batch: 'ALL', lots: [l.batch], nb: 1 }); out.push(r); }
+        (batches[lot(l)] = batches[lot(l)] || []).push(r); });
+      Object.keys(last).forEach(k => { const j = lineOf(last[k]); if (line[j]) line[j].src.push(last[k]); else away.push(last[k]); });
       away.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).forEach(c => {
         const L = batches[lot(sapLot(c))];
         // Not in the stock list at all: System is 0 (the qty it had when counted is not added again, so totals stay = SAP).
@@ -3753,7 +3774,7 @@ ${rptFoot(src, nowS)}`;
     const P = { date: r => r.res === 'todo' || inSel(CR.date, r.date), who: r => (r.src && r.src.length ? r.src.some(c => inSel(CR.who, c.who)) : inSel(CR.who, r.who)),
       wh: r => !asArr(CR.wh).length || places(r).some(x => inSel(CR.wh, x.wh)),
       sloc: r => !asArr(CR.sloc).length || places(r).some(x => inSel(CR.sloc, x.sloc)), g1: r => inSel(CR.g1, r.g1),
-      g2: r => inSel(CR.g2, r.g2), g3: r => inSel(CR.g3, r.g3), res: r => inSel(CR.res, r.res), q: r => hit(CR.q, [r.bin, r.phys || '', r.material, r.desc, r.batch]) };
+      g2: r => inSel(CR.g2, r.g2), g3: r => inSel(CR.g3, r.g3), res: r => inSel(CR.res, r.res), q: r => hit(CR.q, [r.bin, r.phys || '', r.material, r.desc, r.batch].concat(r.lots || [])) };
     const pass = r => Object.keys(P).every(k => P[k](r));
     const rows = all.filter(pass), todo = open.filter(pass), isDone = r => r.res !== 'todo';
     const opt = linked(all.concat(open), P), list = k => withSel(opt(k, r => (k === 'wh' || k === 'sloc' ? places(r).map(x => x[k]) : r[k])), CR[k]).map(v => [v, v]);
@@ -3779,14 +3800,14 @@ ${rptFoot(src, nowS)}`;
       let b = batch;
       for (let i = 0; i < 5; i++) { const t = AL[String(material).toUpperCase() + '|' + bare(b) + '|' + String(uom).toUpperCase()]; if (!t) break; b = t; }
       return b; };
-    const lotKey = (x, lv = CR.lv) => [lv === 'bm' ? String(x.bin).toUpperCase() : '', String(x.material).toUpperCase(), lv === 'mb' ? bare(alias(x.material, x.batch, x.uom)) : '', String(x.uom).toUpperCase()].join('|');
+    const lotKey = (x, lv = CR.lv) => [lv === 'bm' ? String(x.bin).toUpperCase() : '', String(x.material).toUpperCase(), lv === 'mb' && !totMat.has(num0(x.material)) ? bare(alias(x.material, x.batch, x.uom)) : '', String(x.uom).toUpperCase()].join('|');
     let used = [];
     // pass = another choice of filters, used to read the confirmations of the other views.
     const noRes = F => r => Object.keys(F).every(k => k === 'res' || F[k](r));
-    const totals = (lv = CR.lv, pass) => { const g = {}, book = {}, locs = {}, grps = {}, F = pass ? pass.F : P, sel = pass ? pass.sel : CR, td = pass ? pass.td : todo;
+    const totals = (lv = CR.lv, pass) => { const g = {}, book = {}, locs = {}, grps = {}, lotsOf = {}, F = pass ? pass.F : P, sel = pass ? pass.sel : CR, td = pass ? pass.td : todo;
       STOCK.forEach(l => { const p = PMX[String(l.material).toUpperCase()] || {};
         if (!inSel(sel.wh, whs[String(l.bin).toUpperCase()] || '—') || !inSel(sel.sloc, l.sloc || '—') || !inSel(sel.g1, p.group1 || '—') || !inSel(sel.g2, p.group2 || '—') || !inSel(sel.g3, crGroup(p, l.material, l.desc))) return;
-        const k = lotKey(l, lv); book[k] = (book[k] || 0) + (Number(l.book) || 0); if (Number(l.book) && l.sloc) (locs[k] = locs[k] || new Set()).add(String(l.sloc));
+        const k = lotKey(l, lv); book[k] = (book[k] || 0) + (Number(l.book) || 0); if (Number(l.book)) (lotsOf[k] = lotsOf[k] || new Set()).add(l.batch); if (Number(l.book) && l.sloc) (locs[k] = locs[k] || new Set()).add(String(l.sloc));
         if (Number(l.book) && whg(l.bin) !== '—') (grps[k] = grps[k] || new Set()).add(whg(l.bin)); });
       const latest = {};
       const u = all.filter(noRes(F)); if (!pass) used = u;
@@ -3800,7 +3821,7 @@ ${rptFoot(src, nowS)}`;
       return Object.keys(g).map(k => { const a = g[k], did = a.filter(isDone), full = did.length && did.every(r => r.cnt != null);   // counted in another unit: no difference
         const cnt = a.some(r => r.cnt != null) ? SC.round3(a.reduce((s, r) => s + (r.cnt || 0), 0)) : null, sys = SC.round3(book[k] || 0);
         const src = [].concat(...did.map(r => r.src || []));
-        return { wh: a[0].wh, whg: Array.from(grps[k] || new Set(a.map(r => r.whg).filter(v => v && v !== '—'))).sort().join(', ') || '—', sloc: Array.from(locs[k] || new Set(a.map(r => r.sloc).filter(v => v && v !== '—'))).sort().join(', '), bin: a[0].bin, phys: Array.from(new Set(src.map(c => c.bin))).join(', '), src: src, a: a, material: a[0].material, desc: a[0].desc, g1: a[0].g1, g2: a[0].g2, g3: a[0].g3, batch: lv === 'mb' ? alias(a[0].material, sapLot(a[0]).batch, a[0].uom) : sapLot(a[0]).batch, uom: a[0].uom, batches: new Set(a.map(r => r.batch)).size, bins: bins(did),
+        return { wh: a[0].wh, whg: Array.from(grps[k] || new Set(a.map(r => r.whg).filter(v => v && v !== '—'))).sort().join(', ') || '—', sloc: Array.from(locs[k] || new Set(a.map(r => r.sloc).filter(v => v && v !== '—'))).sort().join(', '), bin: a[0].bin, phys: Array.from(new Set(src.map(c => c.bin))).join(', '), src: src, a: a, material: a[0].material, desc: a[0].desc, g1: a[0].g1, g2: a[0].g2, g3: a[0].g3, batch: lv === 'mb' ? (totMat.has(num0(a[0].material)) ? 'ALL' : alias(a[0].material, sapLot(a[0]).batch, a[0].uom)) : sapLot(a[0]).batch, uom: a[0].uom, batches: totMat.has(num0(a[0].material)) && lotsOf[k] ? lotsOf[k].size : new Set(a.map(r => r.batch)).size, bins: bins(did),
           sys: sys, cnt: cnt, diff: full ? SC.round3(cnt - sys) : null, res: did.length ? '' : 'todo' }; })
         .map(x => Object.assign(x, { res: x.res || (x.diff == null ? 'na' : x.diff === 0 ? 'match' : x.diff < 0 ? 'short' : 'over') })).filter(x => pass || inSel(CR.res, x.res)); };
     // Kim, 27 Dec 2026: "add edit for me". Admin / Supervisor / Reviewer type the right qty; it is saved as a new count
@@ -3831,7 +3852,7 @@ ${rptFoot(src, nowS)}`;
     // under its row (bin + material + batch), and a row of any view is confirmed once all its lines are covered.
     const held = (r, lv) => { const m = CR.rem.map[rid(r, lv)]; return m && m.k && (near(m.c, r.cnt) || (m.k === 'short' && (m.c == null || m.c === '') && r.cnt === 0)) && near(m.s, r.sys) ? m.k : ''; };
     const lineSet = (lv, r) => [lv === 'bin' || lv === 'bm' ? String(r.bin === '—' ? '—' + r.phys : r.bin).toUpperCase() : '', String(r.material).toUpperCase(),
-      lv === 'mb' ? bare(alias(r.material, sapLot(r).batch, r.uom)) : lv === 'bin' ? bare(sapLot(r).batch) : '', String(r.uom).toUpperCase()].join('|');
+      lv === 'mb' ? (totMat.has(num0(r.material)) ? '' : bare(alias(r.material, sapLot(r).batch, r.uom))) : lv === 'bin' ? bare(sapLot(r).batch) : '', String(r.uom).toUpperCase()].join('|');
     const under = (kids, lv, r) => (kids && kids[lineSet(lv, lv === 'bm' && r.a ? r.a[0] : r)]) || [];
     let SY = null;
     const sync = () => { if (SY) return SY;
@@ -3880,8 +3901,9 @@ ${rptFoot(src, nowS)}`;
       const opts = withSel(new Set([].concat(...L.map(keysOf))), CR.rmk).map(v => [v, name(v)]);
       FILTERS.push(['rmk', T('កំណត់សម្គាល់', 'Remark'), opts]);
       return asArr(CR.rmk).length ? L.filter(r => keysOf(r).some(k => inSel(CR.rmk, k))) : L; };
-    const byLq = (L, lv = CR.lv) => { const by = lqIndex(lv);
-      L.forEach(r => { const k = lqKey(lv, r.material, r.batch, r.bin === '—' ? r.phys : r.bin, r.uom), o = by[k];
+    const byLq = (L, lv = CR.lv) => { const idx = {};
+      L.forEach(r => { const v = r.batch !== 'ALL' ? lv : lv === 'bin' ? 'bm' : lv === 'mb' ? 'mat' : lv;   // a total row: last Q of all its batches
+        const by = idx[v] || (idx[v] = lqIndex(v)), k = lqKey(v, r.material, r.batch, r.bin === '—' ? r.phys : r.bin, r.uom), o = by[k];
         r.lqk = k; r.lq = o ? o.d : null; r.lqw = o ? Array.from(o.why).join(' · ') : '';
         r.lqs = !o ? 'none' : r.diff == null ? 'todo' : Math.abs(r.diff - o.d) < 0.01 ? 'same' : 'diff'; });
       return L; };   // Kim, 29 Dec 2026: no "Against last Q" filter box
