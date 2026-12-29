@@ -3332,6 +3332,22 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
       CR.led = { at: Date.now(), rows: rows }; CR.ledBusy = false; if (!same && (rows.length || CR.led)) crRedraw();
     }, () => { CR.ledBusy = false; CR.led = { at: Date.now(), rows: (CR.led && CR.led.rows) || [] }; });
   }
+  // Kim, 29 Dec 2026: "add column Last Q Variance" = last quarter's count difference, from the "Last Q Variance" tab.
+  function lqLoad() {
+    if (DEMO || CR.lqBusy || (CR.lastQ && Date.now() - CR.lastQ.at < 600000)) return;
+    CR.lqBusy = true;
+    SC.api('lastQ', {}).then(r => { const rows = (r && r.rows) || [], same = !!CR.lastQ && JSON.stringify(rows) === JSON.stringify(CR.lastQ.rows);
+      CR.lastQ = { at: Date.now(), q: (r && r.q) || '', rows: rows }; CR.lqBusy = false; if (!same && rows.length) crRedraw();
+    }, () => { CR.lqBusy = false; CR.lastQ = { at: Date.now(), q: '', rows: (CR.lastQ && CR.lastQ.rows) || [] }; });
+  }
+  // Last Q rows added up the way a view adds its rows: material, + batch, + bin, always per unit. A brand name in the
+  // batch column (CHINA, SYS ...) is stock without a batch, which the app keeps under the material code.
+  const lqKey = (lv, mat, batch, bin, uom) => {
+    const bare = v => String(v == null ? '' : v).trim().toUpperCase().replace(/^0+(?=\d)/, ''), m = bare(mat);
+    return [m, lv === 'bin' || lv === 'mb' ? (/\d/.test(String(batch)) ? bare(batch) : m) : '',
+      lv === 'bin' || lv === 'bm' ? String(bin || '').replace(/[\s._-]/g, '').toUpperCase() : '', String(uom || '').trim().toUpperCase()].join('|'); };
+  const lqIndex = lv => { const by = {}; ((CR.lastQ && CR.lastQ.rows) || []).forEach(x => { const k = lqKey(lv, x[0], x[1], x[2], x[3]);
+    const o = by[k] || (by[k] = { d: 0, why: new Set() }); o.d = SC.round3(o.d + Number(x[4] || 0)); if (x[5]) o.why.add(x[5]); }); return by; };
   function crLoad() {
     const H = CR.hist;
     if (DEMO || CR.busy || (H && H.off)) return;
@@ -3350,7 +3366,7 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
     }).catch(e => { CR.busy = false; if (!CR.hist) { CR.hist = { off: true, dates: [], by: {} }; if (document.querySelector('[data-crtab]')) countrep(); } });
   }
   // Kim, 27 Dec 2026: "there is no back button". A tap that drills into a row is remembered, so Back returns to it.
-  const crGet = () => { const m = {}; ['tab', 'rec', 'side', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'g3', 'rmk', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col);
+  const crGet = () => { const m = {}; ['tab', 'rec', 'side', 'lv', 'by', 'q', 'who', 'wh', 'g1', 'g2', 'g3', 'rmk', 'lqf', 'sort'].forEach(k => { m[k] = CR[k]; }); m.col = Object.assign({}, CR.col);
     const spot = document.querySelector('#view [data-crtab]') ? crSpot() : null;
     return () => { Object.assign(CR, m, { col: Object.assign({}, m.col) }); if (spot) { CR.keep = spot.shown; crGo(spot); } }; };
   const crMark = () => SC.step(crGet);
@@ -3808,6 +3824,13 @@ ${rptFoot(src, nowS)}`;
       const opts = withSel(new Set([].concat(...L.map(keysOf))), CR.rmk).map(v => [v, name(v)]);
       FILTERS.push(['rmk', T('កំណត់សម្គាល់', 'Remark'), opts]);
       return asArr(CR.rmk).length ? L.filter(r => keysOf(r).some(k => inSel(CR.rmk, k))) : L; };
+    const byLq = (L, lv = CR.lv) => { const by = lqIndex(lv);
+      L.forEach(r => { const k = lqKey(lv, r.material, r.batch, r.bin === '—' ? r.phys : r.bin, r.uom), o = by[k];
+        r.lqk = k; r.lq = o ? o.d : null; r.lqw = o ? Array.from(o.why).join(' · ') : '';
+        r.lqs = !o ? 'none' : r.diff == null ? 'todo' : Math.abs(r.diff - o.d) < 0.01 ? 'same' : 'diff'; });
+      FILTERS.push(['lqf', T('ធៀបត្រីមាសមុន', 'Against last Q'), [['same', T('ខុសដូចមុន', 'Same variance')], ['diff', T('ខុសប្លែកពីមុន', 'Changed')], ['todo', T('មិនទាន់រាប់', 'Not counted')], ['none', T('គ្មានខុសត្រីមាសមុន', 'No last Q variance')]]]);
+      return asArr(CR.lqf).length ? L.filter(r => inSel(CR.lqf, r.lqs)) : L; };
+    const lqTd = r => `<td class="num crlq"${r.lqw ? ` title="${esc(r.lqw)}"` : ''}>${r.lq == null ? '—' : signed(r.lq) + (r.lqs === 'same' ? ` <span class="crsame">${T('ដដែល', 'Same')}</span>` : '')}</td>`;
     // Column filters of the list: each view keeps its own. A column offers the values left by the other columns.
     const when = r => (!isDone(r) ? '—' : CR.date.length === 1 ? r.time : dm(r.date) + ' ' + r.time);
     const notYet = `<span class="muted">${T('មិនទាន់រាប់', 'Not counted')}</span>`;
@@ -3830,8 +3853,10 @@ ${rptFoot(src, nowS)}`;
       left.forEach(r => add(not, r, r.sys));
       Object.keys(Object.assign({}, sys, cnt)).forEach(k => { diff[k] = (cnt[k] || 0) - (sys[k] || 0); });
       const sum = (o, sign, gap) => Object.keys(o).sort().map(k => { const v = SC.round3(o[k]); return `${sign && v > 0 ? '+' : ''}${fmtQty(v)} ${esc(k)}`; }).join(gap || '<br>');
+      const lq = {}, got = new Set();
+      R.forEach(r => { if (r.lq != null && !got.has(r.lqk)) { got.add(r.lqk); add(lq, r, r.lq); } });
       return { label: `${T('សរុប', 'Total')} · ${R.length}<br><small class="muted" style="white-space:normal">${T('រាប់បាន', 'Counted')} · ${done}${left.length ? ` · ${T('មិនទាន់រាប់', 'Not counted')} · ${left.length}: ${sum(not, false, ', ')}` : ''}</small>`,
-        cells: `<th class="num">${sum(sys)}</th><th class="num">${sum(cnt)}</th><th class="num">${done ? sum(diff, true) : ''}</th>` }; };
+        cells: `<th class="num">${sum(sys)}</th><th class="num">${sum(lq, true)}</th><th class="num">${sum(cnt)}</th><th class="num">${done ? sum(diff, true) : ''}</th>` }; };
     const lvChips = `<p>${[['bin', 'ទីតាំង + សម្ភារៈ + Batch', 'Bin + material + batch'], ['bm', 'ទីតាំង + សម្ភារៈ', 'Bin + material'], ['mb', 'សម្ភារៈ + Batch', 'Material + batch'], ['mat', 'សម្ភារៈ', 'Material']]
       .map(b => `<button type="button" class="chip${CR.lv === b[0] ? ' on' : ''}" data-crlv="${b[0]}">${T(b[1], b[2])}</button>`).join(' ')}${canEd ? ' <button type="button" class="chip crgo" id="crOk"></button> <button type="button" class="chip crgo over" id="crOver"></button> <button type="button" class="chip crgo short" id="crShort"></button>' : ''}</p>`;
     let body, more = null, cols = null;
@@ -3846,9 +3871,9 @@ ${rptFoot(src, nowS)}`;
       return sel.length ? `<style>${sel.join(',')}{display:none}</style>` : ''; };
     if (CR.tab === 'list' && CR.lv !== 'bin') {
       const mb = CR.lv === 'mb', bm = CR.lv === 'bm';
-      const keys = bm ? ['whg', 'wh', 'bin', 'phys', 'sloc', 'material', 'desc', 'g3', 'g1', 'g2', 'batches', 'sys', 'cnt', 'diff', 'status', 'remark'] : ['whg', 'sloc', 'material', 'desc', 'g3', 'g1', 'g2', mb ? 'batch' : 'batches', 'bins', 'sys', 'cnt', 'diff', 'status', 'remark'];
+      const keys = bm ? ['whg', 'wh', 'bin', 'phys', 'sloc', 'material', 'desc', 'g3', 'g1', 'g2', 'batches', 'sys', 'lq', 'cnt', 'diff', 'status', 'remark'] : ['whg', 'sloc', 'material', 'desc', 'g3', 'g1', 'g2', mb ? 'batch' : 'batches', 'bins', 'sys', 'lq', 'cnt', 'diff', 'status', 'remark'];
       const by = (a, b, k) => String(a[k]).localeCompare(String(b[k]), undefined, { numeric: true });
-      const sums = byRemark(tag(totals()));
+      const sums = byLq(byRemark(tag(totals())));
       const full = CR.sort ? bySort(sums, keys) : sums.sort(bm ? (a, b) => (a.res === 'todo') - (b.res === 'todo') || by(a, b, 'bin') || by(a, b, 'material') : (a, b) => by(a, b, 'material') || by(a, b, 'batch'));
       const L = full.filter(r => colPass(r, keys));
       offer(full, keys);
@@ -3859,10 +3884,10 @@ ${rptFoot(src, nowS)}`;
       else { const left = new Set(L.map(r => lotKey(r))); shown = shown.filter(r => left.has(lotKey(sapLot(r)))); }
       const names = { whg: 'WH Group', wh: T('ឃ្លាំង', 'Warehouse'), bin: T('ទីតាំង', 'Bin'), phys: T('ទីតាំងជាក់ស្តែង', 'Physical Bin'), material: T('សម្ភារៈ', 'Material'), desc: T('ការពិពណ៌នា', 'Description'), batch: 'Batch', batches: T('ចំនួន Batch', 'Batches'),
         bins: T('ទីតាំង', 'Bins'), sys: T('ប្រព័ន្ធ', 'System'), cnt: T('រាប់បាន', 'Counted'), diff: T('ខុសគ្នា', 'Diff'), status: T('ស្ថានភាព', 'Status'), remark: T('កំណត់សម្គាល់', 'Remark'), sloc: 'SLoc',
-        g3: T('ក្រុមផលិតផល', 'Product group'), g1: T('ក្រុម L1', 'Group L1'), g2: T('ក្រុម L2', 'Group L2') };
-      const heads = keys.map(k => names[k]), isNum = k => ['batches', 'bins', 'sys', 'cnt', 'diff'].indexOf(k) >= 0;
+        g3: T('ក្រុមផលិតផល', 'Product group'), g1: T('ក្រុម L1', 'Group L1'), g2: T('ក្រុម L2', 'Group L2'), lq: T('ខុសត្រីមាសមុន', 'Last Q Variance') };
+      const heads = keys.map(k => names[k]), isNum = k => ['batches', 'bins', 'sys', 'lq', 'cnt', 'diff'].indexOf(k) >= 0;
       const tr = (r, i) => `<tr class="go${tint(r.diff, r.ok)}" ${bm ? `data-crbin="${esc(goBin(r))}"` : `data-crmat="${esc(r.material)}"`}>${ckTd(r, i)}${bm ? `<td>${esc(r.whg)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td><div class="crphys">${esc(r.phys || '—')}</div></td>` : `<td><div class="crsl">${esc(r.whg)}</div></td>`}<td><div class="crsl">${esc(r.sloc || '—')}</div></td><td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.g3)}</td><td>${esc(r.g1)}</td><td>${esc(r.g2)}</td><td${mb ? '' : ' class="num"'}>${esc(mb ? r.batch : r.batches)}</td>${bm ? '' : `<td class="num">${r.res === 'todo' ? '—' : r.bins}</td>`}
-          <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td>${stTd(r)}${rmTd(r, i)}${bm ? edTd(i, r) : ''}</tr>`;
+          <td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td>${lqTd(r)}<td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt) + ' ' + esc(r.uom)}</td><td class="num"><b>${signed(r.diff)}</b></td>${stTd(r)}${rmTd(r, i)}${bm ? edTd(i, r) : ''}</tr>`;
       more = { L: L, tr: tr };
       body = `${lvChips}
         <section class="screp">${colCss(keys, heads, 10 * bm + 8 * !bm)}<table class="rep crtab" data-nosort data-nocols><thead><tr>${ckTh}${heads.map((h, i) => fth(h, i, isNum(keys[i]) ? 'num' : '', keys[i])).join('')}${bm ? edTh : ''}</tr></thead><tbody>
@@ -3872,22 +3897,22 @@ ${rptFoot(src, nowS)}`;
         <p class="muted">${bm ? T('ប្រព័ន្ធ = ស្តុកសម្ភារៈនេះក្នុងទីតាំង គ្រប់ Batch។ ចុចជួរ ដើម្បីបើកទីតាំង។', 'System = this material in this bin, all batches. Tap a row to open the bin.')
           : T('ប្រព័ន្ធ = ស្តុកសរុបគ្រប់ទីតាំង។ ទីតាំងមិនទាន់រាប់ បង្ហាញជាខ្វះ។ ចុចជួរ ដើម្បីមើលទីតាំង។', 'System = total stock in all bins, so bins not counted yet show as short. Tap a row to see its bins.')}</p>`;
       countrep.ed = L;
-      const out = bm ? ['whg', 'wh', 'bin', 'phys', 'sloc', 'material', 'desc', 'g3', 'g1', 'g2', 'batches', 'uom', 'sys', 'cnt', 'diff', 'status', 'remark'] : ['whg', 'sloc', 'material', 'desc', 'g3', 'g1', 'g2', mb ? 'batch' : 'batches', 'bins', 'uom', 'sys', 'cnt', 'diff', 'status', 'remark'];
-      countrep.csv = [out.map(k => (k === 'uom' ? 'UoM' : { whg: 'WH Group', wh: 'Warehouse', bin: 'Bin', phys: 'Physical Bin', material: 'Material', desc: 'Description', batch: 'Batch', batches: 'Batches', bins: 'Bins', sys: 'System', cnt: 'Counted', diff: 'Diff', status: 'Status', remark: 'Remark', sloc: 'SLoc', g3: 'Product group', g1: 'Group L1', g2: 'Group L2' }[k]))]
+      const out = bm ? ['whg', 'wh', 'bin', 'phys', 'sloc', 'material', 'desc', 'g3', 'g1', 'g2', 'batches', 'uom', 'sys', 'lq', 'cnt', 'diff', 'status', 'remark', 'lqw'] : ['whg', 'sloc', 'material', 'desc', 'g3', 'g1', 'g2', mb ? 'batch' : 'batches', 'bins', 'uom', 'sys', 'lq', 'cnt', 'diff', 'status', 'remark', 'lqw'];
+      countrep.csv = [out.map(k => (k === 'uom' ? 'UoM' : { whg: 'WH Group', wh: 'Warehouse', bin: 'Bin', phys: 'Physical Bin', material: 'Material', desc: 'Description', batch: 'Batch', batches: 'Batches', bins: 'Bins', sys: 'System', cnt: 'Counted', diff: 'Diff', status: 'Status', remark: 'Remark', sloc: 'SLoc', g3: 'Product group', g1: 'Group L1', g2: 'Group L2', lq: 'Last Q Variance', lqw: 'Last Q Reason' }[k]))]
         .concat(L.map(r => out.map(k => (r[k] == null ? '' : r[k]))));
     } else if (CR.tab === 'list') {
-      const keys = ['time', 'who', 'whg', 'wh', 'bin', 'phys', 'sloc', 'material', 'desc', 'g3', 'g1', 'g2', 'batch', 'sys', 'cnt', 'diff', 'status', 'remark'];
-      const every = byRemark(tag(bySap().filter(pass)));
+      const keys = ['time', 'who', 'whg', 'wh', 'bin', 'phys', 'sloc', 'material', 'desc', 'g3', 'g1', 'g2', 'batch', 'sys', 'lq', 'cnt', 'diff', 'status', 'remark'];
+      const every = byLq(byRemark(tag(bySap().filter(pass))));
       const full = CR.sort ? bySort(every, keys) : every.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || String(a.bin).localeCompare(String(b.bin), undefined, { numeric: true }));
       const L = full.filter(r => colPass(r, keys));
       offer(full, keys);
       graded = L; shown = L; countrep.pdfRows = L;
-      const heads = [T('ម៉ោង', 'Time'), T('អ្នករាប់', 'Counter'), 'WH Group', T('ឃ្លាំង', 'Warehouse'), T('ទីតាំង', 'Bin'), T('ទីតាំងជាក់ស្តែង', 'Physical Bin'), 'SLoc', T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), T('ក្រុមផលិតផល', 'Product group'), T('ក្រុម L1', 'Group L1'), T('ក្រុម L2', 'Group L2'), 'Batch', T('ប្រព័ន្ធ', 'System'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff'), T('ស្ថានភាព', 'Status'), T('កំណត់សម្គាល់', 'Remark')];
+      const heads = [T('ម៉ោង', 'Time'), T('អ្នករាប់', 'Counter'), 'WH Group', T('ឃ្លាំង', 'Warehouse'), T('ទីតាំង', 'Bin'), T('ទីតាំងជាក់ស្តែង', 'Physical Bin'), 'SLoc', T('សម្ភារៈ', 'Material'), T('ការពិពណ៌នា', 'Description'), T('ក្រុមផលិតផល', 'Product group'), T('ក្រុម L1', 'Group L1'), T('ក្រុម L2', 'Group L2'), 'Batch', T('ប្រព័ន្ធ', 'System'), T('ខុសត្រីមាសមុន', 'Last Q Variance'), T('រាប់បាន', 'Counted'), T('ខុសគ្នា', 'Diff'), T('ស្ថានភាព', 'Status'), T('កំណត់សម្គាល់', 'Remark')];
       const tr = (r, i) => `<tr class="go${tint(r.diff, r.ok)}" data-crbin="${esc(goBin(r))}">${ckTd(r, i)}<td>${esc(when(r))}</td><td>${esc(r.who || '—')}</td><td>${esc(r.whg)}</td><td>${esc(r.wh)}</td><td>${esc(r.bin)}</td><td><div class="crphys">${r.phys && r.phys !== r.bin ? '<b>' + esc(r.phys) + '</b>' : esc(r.phys || '—')}</div></td><td>${esc(r.sloc)}</td>
-          <td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.g3)}</td><td>${esc(r.g1)}</td><td>${esc(r.g2)}</td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td><td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td>${stTd(r)}${rmTd(r, i)}${edTd(i, r)}</tr>`;
+          <td>${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.g3)}</td><td>${esc(r.g1)}</td><td>${esc(r.g2)}</td><td>${esc(r.batch)}</td><td class="num">${r.sys == null ? '—' : fmtQty(r.sys) + ' ' + esc(r.uom)}</td>${lqTd(r)}<td class="num">${r.res === 'todo' ? notYet : r.cnt == null ? '—' : fmtQty(r.cnt)}</td><td class="num"><b>${signed(r.diff)}</b></td>${stTd(r)}${rmTd(r, i)}${edTd(i, r)}</tr>`;
       more = { L: L, tr: tr };
       body = `${lvChips}
-        <section class="screp">${colCss(keys, heads, 13)}<table class="rep crtab" data-nosort data-nocols><thead><tr>${ckTh}${heads.map((h, i) => fth(h, i, ['sys', 'cnt', 'diff'].indexOf(keys[i]) >= 0 ? 'num' : '', keys[i])).join('')}${edTh}</tr></thead><tbody>
+        <section class="screp">${colCss(keys, heads, 13)}<table class="rep crtab" data-nosort data-nocols><thead><tr>${ckTh}${heads.map((h, i) => fth(h, i, ['sys', 'lq', 'cnt', 'diff'].indexOf(keys[i]) >= 0 ? 'num' : '', keys[i])).join('')}${edTh}</tr></thead><tbody>
         ${L.slice(0, first).map(tr).join('')
           || `<tr><td colspan="${keys.length + ck}" class="muted">${T('គ្មានការរាប់', 'No counted lines')}</td></tr>`}</tbody>
         ${L.length ? `<tfoot><tr class="gtot"><th colspan="${13 + ck}">${totParts(L).label}</th>${totParts(L).cells}<th></th><th></th>${canEd ? '<th></th>' : ''}</tr></tfoot>` : ''}</table></section>`;
@@ -3936,7 +3961,7 @@ ${rptFoot(src, nowS)}`;
     const tile = (v, t, cls) => `<div class="${cls || ''}"><b>${v}</b><span>${t}</span></div>`;
     view(`${catNote()}${H && H.off ? `<p class="muted">${T('ថ្ងៃចាស់ៗ នឹងបង្ហាញ បន្ទាប់ពីធ្វើបច្ចុប្បន្នភាព Stock.gs។', 'Older days will show after the Stock.gs update.')}</p>` : ''}
       <div class="fb-wrap">${FB.head('crep', `📋 ` + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crPdf"${extra ? ' style="display:none"' : ''}>📄 PDF</button><button type="button" class="fb-btn" id="crCsv"${extra ? ' style="display:none"' : ''}>⬇ Excel</button>${CR.tab === 'list' ? `<button type="button" class="fb-btn" id="crCols">⚙️ ${T('ជួរឈរ', 'Columns')}</button>` : ''}${canEd && CR.tab === 'list' ? '<button type="button" class="fb-btn" id="crRmk"></button>' : ''}`,
-        () => { CR.date = []; CR.dateAuto = false; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.g3 = []; CR.res = []; CR.rmk = []; CR.q = ''; CR.col = {}; countrep(); })}
+        () => { CR.date = []; CR.dateAuto = false; CR.who = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.g3 = []; CR.res = []; CR.rmk = []; CR.lqf = []; CR.q = ''; CR.col = {}; countrep(); })}
         ${FB.panel('crep', FB.search('crq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), CR.q) + FILTERS.map(f => msel('cr_' + f[0], f[1], f[2], CR[f[0]], true)).join(''))}</div>
       ${extra ? '' : `<div class="kpis${CR.tab === 'list' ? ' six' : ''}">${tile(bins(shown.filter(isDone)), T('ទីតាំងបានរាប់', 'Bins counted'))}${tile(shown.filter(isDone).length, T('ជួរបានរាប់', 'Lines counted'))}${CR.tab === 'list' ? tile(shown.filter(r => !isDone(r)).length, T('មិនទាន់រាប់', 'Not counted')) : ''}${tile(graded.filter(r => r.ok || r.res === 'match').length, T('ត្រូវ', 'Match'), 'in')}${tile(graded.filter(r => !r.ok && r.res === 'short').length, T('ខ្វះ', 'Short'), 'out')}${tile(graded.filter(r => !r.ok && r.res === 'over').length, T('លើស', 'Over'))}</div>`}
       <div class="svtabs" role="tablist">${[['list', '📄', 'បញ្ជី', 'List'], ['sum', '📊', 'សង្ខេប', 'Summary']].concat(isAdmin ? [['rec', '🧮', 'ផ្ទៀងផ្ទាត់', 'Reconcile'], ['side', '⇄', 'ប្រៀបធៀប', 'Side by side'], ['up', '⬆', 'ការរាប់លើក្រដាស', 'Upload paper']] : []).map(v => `<button type="button" role="tab" class="svtab${CR.tab === v[0] ? ' on' : ''}" data-crtab="${v[0]}">${v[1]} ${T(v[2], v[3])}</button>`).join('')}</div>
@@ -4053,10 +4078,10 @@ ${rptFoot(src, nowS)}`;
       if (CR.by === 'counter') { CR.wh = one('wh'); CR.g2 = one('g2'); } else if (CR.by === 'wh') { CR.g1 = one('g1'); CR.g2 = one('g2'); } else { CR.wh = one('wh'); CR.who = one('who'); }
       CR.tab = 'list'; CR.sort = null; countrep(); }; });
     $('#crRe').onclick = () => { CR.hist = null; CR.led = null; if (CR.rem) CR.rem.at = 0; if (window.SC_REFRESH) window.SC_REFRESH(); };
-    crLoad(); crMoves();
+    crLoad(); crMoves(); lqLoad();
     $('#crPdf').onclick = () => countPdf(countrep.pdfRows || [], { lv: CR.tab === 'list' ? CR.lv : 'bin', date: asArr(CR.date), wh: asArr(CR.wh), sloc: asArr(CR.sloc), g3: asArr(CR.g3), rmk: CR.tab === 'list' ? asArr(CR.rmk).map(v => (v === '__ok' ? 'Confirmed' : v === '__over' ? 'Confirmed Over' : v === '__short' ? 'Confirmed Short' : v === '__none' ? 'No remark' : v)) : [] });
-    $('#crCsv').onclick = () => download('Count report ' + (CR.date.length === 1 ? CR.date[0] : dAgo(0)) + '.csv', CR.tab === 'list' && CR.lv !== 'bin' ? countrep.csv : [['Date', 'Time', 'Counter', 'WH Group', 'Warehouse', 'Bin', 'Physical Bin', 'SLoc', 'Product group', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Counted', 'Diff', 'Result', 'Status', 'Remark']]
-      .concat(shown.map(r => [r.date, r.time, r.who, r.whg, r.wh, r.bin, r.phys || (r.res === 'todo' || r.src ? '' : r.bin), r.sloc, r.g3, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res), r.status || '', r.remark || ''])));
+    $('#crCsv').onclick = () => download('Count report ' + (CR.date.length === 1 ? CR.date[0] : dAgo(0)) + '.csv', CR.tab === 'list' && CR.lv !== 'bin' ? countrep.csv : [['Date', 'Time', 'Counter', 'WH Group', 'Warehouse', 'Bin', 'Physical Bin', 'SLoc', 'Product group', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Last Q Variance', 'Counted', 'Diff', 'Result', 'Status', 'Remark', 'Last Q Reason']]
+      .concat(shown.map(r => [r.date, r.time, r.who, r.whg, r.wh, r.bin, r.phys || (r.res === 'todo' || r.src ? '' : r.bin), r.sloc, r.g3, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.lq == null ? '' : r.lq, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res), r.status || '', r.remark || '', r.lqw || ''])));
   }
 
   // Kim, 27 Dec 2026: "add EWM stock column". The newest uploaded EWM file, as a grid (used by Apply count).

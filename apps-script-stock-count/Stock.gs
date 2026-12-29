@@ -85,6 +85,7 @@ function route_(action, p, user) {
     case 'card': return card_(user, p);
     case 'binCards': return binCards_(user, p);
     case 'countHist': return countHist_(user, p);
+    case 'lastQ': return lastQ_(user);
     case 'editLine': return withLock_(() => editLine_(user, p));
     case 'products': return productTable_(user);
     case 'varSave': return withLock_(() => varSave_(user, p));
@@ -1545,6 +1546,28 @@ function varList_(user) {
   const all = objs_(SH.VAR, VAR_COLS).filter(r => !see || see(r.Material, r.Bin, r.SLOC));
   const done = all.filter(r => isResolved_(r.Status)).slice(-1000), keepD = {}; done.forEach(r => { keepD[r['Case ID']] = 1; });
   return { cases: all.filter(r => !isResolved_(r.Status) || keepD[r['Case ID']]), snaps: objs_(SH.VSN, VSN_COLS).slice(-60), reasons: varReasons_(), varQ: varQ_() };
+}
+// Kim, 29 Dec 2026: "Last Q Variance" in the Count report. Tab "Last Q Variance": Q, Material, Batch, Bin, UoM,
+// Difference, Reason. Only the newest quarter in the tab is sent.
+function lastQ_(user) {
+  const see = seeFn_(counter_(user)), sh = ss_().getSheetByName('Last Q Variance');
+  if (!sh || sh.getLastRow() < 2) return { q: '', rows: [] };
+  const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), head = v[0].map(h => String(h).trim().toLowerCase());
+  const [cQ, cM, cB, cBin, cU, cD, cR] = ['q', 'material', 'batch', 'bin', 'uom', 'difference', 'reason'].map(h => head.indexOf(h));
+  if (cM < 0 || cD < 0) return { q: '', rows: [] };
+  const txt = (r, i) => (i < 0 || r[i] == null ? '' : String(r[i]).trim());
+  const qn = x => { const a = x.match(/Q\s*(\d)\D*(\d{4})/i); return a ? Number(a[2]) * 10 + Number(a[1]) : 0; };
+  const top = Math.max.apply(null, [0].concat(v.slice(1).map(r => qn(txt(r, cQ)))));
+  const rows = [];
+  let q = '';
+  v.slice(1).forEach(r => {
+    const mat = txt(r, cM), d = Number(txt(r, cD).replace(/,/g, ''));
+    if (!mat || txt(r, cD) === '' || !isFinite(d) || (top && txt(r, cQ) && qn(txt(r, cQ)) !== top)) return;
+    if (see && !see(mat, txt(r, cBin), '')) return;
+    q = q || txt(r, cQ);
+    rows.push([mat, txt(r, cB), txt(r, cBin), txt(r, cU), d, txt(r, cR)]);
+  });
+  return { q: q, rows: rows };
 }
 // Quarterly physical count (Kim, 16 Dec 2026): tab "Variance Q", Material + Difference (col M) + Q. Summed per material; newest Q label.
 function varQ_() {
