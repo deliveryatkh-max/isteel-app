@@ -307,15 +307,20 @@
   const shortDate = s => (s ? s.slice(5, 16) : T('មិនទាន់រាប់', 'Never'));
   const statusLabel = s => ({ MATCH: T('ត្រូវ', 'Match'), SHORT: T('ខ្វះ', 'Short'), OVER: T('លើស', 'Over') }[s] || '');
 
-  function shrink(file) {
+  // light: Transfer to PSA photos stay around 100 KB (Kim, 30 Dec 2026), stepping down until they fit.
+  function shrink(file, light) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => {
-        const max = 1280, k = Math.min(1, max / Math.max(img.width, img.height));
-        const c = document.createElement('canvas');
-        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL('image/jpeg', 0.72));
+        let out = '';
+        for (const [max, quality] of light ? [[1024, 0.6], [1024, 0.45], [800, 0.45], [640, 0.45]] : [[1280, 0.72]]) {
+          const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/jpeg', quality);
+          if (out.length <= 170000) break;   // about 125 KB
+        }
+        resolve(out);
       };
       img.onerror = reject;
       img.src = URL.createObjectURL(file);
@@ -1743,7 +1748,7 @@
       };
       $('#mFile').onchange = async e => {
         const files = [...e.target.files].slice(0, 4 - m.photos.length); e.target.value = '';
-        for (const f of files) { try { const d = await shrink(f); if (m.photos.length < 4) m.photos.push(d); } catch (x) { toast(T('អានរូបមិនបាន', 'Could not read the photo')); } }
+        for (const f of files) { try { const d = await shrink(f, true); if (m.photos.length < 4) m.photos.push(d); } catch (x) { toast(T('អានរូបមិនបាន', 'Could not read the photo')); } }
         if (document.body.contains($('#mPhotos'))) { psaPaint(); refresh(); }
       };
       signPad($('#mSig'));
