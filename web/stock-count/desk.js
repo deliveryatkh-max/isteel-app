@@ -3665,7 +3665,7 @@ ${rptFoot(src, nowS)}`;
       const ppb = {}; (S.products || []).forEach(p => { ppb[String(p.material).toUpperCase()] = Number(p.ppb) || 1; });
       (S.stock || []).forEach(l => { if (Number(l.pcsPerBundle)) ppb[String(l.material).toUpperCase()] = Number(l.pcsPerBundle); });
       const n = v => (v === '' || v == null ? null : Number(String(v).replace(/,/g, '')));
-      all = [].concat(...Object.keys(H.by).map(d => H.by[d])).map(x => {
+      all = [].concat(...Object.keys(H.by).map(d => H.by[d])).filter(x => x[4]).map(x => {   // x[4] material: emptied sheet rows are not lines
         const [date, time, who, bin, material, desc, batch, sloc, uom, onHand, bd, kg, pc] = x, key = String(material).toUpperCase(), p = PMX[key] || {};
         const cnt = /^kg$/i.test(uom) ? n(kg) : n(bd) == null && n(pc) == null ? null : SC.round3((n(bd) || 0) * (ppb[key] || 1) + (n(pc) || 0));
         const sys = n(onHand), diff = cnt == null || sys == null ? null : SC.round3(cnt - sys);
