@@ -39,3 +39,15 @@ Difference is in the book unit (kg for KG lines, pieces for the rest). Pcs per B
 - Stock IN of a material the sheet has never seen is allowed for admins only (description and unit required). A known material can be received into any active bin.
 - A count does not change the balance. Counts add up in Stock On Hand (Counted columns and Difference) for review.
 - Tests: `node apps-script-stock-count/tests/run.js` (rules) and `node apps-script-stock-count/tests/flow.js` (movements against an in-memory sheet).
+
+## Transfer to PSA (signature, photos, Telegram)
+
+A transfer into a bin with WH Group `PSA` (master Bin tab) needs photos of the goods, the receiver's name and signature.
+They are posted to the Telegram group "ISI Bin to PSA" and recorded in the `PSA Transfers` tab.
+
+1. Paste the new `Stock.gs` and Save.
+2. Script property `TELEGRAM_BOT_TOKEN` = token of the bot in that group (or `PSA_TG_TOKEN` if the variance messages use another bot).
+3. Send `/start@<bot username>` in the group.
+4. Run `psaTelegramConnect` once from the editor, then deploy a New version.
+
+The app shows "Bin to PSA" only after step 4 (Script property `PSA_TG_CHAT` is set).

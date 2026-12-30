@@ -1221,3 +1221,19 @@ td.rcwhy small{display:block;opacity:.75;white-space:normal}
 .rcsug .rcbtn:not(.navy){background:#fff;color:#0f1e3d}
 .rclinked{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
 h2.rch{font-size:18px;margin:10px 0 4px}
+
+/* Transfer to PSA (Kim, 30 Dec 2026) */
+.seg.psakind button { font-size: 15px; padding: 10px 4px; }
+.seg.psakind button.on { background: var(--blue); color: #fff; }
+.psaitems:not(:empty) { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.psaitems .bk-r b { margin-left: auto; padding: 0 8px; white-space: nowrap; }
+.psaphotos { display: flex; flex-wrap: wrap; gap: 8px; }
+.psaph { position: relative; }
+.psaph img { width: 76px; height: 76px; object-fit: cover; border-radius: 10px; display: block; }
+.psaph button { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: #b91c1c; color: #fff; cursor: pointer; }
+.psaadd { width: 76px; height: 76px; border-radius: 10px; border: 2px dashed var(--blue); background: none; color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; }
+.psaphotos.need .psaadd { border-color: var(--bad); color: var(--bad); }
+.psasig { display: block; width: 100%; height: 150px; background: #fff; border: 2px dashed #94a3b8; border-radius: 10px; touch-action: none; }
+.psasig.need { border-color: var(--bad); }
+.psasig-h { display: flex; justify-content: space-between; align-items: center; }
+#resend { margin-bottom: 10px; }
