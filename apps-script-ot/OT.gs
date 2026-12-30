@@ -671,6 +671,8 @@ function splitOt_(a, b, shift, breakMin, breakStart, lunch) {
   // The lunch break (default 11:00 for the shift's Break length, else 1 h) always comes off the OT that falls inside it, in S1, S2 or any shift (Kim, 17 Dec 2026).
   const brk = (shift && shift.breakMin) || breakMin || 60, bs = breakStart == null ? 660 : breakStart;
   const inBrk = (x, y) => [0, 1440].reduce((n, k) => n + Math.max(0, Math.min(y, bs + k + brk) - Math.max(x, bs + k)), 0);
+  // Kim, 30 Dec 2026: working through the lunch break counts as OT (the times are wholly inside the break).
+  if (!before && !after && [0, 1440].some(k => a >= bs + k && b <= bs + k + brk)) return { before: 0, after: 0, minutes: b - a, hours: Math.round((b - a) / 60 * 100) / 100, brk: 0, lap: 0, lunchOt: true };
   const lap = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b);
   const cut = lunch == null ? lap : Math.min(lunch, lunch > brk && lap > 0 ? before + after : lap);   // the break the staff member chose, when the OT covers lunch; 2 hours comes off in full (Kim, 24 Dec 2026)
   const total = before + after - cut;
@@ -1153,7 +1155,7 @@ function submit_(p) {
     if (sp.minutes <= 0) fail_('NOOT', 'Your times are inside your shift, so there is no OT to request.');
     v.minutes = sp.minutes; v.hours = sp.hours; lunchH = (sp.brk || 0) / 60;
     if (cfg.maxHours != null && v.hours > cfg.maxHours) fail_('INVALID', 'OT cannot be more than ' + cfg.maxHours + ' hours in one request.');
-    splitNote = dayOff ? 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · holiday / day off, all time is OT' + brkNote : 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · before shift ' + durText_(sp.before) + ' · after shift ' + durText_(sp.after) + brkNote;
+    splitNote = dayOff ? 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · holiday / day off, all time is OT' + brkNote : sp.lunchOt ? 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · during the lunch break' : 'Worked ' + hhmm12_(v.s) + '–' + hhmm12_(v.e) + ' · before shift ' + durText_(sp.before) + ' · after shift ' + durText_(sp.after) + brkNote;
   }
   const deptList = noQr ? {} : depts_();
   let dept = '';

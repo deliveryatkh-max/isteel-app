@@ -145,6 +145,8 @@
     // The lunch break (11:00 for the shift's Break, else 1 h) always comes off the OT that falls inside it (Kim, 17 Dec 2026).
     const brk = (sh && +sh.breakMin) || +((cfg || {}).breakMin) || 60, bs = (cfg && cfg.breakStart != null) ? +cfg.breakStart : 660;
     const inBrk = (x, y) => [0, 1440].reduce((n, k) => n + Math.max(0, Math.min(y, bs + k + brk) - Math.max(x, bs + k)), 0);
+    // Kim, 30 Dec 2026: working through the lunch break counts as OT (the times are wholly inside the break).
+    if (!before && !after && [0, 1440].some(k => a >= bs + k && b <= bs + k + brk)) return { hours: Math.round((b - a) / 60 * 100) / 100, overnight: false, lunchOt: true, br: 0, lap: 0, ask: false };
     const lap = inBrk(a, Math.min(b, S)) + inBrk(Math.max(a, E), b), br = off(lap, brk, before + after), ask = choose(lap);
     let total = before + after - br;
     if (total <= 0 && !(ask && before + after > 0)) return { err: t('ម៉ោងរបស់អ្នកស្ថិតក្នុងវេន ដូច្នេះគ្មានម៉ោងថែមទេ។', 'Your times are inside your shift, so there is no OT.'), lap };
@@ -792,6 +794,7 @@
     if (c.err) return `<span class="msg-err" style="margin:0">${esc(c.err)}</span>`;
     if (c.before != null) return `<div style="width:100%"><div class="brk"><span>${t('មុនវេន', 'Before shift')}</span><b>${durTxt(c.before)}</b></div><div class="brk"><span>${t('ក្រោយវេន', 'After shift')}</span><b>${durTxt(c.after)}</b></div>${c.br ? `<div class="brk"><span>${t('ដកម៉ោងសម្រាក', 'Break')}</span><b>−${durTxt(c.br)}</b></div>` : ''}<div style="display:flex;justify-content:space-between;margin-top:4px"><span>${t('ម៉ោងថែមសរុប', 'Total OT hours')}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b></div></div>`;
     if (c.dayOff) return `<span>${t('ថ្ងៃបុណ្យ / ថ្ងៃឈប់: គ្រប់ម៉ោងជា OT', 'Holiday / day off: all time is OT')}${c.br ? ` · ${t('ដកម៉ោងសម្រាក', 'Break')} −${durTxt(c.br)}` : ''}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b>`;
+    if (c.lunchOt) return `<span>${t('ធ្វើការពេលសម្រាកបាយ', 'Work during lunch break')}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b>`;
     return `<span>${t('ម៉ោងថែមសរុប', 'Total OT hours')} ${c.overnight ? `<span class="tag">🌙 ${t('ឆ្លងថ្ងៃ', 'Overnight')}</span>` : ''}</span><b>${hoursText(c.hours)} ${t('ម៉ោង', 'h')}</b>`;
   }
 
