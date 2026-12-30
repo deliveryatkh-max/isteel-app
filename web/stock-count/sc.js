@@ -1705,8 +1705,8 @@
         <label for="mRcv">${T('ឈ្មោះអ្នកទទួល', 'Receiver name')} <span class="need-text">*</span></label>
         <div class="row"><input id="mRcv" type="text" maxlength="60" autocomplete="off" value="${esc(m.rcv || '')}"></div>
         <label>${T('ហត្ថលេខាអ្នកទទួល', 'Receiver signature')} <span class="need-text">*</span></label>
-        <canvas class="psasig" id="mSig"></canvas>
-        <div class="psasig-h"><span class="muted">${T('ចុះហត្ថលេខាដោយម្រាមដៃ', 'Sign with a finger')}</span><button type="button" class="linkbtn" id="mSigClear">${T('លុបហត្ថលេខា', 'Clear')}</button></div>`;
+        <div class="psasigbox"><canvas class="psasig locked" id="mSig"></canvas><button type="button" class="psalock" id="mSigUnlock">🔓 ${T('ដោះសោដើម្បីចុះហត្ថលេខា', 'Unlock to sign')}</button></div>
+        <div class="psasig-h"><span class="muted" id="mSigHint"></span><span id="mSigTools" hidden><button type="button" class="linkbtn" id="mSigRelock">🔒 ${T('ចាក់សោ', 'Lock')}</button> <button type="button" class="linkbtn" id="mSigClear">${T('លុបហត្ថលេខា', 'Clear')}</button></span></div>`;
     }
     function psaUsed(l) { return (m.items || []).reduce((a, x) => a + (sameLine(x, l) ? x.qty : 0), 0); }
     function psaQtyBad(l, q) { return q.bad || moveBad('TRANSFER', q.qty, round3(Number(l.book) - psaUsed(l)), l.uom); }
@@ -1752,7 +1752,15 @@
         if (document.body.contains($('#mPhotos'))) { psaPaint(); refresh(); }
       };
       signPad($('#mSig'));
+      // Kim, 30 Dec: locked until tapped, so scrolling the screen cannot draw on the signature.
+      sigOpen(false);
+      $('#mSigUnlock').onclick = () => { if (!m.sending) sigOpen(true); };
+      $('#mSigRelock').onclick = () => sigOpen(false);
       $('#mSigClear').onclick = () => { if (m.sending) return; m.sig = ''; signPad($('#mSig')); refresh(); };
+    }
+    function sigOpen(on) {
+      $('#mSig').classList.toggle('locked', !on); $('#mSigUnlock').hidden = on; $('#mSigTools').hidden = !on;
+      $('#mSigHint').textContent = on ? T('ចុះហត្ថលេខាដោយម្រាមដៃ', 'Sign with a finger') : '';
     }
     function signPad(c) {
       const w = c.clientWidth || 320, h = c.clientHeight || 140, g = c.getContext('2d');
@@ -1762,7 +1770,7 @@
       if (m.sig) { const img = new Image(); img.onload = () => g.drawImage(img, 0, 0, w, h); img.src = m.sig; }
       let last = null, len = 0;
       const at = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * w / r.width, (e.clientY - r.top) * h / r.height]; };
-      c.onpointerdown = e => { if (m.sending) return; e.preventDefault(); c.setPointerCapture(e.pointerId); last = at(e); };
+      c.onpointerdown = e => { if (m.sending || c.classList.contains('locked')) return; e.preventDefault(); c.setPointerCapture(e.pointerId); last = at(e); };
       c.onpointermove = e => { if (!last) return; const pt = at(e); g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(pt[0], pt[1]); g.stroke(); len += Math.hypot(pt[0] - last[0], pt[1] - last[1]); last = pt; };
       c.onpointerup = c.onpointercancel = () => { if (!last) return; last = null; if (m.sig || len > 40) { m.sig = c.toDataURL('image/jpeg', 0.8); refresh(); } };   // a tap or a dot is not a signature
     }
