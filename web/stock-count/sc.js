@@ -181,7 +181,7 @@
     let data;
     // 45 s limit, so a lost request never leaves the screen on the loading bars.
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), 45000) : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), action === 'psaTransfer' ? 150000 : 45000) : null;
     try {
       const res = await fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action, token: get(TOKEN_KEY), payload: payload || {} }), signal: ctl ? ctl.signal : undefined });
@@ -1298,10 +1298,14 @@
     const pre = m.line >= 0 && lines[m.line] ? lines[m.line] : null;
     if (isIn && m.pick === undefined) m.pick = pre ? (products().find(p => String(p.material).toUpperCase() === String(pre.material).toUpperCase()) || null) : null;
     const pickText = p => (p ? `${p.material} · ${p.desc || ''}` : '');
+    const psaOn = isTr && !!(S.settings && S.settings.psa), psa = psaOn && !!m.psa;
+    if (psa) { m.items = m.items || []; m.photos = m.photos || []; }
     view(`
       <section class="card hero mhero vm-keep"><div class="mh-l"><div class="bin">${esc(b.bin)}</div><div class="mh-item" id="mHeroItem"></div></div>
         <div class="mh-r"><span class="tbadge ${isIn ? 'in' : isTr ? 'tr' : 'out'}">${typeLabel(m.type)}</span><div class="mh-sum" id="mSum"></div></div></section>
+      ${psaOn ? `<div class="seg cmode psakind vm-keep" id="mKind"><button type="button" data-psa="0" class="${psa ? '' : 'on'}">${T('Bin ទៅ Bin', 'Bin to Bin')}</button><button type="button" data-psa="1" class="${psa ? 'on' : ''}">${T('Bin ទៅ PSA', 'Bin to PSA')}</button></div>` : ''}
       <section class="card form">
+        ${psa ? '<div class="psaitems" id="mItems"></div>' : ''}
         <div class="icard" id="mCard" hidden></div>
         <div id="mPick">
         ${isIn ? `<label for="mMat">${T('សម្ភារៈ (វាយកូដ ឬបរិយាយ)', 'Material (type code or description)')}</label>
@@ -1327,7 +1331,7 @@
         <div class="mbhint" id="mMbHint" hidden></div>
         <div class="shortbox" id="mShortBox" hidden><button type="button" class="linkbtn" id="mShortBtn">✂️ ${T('បាច់ខ្វះ?', 'Short bundle?')}</button>
           <div class="shortin" id="mShortIn" hidden><span class="muted" id="mShortStd"></span><div class="row"><input id="mSp" type="number" inputmode="numeric" min="1" placeholder="${T('ចំនួនរាយក្នុងបាច់នេះ', 'pcs in this bundle')}"><button type="button" class="btn ghost shrink" id="mSadd">+ ${T('បន្ថែម', 'add')}</button></div><div class="chips" id="mSl"></div></div></div>
-        ${isTr ? `<label for="mTo">${T('ប្តូរទៅទីតាំង៖', 'Move to location:')}</label>
+        ${psa ? psaHtml() : isTr ? `<label for="mTo">${T('ប្តូរទៅទីតាំង៖', 'Move to location:')}</label>
           <div class="row"><input id="mTo" type="text" autocapitalize="characters" autocomplete="off" class="need"><button type="button" class="btn ghost shrink" id="mToScan" title="Scan">📷</button></div>` : ''}
         ${!isTr && lateOk() ? `<label for="mPost">📅 ${T('ថ្ងៃ Post', 'Posting date')} <span class="muted">(Admin / Reviewer)</span></label>
           <input id="mPost" type="date" value="${today()}" min="${daysAgo(7)}" max="${today()}">
@@ -1340,7 +1344,7 @@
       </section>
       ${isIn ? basketHtml() : ''}
       ${isIn ? `<button type="button" class="btn big vm-keep" id="mAdd" disabled>＋ ${T('បន្ថែម ហើយស្កេនបន្ទាប់', 'Add & scan next')}</button>` : ''}
-      <button type="button" class="btn big ${isIn ? 'ok' : isTr ? 'blue' : 'warn'}" id="mSave" disabled>${T('បញ្ជាក់', 'Confirm')} ${typeLabel(m.type)}</button>
+      <button type="button" class="btn big ${isIn ? 'ok' : isTr ? 'blue' : 'warn'}" id="mSave" disabled>${psa ? T('បញ្ជាក់ ហើយផ្ញើទៅ Telegram', 'Confirm and send to Telegram') : T('បញ្ជាក់', 'Confirm') + ' ' + typeLabel(m.type)}</button>
       <button type="button" class="btn ghost big" id="back">${T('ត្រឡប់', 'Back')}</button>`);
 
     // IN: the line of this bin with the same material + batch, else a new line (SLOC taken from this bin or the material).
@@ -1407,6 +1411,8 @@
         $('#mSl').querySelectorAll('[data-srm]').forEach(x => { x.onclick = () => { m.short.splice(Number(x.dataset.srm), 1); refresh(); }; }); }
       let bad = !u ? T('សូមជ្រើសរើសសម្ភារៈ', 'Choose the material') : q.bad ? q.bad : isIn && !$('#mBatch').value.trim() ? T('សូមបញ្ចូល ឬស្កេនលេខបាច់', 'Enter or scan the batch number') : moveBad(isOut && noStock(l) ? 'IN' : m.type, q.qty, u.book, u.uom);
       if (!bad && isTr) { const to = $('#mTo').value.trim().toUpperCase(); bad = !to ? T('ស្កេន ឬវាយទីតាំងទៅ', 'Scan or type the destination bin') : to === b.bin.toUpperCase() ? T('ទីតាំងទៅត្រូវខុសពីទីតាំងដើម', 'Destination must be a different bin') : ''; }
+      if (!bad && isTr && psaOn && !psa && isPsaBin($('#mTo').value)) bad = T('ទីតាំងនេះជា PSA។ សូមចុច «Bin ទៅ PSA»', 'This is a PSA bin. Tap Bin to PSA.');
+      if (psa) bad = psaBad(l, q);
       if (!bad && !isTr && !HIDE_REF && !ref) bad = T('សូមបញ្ចូលលេខឯកសារយោង', 'Enter the reference document');
       // Kim, 7 Dec: only 10-digit references, 0081… (81… gets 00 added) or 501…; 510… added 10 Dec.
       if (!bad && !isTr && !HIDE_REF && ref && !refOk(ref)) bad = T('លេខឯកសារយោងត្រូវមាន ១០ ខ្ទង់ ចាប់ផ្តើម 0081, 501, 510 ឬ 1800 (ឬលេខ 110…) ឬ First Time Stock In', 'Reference must start with 0081 (or 81…), 501, 510, 1800 or 110…, or be First Time Stock In');
@@ -1414,9 +1420,10 @@
       if (isIn) { $('#mMat').classList.toggle('need', !m.pick); $('#mBatch').classList.toggle('need', !$('#mBatch').value.trim()); }
       if ($('#mTo')) $('#mTo').classList.toggle('need', !$('#mTo').value.trim());
       if (!isTr && $('#mRef')) $('#mRef').classList.toggle('need', !ref || !refOk(ref));
-      const after = u && !empty && isFinite(Number(q.qty)) ? round3(isIn ? u.book + Number(q.qty) : u.book - Number(q.qty)) : null;
-      $('#mAfter').innerHTML = bad ? `<span class="need-text">${esc(bad)}</span>` : `${T('សមតុល្យក្រោយ', 'Balance after')}: <b>${fmtQty(after)} ${esc(u.uom)}</b>`;
-      $('#mSave').disabled = !!bad;
+      const after = u && !empty && isFinite(Number(q.qty)) ? round3(isIn ? u.book + Number(q.qty) : u.book - Number(q.qty) - (psa ? psaUsed(l) : 0)) : null;
+      $('#mAfter').innerHTML = bad ? `<span class="need-text">${esc(bad)}</span>` : after == null ? (psa ? `${T('មាន', 'Ready')}: <b>${m.items.length}</b> ${T('មុខ', 'item(s)')}` : '') : `${T('សមតុល្យក្រោយ', 'Balance after')}: <b>${fmtQty(after)} ${esc(u.uom)}</b>`;
+      if (psa) { psaKeep(); $('#mAdd2').disabled = !(l && q.qty !== '' && !q.bad && !psaQtyBad(l, q)); }
+      $('#mSave').disabled = !!bad || !!m.sending;
       if ($('#mAdd')) $('#mAdd').disabled = !!bad;
       // Bundle summary from Pcs per bundle in the material master (Kim, 20 Nov).
       $('#mSum').innerHTML = u ? `<span>${T('ស្តុក', 'On hand')}</span><b>${bdTxt(u.book, u) || fmtQty(u.book) + ' ' + esc(u.uom)}</b>${bdTxt(u.book, u) ? `<small>${fmtQty(u.book)} ${esc(u.uom)}</small>` : ''}`
@@ -1574,12 +1581,18 @@
       refresh();
     }, (lines[0] || {}).batch || (products()[0] || {}).material);
     // Reference barcode (Kim, 14 Nov): scan the GR / PO / DN barcode instead of typing it.
+    if ($('#mKind')) $('#mKind').querySelectorAll('[data-psa]').forEach(x => { x.onclick = () => {
+      const want = x.dataset.psa === '1';
+      if (m.sending || want === !!m.psa) return;
+      m.line = Number($('#mLine').value); m.rmk = $('#mRmk').value; m.to = ''; m.psa = want; route(); }; });
+    if (m.rmk) $('#mRmk').value = m.rmk;
+    if (psa) psaWire();
     if ($('#mPost')) $('#mPost').onchange = e => { const v = e.target.value; $('#mLate').hidden = !v || v === today(); e.target.classList.toggle('late', !!v && v !== today()); };
     if ($('#mRefScan')) $('#mRefScan').onclick = () => scanSheet(T('ស្កេនបាកូដឯកសារ', 'Scan the document barcode'), text => { $('#mRef').value = refFix(text); refresh(); }, isIn ? 'GR-2611-0042' : 'DN-2611-0188');
-    if ($('#mToScan')) $('#mToScan').onclick = () => scanSheet(T('ស្កេនទីតាំងទៅ', 'Scan the destination bin'), text => { $('#mTo').value = text; refresh(); }, (DEMO_BINS.find(x => x.bin !== b.bin) || {}).bin);
+    if ($('#mToScan')) $('#mToScan').onclick = () => scanSheet(T('ស្កេនទីតាំងទៅ', 'Scan the destination bin'), text => { if (psa) { const k = String(text).trim().toUpperCase(), o = [...$('#mTo').options].find(x => x.value.toUpperCase() === k); if (!o) { toast(T('ទីតាំងនេះមិនមែនជា PSA ទេ', 'This is not a PSA bin')); return; } $('#mTo').value = o.value; } else $('#mTo').value = text; refresh(); }, (DEMO_BINS.find(x => x.bin !== b.bin) || {}).bin);
     if ($('#mRef')) $('#mRef').addEventListener('change', e => { e.target.value = refFix(e.target.value); });
     if ($('#mFirst')) $('#mFirst').onclick = () => { $('#mRef').value = FIRST_IN; refresh(); };
-    histBox($('#mRef'), isIn ? 'ref_in' : 'ref_out', refresh); histBox($('#mBatch'), 'batch', () => { m.batchUser = true; refresh(); }); histBox($('#mTo'), 'bin', refresh);
+    histBox($('#mRef'), isIn ? 'ref_in' : 'ref_out', refresh); histBox($('#mBatch'), 'batch', () => { m.batchUser = true; refresh(); }); if (!psa) histBox($('#mTo'), 'bin', refresh); else histBox($('#mRcv'), 'receiver', refresh);
     $('#mShortBtn').onclick = () => { $('#mShortIn').hidden = !$('#mShortIn').hidden; if (!$('#mShortIn').hidden) $('#mSp').focus(); };
     $('#mSadd').onclick = () => { const u = unit(), v = Math.round(Number($('#mSp').value)); if (!u || !(v > 0) || v >= u.ppb) { toast(T('ចំនួនរាយត្រូវតិចជាងស្តង់ដារ', 'Pcs must be less than the standard')); return; }
       m.short = (m.short || []).concat([v]); $('#mSp').value = ''; refresh(); };
@@ -1587,6 +1600,7 @@
     if (m.pre) { if ($('#mRef') && m.pre.ref) $('#mRef').value = m.pre.ref; if ($('#mTo') && m.pre.toBin) $('#mTo').value = m.pre.toBin; }
     $('#back').onclick = () => { S.view = m.from === 'card' ? 'card' : 'bin'; route(); };
     $('#mSave').onclick = () => {
+      if (psa) return psaSend();
       if ($('#mRef')) $('#mRef').value = refFix($('#mRef').value);
       // Possible duplicate (question 2): warn once, the second tap saves.
       const l0 = line(), src0 = l0 || (m.pick ? { material: m.pick.material, batch: $('#mBatch').value.trim() } : null);
@@ -1674,8 +1688,119 @@
       };
     }
     refresh();
+    // Transfer to PSA (Kim, 30 Dec 2026): several items, photos of the goods, receiver name and signature, sent to Telegram.
+    function psaHtml() {
+      const bins = S.bins.filter(x => isPsaBin(x.bin) && x.bin !== b.bin).map(x => x.bin).sort();
+      return `<button type="button" class="btn ghost" id="mAdd2" style="width:100%">＋ ${T('បន្ថែមមុខទំនិញមួយទៀត', 'Add another item')}</button>
+        <label for="mTo">${T('ប្តូរទៅទីតាំង PSA៖', 'Move to PSA location:')}</label>
+        <div class="row"><select id="mTo" class="need"><option value="">${T('— ជ្រើសរើស —', '— choose —')}</option>${bins.map(x => `<option ${m.to === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+          <button type="button" class="btn ghost shrink" id="mToScan" title="Scan">📷</button></div>
+        <label>${T('រូបថតទំនិញ', 'Photos of the goods')} <span class="need-text">*</span></label>
+        <div class="psaphotos" id="mPhotos"></div><input type="file" accept="image/*" multiple id="mFile" hidden>
+        <label for="mRcv">${T('ឈ្មោះអ្នកទទួល', 'Receiver name')} <span class="need-text">*</span></label>
+        <div class="row"><input id="mRcv" type="text" maxlength="60" autocomplete="off" value="${esc(m.rcv || '')}"></div>
+        <label>${T('ហត្ថលេខាអ្នកទទួល', 'Receiver signature')} <span class="need-text">*</span></label>
+        <canvas class="psasig" id="mSig"></canvas>
+        <div class="psasig-h"><span class="muted">${T('ចុះហត្ថលេខាដោយម្រាមដៃ', 'Sign with a finger')}</span><button type="button" class="linkbtn" id="mSigClear">${T('លុបហត្ថលេខា', 'Clear')}</button></div>`;
+    }
+    function psaUsed(l) { return (m.items || []).reduce((a, x) => a + (sameLine(x, l) ? x.qty : 0), 0); }
+    function psaQtyBad(l, q) { return q.bad || moveBad('TRANSFER', q.qty, round3(Number(l.book) - psaUsed(l)), l.uom); }
+    function psaBad(l, q) {
+      if (!l && !m.items.length) return T('សូមជ្រើសរើសសម្ភារៈ', 'Choose the material');
+      if (l && q.qty === '' && m.items.length) return T('បញ្ចូលចំនួន ឬជ្រើស «— ជ្រើសរើស —»', 'Enter the quantity, or set the material back to choose');
+      if (l && psaQtyBad(l, q)) return psaQtyBad(l, q);
+      if (!$('#mTo').value) return T('ជ្រើសរើសទីតាំង PSA', 'Choose the PSA location');
+      if (!m.photos.length) return T('ថតរូបទំនិញ', 'Take a photo of the goods');
+      if (!$('#mRcv').value.trim()) return T('បញ្ចូលឈ្មោះអ្នកទទួល', 'Enter the receiver name');
+      if (!m.sig) return T('អ្នកទទួលត្រូវចុះហត្ថលេខា', 'The receiver must sign');
+      return '';
+    }
+    function psaKeep() {
+      m.to = $('#mTo').value; m.rcv = $('#mRcv').value; m.rmk = $('#mRmk').value;
+      $('#mTo').classList.toggle('need', !m.to); $('#mRcv').classList.toggle('need', !m.rcv.trim());
+      $('#mPhotos').classList.toggle('need', !m.photos.length); $('#mSig').classList.toggle('need', !m.sig);
+    }
+    // The line being typed, as an item (null when no line or no quantity).
+    function psaCur() {
+      const l = line();
+      return l && m.qty !== '' && Number(m.qty) > 0 ? { material: l.material, batch: l.batch, sloc: l.sloc, desc: l.desc, uom: l.uom, qty: Number(m.qty) } : null;
+    }
+    function psaPaint() {
+      $('#mItems').innerHTML = m.items.map((x, i) => `<div class="bk-r"><span>${esc(x.desc || x.material)}<small class="muted"> · ${esc(x.batch)}</small></span><b>${fmtQty(x.qty)} ${esc(x.uom)}</b><button type="button" class="linkbtn" data-idel="${i}" aria-label="${T('លុប', 'Remove')}">✕</button></div>`).join('');
+      $('#mItems').querySelectorAll('[data-idel]').forEach(x => { x.onclick = () => { if (m.sending) return; m.items.splice(Number(x.dataset.idel), 1); psaPaint(); refresh(); }; });
+      $('#mPhotos').innerHTML = m.photos.map((d, i) => `<span class="psaph"><img src="${d}" alt=""><button type="button" data-pdel="${i}" aria-label="${T('លុប', 'Remove')}">✕</button></span>`).join('')
+        + (m.photos.length < 4 ? `<button type="button" class="psaadd" id="mPhotoAdd">📷<br>${T('បន្ថែម', 'Add')}</button>` : '');
+      $('#mPhotos').querySelectorAll('[data-pdel]').forEach(x => { x.onclick = () => { if (m.sending) return; m.photos.splice(Number(x.dataset.pdel), 1); psaPaint(); refresh(); }; });
+      if ($('#mPhotoAdd')) $('#mPhotoAdd').onclick = () => { if (!m.sending) $('#mFile').click(); };
+    }
+    function psaWire() {
+      psaPaint();
+      $('#mAdd2').onclick = () => {
+        const it = psaCur(), l = line();
+        if (!it || m.sending || psaQtyBad(l, { qty: m.qty })) return;
+        if (m.items.length >= 19) { toast(T('ច្រើនបំផុត ២០ មុខ', 'Max 20 items')); return; }
+        m.items.push(it); m.line = -1; m.qty = ''; m.short = []; psaKeep(); route();
+      };
+      $('#mFile').onchange = async e => {
+        const files = [...e.target.files].slice(0, 4 - m.photos.length); e.target.value = '';
+        for (const f of files) { try { const d = await shrink(f); if (m.photos.length < 4) m.photos.push(d); } catch (x) { toast(T('អានរូបមិនបាន', 'Could not read the photo')); } }
+        if (document.body.contains($('#mPhotos'))) { psaPaint(); refresh(); }
+      };
+      signPad($('#mSig'));
+      $('#mSigClear').onclick = () => { if (m.sending) return; m.sig = ''; signPad($('#mSig')); refresh(); };
+    }
+    function signPad(c) {
+      const w = c.clientWidth || 320, h = c.clientHeight || 140, g = c.getContext('2d');
+      c.width = w * 2; c.height = h * 2; g.scale(2, 2);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);   // white, so the picture reads the same in Telegram and dark mode
+      g.strokeStyle = '#14213d'; g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round';
+      if (m.sig) { const img = new Image(); img.onload = () => g.drawImage(img, 0, 0, w, h); img.src = m.sig; }
+      let last = null, len = 0;
+      const at = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * w / r.width, (e.clientY - r.top) * h / r.height]; };
+      c.onpointerdown = e => { if (m.sending) return; e.preventDefault(); c.setPointerCapture(e.pointerId); last = at(e); };
+      c.onpointermove = e => { if (!last) return; const pt = at(e); g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(pt[0], pt[1]); g.stroke(); len += Math.hypot(pt[0] - last[0], pt[1] - last[1]); last = pt; };
+      c.onpointerup = c.onpointercancel = () => { if (!last) return; last = null; if (m.sig || len > 40) { m.sig = c.toDataURL('image/jpeg', 0.8); refresh(); } };   // a tap or a dot is not a signature
+    }
+    // Unlike other moves this one waits for the server: the photos and signature must not be lost. The same request id is
+    // used on every try, so tapping again never moves the stock twice.
+    async function psaSend() {
+      if (m.sending) return;
+      const cur = psaCur(), items = m.items.concat(cur ? [cur] : []);
+      if (!items.length) return;
+      const pl = { requestId: m.requestId, bin: b.bin, toBin: m.to, lines: items.map(x => ({ material: x.material, batch: x.batch, sloc: x.sloc, qty: x.qty })),
+        receiver: m.rcv.trim(), remark: (m.rmk || '').trim(), photos: m.photos.slice(), signature: m.sig };
+      const busy = on => { m.sending = on; if (document.body.contains($('#mItems'))) { $('#mSave').disabled = on; $('#mSave').textContent = on ? T('កំពុងផ្ញើ… សូមរង់ចាំ', 'Sending… please wait') : T('បញ្ជាក់ ហើយផ្ញើទៅ Telegram', 'Confirm and send to Telegram'); } };
+      busy(true);
+      let out;
+      try { out = DEMO ? { id: 'DEMO', sent: true, lines: pl.lines.length, toBin: pl.toBin } : await api('psaTransfer', pl); }
+      catch (e) {
+        busy(false);
+        if (e.code === 'AUTH') { S.signedOut = true; route(); return; }
+        const msg = e.code === 'NET' ? T('មិនទាន់ដឹងថាបានរក្សាទុកទេ។ កុំចាកចេញពីទំព័រនេះ ចុចប៊ូតុងម្តងទៀត។', 'Not confirmed. Stay on this screen and tap the button again.') : e.message;
+        if (document.body.contains($('#mAfter'))) $('#mAfter').innerHTML = `<span class="need-text">${esc(msg)}</span>`;
+        toast(msg); return;
+      }
+      m.sending = false;
+      items.forEach(x => { [(b.lines || []), S.stock.filter(y => String(y.bin).toUpperCase() === b.bin.toUpperCase())].forEach(a => { const y = a.find(z => sameLine(z, x)); if (y && !out.duplicate) y.book = round3(Number(y.book) - x.qty); }); });
+      histAdd('receiver', pl.receiver);
+      psaResult(pl, out);
+      refreshQuiet();
+    }
+    function psaResult(pl, out) {
+      const detail = `${out.lines} ${T('មុខ', 'item(s)')} → ${out.toBin} · ${T('អ្នកទទួល', 'received by')} ${pl.receiver}`;
+      S.result = { kind: 'move', status: out.sent ? 'MATCH' : 'SHORT', docId: out.id,
+        title: out.sent ? T('ផ្ទេរទៅ PSA រួចរាល់', 'Transfer to PSA done') : T('បានរក្សាទុក តែមិនទាន់ផ្ញើទៅ Telegram', 'Saved, but NOT sent to Telegram'),
+        detail: out.sent ? detail + ' · ' + T('បានផ្ញើទៅ Telegram', 'sent to Telegram') : detail + ' · ' + (out.reason || ''),
+        resend: out.sent ? null : async btn => {
+          btn.disabled = true; btn.textContent = T('កំពុងផ្ញើ…', 'Sending…');
+          try { psaResult(pl, await api('psaTransfer', pl)); }
+          catch (e) { toast(e.message); btn.disabled = false; btn.textContent = T('ផ្ញើទៅ Telegram ម្តងទៀត', 'Send to Telegram again'); }
+        } };
+      S.view = 'result'; route();
+    }
   }
 
+  const isPsaBin = code => { const k = String(code || '').trim().toUpperCase(); return !!k && S.bins.some(x => String(x.bin).toUpperCase() === k && String(x.group || '').trim().toUpperCase() === 'PSA'); };
   const noStock = l => !!l && !(Number(l.book) > 0);
   // Local copy of the server's moveOk guard, so an instant save never shows "posted" for a move the server will reject outright.
   function moveOkLocal(type, qty, book, uom) {
@@ -2564,6 +2689,7 @@
       ${r.sum ? sumTable(r.sum) : ''}
       <div style="height:12px"></div>
       ${r.failedMsgs && r.failedMsgs.length ? `<div class="card" style="margin-top:10px"><b>${T('មិនបានរក្សាទុក', 'Not saved')}: ${r.failedMsgs.length}</b>${[...new Set(r.failedMsgs)].map(m => `<p class="muted" style="margin:4px 0 0">${esc(m || '—')}</p>`).join('')}<button type="button" class="btn big" id="toBasket" style="margin-top:10px">${T('ត្រឡប់ទៅកន្ត្រក', 'Back to the basket')}</button></div>` : ''}
+      ${r.resend ? `<button type="button" class="btn big" id="resend">${T('ផ្ញើទៅ Telegram ម្តងទៀត', 'Send to Telegram again')}</button>` : ''}
       ${r.kind === 'move' ? undoBar() : ''}
       ${r.kind === 'move' && S.bin ? `<button type="button" class="btn big" id="toBin">${T('ត្រឡប់ទៅទីតាំង', 'Back to the bin')} ${esc(S.bin.bin)}</button>` : ''}
       ${r.sum && S.bin ? `<button type="button" class="btn big ghost" id="toBin" style="margin-bottom:10px">${T('ត្រឡប់ទៅទីតាំង', 'Back to the bin')} ${esc(S.bin.bin)}</button>` : ''}
@@ -2571,6 +2697,7 @@
     if ($('#toBin')) $('#toBin').onclick = () => { S.view = 'bin'; S.result = null; route(); };
     if ($('#toBasket')) $('#toBasket').onclick = () => { S.result = null; S.view = 'move'; S.move = { type: 'IN', line: -1, requestId: newId(), short: [], qty: '', pick: null }; route(); };
     undoWire();
+    if ($('#resend')) $('#resend').onclick = () => r.resend($('#resend'));
     $('#next').onclick = () => { S.view = 'home'; S.bin = null; S.result = null; route(); };
   }
 

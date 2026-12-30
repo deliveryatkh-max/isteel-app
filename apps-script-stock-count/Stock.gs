@@ -18,7 +18,7 @@
  * Pure rules (countedPcs, countedQty, statusOf, validateCount, accuracyPct, todayList) live in rules.gs.
  */
 
-const SH = { BIN: 'Bin Master', STK: 'Stock On Hand', CNT: 'Counts', SET: 'Settings', LED: 'Stock Ledger', PM: 'Product Master', VAR: 'Variance Log', VSN: 'Variance Snapshots', GI: 'GI Reconciliation', DOC: 'Doc Scans', TASK: 'Count Tasks', CMT: 'Stock Comments', MQ: 'Move Queue' };
+const SH = { BIN: 'Bin Master', STK: 'Stock On Hand', CNT: 'Counts', SET: 'Settings', LED: 'Stock Ledger', PM: 'Product Master', VAR: 'Variance Log', VSN: 'Variance Snapshots', GI: 'GI Reconciliation', DOC: 'Doc Scans', TASK: 'Count Tasks', CMT: 'Stock Comments', MQ: 'Move Queue', PSA: 'PSA Transfers' };
 // Product Master = pipe materials with pieces per bundle and kg per piece (from Kim's Product Master file). It turns a count in
 // bundles / pieces into kg. Filled once from ProductMaster.gs when the tab is empty; after that the tab is edited by hand.
 const PM_COLS = ['Material', 'Description', 'Pipe Size', 'Pcs per Bundle', 'Kg per Pc', 'Source'];
@@ -82,6 +82,7 @@ function route_(action, p, user) {
     case 'moveBatch': if (p.q) return { results: mqRun_(user, Array.isArray(p.lines) ? p.lines.slice(0, 80) : []) }; return moveBatch_(user, p);
     case 'qStatus': return { items: mqStatus_(Array.isArray(p.ids) ? p.ids.slice(0, 100) : []) };   // phones ask how their queued lines went   // Kim, 18 Dec 2026: Stock IN basket, all lines in one request
     case 'transfer': return withLock_(() => transfer_(user, p));
+    case 'psaTransfer': return psaTransfer_(user, p);
     case 'card': return card_(user, p);
     case 'binCards': return binCards_(user, p);
     case 'countHist': return countHist_(user, p);
@@ -1727,7 +1728,7 @@ function boot_(user) {
   }
   const stock = sh.stock, list = sh.list, products = sh.products, dash = sh.dash;
   return { whSloc: whMap_().sloc, user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who),
-      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin, countExtra: true, backDays: st.backDays },
+      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin, countExtra: true, backDays: st.backDays, psa: !!prop_('PSA_TG_CHAT') },
     today: sh.today, bins: list, stock: stock, products: products, binCount: list.length, binSrc: sh.binSrc, dash: dash, ms: tm };
 }
 
@@ -2412,6 +2413,7 @@ function transfer_(user, p) {
   const badBin = transferOk(from.bin, p.toBin);
   if (badBin) fail_('BAD', badBin);
   const to = activeBin_(p.toBin);
+  if (isPsa_(to) && prop_('PSA_TG_CHAT')) fail_('BAD', to.bin + ' is a PSA bin. Use Bin to PSA.', to.bin + ' ជាទីតាំង PSA។ សូមប្រើ Bin ទៅ PSA។');
   const s = findLine_(stock_(from.bin), from.bin, p);
   if (!s) fail_('NOLINE', 'This material and batch is not in the source bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងដើមទេ។');
   const bad = moveOk('TRANSFER', p.qty, s.book, s.uom);
@@ -2427,6 +2429,164 @@ function transfer_(user, p) {
   setBook_(stk, s, fromBal);
   setBook_(stk, d, toBal);
   return { id: tid, balance: fromBal, toBalance: toBal, toBin: to.bin, uom: s.uom };
+}
+
+// ---------------------------------------------------------------- Transfer to PSA (Kim, 30 Dec 2026)
+// Bin to Production Supply Area (the destination bin has WH Group "PSA"): photos of the goods and the receiver's signature are
+// required, and they go with a summary to the Telegram group "ISI Bin to PSA" (Script property PSA_TG_CHAT, set by running
+// psaTelegramConnect once; the app shows Bin to PSA only after that). The stock is posted first, under the lock; Drive and
+// Telegram run after the lock, so nobody else waits on them. Sending the same request again only re-sends what is missing.
+const PSA_COLS = ['Transfer ID', 'Request ID', 'Date', 'Time', 'From Bin', 'To PSA Bin', 'Items', 'Receiver', 'Sent By', 'Remark', 'Photos', 'Signature', 'Telegram', 'Check'];
+const isPsa_ = b => String((b && b.group) || '').trim().toUpperCase() === 'PSA';
+const PSA_IMG = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+function psaTransfer_(user, p) {
+  const photos = (Array.isArray(p.photos) ? p.photos : []).slice(0, 4).map(String), sign = String(p.signature || '');
+  if (!photos.length || !photos.every(x => PSA_IMG.test(x))) fail_('BAD', 'Take a photo of the goods.', 'សូមថតរូបទំនិញ។');
+  if (!PSA_IMG.test(sign)) fail_('BAD', 'The receiver must sign.', 'អ្នកទទួលត្រូវចុះហត្ថលេខា។');
+  if (photos.concat([sign]).some(x => x.length > MAX_PHOTO_BYTES * 1.4)) fail_('BAD', 'Photo is too large. Try again.');
+  const t = withLock_(() => psaPost_(user, p));
+  const out = { id: t.id, toBin: t.to, lines: t.items.split('\n').length, sent: t.telegram === 'Sent' };
+  if (out.sent) return out;
+  const cache = CacheService.getScriptCache(), ck = 'psa_' + t.rid;
+  if (cache.get(ck)) { out.reason = 'Still sending. Wait a minute, then try again.'; return out; }
+  cache.put(ck, '1', 120);
+  try {
+    let urls = t.photos, signUrl = t.signature;
+    if (!urls) {   // Drive keeps a copy; a Drive problem never stops the Telegram message
+      try { urls = photos.map((x, i) => savePhoto_('PSA_' + t.id + '_' + (i + 1), x)).join('\n'); signUrl = savePhoto_('PSA_' + t.id + '_sign', sign); }
+      catch (e) { console.log('psa photo: ' + e.message); }
+    }
+    const reason = psaTg_(psaText_(t), photos.concat([sign]));
+    out.sent = !reason; if (reason) out.reason = reason;
+    withLock_(() => psaMark_(t.rid, { Photos: urls, Signature: signUrl, Telegram: reason ? 'Not sent: ' + reason : 'Sent' }));
+  } finally { cache.remove(ck); }
+  return out;
+}
+// Posts every line of the request in one ledger write and records it in the "PSA Transfers" tab. Runs under the script lock.
+function psaPost_(user, p) {
+  const who = counter_(user), rid = clip_(p.requestId, 60);
+  if (!rid) fail_('BAD', 'Missing request id.');
+  const receiver = clip_(p.receiver, 60);
+  if (!receiver) fail_('BAD', 'Enter the receiver name.', 'សូមបញ្ចូលឈ្មោះអ្នកទទួល។');
+  const lines = Array.isArray(p.lines) ? p.lines : [];
+  if (!lines.length || lines.length > 20) fail_('BAD', 'Add 1 to 20 items.');
+  const check = [p.toBin].concat(lines.map(l => [l.material, l.batch, l.sloc, Number(l.qty)].join('|'))).join(';').toUpperCase();
+  const old = objs_(SH.PSA, PSA_COLS).find(r => r['Request ID'] === rid);
+  if (old) {
+    if (old.Check !== check) fail_('BAD', 'Your first try was already saved (' + old['Transfer ID'] + '). Check the stock card before moving again.', 'ការព្យាយាមមុនបានរក្សាទុករួចហើយ (' + old['Transfer ID'] + ')។');
+    return { id: old['Transfer ID'], rid: rid, date: old.Date, time: old.Time, from: old['From Bin'], to: old['To PSA Bin'], items: old.Items, receiver: old.Receiver,
+      by: old['Sent By'], remark: old.Remark, photos: old.Photos, signature: old.Signature, telegram: old.Telegram };
+  }
+  if (posted_(rid + '-1')) fail_('BAD', 'This transfer was already saved. Check the stock card.');
+  const from = activeBin_(p.bin), badBin = transferOk(from.bin, p.toBin);
+  if (badBin) fail_('BAD', badBin);
+  const to = activeBin_(p.toBin);
+  if (!isPsa_(to)) fail_('BAD', to.bin + ' is not a PSA bin.', to.bin + ' មិនមែនជាទីតាំង PSA ទេ។');
+  // Check every line first, then write.
+  const src = stock_(from.bin), dst = stock_(to.bin), left = new Map(), got = new Map(), fresh = [];
+  const plan = lines.map(l => {
+    const s = findLine_(src, from.bin, l);
+    if (!s) fail_('NOLINE', 'This material and batch is not in the source bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងដើមទេ។');
+    const k = lineKey_(s), have = left.has(k) ? left.get(k) : s.book, bad = moveOk('TRANSFER', l.qty, have, s.uom);
+    if (bad) fail_('BAD', s.material + ' ' + s.batch + ': ' + bad);
+    let d = findLine_(dst, to.bin, s);
+    if (!d) { d = Object.assign({}, s, { bin: to.bin, book: 0 }); dst.push(d); fresh.push(d); }
+    const qty = Number(l.qty), kd = lineKey_(d), fromBal = balanceAfter('TRANSFER OUT', qty, have), toBal = balanceAfter('TRANSFER IN', qty, got.has(kd) ? got.get(kd) : d.book);
+    left.set(k, fromBal); got.set(kd, toBal);
+    return { s: s, d: d, qty: qty, fromBal: fromBal, toBal: toBal };
+  });
+  const now = new Date(), tid = txnId_('TR', now), by = name_(who, user), remark = clip_(p.remark, 150), rows = [];
+  plan.forEach((x, i) => {   // one Transfer ID per item, so one item can be reversed on its own
+    const id = plan.length > 1 ? tid + '-' + (i + 1) : tid;
+    const extra = other => ({ Reference: '', 'Other Bin': other, 'Transfer ID': id, Remark: clip_('PSA · received by ' + receiver + (remark ? ' · ' + remark : ''), 200), User: by, 'Request ID': rid + '-' + (i + 1) });
+    rows.push(ledgerRow_(id + '-O', now, 'TRANSFER OUT', from.bin, x.s, x.qty, x.fromBal, extra(to.bin)),
+      ledgerRow_(id + '-I', now, 'TRANSFER IN', to.bin, x.d, x.qty, x.toBal, extra(from.bin)));
+  });
+  const stk = sheet_(SH.STK, STK_COLS);
+  fresh.forEach(d => stk.appendRow([d.bin, d.material, d.desc, d.batch, d.sloc, d.uom, d.pcsPerBundle, 0]));
+  ledgerAppend_(rows);
+  const t = { id: tid, rid: rid, date: fmt_(now, 'yyyy-MM-dd'), time: fmt_(now, 'HH:mm'), from: from.bin, to: to.bin,
+    items: plan.map(x => (x.s.desc || x.s.material).replace(/\n/g, ' ') + ', batch ' + x.s.batch + ': ' + psaNum_(x.qty) + ' ' + x.s.uom).join('\n'),
+    receiver: receiver, by: by, remark: remark, photos: '', signature: '', telegram: '' };
+  const log = sheet_(SH.PSA, PSA_COLS);
+  const row = { 'Transfer ID': tid, 'Request ID': rid, Date: t.date, Time: t.time, 'From Bin': t.from, 'To PSA Bin': t.to, Items: t.items, Receiver: receiver, 'Sent By': by, Remark: remark, Telegram: 'Not sent', Check: check };
+  const at = log.getLastRow() + 1;
+  log.getRange(at, 1, 1, PSA_COLS.length).setNumberFormat('@').setValues([PSA_COLS.map(c => row[c] || '')]);
+  plan.forEach(x => { setBook_(stk, x.s, left.get(lineKey_(x.s))); setBook_(stk, x.d, got.get(lineKey_(x.d))); });
+  return t;
+}
+const psaNum_ = n => { const a = String(Math.round(n * 1000) / 1000).split('.'); a[0] = a[0].replace(/\B(?=(\d{3})+(?!\d))/g, ','); return a.join('.'); };
+function psaMark_(rid, vals) {
+  const sh = sheet_(SH.PSA, PSA_COLS), last = sh.getLastRow();
+  if (last < 2) return;
+  const ids = sh.getRange(1, PSA_COLS.indexOf('Request ID') + 1, last, 1).getDisplayValues();
+  for (let i = last - 1; i > 0; i--) if (ids[i][0] === rid) {
+    Object.keys(vals).forEach(k => sh.getRange(i + 1, PSA_COLS.indexOf(k) + 1).setValue(vals[k] || ''));
+    return;
+  }
+}
+// "Total: 9,800 KG" when there are several items in one unit.
+const psaTotal_ = items => {
+  const p = items.split('\n').map(x => x.match(/: ([\d,.]+) (\S+)$/));
+  if (p.length < 2 || !p.every(m => m && m[2].toUpperCase() === p[0][2].toUpperCase())) return '';
+  return '\nTotal: ' + psaNum_(p.reduce((a, m) => a + Number(m[1].replace(/,/g, '')), 0)) + ' ' + p[0][2];
+};
+const psaText_ = t => '🔁 <b>Transfer to PSA</b>\n' + invEsc_(t.from) + ' → ' + invEsc_(t.to) + '\n\n'
+  + t.items.split('\n').map(x => '• ' + invEsc_(x)).join('\n')
+  + invEsc_(psaTotal_(t.items)) + '\n\nSent by: ' + invEsc_(t.by) + '\nReceived by: ' + invEsc_(t.receiver) + '\n' + invDm_(t.date) + ' ' + t.time
+  + (t.remark ? '\n📝 ' + invEsc_(t.remark) : '') + '\n' + invEsc_(t.id);
+const psaToken_ = () => prop_('PSA_TG_TOKEN') || prop_('TELEGRAM_BOT_TOKEN');
+const psaApi_ = (token, method, payload) => JSON.parse(UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method,
+  { method: 'post', payload: payload || {}, muteHttpExceptions: true }).getContentText() || '{}');
+// Photos + signature as one album, the summary as its caption (a caption holds 1,024 characters; a longer text goes on its own).
+// Returns '' when sent, else the reason.
+function psaTg_(text, images) {
+  const token = psaToken_();
+  let chat = prop_('PSA_TG_CHAT');
+  if (!token || !chat) return 'The Telegram group is not connected.';
+  const long = text.length > 1000;
+  const send = () => {
+    const payload = { chat_id: chat }, media = images.map((d, i) => {
+      const m = String(d).match(/^data:image\/(jpeg|png);base64,(.+)$/);
+      payload['f' + i] = Utilities.newBlob(Utilities.base64Decode(m[2]), 'image/' + m[1], 'f' + i + (m[1] === 'png' ? '.png' : '.jpg'));
+      return Object.assign({ type: 'photo', media: 'attach://f' + i }, i ? {} : { caption: long ? text.split('\n').slice(0, 2).join('\n') : text, parse_mode: 'HTML' });
+    });
+    payload.media = JSON.stringify(media);
+    return psaApi_(token, 'sendMediaGroup', payload);
+  };
+  try {
+    let r = send();
+    if (!r.ok && r.parameters && r.parameters.migrate_to_chat_id) {   // the group became a supergroup and got a new id
+      chat = String(r.parameters.migrate_to_chat_id);
+      PropertiesService.getScriptProperties().setProperty('PSA_TG_CHAT', chat);
+      r = send();
+    }
+    if (!r.ok) return r.description || 'Telegram refused the message.';
+    if (long) psaApi_(token, 'sendMessage', { chat_id: chat, text: text.slice(0, 4000), parse_mode: 'HTML' });
+    return '';
+  } catch (e) { console.log('psa telegram: ' + e.message); return 'Telegram could not be reached.'; }
+}
+/** Run once from the editor (Kim, 30 Dec 2026): send /start@<the bot> in the group "ISI Bin to PSA", then run this.
+ *  Uses Script property TELEGRAM_BOT_TOKEN (or PSA_TG_TOKEN for another bot). Saves PSA_TG_CHAT and says hello in the group. */
+function psaTelegramConnect() {
+  const token = psaToken_();
+  if (!token) throw new Error('Add TELEGRAM_BOT_TOKEN in Project Settings > Script properties first (the token of the bot that is in ISI Bin to PSA).');
+  const me = psaApi_(token, 'getMe');
+  if (!me.ok) throw new Error('The bot token is not right: ' + (me.description || ''));
+  const bot = me.result.first_name + ' (@' + me.result.username + ')';
+  const up = psaApi_(token, 'getUpdates', { limit: '100' });
+  if (!up.ok) throw new Error(/webhook/i.test(up.description || '') ? 'Bot ' + bot + ' has a webhook, so it cannot list groups. Put the group id in Script property PSA_TG_CHAT by hand.' : (up.description || 'getUpdates failed'));
+  let chat = null;
+  (up.result || []).forEach(u => { const m = u.message || u.my_chat_member || u.edited_message; const c = m && m.chat;
+    if (c && /PSA/i.test(c.title || '')) chat = c; });   // the newest PSA group wins
+  if (!chat) throw new Error('The bot ' + bot + ' sees no PSA group. Send /start@' + me.result.username + ' in ISI Bin to PSA, then run psaTelegramConnect again.');
+  PropertiesService.getScriptProperties().setProperty('PSA_TG_CHAT', String(chat.id));
+  const hi = psaApi_(token, 'sendMessage', { chat_id: String(chat.id), text: '✅ Connected. Transfers to PSA will be posted here with photos and the receiver signature.' });
+  if (!hi.ok) throw new Error('Found the group but cannot post in it: ' + (hi.description || ''));
+  scBump_();
+  const msg = 'Connected to "' + chat.title + '" with bot ' + bot + '.';
+  console.log(msg);
+  return msg;
 }
 
 // Stock card of one line: its balance and its movements, newest first (last 200).
