@@ -181,7 +181,7 @@
     let data;
     // 45 s limit, so a lost request never leaves the screen on the loading bars.
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), action === 'psaTransfer' ? 150000 : 45000) : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), action === 'psaTransfer' || /^apply/.test(action) ? 150000 : 45000) : null;
     try {
       const res = await fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action, token: get(TOKEN_KEY), payload: payload || {} }), signal: ctl ? ctl.signal : undefined });

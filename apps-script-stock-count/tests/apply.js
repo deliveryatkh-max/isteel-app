@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const sheets = {};
 function mk(name, grid) {
-  const sh = { grid, getName: () => name, getLastRow: () => grid.length, getLastColumn: () => (grid[0] || []).length, getMaxRows: () => 1000, setFrozenRows() {},
+  const sh = { grid, getName: () => name, getLastRow: () => grid.length, getLastColumn: () => (grid[0] || []).length, getMaxRows: () => 1000, insertRowsAfter() {}, setFrozenRows() {},
     appendRow: r => grid.push(r.slice()), copyTo: () => { const c = mk('copy', grid.map(r => r.slice())); return { setName: n => { sheets[n] = c; c.getName = () => n; return c; } }; },
     getRange: (r, c, nr, nc) => { nr = nr || 1; nc = nc || 1; const rg = {
       getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (grid[r - 1 + i] || [])[c - 1 + j]; return v == null ? '' : v; })),
@@ -67,4 +67,26 @@ const two = [{ material: '1', batch: 'B', sloc: '1021' }];
 assert.strictEqual(ctx.find(two, { material: '1', batch: 'B', sloc: '' }), two[0]);
 assert.strictEqual(ctx.find(two, { material: '1', batch: 'B', sloc: '1020' }), undefined);
 assert.strictEqual(ctx.find(two.concat({ material: '1', batch: 'B', sloc: '1020' }), { material: '1', batch: 'B', sloc: '' }), undefined);
+// Kim, 31 Dec 2026: physical bins. The coil leaves its old bin although that bin was counted; later movements stay.
+const h2 = head.concat('Count Time'), at = (r, t) => r.concat(t);
+sheets['Stock On Hand'] = mk('Stock On Hand', [h2,
+  at(row('A', '2', 'C9', 'KG', 0, '2026-12-27', 500), '10:00'),   // 2  found in A
+  at(row('B', '2', 'C9', 'KG', 500), ''),                          // 3  its old place, in a counted bin
+  at(row('B', '2', 'K1', 'KG', 80, '2026-12-27', 80), '10:00'),    // 4
+  at(row('A', '3', 'P1', 'PC', 0, '2026-12-27', 40), '10:00'),     // 5  same pipes as the one other bin
+  at(row('C', '3', 'P1', 'PC', 40), ''),                           // 6
+  at(row('A', '4', 'Z1', 'KG', 0, '2026-12-27', 300), '10:00'),    // 7  shipped from C after the count
+  at(row('A', '5', 'Z2', 'KG', 60, '2026-12-27', 100), '10:00'),   // 8  40 taken out after the count
+  at(row('A', '6', 'D1', 'KG', 0, '2026-12-27', 200), '10:00'),    // 9  also counted in B
+  at(row('B', '6', 'D1', 'KG', 200, '2026-12-27', 200), '10:00')]);
+delete sheets['Stock Ledger'];
+sheets['Stock Ledger'] = mk('Stock Ledger', [['Txn ID', 'Date', 'Time', 'Type', 'Bin', 'Material', 'Batch', 'Reference'],
+  ['o1', '2026-12-28', '09:00', 'OUT', 'C', '4', 'Z1', 'DN1'], ['o2', '2026-12-28', '09:00', 'OUT', 'A', '5', 'Z2', 'DN2'],
+  ['o3', '2026-12-27', '08:00', 'IN', 'A', '2', 'C9', 'GR1'], ['o4', '2026-12-31', '09:00', 'ADJUST', 'A', '2', 'C9', 'AP261225235529-F0CA']]);
+const p3 = j(ctx.plan({ since: '2026-12-26' })).lines;
+assert.deepStrictEqual(p3.map(l => [l.row, l.st, l.from || l.why || '']), [[2, 'mv', 'B'], [4, 'ok', ''], [5, 'mv', 'C'], [7, 'check', 'later'], [8, 'check', 'later'], [9, 'check', 'two'], [10, 'ok', '']]);
+const r3 = j(ctx.apply({ since: '2026-12-26', sig: j(ctx.plan({ since: '2026-12-26' })).sig }));
+assert.deepStrictEqual(books(), [500, 0, 80, 40, 0, 0, 60, 0, 200]);
+assert.strictEqual(j(ctx.undo({ id: r3.id })).n, 4);
+assert.deepStrictEqual(books(), [0, 500, 80, 0, 40, 0, 60, 0, 200]);
 console.log('Apply count tests: passed');

@@ -1933,14 +1933,23 @@ function applyRead_() {
   const rows = v.slice(1).map((r, i) => {
     const g = n => (c(n) < 0 ? '' : String(r[c(n)]).trim());
     return { row: i + 2, bin: g('Bin'), material: g('Material'), desc: g('Description'), batch: g('Batch'), sloc: g('SLOC'), uom: g('UoM') || 'PC',
-      book: num_(g('Book Qty')), date: g('Count Date'), counted: g('Counted Qty') === '' ? '' : num_(g('Counted Qty')) };
+      book: num_(g('Book Qty')), date: g('Count Date'), time: g('Count Time'), counted: g('Counted Qty') === '' ? '' : num_(g('Counted Qty')) };
   }).filter(x => x.bin);
   return { sh: sh, head: head, rows: rows };
 }
-function applyLines_(rows, since) {
-  const lot = x => (x.batch ? String(x.material).replace(/^0+(?=\d)/, '').toUpperCase() + '|' + x.batch.toUpperCase() : '');
-  const done = x => x.date >= since, bins = {}, counted = {}, lots = {};
+// Kim, 31 Dec 2026: "the physical bin is scanned and cannot find the products". A coil found in another bin moves there
+// and leaves its old bin, also when something else was counted in the old bin (it counted twice before). A line with a
+// Stock In / Out after its count is left for a person, so Apply never brings shipped stock back.
+function applyLines_(rows, since, moves) {
+  const bare = v => String(v).replace(/^0+(?=\d)/, '').toUpperCase();
+  const lot = x => (x.batch ? bare(x.material) + '|' + x.batch.toUpperCase() : '');
+  const coil = x => !!x.batch && bare(x.batch) !== bare(x.material);
+  const done = x => x.date >= since, bins = {}, counted = {}, lots = {}, after = {};
   rows.forEach(x => { if (done(x)) { bins[x.bin.toUpperCase()] = 1; counted[lineKey_(x)] = 1; } const k = lot(x); if (k && x.book > 0) (lots[k] = lots[k] || []).push(x); });
+  const what = x => bare(x.material) + '|' + String(x.batch || '').toUpperCase();
+  (moves || []).forEach(m => { (after[what(m)] = after[what(m)] || []).push(m); });
+  // Stock in or out of this lot after the time given; in one of the bins given, or in any bin.
+  const later = (x, from, at) => (after[what(x)] || []).some(m => m.at > from && (!at || at.indexOf(m.bin.toUpperCase()) >= 0));
   const out = [], taken = {};
   rows.forEach(x => {
     if (!bins[x.bin.toUpperCase()]) return;
@@ -1952,18 +1961,28 @@ function applyLines_(rows, since) {
     else {
       l.now = r3_(x.counted);
       l.st = l.now === r3_(x.book) ? 'ok' : x.book === 0 ? 'new' : 'qty';
-      if (x.book === 0 && l.now > 0 && /^kg$/i.test(x.uom)) {
-        const other = (lots[lot(x)] || []).filter(y => y.bin.toUpperCase() !== x.bin.toUpperCase());
-        if (other.length === 1 && !taken[other[0].row]) {
-          const y = other[0]; l.st = 'mv'; l.from = y.bin;
-          if (!bins[y.bin.toUpperCase()]) { taken[y.row] = 1; l.fromRow = y.row; l.fromBook = y.book; }   // a counted old bin already shows it as not scanned
-        }
+      let y = null;
+      if (x.book === 0 && l.now > 0) {
+        const kg = /^kg$/i.test(x.uom), other = (lots[lot(x)] || []).filter(o => o.bin.toUpperCase() !== x.bin.toUpperCase());
+        const free = other.filter(o => !done(o) && !taken[o.row]), same = free.filter(o => Math.abs(o.book - l.now) < 0.5);
+        // A kg line with one other place moves from it. Otherwise only an uncounted line with the very same quantity does.
+        y = kg && other.length === 1 ? free[0] || null : same.length === 1 ? same[0] : null;
+        if (y) { l.st = 'mv'; l.from = y.bin; }
+        else if (kg && coil(x) && other.some(o => done(o) && o.counted > 0 && l.now + o.counted > o.book * 1.1)) { l.st = 'check'; l.why = 'two'; l.now = x.book; }
       }
+      if (l.st !== 'ok' && l.st !== 'check') {
+        const at = x.date + ' ' + (x.time || '99'), here = [x.bin.toUpperCase()].concat(y ? [y.bin.toUpperCase()] : []);
+        if (later(x, at, x.book === 0 && coil(x) ? null : here)) { l.st = 'check'; l.why = 'later'; l.now = x.book; delete l.from; y = null; }
+      }
+      if (y) { taken[y.row] = 1; l.fromRow = y.row; l.fromBook = y.book; }
     }
     out.push(l);
   });
-  return out;
+  return out.filter(l => !(l.st === 'gone' && taken[l.row]));   // shown once, on the line it moves to
 }
+/** Stock In / Out / Transfer rows of the ledger, without the ones Apply wrote itself. */
+const applyMoves_ = () => objs_(SH.LED, LED_COLS).filter(m => !/^AP\d{12}-/.test(String(m.Reference)))
+  .map(m => ({ at: m.Date + ' ' + m.Time, bin: String(m.Bin), material: m.Material, batch: m.Batch }));
 const applySig_ = lines => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, lines.map(l => [l.id, l.book, l.now, l.fromRow || '', l.fromBook || ''].join('~')).join('\n'), Utilities.Charset.UTF_8));
 const applySince_ = p => (/^\d{4}-\d{2}-\d{2}$/.test(String(p.since || '')) ? String(p.since) : fmt_(new Date(), 'yyyy-MM-dd'));
 function applyLast_() {
@@ -1974,7 +1993,7 @@ function applyLast_() {
 }
 function applyPlan_(user, p) {
   applyAdmin_(user);
-  const since = applySince_(p), lines = applyLines_(applyRead_().rows, since);
+  const since = applySince_(p), lines = applyLines_(applyRead_().rows, since, applyMoves_());
   return { since: since, lines: lines, sig: applySig_(lines), last: applyLast_() };
 }
 /** Writes new Book Qty values (row number -> qty) with one read and one write of that column. */
@@ -1988,7 +2007,7 @@ function applyLedger_(id, now, user, changes, remark) {
     Reference: id, 'Other Bin': x.other || '', Remark: remark, User: user.email, 'Request ID': id + '-' + x.row })));
 }
 function applyDo_(user, p) {
-  const who = applyAdmin_(user), since = applySince_(p), st = applyRead_(), lines = applyLines_(st.rows, since);
+  const who = applyAdmin_(user), since = applySince_(p), st = applyRead_(), lines = applyLines_(st.rows, since, applyMoves_());
   if (applySig_(lines) !== String(p.sig || '')) fail_('CHANGED', 'Counts or stock changed since you opened this list. Press Refresh and check again.', 'ទិន្នន័យបានប្តូរ។ សូមចុច Refresh ហើយពិនិត្យម្តងទៀត។');
   const skip = {};
   (Array.isArray(p.skip) ? p.skip : []).forEach(k => { skip[k] = 1; });
@@ -2005,6 +2024,7 @@ function applyDo_(user, p) {
   ss.getSheets().filter(s => s.getName().indexOf('Stock before AP') === 0).sort((a, b) => a.getName().localeCompare(b.getName())).slice(0, -3).forEach(s => ss.deleteSheet(s));
   const log = sheet_(APL_TAB, APL_COLS), by = name_(who, user);
   const rows = changes.map(x => [id, fmt_(now, 'yyyy-MM-dd'), fmt_(now, 'HH:mm'), by, x.bin, x.material, x.desc, x.batch, x.sloc, x.uom, x.old, x.now, r3_(x.now - x.old), x.other, x.row, ''].map(String));
+  rowsFor_(log, rows.length);
   log.getRange(log.getLastRow() + 1, 1, rows.length, APL_COLS.length).setNumberFormat('@').setValues(rows);
   const set = {};
   changes.forEach(x => { set[x.row] = x.now; });
@@ -2030,7 +2050,9 @@ function applyUndo_(user, p) {
   applyBook_(st, set);
   applyLedger_(id + '-UNDO', now, user, changes, 'Undo of count apply');
   const col = log.getRange(1, 1, 1, log.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim()).indexOf('Undone') + 1;
-  marks.forEach(row => log.getRange(row, col).setValue(when));
+  const mr = log.getRange(2, col, log.getLastRow() - 1, 1), mv = mr.getValues();
+  marks.forEach(row => { mv[row - 2][0] = when; });
+  mr.setNumberFormat('@').setValues(mv);
   return { n: changes.length, skipped: skipped };
 }
 
@@ -2199,7 +2221,13 @@ function ledgerAppend_(rows) {
   const sh = sheet_(SH.LED, LED_COLS);
   const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(h => String(h).trim());
   LED_COLS.filter(c => head.indexOf(c) < 0 && rows.some(r => r[c] != null && r[c] !== '')).forEach(c => { sh.getRange(1, head.length + 1).setValue(c); head.push(c); });
+  rowsFor_(sh, rows.length);
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, head.length).setValues(rows.map(r => head.map(h => (r[h] == null ? '' : r[h]))));
+}
+/** A write past the last row of a tab fails, so rows are added first. */
+function rowsFor_(sh, n) {
+  const short = sh.getLastRow() + n - sh.getMaxRows();
+  if (short > 0) sh.insertRowsAfter(sh.getMaxRows(), short);
 }
 const ledgerRow_ = (id, now, type, bin, s, qty, balance, extra) => Object.assign({ 'Txn ID': id, Date: fmt_(now, 'yyyy-MM-dd'), Time: fmt_(now, 'HH:mm'), Type: type,
   Bin: bin, Material: s.material, Description: s.desc, Batch: s.batch, SLOC: s.sloc, UoM: s.uom,
