@@ -3474,6 +3474,8 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // report line (material | batch | bin, blank where the view adds them up), dated the 1st of the count's month.
   const remKey = (lv, r) => [r.material, lv === 'bin' || lv === 'mb' ? String(r.batch).replace(/^0+(?=\d)/, '') : '',
     lv === 'bin' || lv === 'bm' ? String(r.bin === '—' ? r.phys : r.bin).replace(/[\s._-]/g, '') : ''].join('|').toUpperCase().slice(0, 40);
+  // A date typed or pasted into Counts as 27-12-2026 is read as 2026-12-27 (Kim, 31 Dec 2026: confirms were refused).
+  const isoDay = d => String(d).replace(/^(\d\d)-(\d\d)-(\d{4})/, '$3-$2-$1');
   const remId = (key, uom) => key + '#' + String(uom || '').toUpperCase().slice(0, 10);
   function remLoad(d) {
     if (!CR.rem || CR.rem.d !== d) CR.rem = { d: d, map: {}, mine: {}, at: 0, busy: false };
@@ -3683,7 +3685,7 @@ ${rptFoot(src, nowS)}`;
     // Kim, 28 Dec 2026: "it's out on 28th, why it show here 27th?": System is the stock of the count day, not today's.
     // Stock in/out made after it is taken back out (a counted line: after it was counted). The count stock was loaded
     // on 27 Dec, so movements up to the 26th are already in it.
-    const BASE = STOCK_BASE + ' 99', day1 = (asArr(CR.date).length ? asArr(CR.date) : dates).slice().sort()[0] || '';
+    const BASE = STOCK_BASE + ' 99', day1 = (asArr(CR.date).length ? asArr(CR.date) : dates).map(isoDay).sort()[0] || '';
     const cut = day1 && day1 < dAgo(0) ? (day1 + ' 99' > BASE ? day1 + ' 99' : BASE) : '', countedAt = {}, moved = {};
     all.forEach(r => { if (!inSel(CR.date, r.date)) return; const k = lineKey(r.bin, r.material, r.batch), t = r.date + ' ' + (r.time || '99'); if (!countedAt[k] || t > countedAt[k]) countedAt[k] = t; });
     ((CR.led && CR.led.rows) || []).forEach(m => { const d = (Number(m.qtyIn) || 0) - (Number(m.qtyOut) || 0); if (!d) return;
@@ -3838,7 +3840,7 @@ ${rptFoot(src, nowS)}`;
     const edOf = r => (!r.src || !r.src.length ? [r] : r.src.length === 1 ? [Object.assign({}, r.src[0], { sys: r.sys })] : r.src);
     const edLines = g => (g.a ? [].concat(...g.a.map(edOf)) : edOf(g)).slice().sort((a, b) => String(a.batch).localeCompare(String(b.batch), undefined, { numeric: true }));
     if (CR.rem && !document.querySelector('#view [data-crtab]')) CR.rem.at = 0;   // opening the report reads them again
-    remLoad(((asArr(CR.date).slice().sort().pop() || dates[0] || dAgo(0)).slice(0, 7)) + '-01');
+    remLoad(((asArr(CR.date).map(isoDay).sort().pop() || dates.map(isoDay).sort().pop() || dAgo(0)).slice(0, 7)) + '-01');
     if (CR.selLv !== CR.lv) { CR.sel.clear(); CR.selLv = CR.lv; }
     // A confirmation holds only while the counted and system qty are the ones that were confirmed.
     const near = (a, b) => (a === '' || a == null ? b == null || b === '' : b != null && b !== '' && Math.abs(Number(a) - Number(b)) < 0.01);
