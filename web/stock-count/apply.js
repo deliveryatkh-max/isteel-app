@@ -4,13 +4,12 @@
   const SC = window.SC;
   if (!SC) return;
   const T = SC.T, esc = SC.esc, q = v => (v === '' || v == null ? '—' : SC.fmtQty(v));
-  const day = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
   const KIND = { qty: ['ចំនួនខុស', 'Qty differs'], mv: ['ប្តូរទីតាំង', 'Moved'], new: ['មិនមានក្នុងបញ្ជី', 'Not on list'], gone: ['មិនបានស្កេន', 'Not scanned'], check: ['ពិនិត្យដោយដៃ', 'Check by hand'], ok: ['ត្រូវគ្នា', 'Matches'] };
   const MAX = 300;
   let box, A;
   // Kim, 25 Dec 2026: a line that wasn't scanned keeps its stock. It is always sent as skipped.
   const can = l => l.st !== 'ok' && l.st !== 'check' && l.st !== 'gone';
-  const what = l => (l.st === 'mv' ? T('ប្តូរមកពី ', 'Moves here from ') + l.from : l.st === 'gone' ? T('មិនបានស្កេន · រក្សាដដែល', 'Not scanned · stays as is')
+  const what = l => (l.why === 'later' ? T('មានស្តុកចូល/ចេញក្រោយរាប់ · រក្សាដដែល', 'Stock in/out after count · stays as is') : l.why === 'two' ? T('រាប់ពីរទីតាំង · រក្សាដដែល', 'Counted in 2 bins · check by hand') : l.st === 'mv' ? T('ប្តូរមកពី ', 'Moves here from ') + l.from : l.st === 'gone' ? T('មិនបានស្កេន · រក្សាដដែល', 'Not scanned · stays as is')
     : l.st === 'qty' ? T('ចំនួនខុស ', 'Qty differs ') + (l.now > l.book ? '+' : '') + q(Math.round((l.now - l.book) * 1000) / 1000) : T(KIND[l.st][0], KIND[l.st][1]));
   // Kim, 27 Dec 2026: "make this table work like excel, hide/add or move column. add EWM stock column, more columns in Column setting".
   const bare = v => String(v == null ? '' : v).trim().toUpperCase().replace(/^0+(?=\d)/, '');
@@ -163,7 +162,7 @@
     a.download = 'count-differences-' + A.since + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   }
   function open() {
-    A = { since: (A && A.since) || day(), f: 'all', q: '', lines: [], skip: new Set() };
+    A = { since: (A && A.since) || '2026-12-26', f: 'all', q: '', lines: [], skip: new Set() };
     box = document.createElement('div');
     box.className = 'apply';
     box.innerHTML = `<div class="aphead"><b>✅ ${T('អនុវត្តការរាប់', 'Apply count')}</b><button type="button" id="apClose" aria-label="Close">✕</button></div>
