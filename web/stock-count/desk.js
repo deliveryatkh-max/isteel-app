@@ -3687,10 +3687,11 @@ ${rptFoot(src, nowS)}`;
     const cut = day1 && day1 < dAgo(0) ? (day1 + ' 99' > BASE ? day1 + ' 99' : BASE) : '', countedAt = {}, moved = {};
     all.forEach(r => { if (!inSel(CR.date, r.date)) return; const k = lineKey(r.bin, r.material, r.batch), t = r.date + ' ' + (r.time || '99'); if (!countedAt[k] || t > countedAt[k]) countedAt[k] = t; });
     ((CR.led && CR.led.rows) || []).forEach(m => { const d = (Number(m.qtyIn) || 0) - (Number(m.qtyOut) || 0); if (!d) return;
-      const k = lineKey(m.bin, m.material, m.batch); (moved[k] = moved[k] || []).push([m.date + ' ' + m.time, d]); });
+      const k = lineKey(m.bin, m.material, m.batch), byCount = /^CM\d/.test(m.reference) && m.date >= day1;   // a move made by saving a count is taken back whatever its time
+      (moved[k] = moved[k] || []).push([byCount ? '9999' : m.date + ' ' + m.time, d]); });
     const STOCK = (S.stock || []).map(l => { const k = lineKey(l.bin, l.material, l.batch); if (!moved[k]) return l;
-      const t = countedAt[k] ? (countedAt[k] > (cut || BASE) ? countedAt[k] : cut || BASE) : cut; if (!t) return l;
-      const d = moved[k].reduce((n, x) => (x[0] > t ? n + x[1] : n), 0); delete moved[k];   // one line takes it
+      const t = countedAt[k] ? (countedAt[k] > (cut || BASE) ? countedAt[k] : cut || BASE) : cut; if (!t && !moved[k].some(x => x[0] === '9999')) return l;
+      const d = moved[k].reduce((n, x) => (x[0] > (t || '9998') ? n + x[1] : n), 0); delete moved[k];   // one line takes it
       return d ? Object.assign({}, l, { book: SC.round3((Number(l.book) || 0) - d) }) : l; });
     // Kim, 28 Dec 2026: "double counting, the app should take only the last count". One batch counted in two bins was added
     // twice. Only the last count is used when every count alone is about the whole stock of the batch or more, or, for a coil (kg), when
