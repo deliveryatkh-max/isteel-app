@@ -61,6 +61,14 @@ sheets['Stock On Hand'] = mk('Stock On Hand', [head, row('A', '1', 'M1', 'KG', 1
 vm.runInContext("this.count = c => submit_({ email: 'a@b' }, c);", ctx);
 ctx.count({ bin: 'A', lines: [{ material: '1', batch: 'M1', sloc: 'G321', kg: '100', bundles: '', pieces: '' }, { material: '2', batch: 'C9', sloc: 'G321', kg: '500', bundles: '', pieces: '' }] });
 assert.deepStrictEqual(j(sheets.Counts.grid.slice(1).map(r => r.slice(1, 3))), [['A', 'A'], ['A', 'B']]);
+// Kim, 31 Dec 2026: the coil counted in A is now A's stock and has left B. A paper upload moves nothing.
+assert.deepStrictEqual(books(), [100, 500, 0]);
+const moved = sheets['Stock Ledger'].grid.slice(-2), col = n => sheets['Stock Ledger'].grid[0].indexOf(n);
+assert.deepStrictEqual(moved.map(r => [r[col('Type')], r[col('Bin')], r[col('Other Bin')], r[col('In')], r[col('Out')]]), [['ADJUST', 'A', 'B', 500, ''], ['ADJUST', 'B', 'A', '', 500]]);
+assert.ok(/^CM\d{12}-/.test(moved[0][col('Reference')]));
+sheets['Stock On Hand'] = mk('Stock On Hand', [head, row('A', '2', 'C9', 'KG', 0), row('B', '2', 'C9', 'KG', 500)]);
+ctx.count({ bin: 'A', paper: 'Paper', lines: [{ material: '2', batch: 'C9', sloc: 'G321', kg: '500', bundles: '', pieces: '' }] });
+assert.deepStrictEqual(books(), [0, 500]);
 // A movement or count with no SLoc finds the bin's only line of that material and batch.
 vm.runInContext("this.find = (st, l) => findLine_(st, 'A', l);", ctx);
 const two = [{ material: '1', batch: 'B', sloc: '1021' }];

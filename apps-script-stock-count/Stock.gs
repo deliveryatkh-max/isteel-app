@@ -1897,11 +1897,48 @@ function submit_(user, c) {
   const ix = stockIndex_(stk);
   // latest count replaces the old one in Stock On Hand; Book Qty is not changed by a count; an older day never replaces a newer count
   rows.forEach((r, i) => { if (!back || String(r.s.countDate || '').slice(0, 10) <= back) addCounted_(stk, r.s, lines[i], now, by, ix); });
+  if (!back && !c.paper) countMove_(user, stk, ix, all, b.bin, rows, now);
   if (!back) markBin_(b.bin, fmt_(now, 'yyyy-MM-dd HH:mm'), rows.some(r => r.cmp) ? worst : '');
   if (!back) try { taskDoneBin_(user, b.bin, now); } catch (e) { console.error('task done: ' + e); }   // a saved count closes this person's task for the bin
   const res = { id: id, status: worst, lines: rows.map(r => ({ material: r.s.material, desc: r.s.desc, uom: r.s.uom, book: r.s.book, counted: r.cmp ? r.counted : null, diff: r.cmp ? r.diff : null, status: r.status })) };
   if (rk) CacheService.getScriptCache().put(rk, JSON.stringify(res), 21600);
   return res;
+}
+
+// Kim, 31 Dec 2026: "i want to recount and use the physical bin ... add the correct material and batch to that bin".
+// A saved count of an item the bin's stock list did not have (Book Qty 0) becomes stock of that bin, and a coil leaves
+// the bin that listed it. Both are ADJUST rows in the Stock Ledger (Reference CM...). A qty difference on a line the bin
+// already has is not touched.
+function countMove_(user, sh, ix, all, bin, rows, now) {
+  const bare = v => String(v).replace(/^0+(?=\d)/, '').toUpperCase(), today = fmt_(now, 'yyyy-MM-dd');
+  const changes = [], taken = new Set();
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim());
+  const set = (s, old, qty, other) => {
+    const row = ix[lineKey_(s)];
+    if (!row) return false;
+    sh.getRange(row, head.indexOf('Book Qty') + 1).setValue(qty);
+    changes.push(Object.assign({}, s, { old: old, now: qty, other: other, row: row }));
+    return true;
+  };
+  rows.forEach(r => {
+    const x = r.s, q = r3_(r.counted);
+    if (!r.cmp || x.book !== 0 || !(q > 0)) return;
+    const coil = isKg_(x.uom) && !!x.batch && bare(x.batch) !== bare(x.material);
+    const other = !x.batch ? [] : all.filter(y => y.book > 0 && !taken.has(y) && y.bin.toUpperCase() !== bin.toUpperCase()
+      && bare(y.material) === bare(x.material) && String(y.batch).toUpperCase() === String(x.batch).toUpperCase());
+    const near = y => Math.abs(y.book - q) <= y.book * 0.1, seen = y => String(y.countDate).slice(0, 10) === today;
+    // A coil is one piece: the latest scan wins. A very different qty in a bin counted today is a part, and stays.
+    let y = null;
+    if (coil && other.length === 1) y = near(other[0]) || !seen(other[0]) ? other[0] : null;
+    else {
+      const m = other.filter(coil ? near : o => Math.abs(o.book - q) < 0.5 && !seen(o));
+      if (m.length === 1) y = m[0];
+    }
+    if (!set(x, 0, q, y ? y.bin : '')) return;
+    if (head.indexOf('Difference') >= 0) sh.getRange(ix[lineKey_(x)], head.indexOf('Difference') + 1).setValue(0);
+    if (y) { taken.add(y); set(y, y.book, 0, bin); }
+  });
+  if (changes.length) applyLedger_(txnId_('CM', now), now, user, changes, 'Moved by count');
 }
 
 /** Adds a Stock On Hand row with Book Qty 0 for a batch found during a count that the bin's list does not have. */
@@ -1980,8 +2017,8 @@ function applyLines_(rows, since, moves) {
   });
   return out.filter(l => !(l.st === 'gone' && taken[l.row]));   // shown once, on the line it moves to
 }
-/** Stock In / Out / Transfer rows of the ledger, without the ones Apply wrote itself. */
-const applyMoves_ = () => objs_(SH.LED, LED_COLS).filter(m => !/^AP\d{12}-/.test(String(m.Reference)))
+/** Stock In / Out / Transfer rows of the ledger, without the ones counts and Apply wrote themselves. */
+const applyMoves_ = () => objs_(SH.LED, LED_COLS).filter(m => !/^(AP|CM)\d{12}-/.test(String(m.Reference)))
   .map(m => ({ at: m.Date + ' ' + m.Time, bin: String(m.Bin), material: m.Material, batch: m.Batch }));
 const applySig_ = lines => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, lines.map(l => [l.id, l.book, l.now, l.fromRow || '', l.fromBook || ''].join('~')).join('\n'), Utilities.Charset.UTF_8));
 const applySince_ = p => (/^\d{4}-\d{2}-\d{2}$/.test(String(p.since || '')) ? String(p.since) : fmt_(new Date(), 'yyyy-MM-dd'));
