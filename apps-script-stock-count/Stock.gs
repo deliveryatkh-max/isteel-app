@@ -2137,13 +2137,33 @@ function boxes_(q, uom, bd, kg, pc) {
   const v = String(num_(q));
   return isKg_(uom) ? ['', v, ''] : ['', '', v];
 }
+// Kim, 31 Dec 2026: "when new stock count added, please also fill in these 4 columns" (WH Group, Product group, Group L1,
+// Group L2 in Counts). WH Group = the counted bin's on the Bin tab, else the SLoc's; the others come from the Product Master.
+const GROUP_HEADS = ['wh group', 'product group', 'group l1', 'group l2'];
+let CWH_ = null;
+function countWh_() {
+  if (CWH_) return CWH_;
+  const hit = cacheGetBig_('cwh');   // kept 10 minutes so a save stays fast
+  if (hit) { try { return (CWH_ = JSON.parse(hit)); } catch (e) { /* read again */ } }
+  const w = whMap_();
+  CWH_ = { bin: w.bin, sloc: w.sloc };
+  cachePutBig_('cwh', JSON.stringify(CWH_), 600);
+  return CWH_;
+}
+function groupCells_(r) {
+  try {
+    const w = countWh_(), p = pm_()[String(r.s.material || '').trim().toUpperCase()] || {};
+    return { 'wh group': w.bin[String(r.bin || '').trim().toUpperCase()] || w.sloc[String(r.s.sloc || '').trim()] || '',
+      'product group': p.group3 || p.group2 || p.group || '', 'group l1': p.group1 || '', 'group l2': p.group2 || '' };
+  } catch (e) { console.warn('Count groups: ' + e); return {}; }   // a master data problem never stops a count
+}
 function appendCount_(sh, r) { appendCounts_(sh, [r]); }
 function appendCounts_(sh, list) {
   if (!list.length) return;
   scBump_();
   const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(h => String(h).trim().toLowerCase());
   if (list.some(r => r.dmgType)) ['Damaged Qty', 'Damage Type'].forEach(h => { if (head.indexOf(h.toLowerCase()) < 0) { sh.getRange(1, head.length + 1).setValue(h); head.push(h.toLowerCase()); } });
-  const hasNote = head.indexOf('note') >= 0;
+  const hasNote = head.indexOf('note') >= 0, groups = GROUP_HEADS.some(h => head.indexOf(h) >= 0);
   const out = list.map(r => {
   const v = {
     'count id': r.id, 'type': r.type, 'date': fmt_(r.now, 'yyyy-MM-dd'), 'time': fmt_(r.now, 'HH:mm'), 'bin': r.bin, 'actual bin': r.bin, 'sap bin': r.sapBin,
@@ -2154,6 +2174,7 @@ function appendCounts_(sh, list) {
     'remark': hasNote ? r.remark : [r.remark, r.note].filter(Boolean).join(' | '), 'note': r.note, 'counted by': r.by,
     'damaged qty': r.dmgQty, 'damage type': r.dmgType,
   };
+    if (groups) Object.assign(v, groupCells_(r));
     return head.map(h => (v[h] == null ? '' : v[h]));
   });
   sh.getRange(sh.getLastRow() + 1, 1, out.length, head.length).setValues(out);
