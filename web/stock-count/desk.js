@@ -3635,7 +3635,9 @@ ${rptFoot(src, nowS)}`;
     let name = ''; try { name = (localStorage.getItem('sc_cr_title') || '').trim(); } catch (e) { /* private window */ }
     const show = img => {
       const nm = name || 'Stock Count Report';
-      rptWrite(w, { title: nm + ' ' + (days.length === 1 ? days[0] : dAgo(0)), css: RPT_CSS, report: rptHead(name ? esc(name) : 'STOCK COUNT REPORT', sub, img) + rest,
+      // Kim, 1 Jan 2027: file name = [Annual Stock Count] - [count date] - [SLoc] - [Product Group].
+      const file = [(name || 'Annual Stock Count').replace(/\s*report$/i, ''), dayS, (o.sloc || []).join(', ') || 'All SLoc', (o.g3 || []).join(', ') || 'All product groups'].join(' - ').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 150);
+      rptWrite(w, { title: file, css: RPT_CSS, report: rptHead(name ? esc(name) : 'STOCK COUNT REPORT', sub, img) + rest,
         subj: `${nm} · ${dayS} · SLoc ${pick(o.sloc)}`, body: bodyTxt.replace('__NAME__', () => nm), bar: nm + ' · ' + dayS, foot: [src, T('បោះពុម្ព', 'Printed') + ': ' + nowS] });
       const b = w.document.createElement('button'), tools = w.document.querySelector('.bar span');
       b.type = 'button'; b.id = 'ren'; b.textContent = '✏️ ' + T('ប្តូរឈ្មោះ', 'Rename');
