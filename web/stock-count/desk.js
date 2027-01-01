@@ -3593,6 +3593,13 @@ ${rptFoot(T('ប្រភព', 'Source') + ': MB51 ' + dmy(from) + ' – ' + dmy
   // It prints the lines of the open view, with its filters.
   // Kim, 29 Dec 2026: the PDF's group headings are also a filter, "Product group", so both use this.
   const crGroup = (p, mat, desc) => (p && (p.group3 || p.group2 || p.group)) || groupOf({ material: mat, desc: desc }) || T('ផ្សេងៗ', 'Other');
+  // Kim, 1 Jan 2027: the PDF and the Excel file are named [Annual Stock Count] - [count date] - [SLoc] - [Product Group].
+  function crFile(date, sloc, g3) {
+    let name = ''; try { name = (localStorage.getItem('sc_cr_title') || '').trim(); } catch (e) { /* private window */ }
+    const dd = x => { const t = new Date(isoDay(x).slice(0, 10) + 'T12:00:00'); return `${('0' + t.getDate()).slice(-2)}-${t.toLocaleString('en-US', { month: 'short' })}-${t.getFullYear()}`; };
+    const days = date.map(isoDay).sort(), day = !days.length ? 'All days' : days.length === 1 ? dd(days[0]) : dd(days[0]) + ' to ' + dd(days[days.length - 1]);
+    return [(name || 'Annual Stock Count').replace(/\s*report$/i, ''), day, sloc.join(', ') || 'All SLoc', g3.join(', ') || 'All product groups'].join(' - ').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 150);
+  }
   function countPdf(L, o) {
     const w = window.open('', '_blank');
     if (!w) { toast(T('សូមអនុញ្ញាត pop-up', 'Please allow pop-ups')); return; }
@@ -3635,9 +3642,7 @@ ${rptFoot(src, nowS)}`;
     let name = ''; try { name = (localStorage.getItem('sc_cr_title') || '').trim(); } catch (e) { /* private window */ }
     const show = img => {
       const nm = name || 'Stock Count Report';
-      // Kim, 1 Jan 2027: file name = [Annual Stock Count] - [count date] - [SLoc] - [Product Group].
-      const file = [(name || 'Annual Stock Count').replace(/\s*report$/i, ''), dayS, (o.sloc || []).join(', ') || 'All SLoc', (o.g3 || []).join(', ') || 'All product groups'].join(' - ').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 150);
-      rptWrite(w, { title: file, css: RPT_CSS, report: rptHead(name ? esc(name) : 'STOCK COUNT REPORT', sub, img) + rest,
+      rptWrite(w, { title: crFile(o.date, o.sloc || [], o.g3 || []), css: RPT_CSS, report: rptHead(name ? esc(name) : 'STOCK COUNT REPORT', sub, img) + rest,
         subj: `${nm} · ${dayS} · SLoc ${pick(o.sloc)}`, body: bodyTxt.replace('__NAME__', () => nm), bar: nm + ' · ' + dayS, foot: [src, T('បោះពុម្ព', 'Printed') + ': ' + nowS] });
       const b = w.document.createElement('button'), tools = w.document.querySelector('.bar span');
       b.type = 'button'; b.id = 'ren'; b.textContent = '✏️ ' + T('ប្តូរឈ្មោះ', 'Rename');
@@ -4179,7 +4184,7 @@ ${rptFoot(src, nowS)}`;
     $('#crRe').onclick = () => { CR.hist = null; CR.led = null; if (CR.rem) CR.rem.at = 0; if (window.SC_REFRESH) window.SC_REFRESH(); };
     crLoad(); crMoves(); lqLoad();
     $('#crPdf').onclick = () => countPdf(countrep.pdfRows || [], { lv: CR.tab === 'list' ? CR.lv : 'bin', date: asArr(CR.date), whg: asArr(CR.whg), wh: asArr(CR.wh), sloc: asArr(CR.sloc), g1: asArr(CR.g1), g3: asArr(CR.g3), rmk: CR.tab === 'list' ? asArr(CR.rmk).map(v => (v === '__ok' ? 'Confirmed' : v === '__over' ? 'Confirmed Over' : v === '__short' ? 'Confirmed Short' : v === '__none' ? 'No remark' : v)) : [] });
-    $('#crCsv').onclick = () => download('Count report ' + (CR.date.length === 1 ? CR.date[0] : dAgo(0)) + '.csv', CR.tab === 'list' && CR.lv !== 'bin' ? countrep.csv : [['Date', 'Time', 'Counter', 'WH Group', 'Warehouse', 'Bin', 'Physical Bin', 'SLoc', 'Product group', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Last Q Variance', 'Counted', 'Diff', 'Result', 'Status', 'Remark', 'Last Q Reason']]
+    $('#crCsv').onclick = () => download(crFile(asArr(CR.date), asArr(CR.sloc), asArr(CR.g3)) + '.csv', CR.tab === 'list' && CR.lv !== 'bin' ? countrep.csv : [['Date', 'Time', 'Counter', 'WH Group', 'Warehouse', 'Bin', 'Physical Bin', 'SLoc', 'Product group', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Last Q Variance', 'Counted', 'Diff', 'Result', 'Status', 'Remark', 'Last Q Reason']]
       .concat(shown.map(r => [r.date, r.time, r.who, r.whg, r.wh, r.bin, r.phys || (r.res === 'todo' || r.src ? '' : r.bin), r.sloc, r.g3, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.lq == null ? '' : r.lq, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res), r.status || '', r.remark || '', r.lqw || ''])));
   }
 
