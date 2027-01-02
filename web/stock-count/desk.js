@@ -65,7 +65,7 @@
   // ------------------------------------------------------------------ roles
   const PAGES = [
     ['home', '📷', 'ស្កេន', 'Scan'], ['dash', '📊', 'ផ្ទាំងគ្រប់គ្រង', 'Dashboard'], ['stock', '📦', 'បញ្ជីស្តុក', 'Stock list'],
-    ['moves', '🔁', 'ចលនាស្តុក', 'Movements'], ['binsum', '🗂️', 'សង្ខេបទីតាំង', 'Bin summary'], ['review', '✅', 'ពិនិត្យការរាប់', 'Count review'], ['countrep', '📋', 'របាយការណ៍រាប់', 'Count report'], ['psalog', '🚚', 'ផ្ទេរទៅ PSA', 'Transfers to PSA'], ['sap', '🧮', 'ផ្ទៀងផ្ទាត់ SAP', 'SAP check'], ['varhist', '📉', 'ប្រវត្តិខុសគ្នា', 'Variance history'], ['roles', '👥', 'តួនាទី', 'Roles'],
+    ['moves', '🔁', 'ចលនាស្តុក', 'Movements'], ['binsum', '🗂️', 'សង្ខេបទីតាំង', 'Bin summary'], ['review', '✅', 'ពិនិត្យការរាប់', 'Count review'], ['countrep', '📋', 'របាយការណ៍រាប់', 'Count report'], ['psalog', '🚚', 'ផ្ទេរទៅ PSA', 'Transfers to PSA'], ['sap', '🧮', 'ផ្ទៀងផ្ទាត់ SAP', 'Count vs SAP'], ['varhist', '📉', 'ប្រវត្តិខុសគ្នា', 'Variance history'], ['roles', '👥', 'តួនាទី', 'Roles'],
   ];
   const ROLES = [
     { id: 'operator', km: 'បុគ្គលិកឃ្លាំង', en: 'Warehouse Operator', pages: ['home', 'stock', 'psalog'], can: [] },
@@ -133,18 +133,29 @@
   if (!/^(home|docscan)$/.test(TB.list[TB.at].v || '') && !PAGES.some(p => p[0] === TB.list[TB.at].v)) TB.list[TB.at].v = 'home';
 
   window.SC_PAGES_OK = pg => role().pages.indexOf(pg) >= 0 && !(window.MENUS && MENUS.isOff('stockcount', pg));   // Scan-screen tiles open these pages
+  // Kim, 2 Jan 2027: shorter menu. Bin summary sits inside Stock list, Variance history inside Count vs SAP.
+  const SUB = { binsum: 'stock', varhist: 'sap' };
+  window.SC_SUB = box => {   // the switch on top of a page that holds a second one
+    const main = SUB[S.view] || S.view, ids = [main].concat(Object.keys(SUB).filter(k => SUB[k] === main));
+    if (ids.length < 2 || !ids.every(window.SC_PAGES_OK)) return;
+    const bar = document.createElement('div');
+    bar.className = 'subsw';
+    bar.innerHTML = ids.map(id => { const p = PAGES.find(x => x[0] === id); return `<button type="button" data-sub="${id}"${id === S.view ? ' class="on" aria-current="page"' : ''}>${p[1]} ${esc(T(p[2], p[3]))}</button>`; }).join('');
+    const back = box.querySelector(':scope > .scbackbar');
+    if (back) back.after(bar); else box.prepend(bar);
+    bar.querySelectorAll('[data-sub]').forEach(b => { b.onclick = () => { if (b.dataset.sub === S.view) return; S.view = b.dataset.sub; route(); window.scrollTo(0, 0); }; });
+  };
   window.SC_NAV = function () {
     const r = role(), nav = $('#scTabs');
     if (!nav) return;
     const isPage = PAGES.some(p => p[0] === S.view && p[0] !== 'home');
     if (isPage && r.pages.indexOf(S.view) < 0) S.view = 'home';
     if (isPage && window.MENUS && MENUS.isOff('stockcount', S.view)) S.view = 'home';   // menu hidden for this person (👥 Users › Menus)
-    const on = isPage && r.pages.indexOf(S.view) >= 0 ? S.view : 'home';
+    const inside = v => !!SUB[v] && window.SC_PAGES_OK(SUB[v]);   // reached through its parent page; in the menu only if that one is hidden
+    const cur = isPage && r.pages.indexOf(S.view) >= 0 ? S.view : 'home', on = inside(cur) ? SUB[cur] : cur;
     nav.hidden = false;
-    nav.innerHTML = `<a href="../" class="tab home-tab"><span>🏠</span><b>${T('ទំព័រដើម', 'Home')}</b></a>` + PAGES.filter(p => r.pages.indexOf(p[0]) >= 0).map(p => `<button type="button" class="tab${p[0] === on ? ' on' : ''}" data-tab="${p[0]}"><span>${p[1]}</span><b>${T(p[2], p[3])}</b>${
+    nav.innerHTML = `<a href="../" class="tab home-tab"><span>🏠</span><b>${T('ទំព័រដើម', 'Home')}</b></a>` + PAGES.filter(p => r.pages.indexOf(p[0]) >= 0 && !inside(p[0])).map(p => `<button type="button" class="tab${p[0] === on ? ' on' : ''}" data-tab="${p[0]}"><span>${p[1]}</span><b>${T(p[2], p[3])}</b>${
       p[0] === 'review' && pending() ? `<i class="count">${pending()}</i>` : ''}</button>`).join('') +
-      // Count Lab (Kim, 1 Dec 2026): separate test page for faster bundle counting; it never writes to the stock.
-      `<a href="lab.html" class="tab" data-tab="lab"><span>🧪</span><b>${T('សាកល្បងរាប់', 'Count Lab')}</b></a>` +
       // Bin & Batch label studio (Kim, 24 Dec 2026); hidden per person in 👥 Users › Menus (stockcount.labels)
       (window.MENUS && MENUS.isOff('stockcount', 'labels') ? '' : `<a href="labels.html" class="tab" data-tab="labels"><span>🏷</span><b>${T('ស្ទីគ័រ Bin / Batch', 'Labels')}</b></a>`);
     nav.querySelectorAll('button.tab[data-tab]').forEach(b => { b.onclick = e => { if (e.ctrlKey || e.metaKey) { tbNew(b.dataset.tab); return; } S.view = b.dataset.tab; route(); window.scrollTo(0, 0); };
@@ -1111,7 +1122,7 @@
   // Real-time MB52 (Kim, 18 Dec 2026): any MB52 export straight from SAP, any template or name. Only batch → material, UoM and
   // unrestricted qty are sent, so Stock IN finds today's batches and stock. The SAP check files are not changed.
   const BL = { busy: '', msg: '', bad: false };
-  const blBtn = () => (DEMO ? '' : `<label class="fb-btn sapupb sapmv" title="${esc(T('MB52 ពី SAP ឥឡូវនេះ (គំរូណាក៏បាន)។ ធ្វើបច្ចុប្បន្នភាព Batch និងស្តុកសម្រាប់ចូលស្តុក។ មិនប្តូរការពិនិត្យ SAP ទេ។', 'MB52 from SAP now (any template). Updates batches and stock for Stock IN. Does not change the SAP check.'))}">${BL.busy ? '⏳ ' + esc(BL.busy) : '🔄 ' + T('Batch ឥឡូវ (MB52)', 'Batches now (MB52)')}<input type="file" data-batlive accept=".xlsx,.xlsm,.xls,.csv,.txt" hidden${BL.busy ? ' disabled' : ''}></label>`);
+  const blBtn = () => (DEMO ? '' : `<label class="fb-btn sapupb sapmv" title="${esc(T('MB52 ពី SAP ឥឡូវនេះ (គំរូណាក៏បាន)។ ធ្វើបច្ចុប្បន្នភាព Batch និងស្តុកសម្រាប់ចូលស្តុក។ មិនប្តូរការពិនិត្យ SAP ទេ។', 'MB52 from SAP now (any template). Updates batches and stock for Stock IN. Does not change Count vs SAP.'))}">${BL.busy ? '⏳ ' + esc(BL.busy) : '🔄 ' + T('Batch ឥឡូវ (MB52)', 'Batches now (MB52)')}<input type="file" data-batlive accept=".xlsx,.xlsm,.xls,.csv,.txt" hidden${BL.busy ? ' disabled' : ''}></label>`);
   function batchLive(f) {
     BL.busy = T('កំពុងអាន…', 'Reading…'); BL.msg = ''; supRedraw();
     f.arrayBuffer().then(buf => xlsxLib().then(X => {
@@ -1195,7 +1206,7 @@
     SC.api('sapCheckRun', date ? { date: date } : {}).then(r => { AC.data = r || {}; if (AC.data.date) ckCache.mb52[AC.data.date] = AC.data; toast(T('បានពិនិត្យរួច', 'Check done')); }, e => toast(errText(e))).then(() => { AC.run = false; if (S.view === 'sap') sap(); });
   }
   // Auto-check tabs stay hidden; admins reach Setup (SLocs kept, hour, compare by) from a button (Kim, 8 Dec).
-  const sapTabs = () => (1 ? (AC.mode === 'auto' ? `<div class="mbchips sapmode"><button type="button" class="mbchip" data-sapmode="file">← ${T('ពិនិត្យ SAP', 'SAP check')}</button></div>`
+  const sapTabs = () => (1 ? (AC.mode === 'auto' ? `<div class="mbchips sapmode"><button type="button" class="mbchip" data-sapmode="file">← ${T('ពិនិត្យ SAP', 'Count vs SAP')}</button></div>`
     : '') : `<div class="mbchips sapmode"><button type="button" class="mbchip${AC.mode === 'auto' ? ' on' : ''}" data-sapmode="auto">🕗 ${T('ពិនិត្យស្វ័យប្រវត្តិប្រចាំថ្ងៃ', 'Daily auto-check')}</button><button type="button" class="mbchip${AC.mode === 'file' ? ' on' : ''}" data-sapmode="file">📄 ${T('ពិនិត្យឯកសារផ្សេង', 'Check another file')}</button></div>`);
   const sapGet = () => { const mode = AC.mode, setup = AC.setup; return () => { AC.mode = mode; AC.setup = setup; }; };
   const sapTabsBind = () => { $$('[data-sapmode]').forEach(b => { b.onclick = () => { if (AC.mode === b.dataset.sapmode) return; SC.step(sapGet); AC.mode = b.dataset.sapmode; sap(); }; });
@@ -1317,7 +1328,7 @@
     const plain = (k, label, vals) => sel(k, label, [['', all]].concat(vals.map(v => [v, v])));
     const mi = H.indexOf('Material'), di = H.indexOf('Description');
     const mats = mi >= 0 ? PT.rows.map(r => [r[mi], r[di] || '']) : (S.products || []).map(x => [x.material, x.desc || '']);
-    return `<div class="sheet-bg sappop-bg"><div class="sheet sappop"><div class="sheet-top"><b>${T('ផ្ទៀងផ្ទាត់ SAP', 'SAP check')}</b><button type="button" class="btn ghost sm" id="popX" aria-label="Close">✕</button></div>
+    return `<div class="sheet-bg sappop-bg"><div class="sheet sappop"><div class="sheet-top"><b>${T('ផ្ទៀងផ្ទាត់ SAP', 'Count vs SAP')}</b><button type="button" class="btn ghost sm" id="popX" aria-label="Close">✕</button></div>
       <div class="popg"><label>${T('ថ្ងៃស្តុក', 'Stock date')}<input type="date" data-pop="date" value="${esc(POP.date || dAgo(1))}" max="${dAgo(0)}"></label>
       ${sel('by', T('ប្រៀបធៀបតាម', 'Compare by'), [['all', all], ['mat', T('សម្ភារៈ', 'Material')], ['matb', T('សម្ភារៈ + Batch', 'Material + Batch')], ['binm', T('ទីតាំង + សម្ភារៈ', 'Bin + Material')]])}
       ${plain('wh', T('ឃ្លាំង', 'Warehouse'), ws)}${plain('sl', 'SLoc', sls)}${plain('g1', T('ក្រុម L1', 'Material group L1'), col('Material Group L1'))}${plain('g2', T('ក្រុម L2', 'Material group L2'), col('Material Group L2'))}
@@ -1420,7 +1431,7 @@
       + (sq ? `<button type="button" class="mbchip on" data-sfx="q">🔍 ${esc(sq)} ✕</button>` : '') : '';
     // Kim, 14 Dec: with a result on screen, no Setup chip, file line or columns chip; the date bar sits in the head row next to Clear all.
     view((res && AC.mode !== 'auto' ? '' : sapTabs()) + (!res ? `
-      <h2 class="ptitle">${T('នាំចូល SAP និងផ្ទៀងផ្ទាត់', 'SAP import and reconciliation')}</h2>
+      <h2 class="ptitle">${T('នាំចូល SAP និងផ្ទៀងផ្ទាត់', 'Count vs SAP')}</h2>
       <section class="card">
         <div class="fbar">${DEMO ? `<label class="btn sm file">⬆ ${T('ជ្រើសឯកសារ Excel ឬ CSV ពី SAP', 'Choose SAP Excel or CSV file')}<input type="file" id="sapFile" accept=".csv,.txt,.xlsx,.xlsm,.xls,text/csv" hidden></label>` : ''}
           ${DEMO ? `<button type="button" class="btn ghost sm" data-sample="mb52">${T('គំរូ MB52', 'Sample MB52')}</button>
@@ -1752,7 +1763,7 @@
         <div class="stat in"><b>${all.filter(c => /^resolved/i.test(c.Status) && String(c['Resolved At']).slice(0, 7) === mon).length}</b><span>${T('បានដោះស្រាយខែនេះ', 'Resolved this month')}</span></div>
       </div>
       <div class="vgrid"><section class="card"><h3>${T('អត្រាត្រូវគ្នា តាមឯកសារ SAP', 'Match rate per saved SAP file')}</h3>
-        ${snaps.length ? `<div class="chart">${snaps.map(s => `<div class="cday"><div class="cbars"><i class="bi" style="height:${rate(s)}%;width:60%;max-width:40px;background:#2563eb"><em>${rate(s)}%</em></i></div><span>${esc(String(s.Snapshot).slice(5, 10))}</span></div>`).join('')}</div>` : `<p class="muted">${T('មិនទាន់មានការរក្សាទុក', 'Nothing saved yet. Use 💾 Save variance on the SAP check.')}</p>`}</section>
+        ${snaps.length ? `<div class="chart">${snaps.map(s => `<div class="cday"><div class="cbars"><i class="bi" style="height:${rate(s)}%;width:60%;max-width:40px;background:#2563eb"><em>${rate(s)}%</em></i></div><span>${esc(String(s.Snapshot).slice(5, 10))}</span></div>`).join('')}</div>` : `<p class="muted">${T('មិនទាន់មានការរក្សាទុក', 'Nothing saved yet. Use 💾 Save variance on Count vs SAP.')}</p>`}</section>
         <section class="card"><h3>${T('មូលហេតុច្រើនបំផុត', 'Top reasons')}</h3>${rTop.map(k => `<div class="hbar"><span>${esc(lbl(RSN, k))}</span><i style="width:${Math.round(rc[k] / rTot * 100)}%"></i><b>${Math.round(rc[k] / rTot * 100)}%</b></div>`).join('') || `<p class="muted">—</p>`}</section></div>
       <section class="screp"><table class="rep vtbl"><thead><tr><th>${T('លើកដំបូង', 'First seen')}</th><th>${T('ទីតាំង', 'Bin')}</th><th>${T('សម្ភារៈ', 'Material')}</th><th>Batch</th><th>${T('បរិយាយ', 'Description')}</th><th class="num">${T('ខុសគ្នា', 'Variance')}</th><th>UoM</th><th>${T('មូលហេតុ', 'Reason')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th><th>${T('អ្នកទទួលខុសត្រូវ', 'Owner')}</th><th class="num">${T('រយៈពេល', 'Age')}</th><th class="num">${T('ចំនួនដង', 'Times')}</th><th>${T('ស្ថានភាព', 'Status')}</th><th>${T('សកម្មភាព', 'Action')}</th></tr></thead><tbody>
         ${rows.map(c => { const v = Number(c.Variance) || 0, age = ageOf(c), id = esc(c['Case ID']);
@@ -2181,7 +2192,7 @@
       + `<table class="rp"><thead>${th}</thead><tfoot class="sgsp"><tr><td colspan="20"></td></tr></tfoot><tbody>${body}${tot(sum(rows), T('សរុបរួម', 'Grand total'), 'gt')}</tbody></table>
 <h2>⚠ ${T('ត្រូវពិនិត្យ', 'Needs attention')}</h2>${att ? `<ul class="att">${att}</ul>` : `<p class="ok">✓ ${T('គ្មានបញ្ហា — ទាំងអស់ត្រូវគ្នានឹង SAP', 'Nothing to check: everything matches SAP')}</p>`}
 <table class="sg"><tr>${rptSign(T('រៀបចំដោយ', 'Prepared by'))}${rptSign(T('ពិនិត្យដោយ', 'Checked by'))}${rptSign(T('អនុម័តដោយ', 'Approved by'))}</tr></table>
-${rptFoot('Physical Stock Count › SAP Check · ' + src, nowS)}`;
+${rptFoot('Physical Stock Count › Count vs SAP · ' + src, nowS)}`;
     const t = sum(rows), me = (S.user && S.user.name) || '';
     const subj = `Stock Count Report · ${dd(day)} · SLoc ${slocs}`;
     const bodyTxt = ['Dear Colleagues,', '', `Please find attached the **Stock Count Report** for **${dd(day)}** (SLoc ${slocs}, by ${o.lvName}).`, '', 'Summary',
@@ -2189,7 +2200,7 @@ ${rptFoot('Physical Stock Count › SAP Check · ' + src, nowS)}`;
       .concat(['', `Without a reason yet: ${noR.length}`, '', 'Best regards,', 'Inventory Controller']).join('\n');
     const logo = new URL('../icons/isi-steel-logo.png', location.href).href;
     fetch(logo).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(logo); fr.readAsDataURL(b); }), () => logo)
-      .then(src2 => rptWrite(w, { title: title, css: RPT_CSS, report: report.replace('__LOGO__', src2), subj: subj, body: bodyTxt, bar: 'Stock Count Report · ' + dd(day), foot: ['Physical Stock Count › SAP Check · ' + src, T('បោះពុម្ព', 'Printed') + ': ' + nowS] }));
+      .then(src2 => rptWrite(w, { title: title, css: RPT_CSS, report: report.replace('__LOGO__', src2), subj: subj, body: bodyTxt, bar: 'Stock Count Report · ' + dd(day), foot: ['Physical Stock Count › Count vs SAP · ' + src, T('បោះពុម្ព', 'Printed') + ': ' + nowS] }));
   }
   // Shared by the A4 reports (Movements › MB51 and SAP check, Kim 5 Dec mockups): header, signatures, footer and the print page with ⬇ PDF + ✉ Send email.
   const RPT_CSS = `@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans Khmer",Arial,sans-serif;color:#14213d;font-size:10.5px}
@@ -4048,7 +4059,7 @@ ${rptFoot(src, nowS)}`;
     }
     const tile = (v, t, cls) => `<div class="${cls || ''}"><b>${v}</b><span>${t}</span></div>`;
     view(`${catNote()}${H && H.off ? `<p class="muted">${T('ថ្ងៃចាស់ៗ នឹងបង្ហាញ បន្ទាប់ពីធ្វើបច្ចុប្បន្នភាព Stock.gs។', 'Older days will show after the Stock.gs update.')}</p>` : ''}
-      <div class="fb-wrap">${FB.head('crep', `📋 ` + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crPdf"${extra ? ' style="display:none"' : ''}>📄 PDF</button><button type="button" class="fb-btn" id="crCsv"${extra ? ' style="display:none"' : ''}>⬇ Excel</button>${CR.tab === 'list' ? `<button type="button" class="fb-btn" id="crCols">⚙️ ${T('ជួរឈរ', 'Columns')}</button>` : ''}${canEd && CR.tab === 'list' ? '<button type="button" class="fb-btn" id="crRmk"></button>' : ''}`,
+      <div class="fb-wrap">${FB.head('crep', `📋 ` + T('របាយការណ៍រាប់ស្តុក', 'Count report'), `${isAdmin && window.SC_APPLY ? `<button type="button" class="fb-btn" id="crApply">✅ ${T('អនុវត្តការរាប់', 'Apply count')}</button>` : ''}<button type="button" class="fb-btn" id="crRe">⟳ ${T('ទាញថ្មី', 'Refresh')}</button><button type="button" class="fb-btn" id="crPdf"${extra ? ' style="display:none"' : ''}>📄 PDF</button><button type="button" class="fb-btn" id="crCsv"${extra ? ' style="display:none"' : ''}>⬇ Excel</button>${CR.tab === 'list' ? `<button type="button" class="fb-btn" id="crCols">⚙️ ${T('ជួរឈរ', 'Columns')}</button>` : ''}${canEd && CR.tab === 'list' ? '<button type="button" class="fb-btn" id="crRmk"></button>' : ''}`,
         () => { CR.date = []; CR.dateAuto = false; CR.who = []; CR.whg = []; CR.wh = []; CR.sloc = []; CR.g1 = []; CR.g2 = []; CR.g3 = []; CR.res = []; CR.rmk = []; CR.q = ''; CR.col = {}; countrep(); })}
         ${FB.panel('crep', FB.search('crq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch', 'Search bin, material, batch'), CR.q) + FILTERS.map(f => msel('cr_' + f[0], f[1], f[2], CR[f[0]], true)).join(''))}</div>
       ${extra ? '' : `<div class="kpis${CR.tab === 'list' ? ' six' : ''}">${tile(bins(shown.filter(isDone)), T('ទីតាំងបានរាប់', 'Bins counted'))}${tile(shown.filter(isDone).length, T('ជួរបានរាប់', 'Lines counted'))}${CR.tab === 'list' ? tile(shown.filter(r => !isDone(r)).length, T('មិនទាន់រាប់', 'Not counted')) : ''}${tile(graded.filter(r => r.ok || r.res === 'match').length, T('ត្រូវ', 'Match'), 'in')}${tile(graded.filter(r => !r.ok && r.res === 'short').length, T('ខ្វះ', 'Short'), 'out')}${tile(graded.filter(r => !r.ok && r.res === 'over').length, T('លើស', 'Over'))}</div>`}
@@ -4183,6 +4194,7 @@ ${rptFoot(src, nowS)}`;
       CR.tab = 'list'; CR.sort = null; countrep(); }; });
     $('#crRe').onclick = () => { CR.hist = null; CR.led = null; if (CR.rem) CR.rem.at = 0; if (window.SC_REFRESH) window.SC_REFRESH(); };
     crLoad(); crMoves(); lqLoad();
+    if ($('#crApply')) $('#crApply').onclick = window.SC_APPLY;
     $('#crPdf').onclick = () => countPdf(countrep.pdfRows || [], { lv: CR.tab === 'list' ? CR.lv : 'bin', date: asArr(CR.date), whg: asArr(CR.whg), wh: asArr(CR.wh), sloc: asArr(CR.sloc), g1: asArr(CR.g1), g3: asArr(CR.g3), rmk: CR.tab === 'list' ? asArr(CR.rmk).map(v => (v === '__ok' ? 'Confirmed' : v === '__over' ? 'Confirmed Over' : v === '__short' ? 'Confirmed Short' : v === '__none' ? 'No remark' : v)) : [] });
     $('#crCsv').onclick = () => download(crFile(asArr(CR.date), asArr(CR.sloc), asArr(CR.g3)) + '.csv', CR.tab === 'list' && CR.lv !== 'bin' ? countrep.csv : [['Date', 'Time', 'Counter', 'WH Group', 'Warehouse', 'Bin', 'Physical Bin', 'SLoc', 'Product group', 'Group L1', 'Group L2', 'Material', 'Description', 'Batch', 'UoM', 'System', 'Last Q Variance', 'Counted', 'Diff', 'Result', 'Status', 'Remark', 'Last Q Reason']]
       .concat(shown.map(r => [r.date, r.time, r.who, r.whg, r.wh, r.bin, r.phys || (r.res === 'todo' || r.src ? '' : r.bin), r.sloc, r.g3, r.g1, r.g2, r.material, r.desc, r.batch, r.uom, r.sys == null ? '' : r.sys, r.lq == null ? '' : r.lq, r.cnt == null ? '' : r.cnt, r.diff == null ? '' : r.diff, resName(r.res), r.status || '', r.remark || '', r.lqw || ''])));

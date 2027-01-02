@@ -19,7 +19,7 @@
     incident: [['home', 'របាយការណ៍', 'Reports'], ['sign', 'ត្រូវចុះហត្ថលេខា', 'To sign'], ['sum', 'របាយការណ៍', 'Report'], ['set', 'ការកំណត់', 'Settings']],
     safety: [['home', 'ត្រួតពិនិត្យ', 'Walk'], ['actions', 'សកម្មភាព', 'Actions'], ['scores', 'ពិន្ទុ', 'Scores'], ['set', 'ការកំណត់', 'Settings']],
     meeting: [['home', 'ប្រជុំ', 'Meetings'], ['tasks', 'កិច្ចការ', 'Tasks'], ['new', 'ផ្ទុកឡើង', 'Upload']],
-    stockcount: [['home', 'ស្កេន', 'Scan'], ['dash', 'ផ្ទាំងគ្រប់គ្រង', 'Dashboard'], ['stock', 'បញ្ជីស្តុក', 'Stock list'], ['countrep', 'របាយការណ៍រាប់', 'Count report'], ['psalog', 'ផ្ទេរទៅ PSA', 'Transfers to PSA'], ['moves', 'ចលនាស្តុក', 'Movements'], ['binsum', 'សង្ខេបទីតាំង', 'Bin summary'], ['sap', 'ផ្ទៀងផ្ទាត់ SAP', 'SAP check'], ['varhist', 'ប្រវត្តិខុសគ្នា', 'Variance history'], ['lab', 'សាកល្បងរាប់', 'Count Lab (test)'], ['labels', 'គំរូស្ទីគ័រ Bin/Batch', 'Bin & Batch label templates']],
+    stockcount: [['home', 'ស្កេន', 'Scan'], ['dash', 'ផ្ទាំងគ្រប់គ្រង', 'Dashboard'], ['stock', 'បញ្ជីស្តុក', 'Stock list'], ['countrep', 'របាយការណ៍រាប់', 'Count report'], ['psalog', 'ផ្ទេរទៅ PSA', 'Transfers to PSA'], ['moves', 'ចលនាស្តុក', 'Movements'], ['binsum', 'សង្ខេបទីតាំង', 'Bin summary (in Stock list)'], ['sap', 'ផ្ទៀងផ្ទាត់ SAP', 'Count vs SAP'], ['varhist', 'ប្រវត្តិខុសគ្នា', 'Variance history (in Count vs SAP)'], ['labels', 'គំរូស្ទីគ័រ Bin/Batch', 'Bin & Batch label templates']],
   };
   const get = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   const me = document.currentScript && document.currentScript.dataset.app;

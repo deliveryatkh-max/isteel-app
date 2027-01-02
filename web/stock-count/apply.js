@@ -107,7 +107,7 @@
 
   function table() {
     const rows = shown(), cols = COLS(), wrap = box.querySelector('#apTable'), x = wrap.scrollLeft;
-    const E = A.ewm, note = !E ? T('កំពុងផ្ទុកស្តុក EWM…', 'Loading EWM stock…') : E.miss ? T('គ្មានឯកសារ EWM', 'No EWM file found. Upload it in SAP check.') : 'EWM: ' + E.file;
+    const E = A.ewm, note = !E ? T('កំពុងផ្ទុកស្តុក EWM…', 'Loading EWM stock…') : E.miss ? T('គ្មានឯកសារ EWM', 'No EWM file found. Upload it in Count vs SAP.') : 'EWM: ' + E.file;
     wrap.innerHTML = `<p class="muted">${esc(note)} · ${T('ចុចក្បាលជួរ ដើម្បីតម្រៀប', 'Tap a heading to sort')}</p>
       <table data-nosort data-tcv="ewm"><thead><tr><th data-tcname="${T('ធីក', 'Tick')}"><input type="checkbox" id="apAll" title="${T('ធីកទាំងអស់', 'Tick or untick all')}"></th>${cols.map(c =>
         `<th data-sort="${c[0]}" class="${c[4] ? 'n' : ''}"${c[5] ? ' data-tcoff' : ''} data-tcname="${esc(c[1])}" style="cursor:pointer">${esc(c[1])}${A.sort && A.sort.k === c[0] ? (A.sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, MAX).map(l =>
@@ -189,17 +189,6 @@
     };
     load();
   }
-  // The button sits in the bottom / side menu for admins only; the menu is rebuilt on every screen change, so it is added again.
-  const nav = () => document.querySelector('[data-tab="lab"]');
-  function addTab() {
-    const lab = nav();
-    if (!lab || !(SC.S.user && SC.S.user.admin) || lab.parentNode.querySelector('[data-apply]')) return;
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'tab'; b.dataset.apply = '1';
-    b.innerHTML = `<span>✅</span><b>${T('អនុវត្តការរាប់', 'Apply count')}</b>`;
-    b.onclick = open;
-    lab.parentNode.insertBefore(b, lab);
-  }
-  new MutationObserver(addTab).observe(document.body, { childList: true, subtree: true });
-  addTab();
+  // Opened by the Apply count button in Count report (admins; Kim, 2 Jan 2027: not a menu of its own).
+  window.SC_APPLY = open;
 })();
