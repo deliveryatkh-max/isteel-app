@@ -1246,3 +1246,8 @@ h2.rch{font-size:18px;margin:10px 0 4px}
 @media (max-width:600px) { .screp table.rep.psat { font-size:12px; width:100%; min-width:0 } .screp table.rep.psat th, .screp table.rep.psat td { padding:6px 5px } .screp table.rep.psat td:nth-child(3) { min-width:130px } }
 /* one total row per unit: they stack at the bottom instead of covering each other */
 table.rep.psat tfoot th { position: static; }
+/* Kim, 2 Jan 2027: a page that holds a second one (Stock list | Bin summary, Count vs SAP | Variance history). */
+.subsw { display: inline-flex; gap: 4px; max-width: 100%; background: var(--line); border-radius: 10px; padding: 4px; margin: 0 0 10px; }
+.subsw button { width: auto; min-height: 36px; margin: 0; border: 0; background: none; border-radius: 8px; padding: 6px 14px; font: inherit; font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.subsw button.on { background: var(--card, #fff); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+@media print { .subsw { display: none; } }

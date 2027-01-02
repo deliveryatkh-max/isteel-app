@@ -237,7 +237,7 @@
     });
   }
   window.addEventListener('resize', fitBins);
-  const view = html => { $('#view').innerHTML = html; addBack($('#view')); addCalc($('#view')); fitBins(); };
+  const view = html => { $('#view').innerHTML = html; addBack($('#view')); addCalc($('#view')); if (window.SC_SUB) window.SC_SUB($('#view')); fitBins(); };
   // Kim, 28 Dec 2026: "always put the back button in all screen and always go to previous page".
   function addBack(v) {
     if (v.querySelector('[data-scback]')) return;
@@ -502,7 +502,7 @@
   // A tap on a menu is always a new page, even when it is the page just before (Back must return to where the tap was made).
   document.addEventListener('click', e => { const t = e.target.closest ? e.target : e.target.parentNode;
     if (t.closest('[data-scback]')) { e.preventDefault(); goBack(); return; }
-    if (t.closest('#scTabs [data-tab], #scTabBar button, [data-go], [data-att], [data-kpi]')) histFwd = true; }, true);
+    if (t.closest('#scTabs [data-tab], #scTabBar button, [data-sub], [data-go], [data-att], [data-kpi]')) histFwd = true; }, true);
   // A step inside one screen (another view of a report, a drill into a row) is a page too. get() returns a function that
   // puts the screen back as it is now.
   function step(get) {
