@@ -83,6 +83,8 @@ function route_(action, p, user) {
     case 'qStatus': return { items: mqStatus_(Array.isArray(p.ids) ? p.ids.slice(0, 100) : []) };   // phones ask how their queued lines went   // Kim, 18 Dec 2026: Stock IN basket, all lines in one request
     case 'transfer': return withLock_(() => transfer_(user, p));
     case 'psaTransfer': return psaTransfer_(user, p);
+    case 'psaList': return psaList_(user, p);
+    case 'psaPhotos': return psaPhotos_(user, p);
     case 'card': return card_(user, p);
     case 'binCards': return binCards_(user, p);
     case 'countHist': return countHist_(user, p);
@@ -1708,6 +1710,7 @@ function history_() {
 function boot_(user) {
   const T0 = Date.now(), tm = {}, lap = k => { tm[k] = Date.now() - T0; };
   const who = counter_(user); lap('user');
+  psaDailyTrigger_();
   const st = settings_(); lap('set');
   if (!st.hasAddBin) { try { sheet_(SH.SET, SET_COLS).appendRow(['ADD_BIN_ENABLED', 'Yes', 'Yes = anyone can add a bin that is not found when scanning. No = switched off.']); } catch (e) { /* tab not writable */ } }
   const see = seeFn_(who); lap('see');
@@ -2629,6 +2632,93 @@ const psaText_ = t => '🔁 <b>Transfer to PSA</b>\n' + invEsc_(t.from) + ' → 
   + invEsc_(psaTotal_(t.items)) + '\n\nSent by: ' + invEsc_(t.by) + '\nReceived by: ' + invEsc_(t.receiver) + '\n' + invDm_(t.date) + ' ' + t.time
   + (t.remark ? '\n📝 ' + invEsc_(t.remark) : '') + '\n' + invEsc_(t.id);
 const psaToken_ = () => prop_('PSA_TG_TOKEN') || prop_('TELEGRAM_BOT_TOKEN');
+
+// ---------------------------------------------------------------- Transfers to PSA: the day's list and the midnight summary
+// Kim, 2 Jan 2027: a table of the day's PSA transfers goes to the group a few minutes after midnight, with a link that opens
+// the same list in the app. Nothing is sent for a day without transfers. Reversed transfers are left out.
+const PSA_APP = 'https://isteel-app.pages.dev/stock-count/?psa=';
+function psaDay_(date) {
+  const rows = ledFind_('Date', date).filter(r => r.Type === 'TRANSFER OUT' && /^PSA · /.test(r.Remark) && !ledFind_('Reverses', r['Txn ID']).length);
+  const log = rows.length ? objs_(SH.PSA, PSA_COLS) : [];
+  return rows.map(r => {
+    const tr = r['Transfer ID'], t = log.find(l => l['Transfer ID'] && (tr === l['Transfer ID'] || tr.indexOf(l['Transfer ID'] + '-') === 0)) || {};
+    return { id: t['Transfer ID'] || tr, time: r.Time, from: r.Bin, to: r['Other Bin'], material: r.Material, desc: r.Description, batch: r.Batch,
+      qty: num_(r.Out), uom: r.UoM, receiver: t.Receiver || '', by: r.User, remark: t.Remark || '' };
+  }).sort((a, b) => (a.time + a.id).localeCompare(b.time + b.id));
+}
+const psaDate_ = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : fmt_(new Date(), 'yyyy-MM-dd'));
+function psaList_(user, p) {
+  counter_(user);
+  const date = psaDate_(p.date);
+  return { date: date, rows: psaDay_(date) };
+}
+// The photos of one transfer, for the app (the files in Drive are private, so they are read here).
+function psaPhotos_(user, p) {
+  counter_(user);
+  const id = clip_(p.id, 60), t = objs_(SH.PSA, PSA_COLS).find(r => r['Transfer ID'] === id);
+  if (!t) fail_('BAD', 'Transfer not found.');
+  const read = url => { const m = String(url).match(/\/d\/([\w-]+)/); if (!m) return '';
+    try { const b = DriveApp.getFileById(m[1]).getBlob(); return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) { return ''; } };
+  return { photos: String(t.Photos || '').split('\n').slice(0, 4).map(read).filter(Boolean), signature: read(t.Signature) };
+}
+// "1,263 KG + 12 PC": quantities are only added within one unit.
+const psaSums_ = rows => {
+  const m = {};
+  rows.forEach(r => { m[r.uom] = (m[r.uom] || 0) + r.qty; });
+  return Object.keys(m).map(u => psaNum_(m[u]) + ' ' + u).join(' + ');
+};
+const psaDayName_ = date => { const d = new Date(date + 'T12:00:00+07:00'); return fmt_(d, 'EEE') + ' ' + fmt_(d, 'dd-MM-yyyy'); };
+// The table as a picture (Telegram has no tables). Any trouble drawing it = '' and the list is sent as text.
+function psaPicture_(rows) {
+  try {
+    const S = Charts.ColumnType.STRING, data = Charts.newDataTable();
+    ['Time', 'Material', 'Batch', 'From', 'To', 'Qty', 'Unit', 'Received'].forEach(h => data.addColumn(S, h));
+    rows.forEach(r => data.addRow([r.time, r.desc || r.material, r.batch, r.from, r.to, psaNum_(r.qty), r.uom, r.receiver]));
+    return Charts.newTableChart().setDataTable(data.build()).setDimensions(1000, Math.min(2400, 60 + 30 * rows.length)).build().getAs('image/png');
+  } catch (e) { console.warn('psa picture: ' + e); return ''; }
+}
+function psaDailySend_(date) {
+  const rows = psaDay_(date);
+  if (!rows.length) return 'No PSA transfers on ' + date + '.';
+  const token = psaToken_();
+  let chat = prop_('PSA_TG_CHAT');
+  if (!token || !chat) return 'The Telegram group is not connected.';
+  const n = new Set(rows.map(r => r.id)).size;
+  const head = '📋 <b>Daily PSA summary</b>, ' + psaDayName_(date) + '\n' + n + ' transfer' + (n > 1 ? 's' : '') + ', ' + invEsc_(psaSums_(rows));
+  const link = '\n\n<a href="' + PSA_APP + date + '">View in the app</a>';
+  const picture = psaPicture_(rows);
+  const text = head + '\n' + rows.slice(0, 40).map(r => '\n' + r.time + ' · ' + invEsc_(r.desc || r.material) + ', ' + invEsc_(r.batch) + '\n' + invEsc_(r.from + ' → ' + r.to) + ' · <b>' + invEsc_(psaNum_(r.qty) + ' ' + r.uom) + '</b> · ' + invEsc_(r.receiver)).join('')
+    + (rows.length > 40 ? '\n… ' + (rows.length - 40) + ' more in the app' : '');
+  const send = () => (picture ? psaApi_(token, 'sendPhoto', { chat_id: chat, photo: picture.setName('psa-' + date + '.png'), caption: head + link, parse_mode: 'HTML' })
+    : psaApi_(token, 'sendMessage', { chat_id: chat, text: text.slice(0, 3900) + link, parse_mode: 'HTML' }));
+  let r = send();
+  if (!r.ok && r.parameters && r.parameters.migrate_to_chat_id) {
+    chat = String(r.parameters.migrate_to_chat_id);
+    PropertiesService.getScriptProperties().setProperty('PSA_TG_CHAT', chat);
+    r = send();
+  }
+  return r.ok ? '' : r.description || 'Telegram refused the message.';
+}
+/** The timer runs this a few minutes after midnight: it sends the day that just ended, once. */
+function psaDailyTick() {
+  const date = fmt_(new Date(Date.now() - 12 * 3600e3), 'yyyy-MM-dd');
+  if (prop_('PSA_DAILY_SENT') === date) return;
+  const why = psaDailySend_(date);
+  if (why) console.log('psa daily ' + date + ': ' + why);
+  else PropertiesService.getScriptProperties().setProperty('PSA_DAILY_SENT', date);
+}
+/** Run from the editor to see today's summary in the group now (the midnight one is still sent). */
+function psaDailyTest() {
+  psaDailyTrigger_();
+  console.log(psaDailySend_(fmt_(new Date(), 'yyyy-MM-dd')) || 'Sent.');
+}
+function psaDailyTrigger_() {
+  if (prop_('PSA_DAILY_TRIG') || !prop_('PSA_TG_CHAT')) return;
+  try {
+    if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'psaDailyTick')) ScriptApp.newTrigger('psaDailyTick').timeBased().atHour(0).nearMinute(15).everyDays(1).create();
+    PropertiesService.getScriptProperties().setProperty('PSA_DAILY_TRIG', '1');
+  } catch (e) { console.warn('PSA daily trigger: ' + e); }
+}
 const psaApi_ = (token, method, payload) => JSON.parse(UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method,
   { method: 'post', payload: payload || {}, muteHttpExceptions: true }).getContentText() || '{}');
 // Photos + signature as one album, the summary as its caption (a caption holds 1,024 characters; a longer text goes on its own).
