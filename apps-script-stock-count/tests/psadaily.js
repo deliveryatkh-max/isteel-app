@@ -53,7 +53,10 @@ assert.strictEqual(ctx.psaDailyReport_('2027-01-02'), '');
 assert.deepStrictEqual(saved, ['PSA Transfers 2027-01-02.pdf']);
 assert.strictEqual(sent[0][0], 'sendDocument');
 assert.strictEqual(mails[0].to, 'a@b.co,c@d.co');
-assert.strictEqual(mails[0].subject, 'PSA Transfers 2027-01-02');
+assert(mails[0].subject.startsWith('PSA Transfers Report, '));
+assert(mails[0].htmlBody.includes('?psa=2027-01-02" style=') && mails[0].htmlBody.includes('>View in the app</a>'));
+assert(!mails[0].body.includes('http'));
+fs.writeFileSync(path.join(require('os').tmpdir(), 'psa-mail.html'), '<meta charset="utf-8">' + mails[0].htmlBody);
 assert.strictEqual(written[2].length, 2);   // one total per unit
 assert.strictEqual(ctx.psaDailyReport_('2027-01-05'), '');
 assert.strictEqual(mails.length, 1);
