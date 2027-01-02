@@ -1728,7 +1728,7 @@ function boot_(user) {
   }
   const stock = sh.stock, list = sh.list, products = sh.products, dash = sh.dash;
   return { whSloc: whMap_().sloc, user: { email: user.email, name: who.Name || user.email, fullName: who.FullName || '', admin: !!who.admin, supervisor: /supervisor/i.test(String(who.role || '')), lateOk: lateOk_(who), cmtOk: cmtOk_(who),
-      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin, countExtra: true, backDays: st.backDays, psa: !!prop_('PSA_TG_CHAT') },
+      slocs: (who.wh || []).length ? Object.keys(whMap_().sloc).filter(k => (who.wh || []).some(w => w.toLowerCase() === String(whMap_().sloc[k]).toLowerCase())) : [] }, settings: { tolerance: st.tol, addBin: st.addBin, countExtra: true, backDays: st.backDays, psa: !!prop_('PSA_TG_CHAT'), psaStamp: true },
     today: sh.today, bins: list, stock: stock, products: products, binCount: list.length, binSrc: sh.binSrc, dash: dash, ms: tm };
 }
 
@@ -2293,7 +2293,7 @@ const ledgerRow_ = (id, now, type, bin, s, qty, balance, extra) => Object.assign
 
 // A new stock line in a bin. The material must be in Stock On Hand or in the Product Master (description, unit and
 // pcs per bundle are copied); only an admin may bring in a material neither list has, and must give its description and unit.
-function newLine_(who, bin, p) {
+function newLine_(who, bin, p, hold) {
   const material = clip_(p.material, 40);
   if (!material) fail_('BAD', 'Choose a stock line or enter the material code.');
   const known = stock_('').find(x => x.material.toUpperCase() === material.toUpperCase());
@@ -2304,7 +2304,7 @@ function newLine_(who, bin, p) {
   const s = { bin: bin, material: known ? known.material : m ? m.material : material, desc: desc, batch: clip_(p.batch, 40), sloc: clip_(p.sloc, 20),
     uom: known ? known.uom : (m && m.uom) || clip_(p.uom, 10).toUpperCase() || 'PC',
     pcsPerBundle: known ? known.pcsPerBundle : (m && m.ppb) || 1, kgPerPc: m ? m.kg : 0, book: 0 };
-  sheet_(SH.STK, STK_COLS).appendRow([s.bin, s.material, s.desc, s.batch, s.sloc, s.uom, s.pcsPerBundle, 0]);
+  if (!hold) sheet_(SH.STK, STK_COLS).appendRow([s.bin, s.material, s.desc, s.batch, s.sloc, s.uom, s.pcsPerBundle, 0]);
   return s;
 }
 
@@ -2500,12 +2500,16 @@ function transfer_(user, p) {
   if (badBin) fail_('BAD', badBin);
   const to = activeBin_(p.toBin);
   if (isPsa_(to) && prop_('PSA_TG_CHAT')) fail_('BAD', to.bin + ' is a PSA bin. Use Bin to PSA.', to.bin + ' ជាទីតាំង PSA។ សូមប្រើ Bin ទៅ PSA។');
-  const s = findLine_(stock_(from.bin), from.bin, p);
-  if (!s) fail_('NOLINE', 'This material and batch is not in the source bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងដើមទេ។');
-  const bad = moveOk('TRANSFER', p.qty, s.book, s.uom);
+  let s = findLine_(stock_(from.bin), from.bin, p);
+  // Kim, 2 Jan 2027: like Stock Out, a batch the stock list has none of can still be moved; the source goes below 0.
+  const other = !!p.otherBatch && (!s || !(s.book > 0)), fresh = !s;
+  if (!s && !other) fail_('NOLINE', 'This material and batch is not in the source bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងដើមទេ។');
+  if (!s) s = newLine_(who, from.bin, p, true);
+  const bad = moveOk(other ? 'IN' : 'TRANSFER', p.qty, s.book, s.uom);
   if (bad) fail_('BAD', bad);
   const qty = Number(p.qty), now = new Date(), tid = txnId_('TR', now);
   const stk = sheet_(SH.STK, STK_COLS);
+  if (fresh) stk.appendRow([s.bin, s.material, s.desc, s.batch, s.sloc, s.uom, s.pcsPerBundle, 0]);
   let d = findLine_(stock_(to.bin), to.bin, s);
   if (!d) { d = Object.assign({}, s, { bin: to.bin, book: 0 }); stk.appendRow([d.bin, d.material, d.desc, d.batch, d.sloc, d.uom, d.pcsPerBundle, 0]); }
   const fromBal = balanceAfter('TRANSFER OUT', qty, s.book), toBal = balanceAfter('TRANSFER IN', qty, d.book);
@@ -2542,7 +2546,7 @@ function psaTransfer_(user, p) {
       try { urls = photos.map((x, i) => savePhoto_('PSA_' + t.id + '_' + (i + 1), x)).join('\n'); signUrl = savePhoto_('PSA_' + t.id + '_sign', sign); }
       catch (e) { console.log('psa photo: ' + e.message); }
     }
-    const reason = psaTg_(psaText_(t), photos.concat([sign]));
+    const reason = psaTg_(psaText_(t), p.stamped ? photos : photos.concat([sign]));   // stamped photos already carry the signature
     out.sent = !reason; if (reason) out.reason = reason;
     withLock_(() => psaMark_(t.rid, { Photos: urls, Signature: signUrl, Telegram: reason ? 'Not sent: ' + reason : 'Sent' }));
   } finally { cache.remove(ck); }
@@ -2571,9 +2575,11 @@ function psaPost_(user, p) {
   // Check every line first, then write.
   const src = stock_(from.bin), dst = stock_(to.bin), left = new Map(), got = new Map(), fresh = [];
   const plan = lines.map(l => {
-    const s = findLine_(src, from.bin, l);
-    if (!s) fail_('NOLINE', 'This material and batch is not in the source bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងដើមទេ។');
-    const k = lineKey_(s), have = left.has(k) ? left.get(k) : s.book, bad = moveOk('TRANSFER', l.qty, have, s.uom);
+    let s = findLine_(src, from.bin, l);
+    const other = !!l.otherBatch && (!s || !(s.book > 0));   // as in transfer_
+    if (!s && !other) fail_('NOLINE', 'This material and batch is not in the source bin.', 'សម្ភារៈ និងបាច់នេះមិនមានក្នុងទីតាំងដើមទេ។');
+    if (!s) { s = newLine_(who, from.bin, l, true); src.push(s); fresh.push(s); }
+    const k = lineKey_(s), have = left.has(k) ? left.get(k) : s.book, bad = moveOk(other ? 'IN' : 'TRANSFER', l.qty, have, s.uom);
     if (bad) fail_('BAD', s.material + ' ' + s.batch + ': ' + bad);
     let d = findLine_(dst, to.bin, s);
     if (!d) { d = Object.assign({}, s, { bin: to.bin, book: 0 }); dst.push(d); fresh.push(d); }
@@ -2581,7 +2587,8 @@ function psaPost_(user, p) {
     left.set(k, fromBal); got.set(kd, toBal);
     return { s: s, d: d, qty: qty, fromBal: fromBal, toBal: toBal };
   });
-  const now = new Date(), tid = txnId_('TR', now), by = name_(who, user), remark = clip_(p.remark, 150), rows = [];
+  const now = new Date(), asked = String(p.transferId || ''), by = name_(who, user), remark = clip_(p.remark, 150), rows = [];
+  const tid = /^TR\d{12}-[0-9A-F]{4}$/.test(asked) ? asked : txnId_('TR', now);   // the phone's number is already on the photos
   plan.forEach((x, i) => {   // one Transfer ID per item, so one item can be reversed on its own
     const id = plan.length > 1 ? tid + '-' + (i + 1) : tid;
     const extra = other => ({ Reference: '', 'Other Bin': other, 'Transfer ID': id, Remark: clip_('PSA · received by ' + receiver + (remark ? ' · ' + remark : ''), 200), User: by, 'Request ID': rid + '-' + (i + 1) });
@@ -2632,10 +2639,12 @@ function psaTg_(text, images) {
   if (!token || !chat) return 'The Telegram group is not connected.';
   const long = text.length > 1000;
   const send = () => {
+    const blob = (d, i) => { const m = String(d).match(/^data:image\/(jpeg|png);base64,(.+)$/); return Utilities.newBlob(Utilities.base64Decode(m[2]), 'image/' + m[1], 'f' + i + (m[1] === 'png' ? '.png' : '.jpg')); };
+    const caption = long ? text.split('\n').slice(0, 2).join('\n') : text;
+    if (images.length === 1) return psaApi_(token, 'sendPhoto', { chat_id: chat, photo: blob(images[0], 0), caption: caption, parse_mode: 'HTML' });   // an album needs 2 or more
     const payload = { chat_id: chat }, media = images.map((d, i) => {
-      const m = String(d).match(/^data:image\/(jpeg|png);base64,(.+)$/);
-      payload['f' + i] = Utilities.newBlob(Utilities.base64Decode(m[2]), 'image/' + m[1], 'f' + i + (m[1] === 'png' ? '.png' : '.jpg'));
-      return Object.assign({ type: 'photo', media: 'attach://f' + i }, i ? {} : { caption: long ? text.split('\n').slice(0, 2).join('\n') : text, parse_mode: 'HTML' });
+      payload['f' + i] = blob(d, i);
+      return Object.assign({ type: 'photo', media: 'attach://f' + i }, i ? {} : { caption: caption, parse_mode: 'HTML' });
     });
     payload.media = JSON.stringify(media);
     return psaApi_(token, 'sendMediaGroup', payload);

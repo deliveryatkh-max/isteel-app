@@ -1297,6 +1297,15 @@
       <button type="button" class="linkbtn" id="mClearAll" style="margin:6px 0;color:#b91c1c">${T('សម្អាតបញ្ជីទាំងអស់', 'Clear all')}</button>
       <button type="button" class="btn big ok" id="mSubmitAll">${T('បញ្ជាក់ទាំងអស់', 'Submit all')} (${rows.length})</button></section>`;
   }
+  // Kim, 2 Jan 2027: typed codes are capitals and English only (no small letters, no Khmer). Names and remarks stay free.
+  const CODE_BOX = '#binIn,#binQ,#eBatch,#eSloc,#mMat,#mBatch,#mOther,#mTo,#mRef,#xMat,#cFind';
+  document.addEventListener('input', e => {
+    const el = e.target; if (!el || el.tagName !== 'INPUT' || !el.matches(CODE_BOX)) return;
+    const clean = v => v.toUpperCase().replace(/[^\x20-\x7E]/g, ''), v = clean(el.value);
+    if (v === el.value) return;
+    const at = el.selectionStart == null ? null : clean(el.value.slice(0, el.selectionStart)).length;
+    el.value = v; if (at != null) try { el.setSelectionRange(at, at); } catch (x) { /* search boxes on old phones */ }
+  }, true);
   function moveScreen() {
     const b = S.bin, m = S.move, isIn = m.type === 'IN', isTr = m.type === 'TRANSFER', isOut = m.type === 'OUT', lines = (b.lines || []).concat(m.other ? [m.other] : []);
     const opts = lines.map((l, i) => `<option value="${i}" ${m.line === i ? 'selected' : ''}>${esc(l.material)} · ${esc(l.batch)} · ${fmtQty(l.book)} ${esc(l.uom)}</option>`).join('');
@@ -1323,7 +1332,7 @@
         : `<label for="mLine">${T('សម្ភារៈ / បាច់', 'Material / batch')}</label>
         <div class="row"><select id="mLine"><option value="-1">${T('— ជ្រើសរើស —', '— choose —')}</option>${opts}</select>
           <button type="button" class="btn ghost shrink" id="mScan" title="Scan">📷</button></div>
-        ${isOut ? `<div class="row"><input id="mOther" type="text" autocapitalize="characters" autocomplete="off" placeholder="${T('ឬវាយបាច់ដែលមិនមានក្នុងបញ្ជី', 'or type a batch not in the list')}"><button type="button" class="btn ghost shrink" id="mOtherGo">OK</button></div><div class="sug" id="mOtherSug" hidden></div>` : ''}</div>`}
+        ${isOut || isTr ? `<div class="row"><input id="mOther" type="text" autocapitalize="characters" autocomplete="off" placeholder="${T('ឬវាយបាច់ ឬកូដសម្ភារៈ', 'or type a batch or material code')}"><button type="button" class="btn ghost shrink" id="mOtherGo">OK</button></div><div class="sug" id="mOtherSug" hidden></div>` : ''}</div>`}
         <p class="muted" id="mInfo"></p>
         <div class="seg" id="mSeg">
           <button type="button" data-box="mBd"><span>${T('បាច់', 'Bundle')}</span> <b></b></button>
@@ -1409,12 +1418,12 @@
       $('#mDisp').classList.toggle('need', q.qty === '');
       $('#mPad [data-k="."]').disabled = act !== 'mKgIn';
       $('#mTot').innerHTML = u && q.text ? `${T('សរុប', 'Total')}: ${q.text}` : u ? `<span class="muted">${T('ឯកតា SAP', 'SAP unit')}: ${esc(u.uom)}${u.ppb > 1 ? ` · 1 ${T('បាច់', 'bundle')} = ${fmtQty(u.ppb)} ${T('រាយ', 'pcs')}` : ''}</span>` : '';
-      $('#mInfo').textContent = isOut && noStock(l) ? T('បាច់នេះគ្មានស្តុកក្នុងបញ្ជីទេ · នៅតែចេញបាន សមតុល្យនឹងអវិជ្ជមាន', 'The stock list has none of this batch · you can still issue it, its balance goes below 0') : l ? '' : isIn && m.pick ? `${T('បាច់ថ្មីក្នុងទីតាំងនេះ', 'New batch in this bin')}${guessSloc(m.pick, ($('#mBatch') || {}).value || '') ? ' · SLOC ' + guessSloc(m.pick, ($('#mBatch') || {}).value || '') : ''}` : '';
+      $('#mInfo').textContent = (isOut || isTr) && noStock(l) ? (isTr ? T('បាច់នេះគ្មានស្តុកក្នុងបញ្ជីទេ · នៅតែផ្ទេរបាន សមតុល្យនឹងអវិជ្ជមាន', 'The stock list has none of this batch · you can still move it, its balance here goes below 0') : T('បាច់នេះគ្មានស្តុកក្នុងបញ្ជីទេ · នៅតែចេញបាន សមតុល្យនឹងអវិជ្ជមាន', 'The stock list has none of this batch · you can still issue it, its balance goes below 0')) : l ? '' : isIn && m.pick ? `${T('បាច់ថ្មីក្នុងទីតាំងនេះ', 'New batch in this bin')}${guessSloc(m.pick, ($('#mBatch') || {}).value || '') ? ' · SLOC ' + guessSloc(m.pick, ($('#mBatch') || {}).value || '') : ''}` : '';
       $('#mShortBox').hidden = !u || !(u.ppb > 1) || $('#mBd').disabled;
       if (u && u.ppb > 1) { $('#mShortStd').textContent = `${T('ស្តង់ដារ', 'Standard')} ${fmtQty(u.ppb)} ${T('រាយ/បាច់', 'pcs/bundle')}`;
         $('#mSl').innerHTML = (m.short || []).map((v, j) => `<button type="button" class="chip" data-srm="${j}">${v} pcs ✕</button>`).join('');
         $('#mSl').querySelectorAll('[data-srm]').forEach(x => { x.onclick = () => { m.short.splice(Number(x.dataset.srm), 1); refresh(); }; }); }
-      let bad = !u ? T('សូមជ្រើសរើសសម្ភារៈ', 'Choose the material') : q.bad ? q.bad : isIn && !$('#mBatch').value.trim() ? T('សូមបញ្ចូល ឬស្កេនលេខបាច់', 'Enter or scan the batch number') : moveBad(isOut && noStock(l) ? 'IN' : m.type, q.qty, u.book, u.uom);
+      let bad = !u ? T('សូមជ្រើសរើសសម្ភារៈ', 'Choose the material') : q.bad ? q.bad : isIn && !$('#mBatch').value.trim() ? T('សូមបញ្ចូល ឬស្កេនលេខបាច់', 'Enter or scan the batch number') : moveBad((isOut || isTr) && noStock(l) ? 'IN' : m.type, q.qty, u.book, u.uom);
       if (!bad && isTr) { const to = $('#mTo').value.trim().toUpperCase(); bad = !to ? T('ស្កេន ឬវាយទីតាំងទៅ', 'Scan or type the destination bin') : to === b.bin.toUpperCase() ? T('ទីតាំងទៅត្រូវខុសពីទីតាំងដើម', 'Destination must be a different bin') : ''; }
       if (!bad && isTr && psaOn && !psa && isPsaBin($('#mTo').value)) bad = T('ទីតាំងនេះជា PSA។ សូមចុច «Bin ទៅ PSA»', 'This is a PSA bin. Tap Bin to PSA.');
       if (psa) bad = psaBad(l, q);
@@ -1544,19 +1553,30 @@
       let bT = 0; $('#mBatch').addEventListener('input', () => { clearTimeout(bT); bT = setTimeout(() => askBatches().then(() => fromBatch(true)), 600); });   // typed: look up without leaving the box
     }
     // Kim, 26 Dec 2026: Stock Out also takes a batch the stock list (MB52 / EWM) doesn't have; the real label may differ from SAP.
+    // Kim, 2 Jan 2027: Transfer too, and the box also takes a material code or name.
     const useOther = text => {
-      const t = String(text || '').trim(); if (!t) return;
+      const t = String(text || '').trim().toUpperCase(); if (!t) return;
       const bare = v => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase();
       const at = (b.lines || []).findIndex(l => bare(l.batch) === bare(t));
       if (at >= 0) { m.other = null; $('#mLine').value = String(at); return refresh(); }
       askBatches().then(() => {
         if (!document.body.contains($('#mOtherSug'))) return;
-        let list = batchMats(t);
+        let list = batchMats(t), byMat = false;
+        if (!list.length) {   // not a batch: a full material code, or words from its name
+          const words = t.split(/\s+/), isName = words.length > 1 || !/\d/.test(t);
+          list = products().filter(p => { if (!isName) return bare(p.material) === bare(t); const s = (p.material + ' ' + (p.desc || '')).toUpperCase(); return words.every(w => s.indexOf(w) >= 0); });
+          byMat = list.length > 0;
+        }
         if (!list.length) { const have = new Set((b.lines || []).map(l => bare(l.material))); list = products().filter(p => have.has(bare(p.material))); }
-        if (!list.length) return toast(T('ទីតាំងនេះគ្មានសម្ភារៈទេ', 'This bin has no material to issue from'));
+        if (!list.length) return toast(T('រកមិនឃើញ · សូមវាយកូដសម្ភារៈ', 'Not found. Type the material code.'));
         const take = p => {
-          const same = (b.lines || []).find(l => bare(l.material) === bare(p.material));
-          m.other = { bin: b.bin, material: same ? same.material : p.material, desc: (same && same.desc) || p.desc || '', batch: t, sloc: (same && same.sloc) || guessSloc(p, t),
+          const has = (b.lines || []).findIndex(l => bare(l.material) === bare(p.material)), same = (b.lines || [])[has];
+          if (byMat && same) { m.other = null; $('#mLine').value = String(has); $('#mOtherSug').hidden = true; return refresh(); }
+          const batch = byMat ? String(p.material).replace(/\D/g, '').slice(0, 10) || t : t;   // Kim, 20 Nov: no batch given = first 10 digits of the code
+          if ($('#mTo') && !psa) m.toKeep = $('#mTo').value;   // the screen is drawn again: keep what was typed
+          if ($('#mRef')) m.refKeep = $('#mRef').value;
+          m.rmk = $('#mRmk').value;
+          m.other = { bin: b.bin, material: same ? same.material : p.material, desc: (same && same.desc) || p.desc || '', batch: batch, sloc: (same && same.sloc) || guessSloc(p, batch),
             uom: (same && same.uom) || p.uom || 'PC', pcsPerBundle: (same && same.pcsPerBundle) || p.ppb || 1, kgPerPc: (same && same.kgPerPc) || p.kg || 0, book: 0 };
           m.line = (b.lines || []).length; route();
         };
@@ -1580,7 +1600,7 @@
         });
         return;
       }
-      if (isOut && !lines.some(l => l.batch && up.indexOf(String(l.batch).toUpperCase()) >= 0)) return useOther(text);
+      if ((isOut || isTr) && !lines.some(l => l.batch && up.indexOf(String(l.batch).toUpperCase()) >= 0)) return useOther(text);
       if (i >= 0) $('#mLine').value = String(i);
       else toast(T('បាកូដនេះមិនត្រូវនឹងស្តុកក្នុងទីតាំងនេះទេ', 'This barcode does not match the stock in this bin'));
       refresh();
@@ -1591,6 +1611,9 @@
       if (m.sending || want === !!m.psa) return;
       m.line = Number($('#mLine').value); m.rmk = $('#mRmk').value; m.to = ''; m.psa = want; route(); }; });
     if (m.rmk) $('#mRmk').value = m.rmk;
+    if (m.toKeep && $('#mTo') && !psa) $('#mTo').value = m.toKeep;
+    if (m.refKeep && $('#mRef')) $('#mRef').value = m.refKeep;
+    m.toKeep = m.refKeep = '';
     if (psa) psaWire();
     if ($('#mPost')) $('#mPost').onchange = e => { const v = e.target.value; $('#mLate').hidden = !v || v === today(); e.target.classList.toggle('late', !!v && v !== today()); };
     if ($('#mRefScan')) $('#mRefScan').onclick = () => scanSheet(T('ស្កេនបាកូដឯកសារ', 'Scan the document barcode'), text => { $('#mRef').value = refFix(text); refresh(); }, isIn ? 'GR-2611-0042' : 'DN-2611-0188');
@@ -1709,7 +1732,7 @@
         <div class="psasig-h"><span class="muted" id="mSigHint"></span><span id="mSigTools" hidden><button type="button" class="linkbtn" id="mSigRelock">🔒 ${T('ចាក់សោ', 'Lock')}</button> <button type="button" class="linkbtn" id="mSigClear">${T('លុបហត្ថលេខា', 'Clear')}</button></span></div>`;
     }
     function psaUsed(l) { return (m.items || []).reduce((a, x) => a + (sameLine(x, l) ? x.qty : 0), 0); }
-    function psaQtyBad(l, q) { return q.bad || moveBad('TRANSFER', q.qty, round3(Number(l.book) - psaUsed(l)), l.uom); }
+    function psaQtyBad(l, q) { return q.bad || moveBad(noStock(l) ? 'IN' : 'TRANSFER', q.qty, round3(Number(l.book) - psaUsed(l)), l.uom); }
     function psaBad(l, q) {
       if (!l && !m.items.length) return T('សូមជ្រើសរើសសម្ភារៈ', 'Choose the material');
       if (l && q.qty === '' && m.items.length) return T('បញ្ចូលចំនួន ឬជ្រើស «— ជ្រើសរើស —»', 'Enter the quantity, or set the material back to choose');
@@ -1728,7 +1751,7 @@
     // The line being typed, as an item (null when no line or no quantity).
     function psaCur() {
       const l = line();
-      return l && m.qty !== '' && Number(m.qty) > 0 ? { material: l.material, batch: l.batch, sloc: l.sloc, desc: l.desc, uom: l.uom, qty: Number(m.qty) } : null;
+      return l && m.qty !== '' && Number(m.qty) > 0 ? { material: l.material, batch: l.batch, sloc: l.sloc, desc: l.desc, uom: l.uom, qty: Number(m.qty), other: noStock(l) } : null;
     }
     function psaPaint() {
       $('#mItems').innerHTML = m.items.map((x, i) => `<div class="bk-r"><span>${esc(x.desc || x.material)}<small class="muted"> · ${esc(x.batch)}</small></span><b>${fmtQty(x.qty)} ${esc(x.uom)}</b><button type="button" class="linkbtn" data-idel="${i}" aria-label="${T('លុប', 'Remove')}">✕</button></div>`).join('');
@@ -1744,7 +1767,7 @@
         const it = psaCur(), l = line();
         if (!it || m.sending || psaQtyBad(l, { qty: m.qty })) return;
         if (m.items.length >= 19) { toast(T('ច្រើនបំផុត ២០ មុខ', 'Max 20 items')); return; }
-        m.items.push(it); m.line = -1; m.qty = ''; m.short = []; psaKeep(); route();
+        m.items.push(it); m.other = null; m.line = -1; m.qty = ''; m.short = []; psaKeep(); route();
       };
       $('#mFile').onchange = async e => {
         const files = [...e.target.files].slice(0, 4 - m.photos.length); e.target.value = '';
@@ -1774,16 +1797,61 @@
       c.onpointermove = e => { if (!last) return; const pt = at(e); g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(pt[0], pt[1]); g.stroke(); len += Math.hypot(pt[0] - last[0], pt[1] - last[1]); last = pt; };
       c.onpointerup = c.onpointercancel = () => { if (!last) return; last = null; if (m.sig || len > 40) { m.sig = c.toDataURL('image/jpeg', 0.8); refresh(); } };   // a tap or a dot is not a signature
     }
+    // Kim, 2 Jan 2027: every photo carries the receiver's signature, the date and time and the transfer number, so the
+    // signature is not sent as a picture of its own. The stamp sits low in the middle: Telegram trims the sides in an album.
+    const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+    function inkOnly(img) {   // the signature without its white margins
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4] < 150) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 <= x0 || y1 <= y0) return { c: c, x: 0, y: 0, w: c.width, h: c.height };
+      const x = Math.max(0, x0 - 6), y = Math.max(0, y0 - 6);
+      return { c: c, x: x, y: y, w: Math.min(c.width, x1 + 6) - x, h: Math.min(c.height, y1 + 6) - y };
+    }
+    async function stampPhoto(photo, sig, texts) {
+      const img = await loadImg(photo), ink = inkOnly(await loadImg(sig));
+      const c = document.createElement('canvas'), w = c.width = img.width, h = c.height = img.height, g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      const fs = Math.max(13, Math.round(Math.min(w, h * 0.9) * 0.042)), pad = Math.round(fs * 0.5);
+      g.font = 'bold ' + fs + 'px monospace';
+      const k = Math.min(w * 0.4 / ink.w, h * 0.16 / ink.h), sw = ink.w * k, sh = ink.h * k;
+      const bw = Math.max(sw, ...texts.map(t => g.measureText(t).width)) + pad * 2, textH = texts.length * fs * 1.3;
+      const bh = sh + textH + pad * 2, bx = (w - bw) / 2, by = h - bh - Math.round(h * 0.03);
+      g.fillStyle = 'rgba(255,255,255,0.88)'; g.fillRect(bx, by, bw, bh);
+      g.globalCompositeOperation = 'multiply';
+      g.drawImage(ink.c, ink.x, ink.y, ink.w, ink.h, (w - sw) / 2, by + pad, sw, sh);
+      g.globalCompositeOperation = 'source-over';
+      g.fillStyle = '#14213d'; g.textAlign = 'center'; g.textBaseline = 'top';
+      texts.forEach((t, i) => g.fillText(t, w / 2, by + pad + sh + i * fs * 1.3 + fs * 0.2));
+      let out = c.toDataURL('image/jpeg', 0.6);
+      if (out.length > 190000) out = c.toDataURL('image/jpeg', 0.45);
+      return out;
+    }
+    // Transfer number and time, made once for this request so a retry stamps the same ones (same shape as the server's).
+    function psaStampNew() {
+      const t = new Date(Date.now() + 7 * 3600e3).toISOString();   // Phnom Penh
+      const hex = ('000' + Math.floor(Math.random() * 65536).toString(16)).slice(-4).toUpperCase();
+      return { id: 'TR' + t.slice(2, 19).replace(/\D/g, '') + '-' + hex, at: `${t.slice(8, 10)}-${t.slice(5, 7)}-${t.slice(0, 4)} ${t.slice(11, 16)}` };
+    }
     // Unlike other moves this one waits for the server: the photos and signature must not be lost. The same request id is
     // used on every try, so tapping again never moves the stock twice.
     async function psaSend() {
       if (m.sending) return;
       const cur = psaCur(), items = m.items.concat(cur ? [cur] : []);
       if (!items.length) return;
-      const pl = { requestId: m.requestId, bin: b.bin, toBin: m.to, lines: items.map(x => ({ material: x.material, batch: x.batch, sloc: x.sloc, qty: x.qty })),
+      const pl = { requestId: m.requestId, bin: b.bin, toBin: m.to, lines: items.map(x => Object.assign({ material: x.material, batch: x.batch, sloc: x.sloc, qty: x.qty }, x.other ? { otherBatch: true, desc: x.desc, uom: x.uom } : {})),
         receiver: m.rcv.trim(), remark: (m.rmk || '').trim(), photos: m.photos.slice(), signature: m.sig };
       const busy = on => { m.sending = on; if (document.body.contains($('#mItems'))) { $('#mSave').disabled = on; $('#mSave').textContent = on ? T('កំពុងផ្ញើ… សូមរង់ចាំ', 'Sending… please wait') : T('បញ្ជាក់ ហើយផ្ញើទៅ Telegram', 'Confirm and send to Telegram'); } };
       busy(true);
+      if (S.settings && S.settings.psaStamp) {   // only when the server takes the phone's transfer number
+        try {
+          m.stamp = m.stamp || psaStampNew();
+          pl.photos = await Promise.all(pl.photos.map(d => stampPhoto(d, pl.signature, [m.stamp.at, m.stamp.id])));
+          pl.transferId = m.stamp.id; pl.stamped = 1;
+        } catch (e) { pl.photos = m.photos.slice(); }   // unstamped: the server then sends the signature picture too
+      }
       let out;
       try { out = DEMO ? { id: 'DEMO', sent: true, lines: pl.lines.length, toBin: pl.toBin } : await api('psaTransfer', pl); }
       catch (e) {
@@ -1845,7 +1913,7 @@
     const pl = { requestId: m.requestId, type: m.type, bin: b.bin, material: src.material, batch: src.batch, sloc: src.sloc, qty: qty,
       reference: $('#mRef') ? $('#mRef').value.trim() : '',   // Remark box (Kim, 14 Dec 2026: e.g. Sale Return) + short bundles
       remark: [$('#mRmk') ? $('#mRmk').value.trim() : '', $('#mBd').value && m.short && m.short.length ? shortTxt(m.short, (m.unit || {}).ppb) : ''].filter(Boolean).join(' · ') };
-    const other = m.type === 'OUT' && noStock(l);
+    const other = (m.type === 'OUT' || isTr) && noStock(l);
     if (isNew || other) { pl.desc = src.desc; pl.uom = src.uom; }
     if (other) pl.otherBatch = true;
     if ($('#mBd').value || $('#mPc').value) { pl.bundles = Number($('#mBd').value) || 0; pl.pieces = Number($('#mPc').value) || 0; }
