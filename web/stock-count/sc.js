@@ -1798,7 +1798,8 @@
       c.onpointerup = c.onpointercancel = () => { if (!last) return; last = null; if (m.sig || len > 40) { m.sig = c.toDataURL('image/jpeg', 0.8); refresh(); } };   // a tap or a dot is not a signature
     }
     // Kim, 2 Jan 2027: every photo carries the receiver's signature, the date and time and the transfer number, so the
-    // signature is not sent as a picture of its own. The stamp sits low in the middle: Telegram trims the sides in an album.
+    // signature is not sent as a picture of its own. Places Kim marked: number bottom left, small signature bottom right,
+    // date and time top right.
     const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
     function inkOnly(img) {   // the signature without its white margins
       const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
@@ -1810,21 +1811,22 @@
       const x = Math.max(0, x0 - 6), y = Math.max(0, y0 - 6);
       return { c: c, x: x, y: y, w: Math.min(c.width, x1 + 6) - x, h: Math.min(c.height, y1 + 6) - y };
     }
-    async function stampPhoto(photo, sig, texts) {
+    async function stampPhoto(photo, sig, at, id) {
       const img = await loadImg(photo), ink = inkOnly(await loadImg(sig));
       const c = document.createElement('canvas'), w = c.width = img.width, h = c.height = img.height, g = c.getContext('2d');
       g.drawImage(img, 0, 0);
-      const fs = Math.max(13, Math.round(Math.min(w, h * 0.9) * 0.042)), pad = Math.round(fs * 0.5);
-      g.font = 'bold ' + fs + 'px monospace';
-      const k = Math.min(w * 0.4 / ink.w, h * 0.16 / ink.h), sw = ink.w * k, sh = ink.h * k;
-      const bw = Math.max(sw, ...texts.map(t => g.measureText(t).width)) + pad * 2, textH = texts.length * fs * 1.3;
-      const bh = sh + textH + pad * 2, bx = (w - bw) / 2, by = h - bh - Math.round(h * 0.03);
-      g.fillStyle = 'rgba(255,255,255,0.88)'; g.fillRect(bx, by, bw, bh);
+      const fs = Math.max(13, Math.round(Math.min(w, h * 0.9) * 0.042)), pad = Math.round(fs * 0.4);
+      const mx = Math.round(w * 0.025), my = Math.round(h * 0.02), th = Math.round(fs * 1.2) + pad * 2;
+      g.font = 'bold ' + fs + 'px monospace'; g.textBaseline = 'middle';
+      const plate = (x, y, pw, ph) => { g.fillStyle = 'rgba(255,255,255,0.88)'; g.fillRect(x, y, pw, ph); };
+      const text = (t, x, y) => { const tw = g.measureText(t).width + pad * 2; plate(x, y, tw, th); g.fillStyle = '#14213d'; g.fillText(t, x + pad, y + th / 2); };
+      text(id, mx, h - my - th);                                             // transfer number, bottom left
+      text(at, w - mx - g.measureText(at).width - pad * 2, my);              // date and time, top right
+      const k = Math.min(w * 0.26 / ink.w, h * 0.09 / ink.h), sw = ink.w * k, sh = ink.h * k;   // small signature, bottom right
+      plate(w - mx - sw - pad * 2, h - my - sh - pad * 2, sw + pad * 2, sh + pad * 2);
       g.globalCompositeOperation = 'multiply';
-      g.drawImage(ink.c, ink.x, ink.y, ink.w, ink.h, (w - sw) / 2, by + pad, sw, sh);
+      g.drawImage(ink.c, ink.x, ink.y, ink.w, ink.h, w - mx - pad - sw, h - my - pad - sh, sw, sh);
       g.globalCompositeOperation = 'source-over';
-      g.fillStyle = '#14213d'; g.textAlign = 'center'; g.textBaseline = 'top';
-      texts.forEach((t, i) => g.fillText(t, w / 2, by + pad + sh + i * fs * 1.3 + fs * 0.2));
       let out = c.toDataURL('image/jpeg', 0.6);
       if (out.length > 190000) out = c.toDataURL('image/jpeg', 0.45);
       return out;
@@ -1848,7 +1850,7 @@
       if (S.settings && S.settings.psaStamp) {   // only when the server takes the phone's transfer number
         try {
           m.stamp = m.stamp || psaStampNew();
-          pl.photos = await Promise.all(pl.photos.map(d => stampPhoto(d, pl.signature, [m.stamp.at, m.stamp.id])));
+          pl.photos = await Promise.all(pl.photos.map(d => stampPhoto(d, pl.signature, m.stamp.at, m.stamp.id)));
           pl.transferId = m.stamp.id; pl.stamped = 1;
         } catch (e) { pl.photos = m.photos.slice(); }   // unstamped: the server then sends the signature picture too
       }
