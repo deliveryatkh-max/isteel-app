@@ -4221,13 +4221,71 @@ ${rptFoot(src, nowS)}`;
       show(all.length ? all.map(img).join('') : `<p class="muted">${T('គ្មានរូបថត', 'No photos saved')}</p>`);
     }, e => show(`<p class="bad">⚠️ ${esc(e.message || e)}</p>`));
   }
+  // The same A4 report the server sends after midnight, to print from the app for any day.
+  function psaPdf(rows) {
+    const w = window.open('', '_blank');
+    if (!w) { toast(T('សូមអនុញ្ញាត pop-up', 'Please allow pop-ups')); return; }
+    const date = PSA.date, day = (t => `${('0' + t.getDate()).slice(-2)}-${t.toLocaleString('en-US', { month: 'short' })}-${t.getFullYear()}`)(new Date(date + 'T12:00:00'));
+    const nowS = (t => `${('0' + t.getDate()).slice(-2)}-${t.toLocaleString('en-US', { month: 'short' })}-${t.getFullYear()} ${('0' + t.getHours()).slice(-2)}:${('0' + t.getMinutes()).slice(-2)}`)(new Date());
+    const to = Array.from(new Set(rows.map(r => r.to))).join(', '), n = new Set(rows.map(r => r.id)).size, sums = {};
+    rows.forEach(r => { sums[r.uom] = round3((sums[r.uom] || 0) + r.qty); });
+    const th = '<tr><th>No</th><th>Time</th><th>Transfer No</th><th>Material</th><th>Batch</th><th>From</th><th>To</th><th class="r">Qty</th><th>UoM</th><th>Received by</th><th>Sent by</th></tr>';
+    const body = rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.time)}</td><td>${esc(r.id)}</td><td>${esc(r.desc || r.material)}</td><td>${esc(r.batch)}</td><td>${esc(r.from)}</td><td>${esc(r.to)}</td><td class="r">${fmtQty(r.qty)}</td><td>${esc(r.uom)}</td><td>${esc(r.receiver)}</td><td>${esc(r.by)}</td></tr>`).join('')
+      + Object.keys(sums).map(u => `<tr class="gt"><td colspan="3"></td><td>Total ${esc(u)}</td><td colspan="3"></td><td class="r">${fmtQty(sums[u])}</td><td>${esc(u)}</td><td colspan="2"></td></tr>`).join('');
+    const sign = who => `<td><b>${who}</b><div style="height:48px;border-bottom:1px solid #14213d;margin-bottom:6px"></div><div class="mu">Name:<br>Date:</div></td>`;
+    const source = 'Source: Stock Count, Transfers to PSA', title = 'PSA Transfers ' + date, logo = new URL('../icons/isi-steel-logo.png', location.href).href;
+    const report = rptHead('DAILY TRANSFERS TO PSA REPORT', `<b>Date:</b> ${day} | <b>To:</b> ${esc(to)} | <b>Transfers:</b> ${n}`, '__LOGO__')
+      + `<table class="rp"><thead>${th}</thead><tbody>${body}</tbody></table><table class="sg"><tr>${sign('Prepared by')}${sign('Checked by')}${sign('Approved by')}</tr></table>${rptFoot(source, nowS)}`;
+    const msg = ['Dear Colleagues,', '', `Please find attached the **Daily Transfers to PSA Report** for **${day}**.`, '', 'Best regards,'].join('\n');
+    fetch(logo).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(logo); fr.readAsDataURL(b); }), () => logo)
+      .then(src => rptWrite(w, { title: title, css: RPT_CSS, report: report.replace('__LOGO__', src), subj: title, body: msg, bar: 'Transfers to PSA · ' + day, foot: [source, 'Printed: ' + nowS] }));
+  }
+  // Who gets the midnight PDF by email (Kim, 2 Jan 2027). Saved as soon as an address is added or removed.
+  const psaAdmin = () => DEMO || !!(S.user && S.user.admin);
+  function psaEmails() {
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h3>✉ ${T('អ៊ីមែលទទួលរបាយការណ៍ PSA', 'Who gets the PSA report')}</h3>
+      <p class="muted">${T('PDF ត្រូវបានផ្ញើដោយស្វ័យប្រវត្តិ ក្រោយម៉ោង ១២ យប់', 'The PDF is sent by itself after 12 at night.')}</p>
+      <div id="peList"><p class="muted">${T('កំពុងផ្ទុក…', 'Loading…')}</p></div>
+      <div style="display:flex;gap:8px;margin:8px 0"><input type="email" id="peIn" list="pePpl" placeholder="name@company.com" style="flex:1;min-width:0"><button type="button" class="btn" id="peAdd" disabled>+ ${T('បន្ថែម', 'Add')}</button></div><datalist id="pePpl"></datalist>
+      <p class="muted" id="peMsg"></p><button type="button" class="btn ghost big" data-no>${T('បិទ', 'Close')}</button></div>`;
+    document.body.appendChild(bg);
+    const q = s => bg.querySelector(s), say = t => { q('#peMsg').textContent = t; };
+    const fail = e => say('⚠️ ' + (/Unknown action/i.test(e.message || e) ? T('សូមបិទភ្ជាប់ Stock.gs ថ្មី', 'Re-paste the new Stock.gs first') : e.message || e));
+    let list = [];
+    const paint = () => {
+      q('#peList').innerHTML = list.length ? list.map((x, i) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #e5e9ef"><span style="overflow-wrap:anywhere">${esc(x)}</span><button type="button" class="btn ghost" data-rm="${i}" aria-label="${T('លុប', 'Remove')} ${esc(x)}">✕</button></div>`).join('')
+        : `<p class="muted">${T('មិនទាន់មានអ៊ីមែល', 'No emails yet')}</p>`;
+    };
+    const save = next => {
+      q('#peAdd').disabled = true; say(T('កំពុងរក្សាទុក…', 'Saving…'));
+      (DEMO ? Promise.resolve({ emails: next }) : SC.api('psaMailSave', { emails: next }))
+        .then(r => { list = r.emails; paint(); say('✓ ' + T('បានរក្សាទុក', 'Saved')); q('#peIn').value = ''; q('#peAdd').disabled = false; }, e => { fail(e); q('#peAdd').disabled = false; });
+    };
+    const add = () => {
+      const v = q('#peIn').value.trim().toLowerCase(); if (!v || q('#peAdd').disabled) return;
+      if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(v)) { say('⚠️ ' + T('អ៊ីមែលមិនត្រឹមត្រូវ', 'Not an email')); return; }
+      save(list.filter(x => x !== v).concat(v));
+    };
+    bg.onclick = e => {
+      if (e.target === bg || e.target.closest('[data-no]')) { bg.remove(); return; }
+      const rm = e.target.closest('[data-rm]'); if (rm) { save(list.filter((x, i) => i !== Number(rm.dataset.rm))); return; }
+      if (e.target.closest('#peAdd')) add();
+    };
+    q('#peIn').onkeydown = e => { if (e.key === 'Enter') add(); };
+    (DEMO ? Promise.resolve({ emails: [] }) : SC.api('psaMail', {})).then(r => { list = r.emails || []; paint(); q('#peAdd').disabled = false; }, e => { q('#peList').innerHTML = ''; fail(e); });
+    (DEMO ? Promise.resolve([{ name: 'Demo Manager', email: 'manager@example.com' }]) : SC.api('mailPeople', {}))
+      .then(pp => { q('#pePpl').innerHTML = (pp || []).map(x => `<option value="${esc(x.email)}">${esc(x.name)}</option>`).join(''); }, () => {});
+  }
   function psalog() {
     wide();
     if (!PSA.date) PSA.date = dAgo(0);
     const rows = PSA.rows || [];
     if (PSA.rows === null && !PSA.err) psaLoad(); else if (Date.now() - PSA.at > 60000) psaLoad();
     view(`
-      <div class="fb-wrap">${FB.head('psalog', '🚚 ' + T('ផ្ទេរទៅ PSA', 'Transfers to PSA'), can('export') && rows.length ? `<button type="button" class="fb-btn" id="psaXl">${FB.xl} Excel</button>` : '', () => { PSA.date = dAgo(0); PSA.rows = null; PSA.err = ''; psalog(); }, true)}
+      <div class="fb-wrap">${FB.head('psalog', '🚚 ' + T('ផ្ទេរទៅ PSA', 'Transfers to PSA'), (rows.length ? `<button type="button" class="fb-btn" id="psaPdf">📄 PDF</button>` : '')
+        + (can('export') && rows.length ? `<button type="button" class="fb-btn" id="psaXl">${FB.xl} Excel</button>` : '')
+        + (psaAdmin() ? `<button type="button" class="fb-btn" id="psaEm">✉ ${T('អ៊ីមែល', 'Emails')}</button>` : ''), () => { PSA.date = dAgo(0); PSA.rows = null; PSA.err = ''; psalog(); }, true)}
       ${FB.panel('psalog', FB.field(T('ថ្ងៃ', 'Date'), `<input type="date" id="psaDate" value="${esc(PSA.date)}" max="${dAgo(0)}">`))}</div>
       ${PSA.err ? `<p class="bad">⚠️ ${esc(PSA.err)}</p>` : ''}
       ${PSA.rows === null && !PSA.err ? `<p class="muted">${T('កំពុងផ្ទុក…', 'Loading…')}</p>` : !rows.length ? `<p class="muted">${T('គ្មានការផ្ទេរទៅ PSA នៅថ្ងៃនេះទេ', 'No transfers to PSA on this day')}</p>` : `
@@ -4236,6 +4294,8 @@ ${rptFoot(src, nowS)}`;
         <tbody>${rows.map((r, i) => `<tr class="go" data-psai="${i}"><td>${esc(r.time)}</td><td style="white-space:normal"><b>${esc(r.desc || r.material)}</b><br>${esc(r.batch)}</td><td>${esc(r.from)}<br>→ ${esc(r.to)}</td><td class="num">${fmtQty(r.qty)} ${esc(r.uom)}</td><td style="white-space:normal">${esc(r.receiver)}</td></tr>`).join('')}</tbody></table></section>`}`);
     const d = $('#psaDate'); if (d) d.onchange = () => { if (!d.value || d.value === PSA.date) return; PSA.date = d.value; PSA.rows = null; PSA.err = ''; psalog(); };
     $$('[data-psai]').forEach(tr => { tr.onclick = () => psaOpen(rows[Number(tr.dataset.psai)]); });
+    const pd = $('#psaPdf'); if (pd) pd.onclick = () => psaPdf(rows);
+    const em = $('#psaEm'); if (em) em.onclick = psaEmails;
     const x = $('#psaXl'); if (x) x.onclick = () => download('Transfers to PSA - ' + PSA.date + '.csv', [['Date', 'Time', 'Transfer No', 'From', 'To', 'Material', 'Description', 'Batch', 'Qty', 'UoM', 'Received by', 'Sent by', 'Remark']]
       .concat(rows.map(r => [PSA.date, r.time, r.id, r.from, r.to, r.material, r.desc, r.batch, r.qty, r.uom, r.receiver, r.by, r.remark])));
   }
