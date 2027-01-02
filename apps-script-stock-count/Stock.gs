@@ -2669,12 +2669,13 @@ const psaSums_ = rows => {
 };
 const psaDayName_ = date => { const d = new Date(date + 'T12:00:00+07:00'); return fmt_(d, 'EEE') + ' ' + fmt_(d, 'dd-MM-yyyy'); };
 // The table as a picture (Telegram has no tables). Any trouble drawing it = '' and the list is sent as text.
-function psaPicture_(rows) {
+function psaPicture_(rows, date) {
   try {
     const S = Charts.ColumnType.STRING, data = Charts.newDataTable();
-    ['Time', 'Material', 'Batch', 'From', 'To', 'Qty', 'Unit', 'Received'].forEach(h => data.addColumn(S, h));
-    rows.forEach(r => data.addRow([r.time, r.desc || r.material, r.batch, r.from, r.to, psaNum_(r.qty), r.uom, r.receiver]));
-    return Charts.newTableChart().setDataTable(data.build()).setDimensions(1000, Math.min(2400, 60 + 30 * rows.length)).build().getAs('image/png');
+    ['Date', 'Time', 'Material', 'Batch', 'From', 'To', 'Qty', 'Unit', 'Received'].forEach(h => data.addColumn(S, h));
+    const day = fmt_(new Date(date + 'T12:00:00+07:00'), 'dd-MM-yyyy');
+    rows.forEach(r => data.addRow([day, r.time, r.desc || r.material, r.batch, r.from, r.to, psaNum_(r.qty), r.uom, r.receiver]));
+    return Charts.newTableChart().setDataTable(data.build()).setDimensions(1100, Math.min(2400, 60 + 30 * rows.length)).build().getAs('image/png');
   } catch (e) { console.warn('psa picture: ' + e); return ''; }
 }
 function psaDailySend_(date) {
@@ -2686,7 +2687,7 @@ function psaDailySend_(date) {
   const n = new Set(rows.map(r => r.id)).size;
   const head = '📋 <b>Daily PSA summary</b>, ' + psaDayName_(date) + '\n' + n + ' transfer' + (n > 1 ? 's' : '') + ', ' + invEsc_(psaSums_(rows));
   const link = '\n\n<a href="' + PSA_APP + date + '">View in the app</a>';
-  const picture = psaPicture_(rows);
+  const picture = psaPicture_(rows, date);
   const text = head + '\n' + rows.slice(0, 40).map(r => '\n' + r.time + ' · ' + invEsc_(r.desc || r.material) + ', ' + invEsc_(r.batch) + '\n' + invEsc_(r.from + ' → ' + r.to) + ' · <b>' + invEsc_(psaNum_(r.qty) + ' ' + r.uom) + '</b> · ' + invEsc_(r.receiver)).join('')
     + (rows.length > 40 ? '\n… ' + (rows.length - 40) + ' more in the app' : '');
   const send = () => (picture ? psaApi_(token, 'sendPhoto', { chat_id: chat, photo: picture.setName('psa-' + date + '.png'), caption: head + link, parse_mode: 'HTML' })
