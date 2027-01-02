@@ -6,7 +6,7 @@
   const SC = window.SC;
   if (!SC) return;
   const DEMO = SC.DEMO;
-  const { S, T, esc, $, view, route, toast, fmtQty, typeLabel, rowType, round3, sameLine, openBin, dAgo } = SC;
+  const { S, T, esc, $, view, route, toast, fmtQty, typeLabel, rowType, listRows, round3, sameLine, openBin, dAgo } = SC;
   // Live data: stock and bins come with the app start; the ledger is read when a screen needs it.
   const D = DEMO ? SC.demo : { get whSloc() { return S.whSloc || {}; }, get stock() { return S.stock || []; }, get bins() { return S.bins || []; }, ledger: [], counts: [], at: 0, old: false, busy: false };
   // Stock as of a date (Kim, 1 Dec 2026): today's balance minus every movement after that date.
@@ -169,7 +169,7 @@
   };
 
   // ------------------------------------------------------------------ helpers
-  const newest = () => D.ledger.map((r, i) => [r, i]).sort((a, b) => (b[0].date + b[0].time).localeCompare(a[0].date + a[0].time) || b[1] - a[1]).map(x => x[0]);
+  const newest = () => listRows(D.ledger).map((r, i) => [r, i]).sort((a, b) => (b[0].date + b[0].time).localeCompare(a[0].date + a[0].time) || b[1] - a[1]).map(x => x[0]);
   const pending = () => D.counts.filter(c => c.status === 'Submitted').length;
   const whOf = bin => { const b = D.bins.find(x => x.bin === bin); return b ? b.warehouse : ''; };
   const isIn = t => t === 'IN' || t === 'TRANSFER IN';
@@ -214,7 +214,7 @@
     const kgOf = r => SC.isKg(r.uom), qIn = r => Number(r.qtyIn) || 0, qOut = r => Number(r.qtyOut) || 0;
     const kg = stock.filter(kgOf).reduce((a, l) => a + l.book, 0), pc = stock.filter(l => !kgOf(l)).reduce((a, l) => a + l.book, 0);
     const N = DZ.days, dayList = Array.from({ length: N }, (_, i) => dAgo(N - 1 - i)), from = dayList[0];
-    const per = led.filter(r => String(r.date) >= from);
+    const per = listRows(led).filter(r => String(r.date) >= from);
     const outT = r => r.type === 'OUT' || r.type === 'TRANSFER OUT';
     const val = (rows, dir) => rows.reduce((a, r) => { const ok = dir === 'in' ? isIn(r.type) || (r.type === 'ADJUST' && qIn(r)) : outT(r) || (r.type === 'ADJUST' && qOut(r)); if (!ok) return a;
       if (DZ.metric === 'tx') return a + 1; if ((DZ.metric === 'kg') !== kgOf(r)) return a; return a + (dir === 'in' ? qIn(r) : qOut(r)); }, 0);
@@ -229,7 +229,7 @@
       return `<span class="dz-chg ${p < 0 ? 'dn' : ''}" title="${T('ប្រៀបធៀបនឹង', 'vs')} ${from.slice(5)}">${p > 0 ? '+' : ''}${p}%</span>`; };
     const tk = trend(true), tp = trend(false);
     const short = v => (Math.abs(v) >= 10000 ? (Math.round(v / 100) / 10).toLocaleString('en-US') + ' t' : fmtQty(SC.round3(v)) + ' kg');
-    const td = led.filter(r => r.date === today), users = new Set(td.map(r => String(r.user || '').toLowerCase()).filter(Boolean)).size;
+    const td = listRows(led).filter(r => r.date === today), users = new Set(td.map(r => String(r.user || '').toLowerCase()).filter(Boolean)).size;
     const binsUsed = new Set(stock.filter(l => l.book > 0).map(l => l.bin)).size, fill = bins.length ? Math.round(binsUsed / bins.length * 100) : 0;
     // needs attention
     const dt = lineDates(), old = dAgo(30), stale = new Set();
@@ -854,7 +854,7 @@
     if (vMode('moves') === 'doc') return docView();
     if (DC.cam.on) stopDocCam();
     if (vMode('moves') === 'mb51') return mb51View();
-    const types = ['IN', 'OUT', 'PSA OUT', 'PSA IN', 'TRANSFER OUT', 'TRANSFER IN', 'ADJUST'];
+    const types = ['IN', 'OUT', 'PSA OUT', 'TRANSFER OUT', 'TRANSFER IN', 'ADJUST'];
     if (pvMode('moves')) {
       const data = newest().map(r => ({ date: r.date, month: String(r.date || '').slice(0, 7), type: tLabel(rowType(r)), bin: r.bin, wh: whOf(r.bin), zone: zoneOf(r.bin), grp: groupOf(r),
         material: r.material, desc: r.desc, batch: r.batch, sloc: r.sloc, uom: r.uom, reference: r.reference, user: String(r.user || '').split('@')[0],
@@ -914,7 +914,7 @@
     $('#mGo').onclick = () => { F.mfrom = $('#mFrom').value; F.mto = $('#mTo').value; moves(); };
     $('#mFrom').onchange = $('#mTo').onchange = () => { F.mfrom = $('#mFrom').value; F.mto = $('#mTo').value; moves(); };
     if ($('#exp')) $('#exp').onclick = () => download('stock-ledger.csv', [['Date', 'Time', 'Txn ID', 'Type', 'Warehouse', 'Bin', 'Bin Zone', 'From / To bin', 'Material', 'Description', 'Material Group', 'Batch', 'SLoc', 'In', 'Out', 'UoM', 'Balance', 'Balance (bundles)', 'Reference', 'Remark', 'User']]
-      .concat(rows.map(r => [r.date, r.time, r.id, rowType(r) === r.type ? r.type : rowType(r) === 'PSA OUT' ? 'ISSUE TO PSA' : 'PSA RECEIVED', r.wh, r.bin, r.zone, r.otherBin, r.material, r.desc, r.grp, r.batch, r.sloc, r.qtyIn, r.qtyOut, r.uom, r.balance, bdOf(Number(r.balance) || 0, r), r.reference, r.remark, r.user])));
+      .concat(rows.map(r => [r.date, r.time, r.id, rowType(r) === 'PSA OUT' ? 'ISSUE TO PSA' : r.type, r.wh, r.bin, r.zone, r.otherBin, r.material, r.desc, r.grp, r.batch, r.sloc, r.qtyIn, r.qtyOut, r.uom, r.balance, bdOf(Number(r.balance) || 0, r), r.reference, r.remark, r.user])));
   }
 
   // ------------------------------------------------------------------ count review (supervisor approves, controller posts the adjustment)
