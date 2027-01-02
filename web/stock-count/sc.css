@@ -1243,4 +1243,6 @@ h2.rch{font-size:18px;margin:10px 0 4px}
 #resend { margin-bottom: 10px; }
 
 /* Transfers to PSA (2 Jan 2027): all five columns fit a phone. */
-@media (max-width:600px) { .screp table.rep.psat { font-size:12px; width:100%; min-width:0 } .screp table.rep.psat th, .screp table.rep.psat td { padding:6px 3px; white-space:normal } }
+@media (max-width:600px) { .screp table.rep.psat { font-size:12px; width:100%; min-width:0 } .screp table.rep.psat th, .screp table.rep.psat td { padding:6px 5px } .screp table.rep.psat td:nth-child(3) { min-width:130px } }
+/* one total row per unit: they stack at the bottom instead of covering each other */
+table.rep.psat tfoot th { position: static; }
