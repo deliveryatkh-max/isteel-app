@@ -1,0 +1,35 @@
+// The day's PSA list and the midnight Telegram summary. Run: node apps-script-stock-count/tests/psadaily.js
+'use strict';
+const fs = require('fs'), path = require('path'), assert = require('assert'), vm = require('vm');
+const src = fs.readFileSync(path.join(__dirname, '..', 'Stock.gs'), 'utf8');
+const part = src.slice(src.indexOf('const PSA_APP'), src.indexOf('function psaDailyTrigger_'));
+const led = [
+  { Date: '2027-01-02', Time: '13:37', Type: 'TRANSFER OUT', 'Txn ID': 'T1-O', 'Transfer ID': 'T1', Bin: 'A', 'Other Bin': 'P', Material: '1', Description: 'Coil <a>', Batch: 'B1', Out: '1,263', UoM: 'KG', Remark: 'PSA · received by Son', User: 'u' },
+  { Date: '2027-01-02', Time: '09:00', Type: 'TRANSFER OUT', 'Txn ID': 'T2-1-O', 'Transfer ID': 'T2-1', Bin: 'A', 'Other Bin': 'P', Material: '2', Description: 'Pipe', Batch: 'B2', Out: '5', UoM: 'PC', Remark: 'PSA · received by Dara', User: 'u' },
+  { Date: '2027-01-02', Time: '10:00', Type: 'TRANSFER OUT', 'Txn ID': 'T3-O', 'Transfer ID': 'T3', Bin: 'A', 'Other Bin': 'P', Material: '3', Out: '9', UoM: 'KG', Remark: 'PSA · received by X' },
+  { Date: '2027-01-02', Time: '11:00', Type: 'TRANSFER OUT', 'Txn ID': 'T4-O', 'Transfer ID': 'T4', Bin: 'A', 'Other Bin': 'C', Material: '4', Out: '7', UoM: 'KG', Remark: '' },
+  { Date: '2027-01-03', Time: '08:00', Type: 'REVERSAL', Reverses: 'T3-O', Remark: '' }];
+const log = [{ 'Transfer ID': 'T1', Receiver: 'Son' }, { 'Transfer ID': 'T2', Receiver: 'Dara' }];
+const sent = [], props = { PSA_TG_CHAT: '-1' };
+let chartFails = false;
+const chain = () => { const o = new Proxy({}, { get: (t, k) => (k === 'getAs' ? () => { if (chartFails) throw new Error('no'); return { setName: () => 'PNG' }; } : () => o) }); return o; };
+const ctx = { SH: {}, PSA_COLS: [], console: { log() {}, warn() {} }, ledFind_: (c, v) => led.filter(r => r[c] === v), objs_: () => log, num_: v => Number(String(v).replace(/,/g, '')),
+  counter_: () => ({}), clip_: v => v, prop_: k => props[k] || '', psaToken_: () => 'tok', psaNum_: n => n.toLocaleString('en-US'), invEsc_: s => String(s).replace(/</g, '&lt;'),
+  fmt_: (d, f) => (f === 'EEE' ? 'Sat' : f === 'dd-MM-yyyy' ? '02-01-2027' : new Date(d.getTime() + 7 * 3600e3).toISOString().slice(0, 10)),
+  psaApi_: (tok, m, payload) => { sent.push([m, payload]); return { ok: true }; }, Charts: { ColumnType: {}, newDataTable: chain, newTableChart: chain },
+  PropertiesService: { getScriptProperties: () => ({ setProperty: (k, v) => { props[k] = v; } }) } };
+vm.createContext(ctx);
+vm.runInContext(part, ctx);
+const day = JSON.parse(JSON.stringify(ctx.psaList_({}, { date: '2027-01-02' })));
+assert.deepStrictEqual(day.rows.map(r => [r.id, r.receiver, r.qty]), [['T2', 'Dara', 5], ['T1', 'Son', 1263]]);
+assert.strictEqual(ctx.psaDailySend_('2027-01-02'), '');
+assert.strictEqual(sent[0][0], 'sendPhoto');
+assert(sent[0][1].caption.includes('2 transfers, 5 PC + 1,263 KG'));
+assert(sent[0][1].caption.includes('?psa=2027-01-02'));
+chartFails = true;
+assert.strictEqual(ctx.psaDailySend_('2027-01-02'), '');
+assert.strictEqual(sent[1][0], 'sendMessage');
+assert(sent[1][1].text.includes('Coil &lt;a>, B1'));
+assert(ctx.psaDailySend_('2027-01-05').startsWith('No PSA'));
+assert.strictEqual(sent.length, 2);
+console.log('PSA daily summary tests: passed');

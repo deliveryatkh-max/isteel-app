@@ -65,13 +65,13 @@
   // ------------------------------------------------------------------ roles
   const PAGES = [
     ['home', '📷', 'ស្កេន', 'Scan'], ['dash', '📊', 'ផ្ទាំងគ្រប់គ្រង', 'Dashboard'], ['stock', '📦', 'បញ្ជីស្តុក', 'Stock list'],
-    ['moves', '🔁', 'ចលនាស្តុក', 'Movements'], ['binsum', '🗂️', 'សង្ខេបទីតាំង', 'Bin summary'], ['review', '✅', 'ពិនិត្យការរាប់', 'Count review'], ['countrep', '📋', 'របាយការណ៍រាប់', 'Count report'], ['sap', '🧮', 'ផ្ទៀងផ្ទាត់ SAP', 'SAP check'], ['varhist', '📉', 'ប្រវត្តិខុសគ្នា', 'Variance history'], ['roles', '👥', 'តួនាទី', 'Roles'],
+    ['moves', '🔁', 'ចលនាស្តុក', 'Movements'], ['binsum', '🗂️', 'សង្ខេបទីតាំង', 'Bin summary'], ['review', '✅', 'ពិនិត្យការរាប់', 'Count review'], ['countrep', '📋', 'របាយការណ៍រាប់', 'Count report'], ['psalog', '🚚', 'ផ្ទេរទៅ PSA', 'Transfers to PSA'], ['sap', '🧮', 'ផ្ទៀងផ្ទាត់ SAP', 'SAP check'], ['varhist', '📉', 'ប្រវត្តិខុសគ្នា', 'Variance history'], ['roles', '👥', 'តួនាទី', 'Roles'],
   ];
   const ROLES = [
-    { id: 'operator', km: 'បុគ្គលិកឃ្លាំង', en: 'Warehouse Operator', pages: ['home', 'stock'], can: [] },
-    { id: 'supervisor', km: 'ប្រធានក្រុមឃ្លាំង', en: 'Warehouse Supervisor', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'review'], can: ['approve', 'export'] },
-    { id: 'controller', km: 'អ្នកត្រួតពិនិត្យស្តុក', en: 'Inventory Controller', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'review', 'sap', 'varhist'], can: ['approve', 'export', 'adjust', 'sap'] },
-    { id: 'admin', km: 'អ្នកគ្រប់គ្រងប្រព័ន្ធ', en: 'Administrator', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'review', 'sap', 'varhist', 'roles'], can: ['approve', 'export', 'adjust', 'sap', 'users'] },
+    { id: 'operator', km: 'បុគ្គលិកឃ្លាំង', en: 'Warehouse Operator', pages: ['home', 'stock', 'psalog'], can: [] },
+    { id: 'supervisor', km: 'ប្រធានក្រុមឃ្លាំង', en: 'Warehouse Supervisor', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'review', 'psalog'], can: ['approve', 'export'] },
+    { id: 'controller', km: 'អ្នកត្រួតពិនិត្យស្តុក', en: 'Inventory Controller', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'review', 'sap', 'varhist', 'psalog'], can: ['approve', 'export', 'adjust', 'sap'] },
+    { id: 'admin', km: 'អ្នកគ្រប់គ្រងប្រព័ន្ធ', en: 'Administrator', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'review', 'sap', 'varhist', 'roles', 'psalog'], can: ['approve', 'export', 'adjust', 'sap', 'users'] },
   ];
   const RIGHTS = [
     ['scan', 'ស្កេន៖ ចូល / ចេញ / ផ្ទេរ / រាប់', 'Scan: IN / OUT / Transfer / Count'], ['stockv', 'មើលបញ្ជីស្តុក', 'See the stock list'],
@@ -81,7 +81,7 @@
   ];
   let roleId = 'admin';
   try { roleId = localStorage.getItem('sc_demo_role') || 'admin'; } catch (e) { /* private mode */ }
-  const LIVE_ROLE = { id: 'live', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'sap', 'varhist'], can: ['export', 'sap'] };
+  const LIVE_ROLE = { id: 'live', pages: ['home', 'dash', 'stock', 'countrep', 'moves', 'binsum', 'sap', 'varhist', 'psalog'], can: ['export', 'sap'] };
   const role = () => (!DEMO ? LIVE_ROLE : ROLES.find(r => r.id === roleId) || ROLES[3]);
   const can = what => role().can.indexOf(what) >= 0;
   const has = (r, right) => (right === 'scan' || right === 'stockv' ? true : right === 'dashv' ? r.pages.indexOf('dash') >= 0 : r.can.indexOf(right) >= 0);
@@ -4196,6 +4196,67 @@ ${rptFoot(src, nowS)}`;
     return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
       .then(t => ({ file: f.file, date: f.date || odDate(f), grid: mb52Norm(parseCsv(t.replace(/^\uFEFF/, ''))), num: numSap }));
   });
-  window.SC_PAGES = { countrep: countrep, docscan: () => { DC.dup = null; docScanView(); }, varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)
+  // ------------------------------------------------------------------ Transfers to PSA (Kim, 2 Jan 2027)
+  // One day of Bin to PSA transfers, the same list as the midnight Telegram summary, whose link opens it (?psa=date).
+  const PSA = { date: '', rows: null, err: '', busy: false, at: 0 };
+  const psaSums = rows => { const m = {}; rows.forEach(r => { m[r.uom] = round3((m[r.uom] || 0) + r.qty); }); return Object.keys(m).map(u => fmtQty(m[u]) + ' ' + u).join(' + '); };
+  function psaLoad() {
+    const date = PSA.date; if (PSA.busy === date) return;
+    PSA.busy = date;
+    const done = (rows, err) => { if (PSA.busy === date) PSA.busy = false; if (PSA.date !== date) return; PSA.rows = rows; PSA.err = err; PSA.at = Date.now(); if (S.view === 'psalog') psalog(); };
+    if (DEMO) return void setTimeout(() => done([{ id: 'TR-DEMO', time: '13:37', from: 'C1-FG-A-01-01-20', to: 'G2-WC-D', material: '1100000231', desc: 'INTANU G300AZ30 BR 1200x0.220', batch: 'D261023018', qty: 1263, uom: 'KG', receiver: 'Receiver 1', by: 'Demo', remark: '' }], ''), 200);
+    SC.api('psaList', { date: date }).then(r => done(r.rows || [], ''), e => done(PSA.rows, e.message || String(e)));
+  }
+  function psaOpen(r) {
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h3>${esc(r.id)}</h3>
+      <p>${esc(r.desc || r.material)} · ${esc(r.batch)}<br><b>${fmtQty(r.qty)} ${esc(r.uom)}</b> · ${esc(r.from)} → ${esc(r.to)}<br>${T('អ្នកទទួល', 'Received by')} ${esc(r.receiver)} · ${T('អ្នកផ្ញើ', 'sent by')} ${esc(r.by)}${r.remark ? '<br>📝 ' + esc(r.remark) : ''}</p>
+      <div id="psaPics"><p class="muted">${T('កំពុងផ្ទុករូបថត…', 'Loading the photos…')}</p></div><button type="button" class="btn ghost big" data-no>${T('បិទ', 'Close')}</button></div>`;
+    bg.onclick = e => { if (e.target === bg || e.target.closest('[data-no]')) bg.remove(); };
+    document.body.appendChild(bg);
+    const show = (html) => { const el = bg.querySelector('#psaPics'); if (el) el.innerHTML = html; };
+    const img = d => `<img src="${esc(d)}" alt="" style="width:100%;border-radius:10px;margin-bottom:8px;background:#fff">`;
+    (DEMO ? Promise.resolve({ photos: [], signature: '' }) : SC.api('psaPhotos', { id: r.id })).then(p => {
+      const all = (p.photos || []).concat(p.signature ? [p.signature] : []);
+      show(all.length ? all.map(img).join('') : `<p class="muted">${T('គ្មានរូបថត', 'No photos saved')}</p>`);
+    }, e => show(`<p class="bad">⚠️ ${esc(e.message || e)}</p>`));
+  }
+  function psalog() {
+    wide();
+    if (!PSA.date) PSA.date = dAgo(0);
+    const rows = PSA.rows || [];
+    if (PSA.rows === null && !PSA.err) psaLoad(); else if (Date.now() - PSA.at > 60000) psaLoad();
+    view(`
+      <div class="fb-wrap">${FB.head('psalog', '🚚 ' + T('ផ្ទេរទៅ PSA', 'Transfers to PSA'), can('export') && rows.length ? `<button type="button" class="fb-btn" id="psaXl">${FB.xl} Excel</button>` : '', () => { PSA.date = dAgo(0); PSA.rows = null; PSA.err = ''; psalog(); }, true)}
+      ${FB.panel('psalog', FB.field(T('ថ្ងៃ', 'Date'), `<input type="date" id="psaDate" value="${esc(PSA.date)}" max="${dAgo(0)}">`))}</div>
+      ${PSA.err ? `<p class="bad">⚠️ ${esc(PSA.err)}</p>` : ''}
+      ${PSA.rows === null && !PSA.err ? `<p class="muted">${T('កំពុងផ្ទុក…', 'Loading…')}</p>` : !rows.length ? `<p class="muted">${T('គ្មានការផ្ទេរទៅ PSA នៅថ្ងៃនេះទេ', 'No transfers to PSA on this day')}</p>` : `
+      <p><b>${new Set(rows.map(r => r.id)).size}</b> ${T('ការផ្ទេរ', 'transfer(s)')} · <b>${esc(psaSums(rows))}</b> <span class="muted">· ${T('ចុចជួរ ដើម្បីមើលរូបថត', 'tap a row to see its photos')}</span></p>
+      <section class="screp"><table class="rep psat"><thead><tr><th>${T('ម៉ោង', 'Time')}</th><th>${T('សម្ភារៈ / បាច់', 'Material / batch')}</th><th>${T('ពី', 'From')}</th><th class="num">${T('ចំនួន', 'Qty')}</th><th>${T('អ្នកទទួល', 'Received')}</th></tr></thead>
+        <tbody>${rows.map((r, i) => `<tr class="go" data-psai="${i}"><td>${esc(r.time)}</td><td style="white-space:normal"><b>${esc(r.desc || r.material)}</b><br>${esc(r.batch)}</td><td>${esc(r.from)}<br>→ ${esc(r.to)}</td><td class="num">${fmtQty(r.qty)} ${esc(r.uom)}</td><td style="white-space:normal">${esc(r.receiver)}</td></tr>`).join('')}</tbody></table></section>`}`);
+    const d = $('#psaDate'); if (d) d.onchange = () => { if (!d.value || d.value === PSA.date) return; PSA.date = d.value; PSA.rows = null; PSA.err = ''; psalog(); };
+    $$('[data-psai]').forEach(tr => { tr.onclick = () => psaOpen(rows[Number(tr.dataset.psai)]); });
+    const x = $('#psaXl'); if (x) x.onclick = () => download('Transfers to PSA - ' + PSA.date + '.csv', [['Date', 'Time', 'Transfer No', 'From', 'To', 'Material', 'Description', 'Batch', 'Qty', 'UoM', 'Received by', 'Sent by', 'Remark']]
+      .concat(rows.map(r => [PSA.date, r.time, r.id, r.from, r.to, r.material, r.desc, r.batch, r.qty, r.uom, r.receiver, r.by, r.remark])));
+  }
+  // The Telegram link. Kept for 15 minutes, so signing in on the home menu first does not lose it.
+  (() => {
+    let d = '';
+    try { d = new URLSearchParams(location.search).get('psa') || ''; } catch (e) { return; }
+    try {
+      if (d) history.replaceState(history.state, '', location.pathname);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) localStorage.setItem('sc_psa_open', JSON.stringify({ d: d, at: Date.now() }));
+      const k = JSON.parse(localStorage.getItem('sc_psa_open') || 'null'); d = k && Date.now() - k.at < 9e5 ? k.d : '';
+    } catch (e) { /* private mode */ }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    let n = 0; const w = setInterval(() => {
+      const ready = DEMO || (S.user && S.user.email && !S.signedOut);
+      if (!ready && ++n < 120) return;
+      clearInterval(w); if (!ready) return;
+      try { localStorage.removeItem('sc_psa_open'); } catch (e) { /* private mode */ }
+      PSA.date = d; PSA.rows = null; PSA.err = ''; S.view = 'psalog'; SC.route();
+    }, 250);
+  })();
+  window.SC_PAGES = { psalog: psalog, countrep: countrep, docscan: () => { DC.dup = null; docScanView(); }, varhist: varhist, binsum: binsum, dash: dash, stock: stock, moves: moves, review: review, sap: sap, roles: roles };   // Product menu removed (Kim, 22 Nov: heavy data, not needed)
   route();
 })();
