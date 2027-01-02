@@ -2782,6 +2782,29 @@ function psaPdfSave_(date, pdf) {
   while (old.hasNext()) old.next().setTrashed(true);
   return folder.createFile(pdf).getUrl();
 }
+// The email around the PDF (Kim, 2 Jan 2027: professional, the link behind words, no long address on show).
+function psaMailBody_(date, rows, logo) {
+  const day = fmt_(new Date(date + 'T12:00:00+07:00'), 'dd-MMM-yyyy'), count = new Set(rows.map(r => r.id)).size, total = psaSums_(rows);
+  const to = Array.from(new Set(rows.map(r => r.to))).join(', ');
+  const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const facts = [['Date', day], ['Transfers', count], ['Total quantity', total], ['Destination', to]];
+  const cell = 'padding:8px 12px;border:1px solid #dde3ea;font-size:14px;';
+  const html = '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#14213d;max-width:600px">'
+    + '<div style="border-bottom:3px solid #011e41;padding-bottom:10px;margin-bottom:16px">' + (logo ? '<img src="cid:logo" alt="ISI STEEL" width="118" height="45" style="display:block;margin-bottom:8px">' : '')
+    + '<div style="font-size:18px;font-weight:bold;color:#011e41">Daily Transfers to PSA Report</div></div>'
+    + '<p style="margin:0 0 12px">Dear Colleagues,</p>'
+    + '<p style="margin:0 0 12px">Please find attached the Daily Transfers to PSA Report for <b>' + esc(day) + '</b>, for your checking and signature.</p>'
+    + '<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 18px;min-width:320px">'
+    + facts.map(f => '<tr><td bgcolor="#f2f5f9" style="' + cell + 'background:#f2f5f9;font-weight:bold">' + f[0] + '</td><td style="' + cell + '">' + esc(f[1]) + '</td></tr>').join('') + '</table>'
+    + '<table cellpadding="0" cellspacing="0" style="margin:0 0 18px"><tr><td bgcolor="#011e41" style="background:#011e41;border-radius:6px;padding:10px 20px">'
+    + '<a href="' + PSA_APP + date + '" style="color:#ffffff;text-decoration:none;font-weight:bold">View in the app</a></td></tr></table>'
+    + '<p style="margin:0 0 16px">Best regards,<br>ISI STEEL Warehouse &amp; Logistics</p>'
+    + '<p style="margin:0;font-size:12px;color:#6b7280">This email is sent automatically by iSteel Stock Count.</p></div>';
+  return { subject: 'PSA Transfers Report, ' + day,
+    body: ['Dear Colleagues,', '', 'Please find attached the Daily Transfers to PSA Report for ' + day + ', for your checking and signature.', ''].concat(facts.map(f => f[0] + ': ' + f[1]))
+      .concat(['', 'Best regards,', 'ISI STEEL Warehouse & Logistics']).join('\n'),
+    htmlBody: html };
+}
 // Drive, Telegram and email one after the other; one that fails never stops the others. Returns '' or what went wrong.
 function psaDailyReport_(date) {
   const rows = psaDay_(date);
@@ -2798,8 +2821,11 @@ function psaDailyReport_(date) {
   });
   step('Email', () => {
     const to = psaMails_();
-    if (to.length) MailApp.sendEmail({ to: to.join(','), subject: 'PSA Transfers ' + date, name: 'iSteel Stock Count', attachments: [pdf],
-      body: 'Daily Transfers to PSA report for ' + psaDayName_(date) + ' is attached.\n\nView in the app: ' + PSA_APP + date });
+    if (!to.length) return;
+    let logo = null;
+    try { logo = UrlFetchApp.fetch(PSA_LOGO).getBlob().setName('isi-steel.png'); } catch (e) { logo = null; }
+    const mail = psaMailBody_(date, rows, !!logo);
+    MailApp.sendEmail(Object.assign({ to: to.join(','), name: 'iSteel Stock Count', attachments: [pdf] }, mail, logo ? { inlineImages: { logo: logo } } : {}));
   });
   return why.join('; ');
 }
