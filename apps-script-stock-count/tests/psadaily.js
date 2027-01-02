@@ -33,3 +33,28 @@ assert(sent[1][1].text.includes('Coil &lt;a>, B1'));
 assert(ctx.psaDailySend_('2027-01-05').startsWith('No PSA'));
 assert.strictEqual(sent.length, 2);
 console.log('PSA daily summary tests: passed');
+
+// The midnight PDF report: laid out in a temp sheet, then Drive, Telegram and email. Every block written must match its range.
+const mails = [], saved = [], written = [];
+const any = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 1 : any()), apply: () => any() });
+const range = (r, c, h, w) => { const o = new Proxy({}, { get: (t, k) => (k === 'setValues' ? v => { assert.strictEqual(v.length, h || 1); v.forEach(x => assert.strictEqual(x.length, w || 1)); written.push(v); return o; } : () => o) }); return o; };
+const sheet = new Proxy({}, { get: (t, k) => (k === 'getRange' ? range : k === 'getMaxRows' ? () => 1000 : k === 'getMaxColumns' ? () => 26 : k === 'insertImage' ? () => { throw new Error('no logo'); } : () => 7) });
+const folder = { getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => folder, getId: () => 'F', getFilesByName: () => ({ hasNext: () => false }), createFile: f => { saved.push(f.name); return { getUrl: () => 'u' }; } };
+const pdf = { setName(n) { this.name = n; return this; }, getName() { return this.name; } };
+Object.assign(ctx, { SpreadsheetApp: { create: () => ({ getSheets: () => [sheet], getId: () => 'S' }), flush() {}, BorderStyle: any(), newRichTextValue: any, newTextStyle: any },
+  ScriptApp: { getOAuthToken: () => 't' }, UrlFetchApp: { fetch: () => ({ getResponseCode: () => 200, getBlob: () => pdf }) },
+  DriveApp: { createFolder: () => folder, getFolderById: () => folder, getFileById: () => ({ setTrashed() {} }) },
+  MailApp: { sendEmail: m => mails.push(m) }, fail_: (c, m) => { throw new Error(m); }, counter_: () => ({ admin: true }) });
+props.PSA_REPORT_EMAILS = '';
+assert.throws(() => ctx.psaMailSave_({}, { emails: ['nope'] }), /Not an email/);
+assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.psaMailSave_({}, { emails: [' A@b.co ', 'a@b.co', 'c@d.co'] }))), { emails: ['a@b.co', 'c@d.co'] });
+sent.length = 0;
+assert.strictEqual(ctx.psaDailyReport_('2027-01-02'), '');
+assert.deepStrictEqual(saved, ['PSA Transfers 2027-01-02.pdf']);
+assert.strictEqual(sent[0][0], 'sendDocument');
+assert.strictEqual(mails[0].to, 'a@b.co,c@d.co');
+assert.strictEqual(mails[0].subject, 'PSA Transfers 2027-01-02');
+assert.strictEqual(written[2].length, 2);   // one total per unit
+assert.strictEqual(ctx.psaDailyReport_('2027-01-05'), '');
+assert.strictEqual(mails.length, 1);
+console.log('PSA daily report tests: passed');

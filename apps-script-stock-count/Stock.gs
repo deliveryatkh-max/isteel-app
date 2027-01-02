@@ -85,6 +85,8 @@ function route_(action, p, user) {
     case 'psaTransfer': return psaTransfer_(user, p);
     case 'psaList': return psaList_(user, p);
     case 'psaPhotos': return psaPhotos_(user, p);
+    case 'psaMail': return psaMail_(user);
+    case 'psaMailSave': return psaMailSave_(user, p);
     case 'card': return card_(user, p);
     case 'binCards': return binCards_(user, p);
     case 'countHist': return countHist_(user, p);
@@ -2700,18 +2702,125 @@ function psaDailySend_(date) {
   }
   return r.ok ? '' : r.description || 'Telegram refused the message.';
 }
+// ---------------------------------------------------------------- Transfers to PSA: the daily A4 report (Kim, 2 Jan 2027)
+// After midnight the day's transfers become an A4 PDF with signature boxes: saved in Drive "PSA Transfer Report/yyyy/yyyy-MM",
+// posted to the Telegram group and emailed to the addresses set in the app (Transfers to PSA > Emails), so nobody has to click.
+// A Power Automate rule on the work mailbox saves the attached PDF into OneDrive.
+const PSA_MAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+const PSA_LOGO = 'https://isteel-app.pages.dev/icons/isi-steel-logo.png';
+const psaMails_ = () => String(prop_('PSA_REPORT_EMAILS') || '').split(',').filter(x => PSA_MAIL.test(x));
+const psaMailAdmin_ = user => { if (!counter_(user).admin) fail_('AUTH', 'Only admins can change this.', 'មានតែអ្នកគ្រប់គ្រងទេ ដែលអាចកែបាន។'); };
+function psaMail_(user) { psaMailAdmin_(user); return { emails: psaMails_() }; }
+function psaMailSave_(user, p) {
+  psaMailAdmin_(user);
+  const list = Array.from(new Set((Array.isArray(p.emails) ? p.emails : []).map(x => String(x).trim().toLowerCase()).filter(Boolean)));
+  const bad = list.filter(x => !PSA_MAIL.test(x));
+  if (bad.length) fail_('BAD', 'Not an email: ' + bad.join(', '), 'អ៊ីមែលមិនត្រឹមត្រូវ៖ ' + bad.join(', '));
+  if (list.length > 20) fail_('BAD', 'Too many emails (max 20).', 'ច្រើនពេក (អតិបរមា ២០)។');
+  PropertiesService.getScriptProperties().setProperty('PSA_REPORT_EMAILS', list.join(','));
+  return { emails: list };
+}
+// The report is laid out in a temporary Google Sheet and exported as PDF (Khmer names come out right that way).
+function psaReportPdf_(date, rows) {
+  const day = fmt_(new Date(date + 'T12:00:00+07:00'), 'dd-MMM-yyyy'), NAVY = '#011e41';
+  const head = ['No', 'Time', 'Transfer No', 'Material', 'Batch', 'From', 'To', 'Qty', 'UoM', 'Received by', 'Sent by'];
+  const widths = [30, 45, 150, 215, 100, 110, 75, 60, 38, 107, 110], n = head.length;
+  const lines = rows.map((r, i) => [String(i + 1), r.time, r.id, r.desc || r.material, r.batch, r.from, r.to, psaNum_(r.qty), r.uom, r.receiver, r.by].map(String));
+  const sums = {};
+  rows.forEach(r => { sums[r.uom] = (sums[r.uom] || 0) + r.qty; });
+  const totals = Object.keys(sums).map(u => ['', '', '', 'Total ' + u, '', '', '', psaNum_(sums[u]), u, '', '']);
+  const to = Array.from(new Set(rows.map(r => r.to))).join(', ');
+  const ss = SpreadsheetApp.create('PSA report temp ' + date);
+  try {
+    const sh = ss.getSheets()[0], first = 5, sumAt = first + lines.length, signAt = sumAt + totals.length + 1, last = signAt + 1;
+    if (sh.getMaxRows() < last) sh.insertRowsAfter(sh.getMaxRows(), last - sh.getMaxRows());
+    else if (sh.getMaxRows() > last) sh.deleteRows(last + 1, sh.getMaxRows() - last);
+    sh.deleteColumns(n + 1, sh.getMaxColumns() - n);
+    widths.forEach((w, i) => sh.setColumnWidth(i + 1, w));
+    sh.getRange(1, 1, last, n).setNumberFormat('@').setFontFamily('Noto Sans Khmer').setFontSize(9).setFontColor('#14213d').setVerticalAlignment('middle');
+    sh.getRange(1, 1, 1, 9).merge().setValue('DAILY TRANSFERS TO PSA REPORT').setFontSize(16).setFontWeight('bold').setFontColor(NAVY);
+    sh.getRange(2, 1, 1, 9).merge().setValue('Date: ' + day + '   |   To: ' + to + '   |   Transfers: ' + new Set(rows.map(r => r.id)).size).setFontSize(10);
+    sh.getRange(2, 1, 1, n).setBorder(null, null, true, null, null, null, NAVY, SpreadsheetApp.BorderStyle.SOLID_THICK);
+    sh.getRange(4, 1, 1, n).setValues([head]).setBackground(NAVY).setFontColor('#ffffff').setFontWeight('bold');
+    sh.getRange(first, 1, lines.length, n).setValues(lines).setWrap(true)
+      .setBorder(null, null, true, null, null, true, '#e5e9ef', SpreadsheetApp.BorderStyle.SOLID);
+    sh.getRange(sumAt, 1, totals.length, n).setValues(totals).setBackground('#e8f1fb').setFontWeight('bold');
+    sh.getRange(sumAt, 1, 1, n).setBorder(true, null, null, null, null, null, NAVY, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+    sh.getRange(4, 8, sumAt + totals.length - 4, 1).setHorizontalAlignment('right');
+    // Each signature box is one cell, so a page break never cuts it in half.
+    [['Prepared by', 1, 4], ['Checked by', 5, 2], ['Approved by', 7, 5]].forEach(([who, col, span]) => {
+      const text = who + '\n\n\n\n______________________________\nName:\nDate:';
+      sh.getRange(signAt, col, 1, span).merge().setWrap(true).setVerticalAlignment('top').setRichTextValue(SpreadsheetApp.newRichTextValue().setText(text)
+        .setTextStyle(0, who.length, SpreadsheetApp.newTextStyle().setBold(true).setFontSize(10).build()).build());
+    });
+    sh.getRange(last, 1, 1, 4).merge().setValue('Source: Stock Count, Transfers to PSA').setFontSize(8).setFontColor('#6b7280');
+    sh.getRange(last, 7, 1, 5).merge().setValue('Created automatically: ' + fmt_(new Date(), 'dd-MMM-yyyy HH:mm')).setFontSize(8).setFontColor('#6b7280').setHorizontalAlignment('right');
+    [34, 24, 8, 26].forEach((h, i) => sh.setRowHeight(i + 1, h));
+    lines.forEach((x, i) => sh.setRowHeight(first + i, 32));
+    totals.forEach((x, i) => sh.setRowHeight(sumAt + i, 26));
+    sh.setRowHeight(signAt - 1, 30);
+    sh.setRowHeight(signAt, 140);
+    sh.setFrozenRows(4);   // the title and the table header on every page
+    try { sh.insertImage(UrlFetchApp.fetch(PSA_LOGO).getBlob(), 10, 1, 99, 4).setWidth(118).setHeight(45); }
+    catch (e) { sh.getRange(1, 10, 1, 2).merge().setValue('ISI STEEL').setFontSize(16).setFontWeight('bold').setFontColor(NAVY).setHorizontalAlignment('right'); }
+    SpreadsheetApp.flush();
+    const res = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=pdf&gid=' + sh.getSheetId()
+      + '&size=A4&portrait=false&fitw=true&gridlines=false&printtitle=false&sheetnames=false&pagenum=CENTER&fzr=true'
+      + '&top_margin=0.4&bottom_margin=0.4&left_margin=0.4&right_margin=0.4',
+      { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error('Google could not make the PDF (' + res.getResponseCode() + ').');
+    return res.getBlob().setName('PSA Transfers ' + date + '.pdf');
+  } finally { try { DriveApp.getFileById(ss.getId()).setTrashed(true); } catch (e) { /* gone */ } }
+}
+function psaPdfSave_(date, pdf) {
+  const child = (p, name) => { const it = p.getFoldersByName(name); return it.hasNext() ? it.next() : p.createFolder(name); };
+  let root = null;
+  const id = prop_('PSA_PDF_FOLDER_ID');
+  if (id) { try { root = DriveApp.getFolderById(id); if (root.isTrashed()) root = null; } catch (e) { root = null; } }
+  if (!root) { root = DriveApp.createFolder('PSA Transfer Report'); PropertiesService.getScriptProperties().setProperty('PSA_PDF_FOLDER_ID', root.getId()); }
+  const folder = child(child(root, date.slice(0, 4)), date.slice(0, 7)), old = folder.getFilesByName(pdf.getName());
+  while (old.hasNext()) old.next().setTrashed(true);
+  return folder.createFile(pdf).getUrl();
+}
+// Drive, Telegram and email one after the other; one that fails never stops the others. Returns '' or what went wrong.
+function psaDailyReport_(date) {
+  const rows = psaDay_(date);
+  if (!rows.length) return '';
+  let pdf;
+  try { pdf = psaReportPdf_(date, rows); } catch (e) { return 'PDF: ' + e.message; }
+  const why = [], step = (name, fn) => { try { fn(); } catch (e) { why.push(name + ': ' + e.message); } };
+  step('Drive', () => psaPdfSave_(date, pdf));
+  step('Telegram', () => {
+    const token = psaToken_(), chat = prop_('PSA_TG_CHAT');
+    if (!token || !chat) return;
+    const r = psaApi_(token, 'sendDocument', { chat_id: chat, document: pdf, caption: '📄 Daily PSA report, ' + psaDayName_(date) + '. Print and sign.' });
+    if (!r.ok) throw new Error(r.description || 'refused');
+  });
+  step('Email', () => {
+    const to = psaMails_();
+    if (to.length) MailApp.sendEmail({ to: to.join(','), subject: 'PSA Transfers ' + date, name: 'iSteel Stock Count', attachments: [pdf],
+      body: 'Daily Transfers to PSA report for ' + psaDayName_(date) + ' is attached.\n\nView in the app: ' + PSA_APP + date });
+  });
+  return why.join('; ');
+}
 /** The timer runs this a few minutes after midnight: it sends the day that just ended, once. */
 function psaDailyTick() {
   const date = fmt_(new Date(Date.now() - 12 * 3600e3), 'yyyy-MM-dd');
-  if (prop_('PSA_DAILY_SENT') === date) return;
-  const why = psaDailySend_(date);
-  if (why) console.log('psa daily ' + date + ': ' + why);
-  else PropertiesService.getScriptProperties().setProperty('PSA_DAILY_SENT', date);
+  const once = (key, send) => {
+    if (prop_(key) === date) return;
+    const why = send(date);
+    if (why) console.log(key + ' ' + date + ': ' + why);
+    else PropertiesService.getScriptProperties().setProperty(key, date);
+  };
+  once('PSA_DAILY_SENT', psaDailySend_);
+  once('PSA_REPORT_SENT', psaDailyReport_);
 }
-/** Run from the editor to see today's summary in the group now (the midnight one is still sent). */
+/** Run from the editor to get today's summary and PDF report now (the midnight ones are still sent). */
 function psaDailyTest() {
   psaDailyTrigger_();
-  console.log(psaDailySend_(fmt_(new Date(), 'yyyy-MM-dd')) || 'Sent.');
+  const date = fmt_(new Date(), 'yyyy-MM-dd');
+  console.log('Summary: ' + (psaDailySend_(date) || 'Sent.'));
+  console.log('PDF report: ' + (psaDailyReport_(date) || 'Done. Emails: ' + (psaMails_().length || 'none yet')));
 }
 function psaDailyTrigger_() {
   if (prop_('PSA_DAILY_TRIG') || !prop_('PSA_TG_CHAT')) return;
