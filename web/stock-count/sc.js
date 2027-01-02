@@ -656,7 +656,7 @@
       ${SHOW_TODAY_LIST ? `<h2>${T('បញ្ជីរាប់ថ្ងៃនេះ', "Today's count list")} (${S.list.length})</h2>
       ${list || `<p class="muted">${T('មិនទាន់មានទីតាំង។', 'No bins yet.')}</p>`}` : ''}
       ${SHOW_RECENT && S.dash && S.dash.recent && S.dash.recent.length ? `<h2>${T('សកម្មភាពថ្មីៗ', 'Recent activity')}</h2><section class="card scroll"><table class="lines hist"><tr><th>${T('ថ្ងៃ', 'Date')}</th><th>${T('ទីតាំង', 'Bin')}</th><th>${T('សម្ភារៈ', 'Material')}</th><th>${T('ប្រភេទ', 'Type')}</th><th>${T('ចំនួន', 'Qty')}</th></tr>${
-        S.dash.recent.map(r => `<tr><td>${esc((r.date || '').slice(5))} <small class="muted">${esc(r.time || '')}</small></td><td>${esc(r.bin)}</td><td>${esc(r.material)}</td><td>${esc(typeLabel(r.type))}</td><td class="num ${r.qtyIn ? 'in' : 'out'}">${r.qtyIn ? '+' + fmtQty(r.qtyIn) : '-' + fmtQty(r.qtyOut)}</td></tr>`).join('')}</table></section>` : ''}
+        S.dash.recent.map(r => `<tr><td>${esc((r.date || '').slice(5))} <small class="muted">${esc(r.time || '')}</small></td><td>${esc(r.bin)}</td><td>${esc(r.material)}</td><td>${esc(typeLabel(rowType(r)))}</td><td class="num ${r.qtyIn ? 'in' : 'out'}">${r.qtyIn ? '+' + fmtQty(r.qtyIn) : '-' + fmtQty(r.qtyOut)}</td></tr>`).join('')}</table></section>` : ''}
     `);
     const go = () => { const code = $('#binIn').value.trim(); if (code) openBin(code); };
     $('#goBin').onclick = go;
@@ -905,7 +905,9 @@
   // Kim, 25 Dec 2026: 1800… and 110… (SAP Order) too. First Time Stock In is always allowed.
   const refOk = v => /^(0081\d{6}|501\d{7}|510\d{7}|1800\d{6}|110\d{7,9})$/.test(refFix(v)) || String(v || '').trim().toUpperCase() === FIRST_IN.toUpperCase();
   const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'r' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
-  const typeLabel = t => ({ IN: T('ចូលស្តុក', 'Stock IN'), OUT: T('ចេញស្តុក', 'Stock OUT'), TRANSFER: T('ផ្ទេរ', 'Transfer'),
+  // Kim, 2 Jan 2027: a move to PSA is a stock out, so it reads "Issue to PSA", not "Transfer out". The ledger type stays.
+  const rowType = r => (/^TRANSFER (IN|OUT)$/.test(r.type) && /^PSA · /.test(r.remark || '') ? (r.type === 'TRANSFER OUT' ? 'PSA OUT' : 'PSA IN') : r.type);
+  const typeLabel = t => ({ 'PSA OUT': T('បញ្ចេញទៅ PSA', 'Issue to PSA'), 'PSA IN': T('ទទួលនៅ PSA', 'PSA received'), IN: T('ចូលស្តុក', 'Stock IN'), OUT: T('ចេញស្តុក', 'Stock OUT'), TRANSFER: T('ផ្ទេរ', 'Transfer'),
     'TRANSFER OUT': T('ផ្ទេរចេញ', 'Transfer out'), 'TRANSFER IN': T('ផ្ទេរចូល', 'Transfer in'), ADJUST: T('កែតម្រូវ', 'Adjustment'), REVERSAL: T('បញ្ច្រាស', 'Reversal') }[t] || t);
   const sameLine = (a, b) => [a.material, a.batch, a.sloc].join('|').toUpperCase() === [b.material, b.batch, b.sloc].join('|').toUpperCase();
   // A line's history: rows written before the SLoc column was filled have no SLoc (Kim, 26 Dec 2026).
@@ -1169,7 +1171,7 @@
     const fixable = r => /^(IN|OUT|TRANSFER IN|TRANSFER OUT)$/.test(r.type) && !revd.has(r.id) && (boss || r.date === dAgo(0));
     const moves = (c.rows || []).map((r, ri) => { const ic = icon(r.type), out = Number(r.qtyOut) || 0; return { at: (r.date || '') + ' ' + (r.time || ''), html: `<div class="lrow${revd.has(r.id) ? ' rev' : ''}">
       <div class="ic ${ic[0]}" aria-hidden="true">${ic[1]}</div>
-      <div class="lmid"><b>${esc(typeLabel(r.type))}</b>
+      <div class="lmid"><b>${esc(typeLabel(rowType(r)))}</b>
         <div>${esc(r.reference || r.id || '')}${r.otherBin ? ` ${r.type === 'TRANSFER IN' ? '←' : '→'} ${esc(r.otherBin)}` : ''}${r.user ? ' · ' + esc(String(r.user).split('@')[0]) : ''}</div>
         <div>${esc((r.date || '').slice(5))} ${esc(r.time || '')}${revd.has(r.id) ? ` <span class="revtag">↶ ${T('បានបញ្ច្រាស', 'reversed')}</span>` : ''}</div></div>
       <div class="lqty"><b class="${out ? 'out' : 'in'}">${out ? '-' + fmtQty(cv(out)) : '+' + fmtQty(cv(r.qtyIn))}</b>
@@ -2786,7 +2788,7 @@
 
   // Shared with desk.js (dashboard, stock list, movements, count review, SAP reconciliation).
   function goBack() { if (histAt > 0) history.back(); else if (S.view !== 'home') { S.view = 'home'; S.bin = null; route(); } else location.href = '../'; }
-  window.SC = { sendCount: sendCount, back: goBack, step: step, refFix: refFix, refOk: refOk, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
+  window.SC = { sendCount: sendCount, back: goBack, step: step, refFix: refFix, refOk: refOk, api: api, cget: cget, S: S, T: T, esc: esc, $: $, view: view, route: route, toast: toast, fmtQty: fmtQty, rowType: rowType, typeLabel: typeLabel, isKg: isKg, round3: round3, sameLine: sameLine, openBin: openBin, decodeQr: decodeQr, twice: twice,
     DEMO: DEMO, dAgo: dAgo, demo: DEMO ? { bins: DEMO_BINS, stock: DEMO_STOCK, ledger: DEMO_LEDGER, counts: DEMO_COUNTS, log: demoLog, binList: demoBinList } : null };
 
   // ------------------------------------------------------------------ start

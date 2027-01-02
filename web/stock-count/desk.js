@@ -6,7 +6,7 @@
   const SC = window.SC;
   if (!SC) return;
   const DEMO = SC.DEMO;
-  const { S, T, esc, $, view, route, toast, fmtQty, typeLabel, round3, sameLine, openBin, dAgo } = SC;
+  const { S, T, esc, $, view, route, toast, fmtQty, typeLabel, rowType, round3, sameLine, openBin, dAgo } = SC;
   // Live data: stock and bins come with the app start; the ledger is read when a screen needs it.
   const D = DEMO ? SC.demo : { get whSloc() { return S.whSloc || {}; }, get stock() { return S.stock || []; }, get bins() { return S.bins || []; }, ledger: [], counts: [], at: 0, old: false, busy: false };
   // Stock as of a date (Kim, 1 Dec 2026): today's balance minus every movement after that date.
@@ -286,7 +286,7 @@
           : `<p class="muted">${T('គ្មានការចេញក្នុងរយៈពេលនេះ', 'No stock out in this period')}</p>`}</section>
         <section class="dz-card"><h3>${T('ប្រតិបត្តិការថ្មីៗ', 'Recent transactions')}<span class="dz-sp"></span><button type="button" class="dz-link" data-go="moves">${T('មើលទាំងអស់', 'View all')} ›</button></h3>
           <table class="dz-tbl" data-nosort data-nocols><tr><th>${T('ពេល', 'Time')}</th><th>${T('ប្រភេទ', 'Type')}</th><th>${T('ទីតាំង', 'Bin')}</th><th>${T('សម្ភារៈ', 'Material')}</th><th class="num">${T('ចំនួន', 'Qty')}</th><th>${T('អ្នកប្រើ', 'User')}</th></tr>
-          ${newest().filter(r => inWh(r.bin)).slice(0, 8).map(r => `<tr><td>${r.date === today ? '' : esc(String(r.date).slice(5)) + ' '}<small class="muted">${esc(r.time)}</small></td><td><span class="dz-tp ${tcls(r.type)}">${esc(tLabel(r.type))}</span></td><td class="mono">${esc(r.bin)}</td><td class="mono" title="${esc(r.desc || '')}">${esc(r.material)}</td>${qtyCell(r)}<td><span class="dz-av">${ini(r.user)}</span>${esc(String(r.user || '').split('@')[0])}</td></tr>`).join('')}</table></section>
+          ${newest().filter(r => inWh(r.bin)).slice(0, 8).map(r => `<tr><td>${r.date === today ? '' : esc(String(r.date).slice(5)) + ' '}<small class="muted">${esc(r.time)}</small></td><td><span class="dz-tp ${tcls(r.type)}">${esc(tLabel(rowType(r)))}</span></td><td class="mono">${esc(r.bin)}</td><td class="mono" title="${esc(r.desc || '')}">${esc(r.material)}</td>${qtyCell(r)}<td><span class="dz-av">${ini(r.user)}</span>${esc(String(r.user || '').split('@')[0])}</td></tr>`).join('')}</table></section>
       </div>`);
     $$('[data-go]').forEach(el => { el.onclick = () => { if (el.dataset.go) { S.view = el.dataset.go; route(); } }; });
     $$('[data-dz]').forEach(b => { b.onclick = () => { const k = b.dataset.dz; DZ[k] = k === 'days' ? Number(b.dataset.v) : b.dataset.v; dash(); }; });
@@ -854,9 +854,9 @@
     if (vMode('moves') === 'doc') return docView();
     if (DC.cam.on) stopDocCam();
     if (vMode('moves') === 'mb51') return mb51View();
-    const types = ['IN', 'OUT', 'TRANSFER OUT', 'TRANSFER IN', 'ADJUST'];
+    const types = ['IN', 'OUT', 'PSA OUT', 'PSA IN', 'TRANSFER OUT', 'TRANSFER IN', 'ADJUST'];
     if (pvMode('moves')) {
-      const data = newest().map(r => ({ date: r.date, month: String(r.date || '').slice(0, 7), type: tLabel(r.type), bin: r.bin, wh: whOf(r.bin), zone: zoneOf(r.bin), grp: groupOf(r),
+      const data = newest().map(r => ({ date: r.date, month: String(r.date || '').slice(0, 7), type: tLabel(rowType(r)), bin: r.bin, wh: whOf(r.bin), zone: zoneOf(r.bin), grp: groupOf(r),
         material: r.material, desc: r.desc, batch: r.batch, sloc: r.sloc, uom: r.uom, reference: r.reference, user: String(r.user || '').split('@')[0],
         qin: Number(r.qtyIn) || 0, qout: Number(r.qtyOut) || 0, net: (Number(r.qtyIn) || 0) - (Number(r.qtyOut) || 0) }));
       return pivotScreen('moves', '🔄 ' + T('ចលនាស្តុក', 'Movements'), data, [
@@ -875,11 +875,11 @@
       const bd = Math.floor(pcs / u.ppb), rem = Math.round(pcs - bd * u.ppb); return `${fmtQty(bd)} ${T('បាច់', 'bd')}${rem ? ' + ' + fmtQty(rem) : ''}`; };
     const all = newest().map(r => Object.assign({}, r, { wh: whOf(r.bin), zone: zoneOf(r.bin), grp: groupOf(r) }));
     const dirOk = r => !asArr(F.mdir).length || asArr(F.mdir).some(d => (d === 'in' ? Number(r.qtyIn) > 0 : Number(r.qtyOut) > 0));
-    const MP = { mt: r => inSel(F.mt, r.type), mwh: r => inSel(F.mwh, r.wh), mzone: r => inSel(F.mzone, r.zone), mgrp: r => inSel(F.mgrp, r.grp), msloc: r => inSel(F.msloc, r.sloc), mdir: dirOk,
+    const MP = { mt: r => inSel(F.mt, rowType(r)), mwh: r => inSel(F.mwh, r.wh), mzone: r => inSel(F.mzone, r.zone), mgrp: r => inSel(F.mgrp, r.grp), msloc: r => inSel(F.msloc, r.sloc), mdir: dirOk,
       x: r => (!F.mfrom || String(r.date) >= F.mfrom) && (!F.mto || String(r.date) <= F.mto) && hit(F.mq, [r.id, r.bin, r.material, r.desc, r.batch, r.reference, r.user, r.otherBin, r.remark]) };
     const mopt = linked(all, MP), mk = { mwh: 'wh', mzone: 'zone', mgrp: 'grp', msloc: 'sloc' };
     const uq = f => { const key = Object.keys(mk).find(k => mk[k] === f); return withSel(mopt(key, r => r[f]), F[key]); };
-    const tSet = mopt('mt', r => r.type);
+    const tSet = mopt('mt', r => rowType(r));
     const MF = [['mt', T('ប្រភេទ', 'Type'), types.concat(['REVERSAL']).filter(t => tSet.has(t) || asArr(F.mt).indexOf(t) >= 0).map(t => [t, tLabel(t)])], ['mwh', T('ឃ្លាំង', 'Warehouse'), uq('wh').map(v => [v, v])], ['mzone', T('តំបន់', 'Bin Zone'), uq('zone').map(v => [v, v])],
       ['mgrp', T('ក្រុមសម្ភារៈ', 'Material Group'), uq('grp').map(v => [v, v])], ['msloc', 'SLoc', uq('sloc').map(v => [v, v])], ['mdir', T('ចូល / ចេញ', 'Direction (In / Out)'), [['in', T('ចូល', 'In')], ['out', T('ចេញ', 'Out')]]]];
     const rows = all.filter(r => Object.keys(MP).every(k => MP[k](r)));
@@ -898,7 +898,7 @@
         + FB.search('mq', T('ស្វែងរក ទីតាំង សម្ភារៈ Batch ឯកសារយោង', 'Search bin, material, batch, reference, Txn ID'), F.mq))}</div>
       <div class="sumline"><b>${rows.length}</b> ${T('ជួរ', 'rows')} · ${T('ចូល', 'In')} <b>${nIn}</b> · ${T('ចេញ', 'Out')} <b>${nOut}</b> · <b>${new Set(rows.map(r => r.user).filter(Boolean)).size}</b> ${T('អ្នកប្រើ', 'users')}</div>
       <section class="screp"><table class="rep"><thead><tr>${H.map((h, i) => `<th${i === 13 || i === 14 || i === 16 ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>
-        ${rows.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.time)}${r.entered ? ` <span class="latemk" title="${esc(T('បញ្ចូលយឺត', 'Late entry') + ' · ' + r.entered + ' · ' + (r.user || ''))}">🕘</span>` : ''}</td><td class="mono">${esc(r.id)}</td><td><span class="pill ${isIn(r.type) ? 'in' : 'out'}">${esc(tLabel(r.type))}</span></td><td>${esc(r.wh)}</td>
+        ${rows.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.time)}${r.entered ? ` <span class="latemk" title="${esc(T('បញ្ចូលយឺត', 'Late entry') + ' · ' + r.entered + ' · ' + (r.user || ''))}">🕘</span>` : ''}</td><td class="mono">${esc(r.id)}</td><td><span class="pill ${isIn(r.type) ? 'in' : 'out'}">${esc(tLabel(rowType(r)))}</span></td><td>${esc(r.wh)}</td>
           <td class="mono">${esc(r.bin)}</td><td>${esc(r.zone)}</td><td class="mono muted">${r.otherBin ? (isIn(r.type) ? '← ' : '→ ') + esc(r.otherBin) : ''}</td><td class="mono">${esc(r.material)}</td><td>${esc(r.desc)}</td><td>${esc(r.grp)}</td>
           <td class="mono">${esc(r.batch)}</td><td>${esc(r.sloc)}</td><td class="num in">${Number(r.qtyIn) ? '+' + fmtQty(r.qtyIn) : ''}</td><td class="num out">${Number(r.qtyOut) ? '-' + fmtQty(r.qtyOut) : ''}</td><td>${esc(r.uom)}</td>
           <td class="num mono">${fmtQty(r.balance)}</td><td>${bdOf(Number(r.balance) || 0, r)}</td><td>${esc(r.reference)}</td><td>${esc(r.remark || '')}</td><td>${esc(String(r.user || '').split('@')[0])}</td></tr>`).join('')
@@ -914,7 +914,7 @@
     $('#mGo').onclick = () => { F.mfrom = $('#mFrom').value; F.mto = $('#mTo').value; moves(); };
     $('#mFrom').onchange = $('#mTo').onchange = () => { F.mfrom = $('#mFrom').value; F.mto = $('#mTo').value; moves(); };
     if ($('#exp')) $('#exp').onclick = () => download('stock-ledger.csv', [['Date', 'Time', 'Txn ID', 'Type', 'Warehouse', 'Bin', 'Bin Zone', 'From / To bin', 'Material', 'Description', 'Material Group', 'Batch', 'SLoc', 'In', 'Out', 'UoM', 'Balance', 'Balance (bundles)', 'Reference', 'Remark', 'User']]
-      .concat(rows.map(r => [r.date, r.time, r.id, r.type, r.wh, r.bin, r.zone, r.otherBin, r.material, r.desc, r.grp, r.batch, r.sloc, r.qtyIn, r.qtyOut, r.uom, r.balance, bdOf(Number(r.balance) || 0, r), r.reference, r.remark, r.user])));
+      .concat(rows.map(r => [r.date, r.time, r.id, rowType(r) === r.type ? r.type : rowType(r) === 'PSA OUT' ? 'ISSUE TO PSA' : 'PSA RECEIVED', r.wh, r.bin, r.zone, r.otherBin, r.material, r.desc, r.grp, r.batch, r.sloc, r.qtyIn, r.qtyOut, r.uom, r.balance, bdOf(Number(r.balance) || 0, r), r.reference, r.remark, r.user])));
   }
 
   // ------------------------------------------------------------------ count review (supervisor approves, controller posts the adjustment)
@@ -2028,7 +2028,7 @@
   function fixForm(bg, x, r, tr) {
     const old = bg.querySelector('.fixrow'); if (old) old.remove();
     const q0 = (Number(r.qtyIn) || 0) + (Number(r.qtyOut) || 0), row = document.createElement('tr'); row.className = 'fixrow';
-    row.innerHTML = `<td colspan="14"><form class="fixf"><b>✎ ${esc(r.id)} · ${esc(tLabel(r.type))} · ${esc(r.bin)}</b>
+    row.innerHTML = `<td colspan="14"><form class="fixf"><b>✎ ${esc(r.id)} · ${esc(tLabel(rowType(r)))} · ${esc(r.bin)}</b>
       <label>${T('ប្រភេទ', 'Type')}<select name="type">${['IN', 'OUT'].map(t => `<option value="${t}"${r.type === t ? ' selected' : ''}>${esc(tLabel(t))}</option>`).join('')}</select></label>
       <label>${T('សម្ភារៈ', 'Material')}<input name="mat" list="fixMats" value="${esc(r.material || x.material || '')}" maxlength="40" autocomplete="off"><datalist id="fixMats">${(S.products || []).slice(0, 5000).map(p => `<option value="${esc(p.material)}">${esc(p.desc || '')}</option>`).join('')}</datalist></label>
       <label>${T('ឯកសារយោង', 'Reference')}<input name="ref" value="${esc(r.reference || '')}" maxlength="60"></label>
@@ -2071,7 +2071,7 @@
         · ${T('កម្មវិធី', 'App')} <b>${x.appQty == null ? '—' : q(x.appQty)}</b> · MB51 <b>${x.sapQty == null ? '—' : q(x.sapQty)}</b> · ${T('ខុសគ្នា', 'Diff')} <b>${x.diff ? q(x.diff) : '0'}</b> ${esc(x.uom)}</p>
       <h4>📱 ${T('ចលនាក្នុងកម្មវិធី', 'App movements')} (${x.ar.length})</h4>
       ${x.ar.length ? `<div class="scroll"><table class="rep"><thead><tr><th>${T('ថ្ងៃ', 'Date')}</th><th>${T('ម៉ោង', 'Time')}</th><th>${T('លេខ', 'Txn ID')}</th><th>${T('ប្រភេទ', 'Type')}</th><th>${T('ទីតាំង', 'Bin')}</th><th>Batch</th><th>SLoc</th><th class="num">${T('ចំនួន', 'Qty')}</th><th>UoM</th><th>${T('ឯកសារយោង', 'Reference')}</th><th>${T('អ្នកប្រើ', 'User')}</th><th>${T('កំណត់សម្គាល់', 'Remark')}</th><th data-nosort></th></tr></thead><tbody>
-        ${x.ar.map((r, ri) => `<tr data-ari="${ri}"><td>${esc(r.date)}</td><td>${esc(r.time)}${r.entered ? ` <span class="latemk" title="${esc(T('បញ្ចូលយឺត', 'Late entry') + ' · ' + r.entered + ' · ' + (r.user || ''))}">🕘</span>` : ''}</td><td class="mono">${esc(r.id)}</td><td>${esc(tLabel(r.type))}</td><td class="mono">${esc(r.bin)}</td><td class="mono">${esc(r.batch)}</td><td>${esc(r.sloc)}</td><td class="num mono">${q(appQ(r))}</td><td>${esc(r.uom)}</td><td class="mono">${esc(r.reference)}</td><td>${esc(String(r.user || '').split('@')[0])}</td><td>${esc(r.remark || '')}</td><td>${fixable(r) && giKeyOf(x) && !isAdm() ? `<span class="muted" title="${esc(T('បានបញ្ជាក់ GI · មានតែអ្នកគ្រប់គ្រងអាចកែ', 'GI confirmed · only admins can edit'))}">🔒 GI</span>` : fixable(r) ? `<button type="button" class="btn sm" data-fix="${ri}">✎ ${T('កែ', 'Edit')}</button>` : revdSet().has(r.id) ? `<span class="muted">↶ ${T('បានកែ', 'fixed')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+        ${x.ar.map((r, ri) => `<tr data-ari="${ri}"><td>${esc(r.date)}</td><td>${esc(r.time)}${r.entered ? ` <span class="latemk" title="${esc(T('បញ្ចូលយឺត', 'Late entry') + ' · ' + r.entered + ' · ' + (r.user || ''))}">🕘</span>` : ''}</td><td class="mono">${esc(r.id)}</td><td>${esc(tLabel(rowType(r)))}</td><td class="mono">${esc(r.bin)}</td><td class="mono">${esc(r.batch)}</td><td>${esc(r.sloc)}</td><td class="num mono">${q(appQ(r))}</td><td>${esc(r.uom)}</td><td class="mono">${esc(r.reference)}</td><td>${esc(String(r.user || '').split('@')[0])}</td><td>${esc(r.remark || '')}</td><td>${fixable(r) && giKeyOf(x) && !isAdm() ? `<span class="muted" title="${esc(T('បានបញ្ជាក់ GI · មានតែអ្នកគ្រប់គ្រងអាចកែ', 'GI confirmed · only admins can edit'))}">🔒 GI</span>` : fixable(r) ? `<button type="button" class="btn sm" data-fix="${ri}">✎ ${T('កែ', 'Edit')}</button>` : revdSet().has(r.id) ? `<span class="muted">↶ ${T('បានកែ', 'fixed')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`
         : `<p class="bad">${T('មិនមានក្នុងកម្មវិធី៖ គ្មាននរណាស្កេនចលនានេះទេ។', 'Not in the app: nobody scanned this movement.')}</p>`}
       <h4>🧾 MB51 (${x.sl.length})</h4>
       ${x.sl.length ? `<div class="scroll"><table class="rep"><thead><tr><th>${T('ថ្ងៃ Post', 'Posting date')}</th><th>${T('ម៉ោង', 'Time')}</th><th>Mat. doc</th><th>Mvt</th><th>${T('ប្រភេទ', 'Text')}</th><th>Batch</th><th>Plant</th><th>SLoc</th><th class="num">${T('ចំនួន', 'Qty')}</th><th>UoM</th><th>Reference</th><th>PO / Order</th><th>${T('អតិថិជន / អ្នកផ្គត់ផ្គង់', 'Customer / supplier')}</th><th>${T('អ្នកប្រើ SAP', 'SAP user')}</th></tr></thead><tbody>
